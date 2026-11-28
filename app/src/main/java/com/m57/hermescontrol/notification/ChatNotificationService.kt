@@ -53,7 +53,11 @@ internal data class MessageCompleteNotificationPlan(
 internal data class CompletedSessionRef(
     val storedId: String,
     val title: String?,
-)
+    val source: String? = null,
+) {
+    val isCron: Boolean
+        get() = source?.trim().equals("cron", ignoreCase = true)
+}
 
 private const val TAG = "ChatNotificationService"
 
@@ -124,7 +128,11 @@ internal fun parseActiveSessionLookup(
         if (item.id?.trim() != runtimeId) continue
         val storedId = item.sessionKey?.trim().orEmpty()
         if (storedId.isBlank()) return null
-        return CompletedSessionRef(storedId, item.title?.trim()?.takeIf { it.isNotEmpty() })
+        return CompletedSessionRef(
+            storedId = storedId,
+            title = item.title?.trim()?.takeIf { it.isNotEmpty() },
+            source = item.source?.trim()?.takeIf { it.isNotEmpty() },
+        )
     }
     return null
 }
@@ -323,7 +331,7 @@ class ChatNotificationService : Service() {
                                                     } catch (_: Exception) {
                                                         null
                                                     }
-                                                if (ref != null) {
+                                                if (ref != null && !ref.isCron) {
                                                     // A failed turn must not read as success.
                                                     val failure =
                                                         replyFailureFromPayload(
@@ -342,6 +350,11 @@ class ChatNotificationService : Service() {
                                                             getString(R.string.notif_session_complete, snippet)
                                                         }
                                                     showSessionCompleteNotification(ref, body)
+                                                } else if (ref?.isCron == true) {
+                                                    Log.d(
+                                                        TAG,
+                                                        "Session-complete notification skipped: cron session ${ref.storedId}",
+                                                    )
                                                 } else {
                                                     Log.w(
                                                         TAG,

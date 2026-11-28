@@ -270,6 +270,8 @@ internal fun SettingsBehaviorPage(
                 onKeepConnectedInBackgroundChange = viewModel::onKeepConnectedInBackgroundChange,
                 notifySessionCompletions = state.notifySessionCompletions,
                 onNotifySessionCompletionsChange = viewModel::onNotifySessionCompletionsChange,
+                notifyCronCompletions = state.notifyCronCompletions,
+                onNotifyCronCompletionsChange = viewModel::onNotifyCronCompletionsChange,
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
                 restoreLastSession = state.restoreLastSession,

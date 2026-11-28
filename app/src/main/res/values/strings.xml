@@ -386,7 +386,9 @@
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
     <string name="settings_keep_connected_in_background_desc">Keep Hermes connected while using other apps. Shows an ongoing notification and may use more battery.</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
-    <string name="settings_notify_session_completions_desc">Alert when Hermes reports a finished session or cron job while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
+    <string name="settings_notify_session_completions_desc">Alert when a non-cron Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
+    <string name="settings_notify_cron_completions_title">Notify when a cron job completes</string>
+    <string name="settings_notify_cron_completions_desc">Alert when a scheduled cron job finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
     <string name="settings_sec_behavior">Behavior</string>
     <string name="settings_item_auto_reconnect">Auto-Reconnect</string>
     <string name="settings_desc_auto_reconnect">Automatically reconnect on disconnect</string>

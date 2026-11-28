@@ -942,6 +942,12 @@ object AuthManager {
         serverStore.update { it.copy(notifySessionCompletions = enabled) }
     }
 
+    fun isNotifyCronCompletions(): Boolean = serverStore.getLatestState().notifyCronCompletions
+
+    fun setNotifyCronCompletions(enabled: Boolean) {
+        serverStore.update { it.copy(notifyCronCompletions = enabled) }
+    }
+
     // ── Chat Font Scale (issue #1004) ───────────────────────────────────
 
     fun getChatFontScale(): Float = serverStore.getLatestState().chatFontScale

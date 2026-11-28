@@ -34,9 +34,13 @@ data class ServerStoreState(
     val groupConsecutiveTools: Boolean = false,
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
-    // Notify when ANY session finishes while the app is backgrounded. Needs a
-    // live background connection, so it implies the keep-connected lease.
+    // Notify when a non-cron session finishes while the app is backgrounded.
+    // Needs a live background connection, so it implies the keep-connected lease.
     val notifySessionCompletions: Boolean = false,
+    // Notify when a scheduled cron job finishes while the app is backgrounded.
+    // Independent opt-in (default off) so frequent sentinel jobs do not spam
+    // session-completion alerts. Also implies the keep-connected lease.
+    val notifyCronCompletions: Boolean = false,
     val notifyKanbanAlerts: Boolean = true,
     // Opt-in update channel: when true the in-app update check also considers
     // pre-release release-candidate GitHub releases, not just stable ones.

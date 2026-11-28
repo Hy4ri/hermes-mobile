@@ -52,6 +52,7 @@ data class ActiveSessionItem(
     @SerialName("last_active")
     val lastActive: Double? = null,
     val title: String? = null,
+    val source: String? = null,
 )
 
 /**

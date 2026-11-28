@@ -116,6 +116,22 @@ class SettingsViewModelTest {
         assertEquals(false, viewModel.uiState.value.notifyKanbanAlerts)
     }
 
+    @Test
+    fun cronCompletionsLoadAndPersistToggles() {
+        var persisted = false
+        every { AuthManager.isNotifyCronCompletions() } answers { persisted }
+        every { AuthManager.setNotifyCronCompletions(any()) } answers { persisted = firstArg() }
+        val viewModel = createViewModel()
+        assertEquals(false, viewModel.uiState.value.notifyCronCompletions)
+
+        viewModel.onNotifyCronCompletionsChange(true)
+        assertEquals(true, persisted)
+        assertEquals(true, viewModel.uiState.value.notifyCronCompletions)
+        viewModel.onNotifyCronCompletionsChange(false)
+        assertEquals(false, persisted)
+        assertEquals(false, viewModel.uiState.value.notifyCronCompletions)
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -157,6 +173,8 @@ class SettingsViewModelTest {
         every { AuthManager.setNotifyKanbanAlerts(any()) } returns Unit
         every { AuthManager.isNotifySessionCompletions() } returns false
         every { AuthManager.setNotifySessionCompletions(any()) } returns Unit
+        every { AuthManager.isNotifyCronCompletions() } returns false
+        every { AuthManager.setNotifyCronCompletions(any()) } returns Unit
         every { AuthManager.getConnectionProfiles() } returns emptyList()
         every { AuthManager.getSelectedProfileId() } answers { storedSelectedProfileId }
         every { AuthManager.baseUrl() } returns "http://127.0.0.1:9119/"

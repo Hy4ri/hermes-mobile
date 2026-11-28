@@ -15,6 +15,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +41,8 @@ internal fun BehaviorSection(
     onKeepConnectedInBackgroundChange: (Boolean) -> Unit,
     notifySessionCompletions: Boolean,
     onNotifySessionCompletionsChange: (Boolean) -> Unit,
+    notifyCronCompletions: Boolean,
+    onNotifyCronCompletionsChange: (Boolean) -> Unit,
     notifyKanbanAlerts: Boolean,
     onNotifyKanbanAlertsChange: (Boolean) -> Unit,
     restoreLastSession: Boolean,
@@ -44,15 +50,37 @@ internal fun BehaviorSection(
 ) {
     val context = LocalContext.current
     val keepAwakeLabel = stringResource(R.string.settings_keep_screen_awake_title)
+    val sessionCompletionsLabel = stringResource(R.string.settings_notify_session_completions_title)
+    val cronCompletionsLabel = stringResource(R.string.settings_notify_cron_completions_title)
     val kanbanAlertsLabel = stringResource(R.string.settings_notify_kanban_alerts_title)
-    // Turning session-complete alerts on needs POST_NOTIFICATIONS (Android
-    // 13+). The chat screen requests it on open, but the toggle lives in
+    var pendingNotificationEnable by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Turning background completion alerts on needs POST_NOTIFICATIONS (Android
+    // 13+). The chat screen requests it on open, but the toggles live in
     // Settings — gate here so enabling never lands in a state where the OS
     // silently blocks what the user just asked for. Denial reverts the toggle.
     val permissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) onNotifySessionCompletionsChange(true)
+            val onGranted = pendingNotificationEnable
+            pendingNotificationEnable = null
+            if (granted) onGranted?.invoke()
         }
+    val toggleWithNotificationPermission: (Boolean, (Boolean) -> Unit) -> Unit = { enabled, onChange ->
+        if (!enabled) {
+            onChange(false)
+        } else {
+            val permission = Manifest.permission.POST_NOTIFICATIONS
+            val granted =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, permission) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onChange(true)
+            } else {
+                pendingNotificationEnable = { onChange(true) }
+                permissionLauncher.launch(permission)
+            }
+        }
+    }
     SectionCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -160,21 +188,40 @@ internal fun BehaviorSection(
             Switch(
                 checked = notifySessionCompletions,
                 onCheckedChange = { enabled ->
-                    if (!enabled) {
-                        onNotifySessionCompletionsChange(false)
-                    } else {
-                        val permission = Manifest.permission.POST_NOTIFICATIONS
-                        val granted =
-                            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                                ContextCompat.checkSelfPermission(context, permission) ==
-                                PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            onNotifySessionCompletionsChange(true)
-                        } else {
-                            permissionLauncher.launch(permission)
-                        }
-                    }
+                    toggleWithNotificationPermission(enabled, onNotifySessionCompletionsChange)
                 },
+                modifier = Modifier.semantics { contentDescription = sessionCompletionsLabel },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_notify_cron_completions_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(R.string.settings_notify_cron_completions_desc),
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                )
+            }
+            Switch(
+                checked = notifyCronCompletions,
+                onCheckedChange = { enabled ->
+                    toggleWithNotificationPermission(enabled, onNotifyCronCompletionsChange)
+                },
+                modifier = Modifier.semantics { contentDescription = cronCompletionsLabel },
             )
         }
 

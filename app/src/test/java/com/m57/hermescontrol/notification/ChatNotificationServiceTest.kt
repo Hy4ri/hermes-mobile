@@ -189,6 +189,34 @@ class ChatNotificationServiceActiveListTest {
         assertNull(parseActiveSessionLookup(raw, ""))
         assertNull(parseActiveSessionLookup("not json", "rt1"))
     }
+
+    @Test
+    fun `parseActiveSessionLookup decodes session source and flags cron runs`() {
+        val raw =
+            """
+            {"sessions":[
+                {"id":"rt-cron","session_key":"stored-cron","title":"Sentinel","source":"cron","status":"idle"},
+                {"id":"rt-cron-case","session_key":"stored-cron-2","source":" CRON ","status":"idle"},
+                {"id":"rt-web","session_key":"stored-web","title":"Chat","source":"web","status":"idle"},
+                {"id":"rt-legacy","session_key":"stored-legacy","status":"idle"}
+            ]}
+            """.trimIndent()
+
+        val cron = parseActiveSessionLookup(raw, "rt-cron")
+        assertEquals("cron", cron?.source)
+        assertTrue(cron?.isCron == true)
+
+        val cronCase = parseActiveSessionLookup(raw, "rt-cron-case")
+        assertTrue(cronCase?.isCron == true)
+
+        val web = parseActiveSessionLookup(raw, "rt-web")
+        assertEquals("web", web?.source)
+        assertFalse(web?.isCron == true)
+
+        val legacy = parseActiveSessionLookup(raw, "rt-legacy")
+        assertNull(legacy?.source)
+        assertFalse(legacy?.isCron == true)
+    }
 }
 
 class MessageCompleteRouteTest {

@@ -288,6 +288,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns null
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -322,6 +323,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns null
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -355,6 +357,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns "some-token"
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -389,6 +392,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns "some-token"
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns false
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -404,6 +408,39 @@ class BackgroundConnectionControllerTest {
             assertFalse(decision.shouldHoldService)
             assertFalse(decision.shouldHoldPersistentLease)
             assertEquals(BackgroundNotificationState.None, decision.notificationState)
+        } finally {
+            unmockkObject(AuthManager)
+            unmockkObject(ChatNotificationService)
+            unmockkObject(HermesWsClient)
+            unmockkObject(NetworkMonitor)
+        }
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenOnlyCronCompletionsEnabled_policyHoldsService() {
+        mockkObject(AuthManager)
+        mockkObject(ChatNotificationService)
+        mockkObject(HermesWsClient)
+        mockkObject(NetworkMonitor)
+        try {
+            every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
+            every { AuthManager.isGatedMode() } returns false
+            every { AuthManager.getToken() } returns "some-token"
+            every { AuthManager.isKeepConnectedInBackground() } returns false
+            every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns true
+            every { AuthManager.isAutoReconnect() } returns true
+            every { ChatNotificationService.isAppInForeground() } returns false
+            every { HermesWsClient.pendingReply } returns false
+            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
+            every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
+
+            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            assertTrue(snapshot.notifyCompletionsOptIn)
+
+            val decision = BackgroundConnectionPolicy.evaluate(snapshot)
+            assertTrue(decision.shouldHoldService)
+            assertTrue(decision.shouldHoldPersistentLease)
         } finally {
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)

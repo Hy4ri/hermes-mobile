@@ -122,7 +122,7 @@ internal fun startCronBackgroundAlerts(
                 canMonitor = {
                     AuthManager.currentDataScope() == owner &&
                         !ChatNotificationService.isAppInForeground() &&
-                        AuthManager.isNotifySessionCompletions() &&
+                        AuthManager.isNotifyCronCompletions() &&
                         ProfileLock.allows(CronJobsScreen)
                 },
                 isConnected = { HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED },

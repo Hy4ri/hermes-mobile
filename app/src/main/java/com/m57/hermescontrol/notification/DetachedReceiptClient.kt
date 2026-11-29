@@ -11,14 +11,16 @@ import com.m57.hermescontrol.data.tunnel.SshTunnelStore
 import com.m57.hermescontrol.data.tunnel.tunnelOriginOf
 import com.m57.hermescontrol.data.ws.JsonRpcRequest
 import com.m57.hermescontrol.data.ws.JsonRpcResponse
-import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.PromptReceiptParams
 import com.m57.hermescontrol.data.ws.contract.PromptReceiptResult
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import okhttp3.Authenticator
 import okhttp3.CookieJar
 import okhttp3.OkHttpClient
@@ -170,18 +172,10 @@ internal class DetachedReceiptClient(
     ): PromptReceiptResult? {
         if (sessionId.isBlank() || admissionId.isBlank()) return null
         val requestId = UUID.randomUUID().toString()
-        val payload =
-            OkHttpProvider.json.encodeToString(
-                JsonRpcRequest(
-                    id = requestId,
-                    method = WsMethods.PROMPT_RECEIPT,
-                    params =
-                        mapOf(
-                            "session_id" to JsonPrimitive(sessionId),
-                            "admission_id" to JsonPrimitive(admissionId),
-                        ),
-                ),
-            )
+        val method = RpcMethods.PROMPT_RECEIPT
+        val json = OkHttpProvider.json
+        val params = json.encodeToJsonElement(method.params, PromptReceiptParams(sessionId, admissionId)).jsonObject
+        val payload = json.encodeToString(JsonRpcRequest(id = requestId, method = method.name, params = params))
 
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { continuation ->
@@ -230,10 +224,7 @@ internal class DetachedReceiptClient(
                             }
                             val receipt =
                                 try {
-                                    OkHttpProvider.json.decodeFromJsonElement(
-                                        PromptReceiptResult.serializer(),
-                                        decoded.result,
-                                    )
+                                    json.decodeFromJsonElement(method.result, decoded.result)
                                 } catch (_: Exception) {
                                     finish(webSocket, null)
                                     return

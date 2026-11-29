@@ -247,8 +247,10 @@ fun MainNavigation(sessionId: String? = null) {
 
     val pendingCronNotification = NavigationController.pendingCronNotification
     LaunchedEffect(pendingCronNotification, hasToken) {
-        if (pendingCronNotification && hasToken) {
-            NavigationController.navigateTo(CronJobsScreen)
+        if (pendingCronNotification != null && hasToken) {
+            if (pendingCronNotification.target?.applySelection() != false) {
+                NavigationController.navigateTo(CronJobsScreen)
+            }
             NavigationController.consumeCronNotification()
         }
     }

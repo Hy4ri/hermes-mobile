@@ -45,6 +45,13 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity
+            android:name=".notification.CronGatewayNotificationActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- Incoming share target (#1601): trampolines into MainActivity's task. -->
         <activity
             android:name=".share.ShareTargetActivity"

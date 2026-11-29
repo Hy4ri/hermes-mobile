@@ -127,7 +127,20 @@ internal fun startCronBackgroundAlerts(
                 },
                 isConnected = { HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED },
                 loadJobs = { loadCronJobs(owner) },
-                notify = { postCronAlert(context, owner, it) },
+                notify = {
+                    val label =
+                        if (AuthManager.isNotifyCronAcrossConnections()) {
+                            AuthManager
+                                .getConnectionProfiles()
+                                .firstOrNull { profile ->
+                                    profile.id == owner.connectionProfileId &&
+                                        profile.baseUrl?.trimEnd('/') == owner.baseUrl.trimEnd('/')
+                                }?.name
+                        } else {
+                            null
+                        }
+                    postCronAlert(context, owner, it, label)
+                },
             )
         }
     }
@@ -167,17 +180,26 @@ private suspend fun loadCronJobs(owner: DataScope): List<CronJob>? {
     }
 }
 
-private fun postCronAlert(
+internal fun postCronAlert(
     context: Context,
     owner: DataScope,
     alert: CronRunAlert,
+    gatewayLabel: String? = null,
 ) {
     if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     val openCron =
-        Intent(context, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_OPEN_CRON_FROM_NOTIFICATION
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (gatewayLabel == null) {
+            Intent(context, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_OPEN_CRON_FROM_NOTIFICATION
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        } else {
+            CronGatewayTarget(
+                owner.connectionProfileId,
+                owner.baseUrl,
+                owner.activeProfileId,
+            ).notificationIntent(context)
         }
     val openIntent =
         PendingIntent.getActivity(context, 0, openCron, PendingIntent.FLAG_IMMUTABLE)
@@ -199,6 +221,7 @@ private fun postCronAlert(
                     .first()
                     .take(120),
             ).setContentText(body)
+            .setSubText(gatewayLabel?.lineSequence()?.firstOrNull()?.take(80))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)

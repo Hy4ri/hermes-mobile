@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 
-@Preview(name = "Light", widthDp = 360, heightDp = 760)
-@Preview(name = "Dark", widthDp = 360, heightDp = 760, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Narrow large text", widthDp = 320, heightDp = 960, fontScale = 1.5f)
-@Preview(name = "Narrow Arabic large text", widthDp = 320, heightDp = 960, fontScale = 1.5f, locale = "ar")
+@Preview(name = "Light", widthDp = 360, heightDp = 900)
+@Preview(name = "Dark", widthDp = 360, heightDp = 900, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Narrow large text", widthDp = 320, heightDp = 1200, fontScale = 1.5f)
+@Preview(name = "Narrow Arabic large text", widthDp = 320, heightDp = 1200, fontScale = 1.5f, locale = "ar")
 @Composable
 private fun BehaviorSectionPreview() {
     HermesControlTheme {
@@ -29,8 +29,10 @@ private fun BehaviorSectionPreview() {
                     onKeepConnectedInBackgroundChange = {},
                     notifySessionCompletions = true,
                     onNotifySessionCompletionsChange = {},
-                    notifyCronCompletions = false,
+                    notifyCronCompletions = true,
                     onNotifyCronCompletionsChange = {},
+                    notifyCronAcrossConnections = false,
+                    onNotifyCronAcrossConnectionsChange = {},
                     notifyKanbanAlerts = true,
                     onNotifyKanbanAlertsChange = {},
                     restoreLastSession = false,

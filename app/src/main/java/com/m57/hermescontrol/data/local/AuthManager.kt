@@ -942,6 +942,12 @@ object AuthManager {
         serverStore.update { it.copy(notifySessionCompletions = enabled) }
     }
 
+    fun isNotifyCronAcrossConnections(): Boolean = serverStore.getLatestState().notifyCronAcrossConnections
+
+    fun setNotifyCronAcrossConnections(enabled: Boolean) {
+        serverStore.update { it.copy(notifyCronAcrossConnections = enabled) }
+    }
+
     fun isNotifyCronCompletions(): Boolean = serverStore.getLatestState().notifyCronCompletions
 
     fun setNotifyCronCompletions(enabled: Boolean) {

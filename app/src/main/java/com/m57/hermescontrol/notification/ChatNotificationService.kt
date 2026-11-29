@@ -34,12 +34,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.serializer
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class MessageCompleteNotificationPlan(
     val text: String,
@@ -211,7 +212,8 @@ class ChatNotificationService : Service() {
         /** Session-complete notifications: one fixed id, tagged per stored session. */
         private const val SESSION_COMPLETE_NOTIFICATION_ID = 10_000
 
-        private val isAppInForeground = AtomicBoolean(false)
+        private val foregroundState = MutableStateFlow(false)
+        internal val appForeground = foregroundState.asStateFlow()
         internal val lifecycle = ForegroundServiceLifecycle()
 
         /**
@@ -224,7 +226,7 @@ class ChatNotificationService : Service() {
         internal var activeServiceInstance: ChatNotificationService? = null
 
         fun setAppForeground(foreground: Boolean) {
-            isAppInForeground.set(foreground)
+            foregroundState.value = foreground
         }
 
         /** The chat shows open requests itself, so retire their shade alerts on return. */
@@ -232,7 +234,7 @@ class ChatNotificationService : Service() {
             RequestNoticeCoordinator.notices.clearOpen().forEach { RequestNotifications.cancel(context, it.key) }
         }
 
-        fun isAppInForeground(): Boolean = isAppInForeground.get()
+        fun isAppInForeground(): Boolean = foregroundState.value
 
         fun updateForegroundNotification(state: BackgroundNotificationState) {
             activeServiceInstance?.updateNotification(state)
@@ -252,17 +254,18 @@ class ChatNotificationService : Service() {
         startStatusCollection()
         kanbanAlertMonitor.start(serviceScope)
         startCronBackgroundAlerts(this, serviceScope)
+        startOtherGatewayCronAlerts(this, serviceScope)
     }
 
     private fun startEventCollection() {
         eventCollector =
             serviceScope.launch {
                 HermesWsClient.events.collect { event ->
-                    if (!isAppInForeground.get()) {
+                    if (!foregroundState.value) {
                         val generation = lifecycle.generation
                         launch {
                             delay(500)
-                            if (!isAppInForeground.get()) {
+                            if (!foregroundState.value) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
                                         when (
@@ -723,14 +726,14 @@ class ChatNotificationService : Service() {
             serviceScope.launch {
                 launch {
                     NetworkMonitor.networkChanges.collect {
-                        if (!isAppInForeground.get()) {
+                        if (!foregroundState.value) {
                             BackgroundConnectionController.default.reconcileState()
                         }
                     }
                 }
                 launch {
                     HermesWsClient.connectionStatus.collect {
-                        if (!isAppInForeground.get()) {
+                        if (!foregroundState.value) {
                             BackgroundConnectionController.default.reconcileState()
                         }
                     }
@@ -739,7 +742,7 @@ class ChatNotificationService : Service() {
     }
 
     internal fun updateNotification(state: BackgroundNotificationState) {
-        if (isAppInForeground.get()) return
+        if (foregroundState.value) return
         val text = resolveNotificationText(state)
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         manager.notify(NOTIFICATION_ID, buildForegroundNotification(text))

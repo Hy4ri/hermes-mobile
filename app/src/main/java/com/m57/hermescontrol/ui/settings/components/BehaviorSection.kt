@@ -43,6 +43,8 @@ internal fun BehaviorSection(
     onNotifySessionCompletionsChange: (Boolean) -> Unit,
     notifyCronCompletions: Boolean,
     onNotifyCronCompletionsChange: (Boolean) -> Unit,
+    notifyCronAcrossConnections: Boolean,
+    onNotifyCronAcrossConnectionsChange: (Boolean) -> Unit,
     notifyKanbanAlerts: Boolean,
     onNotifyKanbanAlertsChange: (Boolean) -> Unit,
     restoreLastSession: Boolean,
@@ -223,6 +225,32 @@ internal fun BehaviorSection(
                 },
                 modifier = Modifier.semantics { contentDescription = cronCompletionsLabel },
             )
+        }
+
+        if (notifyCronCompletions) {
+            Spacer(modifier = Modifier.height(12.dp))
+            val acrossConnectionsLabel = stringResource(R.string.settings_notify_cron_across_connections_title)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(acrossConnectionsLabel, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        text = stringResource(R.string.settings_notify_cron_across_connections_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = notifyCronAcrossConnections,
+                    onCheckedChange = { enabled ->
+                        toggleWithNotificationPermission(enabled, onNotifyCronAcrossConnectionsChange)
+                    },
+                    modifier = Modifier.semantics { contentDescription = acrossConnectionsLabel },
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

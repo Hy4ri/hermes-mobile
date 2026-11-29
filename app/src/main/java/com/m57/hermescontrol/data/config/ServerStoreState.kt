@@ -41,6 +41,7 @@ data class ServerStoreState(
     // Independent opt-in (default off) so frequent sentinel jobs do not spam
     // session-completion alerts. Also implies the keep-connected lease.
     val notifyCronCompletions: Boolean = false,
+    val notifyCronAcrossConnections: Boolean = false,
     val notifyKanbanAlerts: Boolean = true,
     // Opt-in update channel: when true the in-app update check also considers
     // pre-release release-candidate GitHub releases, not just stable ones.

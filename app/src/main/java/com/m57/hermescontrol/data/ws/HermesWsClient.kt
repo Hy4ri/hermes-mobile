@@ -9,6 +9,8 @@ import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.contract.ClientCapabilitiesParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.notification.DetachedReplyAdmissions
+import com.m57.hermescontrol.notification.ReplyAdmissionKey
 import com.m57.hermescontrol.profilelock.ProfileLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -63,8 +65,32 @@ object HermesWsClient {
     val events: SharedFlow<WsEvent> = parsedEvents.asSharedFlow()
 
     private fun emitParsed(event: WsEvent) {
-        parsedEvents.tryEmit(event)
+        val enriched =
+            if (event is WsEvent.MessageComplete && !event.paused &&
+                event.admissionId != null && event.sessionId != null
+            ) {
+                val owner = AuthManager.currentDataScope()
+                if (owner != null) {
+                    val key = ReplyAdmissionKey(owner, event.sessionId, event.admissionId)
+                    DetachedReplyAdmissions.process.primarySettled(key)
+                    event.copy(admissionOwner = owner)
+                } else {
+                    event
+                }
+            } else {
+                event
+            }
+        parsedEvents.tryEmit(enriched)
     }
+
+    private fun detachedAdmissionOwner() =
+        if (AuthManager.initializationState.value == AuthManager.InitializationState.Ready &&
+            AuthManager.isNotifySessionCompletions() && !ProfileLock.isLocked
+        ) {
+            AuthManager.currentDataScope()
+        } else {
+            null
+        }
 
     private val connectionHealth =
         ConnectionHealth(
@@ -120,6 +146,8 @@ object HermesWsClient {
             decorateParams = { method, params -> WsProfileParams.decorate(method, params) },
             createSourceHost = { AuthManager.baseUrlFlow.value },
             logQuietRefusal = { Log.i(TAG, "client hello/activity refused: $it") },
+            detachedAdmissions = DetachedReplyAdmissions.process,
+            detachedAdmissionOwner = ::detachedAdmissionOwner,
         )
 
     private val transport: WsTransport =

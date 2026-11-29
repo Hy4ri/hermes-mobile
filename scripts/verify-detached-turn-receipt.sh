@@ -54,7 +54,10 @@ async def submit(ws, home, request_id, text):
     sid = created["result"]["session_id"]
     accepted = await rpc(ws, "prompt.submit", session_id=sid, submission_id=request_id, text=text)
     assert "result" in accepted, accepted
-    return {"session_id": sid, "admission_id": accepted["result"]["admission_id"], "include_result": True}
+    ack = accepted["result"]
+    assert ack["status"] in ("queued", "started"), ack
+    assert ack["ref"]["session_id"] == sid, ack
+    return {"session_id": sid, "admission_id": ack["admission_id"], "include_result": True}
 
 
 async def read_receipt(ws, target):

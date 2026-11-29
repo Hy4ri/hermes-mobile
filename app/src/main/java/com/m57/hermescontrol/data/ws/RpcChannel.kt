@@ -1,8 +1,10 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
 import com.m57.hermescontrol.data.ws.contract.GUI_CREATE_SOURCE
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
+import com.m57.hermescontrol.notification.DetachedReplyAdmissions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +51,8 @@ internal class RpcChannel(
     private val decorateParams: (String, Map<String, Any>) -> Map<String, Any> = { _, p -> p },
     private val createSourceHost: () -> String = { "" },
     private val logQuietRefusal: (String) -> Unit = {},
+    private val detachedAdmissions: DetachedReplyAdmissions? = null,
+    private val detachedAdmissionOwner: () -> DataScope? = { null },
 ) {
     /** A single in-flight [request] awaiting its RPC result/error. */
     private data class PendingCall(
@@ -97,6 +101,7 @@ internal class RpcChannel(
     }
 
     fun clearCapabilityRequests() {
+        detachedAdmissions?.forgetRequests()
         capabilityRequestIds.clear()
         quietRequestIds.clear()
         _clientActivity.value = false
@@ -165,6 +170,13 @@ internal class RpcChannel(
                 method = wire,
                 params = decorated.mapValues { it.value.toJsonElement() },
             )
+        if (sessionAuthority && method == WsMethods.PROMPT_SUBMIT &&
+            (request.params["queued"] as? JsonPrimitive)?.booleanOrNull != true
+        ) {
+            val owner = detachedAdmissionOwner()
+            val sessionId = request.params["session_id"].eventStringOrNull()
+            if (owner != null && !sessionId.isNullOrBlank()) detachedAdmissions?.sent(id, owner, sessionId)
+        }
         if (wire == WsMethods.SESSION_MUTATE && method != wire) mutations.track(id, JsonObject(request.params))
         if (method != WsMethods.SESSION_CREATE || request.source() != DESKTOP_SESSION_SOURCE) return request
         val host = createSourceHost()
@@ -528,6 +540,15 @@ internal class RpcChannel(
                 val rpcId = rpc.id
                 if (sessionAuthority && rpcId != null && rpc.result is JsonObject) {
                     val result = rpc.result
+                    if (result["admission_id"] != null && result["ref"] is JsonObject) {
+                        detachedAdmissions?.acknowledge(
+                            rpcId,
+                            detachedAdmissionOwner(),
+                            (result["ref"] as? JsonObject)?.get("session_id").eventStringOrNull(),
+                            result["admission_id"].eventStringOrNull(),
+                            result["status"].eventStringOrNull(),
+                        )
+                    }
                     val sessionId = result["session_id"].eventStringOrNull()
                     if (!sessionId.isNullOrBlank()) {
                         mutations.adoptEvent("session.updated", sessionId, result)
@@ -598,6 +619,7 @@ internal class RpcChannel(
             }
 
             is WsEvent.RpcError -> {
+                detachedAdmissions?.forgetRequest(event.id)
                 if (retryCreateWithGuiSource(event)) return
                 onError(event.id)
                 if (pendingCalls[event.id]?.suppressErrorEvent == true) {

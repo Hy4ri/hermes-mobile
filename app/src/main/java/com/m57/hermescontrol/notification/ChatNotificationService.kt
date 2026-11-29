@@ -268,6 +268,19 @@ class ChatNotificationService : Service() {
                             if (!foregroundState.value) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
+                                        val owner = event.admissionOwner
+                                        val sessionId = event.sessionId
+                                        val admissionId = event.admissionId
+                                        if (owner != null && sessionId != null && admissionId != null &&
+                                            (
+                                                owner != AuthManager.currentDataScope() ||
+                                                    DetachedReplyAdmissions.process.alreadyAlerted(
+                                                        ReplyAdmissionKey(owner, sessionId, admissionId),
+                                                    )
+                                            )
+                                        ) {
+                                            return@launch
+                                        }
                                         when (
                                             val route =
                                                 messageCompleteRoute(
@@ -672,18 +685,9 @@ class ChatNotificationService : Service() {
                     description = getString(R.string.notif_channel_service_desc)
                 }
 
-            val chatChannel =
-                NotificationChannel(
-                    CHAT_CHANNEL_ID,
-                    getString(R.string.notif_channel_chat_name),
-                    NotificationManager.IMPORTANCE_HIGH,
-                ).apply {
-                    description = getString(R.string.notif_channel_chat_desc)
-                }
-
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(serviceChannel)
-            manager.createNotificationChannel(chatChannel)
+            ensureChatNotificationChannel(this, manager)
         }
     }
 

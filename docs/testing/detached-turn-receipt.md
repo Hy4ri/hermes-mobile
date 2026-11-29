@@ -19,3 +19,12 @@ This is backend verification, not an Android lifecycle, push-notification, or de
 - Keep the watch bounded and cancel it on return to the source, auth revocation, endpoint/profile changes or timeout. The watcher only reads the receipt. A terminal failure is not a successful reply; an unknown or unsupported receipt is not a completion.
 - Deduplicate the primary event and the watcher by admission. A detached alert must select its recorded gateway and agent before opening the stored chat, and must not expose inline reply against the selected singleton.
 - Verify on Android with two independently configured gateways: start A, switch to B while A is blocked, complete a B turn, release A, and verify exactly one A-labeled alert whose tap opens A's chat. Also verify the existing selected-gateway reply flow with no switch.
+
+## Android verification
+
+Enable **Settings → Behavior → Notify when a session completes**. Use two signed-in, independently configured gateways on a build with the session-authority protocol. The watch is in-memory only and covers the default agent on a directly reachable gateway. It expires after 30 minutes, stops reading if you return to the source gateway, and does not fetch the response body. Legacy gateways, named agents, and inactive SSH tunnels are not watched.
+
+1. On A, start a reply that takes more than a few seconds. Switch to B after A has accepted the message.
+2. Complete a reply on B. Leave B selected until A finishes.
+3. Verify exactly one A-labeled notification, with no inline reply button. Tapping it must switch to A and reopen A's original conversation.
+4. Repeat with the app backgrounded on B. Then repeat while switching back to A before its reply lands: A's existing chat behavior should take over without a second notification. Verify that turning off session-completion alerts suppresses the detached alert.

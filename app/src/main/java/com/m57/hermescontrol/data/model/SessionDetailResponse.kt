@@ -32,4 +32,7 @@ data class SessionDetailResponse(
     val cache_write_tokens: Long? = null,
     val reasoning_tokens: Long? = null,
     val message_count: Int? = null,
+    val billing_provider: String? = null,
+    val estimated_cost_usd: Double? = null,
+    val actual_cost_usd: Double? = null,
 )

@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.ws.contract
 
+import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedApproveReceipt
 import com.m57.hermescontrol.data.ws.HostedCapabilitiesWire
@@ -154,6 +155,13 @@ object RpcMethods {
             WsMethods.SESSION_USAGE,
             SessionIdParams.serializer(),
             JsonElement.serializer(),
+        )
+
+    val SESSION_ACCOUNT_USAGE: RpcMethod<SessionIdParams, AccountUsageResponse> =
+        RpcMethod(
+            WsMethods.SESSION_ACCOUNT_USAGE,
+            SessionIdParams.serializer(),
+            AccountUsageResponse.serializer(),
         )
 
     val SESSION_WORKSPACE_MOVE: RpcMethod<SessionWorkspaceMoveParams, SessionWorkspaceMoveResult> =
@@ -715,6 +723,7 @@ object RpcMethods {
             SESSION_COMPRESS,
             SESSION_CONTEXT_BREAKDOWN,
             SESSION_USAGE,
+            SESSION_ACCOUNT_USAGE,
             SESSION_WORKSPACE_MOVE,
             SESSION_EXPORT,
             SESSION_ARCHIVE,

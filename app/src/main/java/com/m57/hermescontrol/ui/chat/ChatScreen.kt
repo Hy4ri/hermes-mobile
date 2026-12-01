@@ -16,6 +16,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,6 +128,7 @@ import com.m57.hermescontrol.ui.chat.components.PendingSendRecovery
 import com.m57.hermescontrol.ui.chat.components.ProjectBadge
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerChip
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerSheet
+import com.m57.hermescontrol.ui.chat.components.ProviderUsageChip
 import com.m57.hermescontrol.ui.chat.components.ReactionHeartsOverlay
 import com.m57.hermescontrol.ui.chat.components.ReloginDialog
 import com.m57.hermescontrol.ui.chat.components.ReplyErrorCard
@@ -1028,37 +1030,63 @@ fun ChatScreen(
             LaunchedEffect(state.isConnected, state.hasConversation) {
                 if (state.isConnected && !state.hasConversation) viewModel.loadStartableProjects()
             }
-            if (!state.hasConversation && !timelineState.isHistorical) {
-                ProjectPickerChip(
-                    projects = state.startableProjects,
-                    selected = state.stagedProject,
-                    onSelect = viewModel::selectStagedProject,
-                )
-            } else {
-                val sessionProject =
-                    remember(state.sessionProjectId, state.stagedProject, state.startableProjects) {
-                        state.startableProjects.firstOrNull { it.id == state.sessionProjectId }
-                            ?: state.stagedProject
+            LaunchedEffect(
+                state.isConnected,
+                state.isSessionReady,
+                state.isAgentTyping,
+                state.currentSessionId,
+                state.currentSessionModel,
+                state.sessionUsage,
+                timelineState.isHistorical,
+            ) {
+                if (state.isConnected && state.isSessionReady && !state.isAgentTyping && !timelineState.isHistorical) {
+                    viewModel.refreshAccountUsage()
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    if (!state.hasConversation && !timelineState.isHistorical) {
+                        ProjectPickerChip(
+                            projects = state.startableProjects,
+                            selected = state.stagedProject,
+                            onSelect = viewModel::selectStagedProject,
+                        )
+                    } else {
+                        val sessionProject =
+                            remember(state.sessionProjectId, state.stagedProject, state.startableProjects) {
+                                state.startableProjects.firstOrNull { it.id == state.sessionProjectId }
+                                    ?: state.stagedProject
+                            }
+                        var showMoveSheet by remember { mutableStateOf(false) }
+                        if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {
+                            ProjectBadge(
+                                project = sessionProject,
+                                onLongClick = { showMoveSheet = true },
+                            )
+                        } else {
+                            sessionProject?.let { ProjectBadge(it) }
+                        }
+                        if (showMoveSheet) {
+                            ProjectPickerSheet(
+                                title = stringResource(R.string.chat_project_move_title),
+                                projects = state.startableProjects,
+                                selected = sessionProject,
+                                allowDefault = false,
+                                onSelect = { it?.let(viewModel::moveSessionToProject) },
+                                onDismiss = { showMoveSheet = false },
+                            )
+                        }
                     }
-                var showMoveSheet by remember { mutableStateOf(false) }
-                if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {
-                    ProjectBadge(
-                        project = sessionProject,
-                        onLongClick = { showMoveSheet = true },
-                    )
-                } else {
-                    sessionProject?.let { ProjectBadge(it) }
                 }
-                if (showMoveSheet) {
-                    ProjectPickerSheet(
-                        title = stringResource(R.string.chat_project_move_title),
-                        projects = state.startableProjects,
-                        selected = sessionProject,
-                        allowDefault = false,
-                        onSelect = { it?.let(viewModel::moveSessionToProject) },
-                        onDismiss = { showMoveSheet = false },
-                    )
-                }
+                ProviderUsageChip(
+                    accountUsage = state.accountUsage,
+                    sessionUsage = state.sessionUsage,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
             }
 
             // Context-window meter (used / full) — sits above the composer so it

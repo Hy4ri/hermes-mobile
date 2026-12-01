@@ -223,6 +223,9 @@ object HermesWsClient {
     /** True once this connection's `client.capabilities` reply advertised `canonical_clarify_batch`. */
     val canonicalClarifyBatch: Boolean get() = rpcChannel.canonicalClarifyBatch
 
+    /** True once this connection's `gateway.ready` advertised a canonical session authority. */
+    val sessionAuthority: Boolean get() = rpcChannel.sessionAuthority
+
     @VisibleForTesting
     val isConnected: Boolean get() = transport.isConnected
 

@@ -10,6 +10,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.local.SlashUsageStore
+import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.ModelCapabilities
@@ -24,6 +25,7 @@ import com.m57.hermescontrol.data.model.SessionTimelineEntry
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
 import com.m57.hermescontrol.data.model.launchCwd
 import com.m57.hermescontrol.data.model.parseContextBreakdown
+import com.m57.hermescontrol.data.model.parseSlashUsageAccountUsage
 import com.m57.hermescontrol.data.model.parseUsageSnapshot
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.model.startable
@@ -120,17 +122,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "ChatViewModel"
 private const val MESSAGE_PAGE_SIZE = 150
 private const val TIMELINE_PAGE_SIZE = 500
 private const val HISTORY_WINDOW_SIZE = 120
 private const val MAX_PENDING_RECEIPT_LOOKUPS = 8
+private const val ACCOUNT_USAGE_REFRESH_MS = 30_000L
 private const val VOICE_NOTE_OFFLINE_MESSAGE = "Voice note not sent — not connected"
 private const val VOICE_NOTE_EMPTY_MESSAGE = "No speech detected in the voice note"
 private const val VOICE_NOTE_FAILED_MESSAGE = "Voice note transcription failed"
@@ -321,6 +326,8 @@ data class ChatUiState(
     val latestTps: Double? = null,
     /** Latest cumulative backend usage snapshot for the current session. */
     val sessionUsage: UsageSnapshotResponse? = null,
+    /** Provider account blocks for the current session route, when the gateway/provider supports them. */
+    val accountUsage: AccountUsageResponse? = null,
     // Attachment state
     val pendingAttachments: List<Attachment> = emptyList(),
     /** One-shot composer recovery after an attachment is rejected before send. */
@@ -971,6 +978,10 @@ class ChatViewModel(
     }
 
     private val wsClient = HermesWsClient
+    private var accountUsageJob: Job? = null
+    private var accountUsageLastFetchKey: String? = null
+    private var accountUsageLastFetchMs: Long = 0L
+    private val accountUsageRequestSequence = AtomicLong(0L)
 
     // ── Session persistence ──────────────────────────────────────────────
     private val repo: ChatPersistenceRepository = repo
@@ -2445,6 +2456,7 @@ class ChatViewModel(
                 // A reply with `authority_epoch` comes from the session authority, which already saved the session.
                 createdSessionPersisted = resultMap.containsKey("authority_epoch")
                 sessionGoneRecoveryInFlight = false
+                cancelAccountUsageRefresh()
                 _uiState.update {
                     it.copy(
                         currentSessionId = storageId,
@@ -2459,6 +2471,7 @@ class ChatViewModel(
                         contextDetailError = null,
                         compressionCount = null,
                         sessionUsage = null,
+                        accountUsage = null,
                         isCompressing = false,
                         compressionStatus = null,
                     )
@@ -7324,6 +7337,7 @@ class ChatViewModel(
         contextDetailJob?.cancel()
         contextDetailJob = null
         contextDetailOwner = null
+        cancelAccountUsageRefresh()
         lastConfirmedSessionModel = null
         modelSwitchDelegate.reset()
         resumedGeneration = -1L
@@ -7403,6 +7417,7 @@ class ChatViewModel(
                 contextDetailError = null,
                 compressionCount = null,
                 sessionUsage = null,
+                accountUsage = null,
                 // #1433: compaction state belongs to the session being left.
                 isCompressing = false,
                 compressionStatus = null,
@@ -7961,6 +7976,177 @@ class ChatViewModel(
         if (currentModel.equals(rpcModel, ignoreCase = true)) return true
         return currentModel.contains('/') &&
             currentModel.substringAfter('/').equals(rpcModel, ignoreCase = true)
+    }
+
+    private data class AccountUsageDetail(
+        val costUsd: Double?,
+        val costStatus: String?,
+        val provider: String?,
+    )
+
+    private suspend fun fetchAccountUsage(runtimeId: String): AccountUsageResponse? {
+        if (wsClient.sessionAuthority) {
+            try {
+                return wsClient.call(
+                    RpcMethods.SESSION_ACCOUNT_USAGE,
+                    SessionIdParams(runtimeId),
+                    suppressErrorEvent = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HermesWsClient.HermesRpcException) {
+                if (e.code != -32601) {
+                    Log.d(TAG, "account usage: session.account_usage failed (code=${e.code})")
+                    return null
+                }
+                Log.d(TAG, "account usage: session.account_usage unsupported (-32601), falling back to slash.exec")
+            } catch (e: Exception) {
+                Log.d(TAG, "account usage: session.account_usage failed: ${e.message}")
+                return null
+            }
+        }
+        return try {
+            val result =
+                wsClient.call(
+                    RpcMethods.SLASH_EXEC,
+                    SlashExecParams(sessionId = runtimeId, command = "usage"),
+                    suppressErrorEvent = true,
+                )
+            val output = (result as? JsonObject)?.get("output")?.jsonPrimitive?.contentOrNull
+            if (output == null) {
+                Log.d(TAG, "account usage: slash.exec /usage returned no output")
+                return null
+            }
+            parseSlashUsageAccountUsage(output) ?: run {
+                Log.d(TAG, "account usage: slash.exec /usage had no account block for active route")
+                AccountUsageResponse()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.d(TAG, "account usage: slash.exec /usage failed: ${e.message}")
+            null
+        }
+    }
+
+    fun refreshAccountUsage() {
+        val state = _uiState.value
+        val sessionId = state.currentSessionId ?: return
+        val runtimeId = runtimeSessionId ?: return
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !state.isSessionReady ||
+            state.isAgentTyping
+        ) {
+            return
+        }
+
+        val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val profile = scope?.activeProfileId ?: AuthManager.activeProfileId.value
+        val capturedGeneration = sessionGeneration
+        val key =
+            listOf(
+                scope?.toString().orEmpty(),
+                sessionId,
+                runtimeId,
+                capturedGeneration.toString(),
+                state.currentSessionModel.orEmpty(),
+                state.sessionUsage
+                    ?.apiCalls
+                    ?.toString()
+                    .orEmpty(),
+            ).joinToString("\u001f")
+        val now = System.currentTimeMillis()
+        if (key == accountUsageLastFetchKey && now - accountUsageLastFetchMs < ACCOUNT_USAGE_REFRESH_MS) return
+
+        accountUsageLastFetchKey = key
+        accountUsageLastFetchMs = now
+        accountUsageJob?.cancel()
+        val requestSequence = accountUsageRequestSequence.incrementAndGet()
+        accountUsageJob =
+            viewModelScope.launch(ioDispatcher) {
+                val accountDeferred = async { fetchAccountUsage(runtimeId) }
+                val detailDeferred =
+                    async {
+                        try {
+                            when (
+                                val detailResult =
+                                    safeApiRead {
+                                        ApiClient.hermesApi.getSessionDetail(
+                                            sessionId,
+                                            profile,
+                                        )
+                                    }
+                            ) {
+                                is NetworkResult.Success -> {
+                                    val detail = detailResult.data
+                                    val actual = detail.actual_cost_usd?.takeIf { it.isFinite() && it >= 0.0 }
+                                    val estimated = detail.estimated_cost_usd?.takeIf { it.isFinite() && it > 0.0 }
+                                    val (costUsd, costStatus) =
+                                        when {
+                                            actual != null -> actual to "actual"
+                                            estimated != null -> estimated to "estimated"
+                                            else -> null to null
+                                        }
+                                    val provider = detail.billing_provider?.trim()?.takeIf { it.isNotBlank() }
+                                    if (costUsd != null || provider != null) {
+                                        AccountUsageDetail(
+                                            costUsd = costUsd,
+                                            costStatus = costStatus,
+                                            provider = provider,
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                }
+
+                                is NetworkResult.Failure -> {
+                                    null
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                val accountResult = accountDeferred.await()
+                val detailInfo = detailDeferred.await()
+                if (accountResult == null && detailInfo == null) return@launch
+                _uiState.update { current ->
+                    if (
+                        requestSequence != accountUsageRequestSequence.get() ||
+                        current.currentSessionId != sessionId ||
+                        runtimeSessionId != runtimeId ||
+                        sessionGeneration != capturedGeneration ||
+                        runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
+                    ) {
+                        current
+                    } else {
+                        val updatedUsage =
+                            if (detailInfo != null) {
+                                val base = current.sessionUsage ?: UsageSnapshotResponse()
+                                base.copy(
+                                    provider = detailInfo.provider ?: base.provider,
+                                    costUsd = detailInfo.costUsd ?: base.costUsd,
+                                    costStatus = detailInfo.costStatus ?: base.costStatus,
+                                )
+                            } else {
+                                current.sessionUsage
+                            }
+                        current.copy(
+                            accountUsage = accountResult ?: current.accountUsage,
+                            sessionUsage = updatedUsage,
+                        )
+                    }
+                }
+            }
+    }
+
+    private fun cancelAccountUsageRefresh() {
+        accountUsageJob?.cancel()
+        accountUsageJob = null
+        accountUsageLastFetchKey = null
+        accountUsageLastFetchMs = 0L
+        accountUsageRequestSequence.incrementAndGet()
     }
 
     /**

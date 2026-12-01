@@ -322,6 +322,7 @@ class GatewayRouteContractTest {
                     "member_id and execution_generation come from the task, which always carries both",
                 "prompt.cancel|legacy" to "canonical-only method; the app never calls it",
                 "prompt.receipt|legacy" to "canonical-only method; the app never calls it",
+                "session.account_usage|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
                 "session.export|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
             )
     }

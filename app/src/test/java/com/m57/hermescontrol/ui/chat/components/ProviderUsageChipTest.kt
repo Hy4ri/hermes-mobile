@@ -66,7 +66,53 @@ class ProviderUsageChipTest {
                 lines = listOf("Provider: openai-codex (Plus)", "Credits balance: $12.50"),
             )
 
-        assertEquals("openai-codex $12.50", providerUsageChipText(accountUsage, null))
+        assertEquals("Codex $12.50", providerUsageChipText(accountUsage, null))
+    }
+
+    @Test
+    fun `openai codex rate limit windows render compact remaining percentages`() {
+        val accountUsage =
+            AccountUsageResponse(
+                lines =
+                    listOf(
+                        "📈 Codex Account Usage",
+                        "Provider: openai-codex (Plus)",
+                        "5-hour: 88% remaining (12% used) • resets in 3h",
+                        "Weekly: 96% remaining (4% used) • resets Dec 7",
+                    ),
+            )
+
+        assertEquals("Codex 5h 88% · 7d 96%", providerUsageChipText(accountUsage, null))
+    }
+
+    @Test
+    fun `anthropic oauth usage windows render compact remaining percentages`() {
+        val accountUsage =
+            AccountUsageResponse(
+                lines =
+                    listOf(
+                        "📈 Claude Account Usage",
+                        "Provider: anthropic",
+                        "Current session: 85% remaining (15% used) • resets in 2h",
+                        "Current week: 92% remaining (8% used) • resets Dec 8",
+                    ),
+            )
+
+        assertEquals("Claude 5h 85% · 7d 92%", providerUsageChipText(accountUsage, null))
+    }
+
+    @Test
+    fun `usage window bar lines with percent used render remaining percentage`() {
+        val accountUsage =
+            AccountUsageResponse(
+                lines =
+                    listOf(
+                        "Provider: openai-codex",
+                        "5-hour  ████░░░░  25% used  ·  resets in 4h",
+                    ),
+            )
+
+        assertEquals("Codex 5h 75%", providerUsageChipText(accountUsage, null))
     }
 
     @Test

@@ -46,14 +46,32 @@ class ProviderUsageChipTest {
     }
 
     @Test
-    fun `unsupported providers render nothing`() {
-        assertNull(providerUsageChipText(AccountUsageResponse(), UsageSnapshotResponse(costUsd = 1.0)))
-        assertNull(
+    fun `balance renders without session spend when cost is missing or unknown`() {
+        val accountUsage = AccountUsageResponse(lines = listOf("Provider: openrouter", "Credits balance: $6.43"))
+
+        assertEquals("OR $6.43", providerUsageChipText(accountUsage, null))
+        assertEquals(
+            "OR $6.43",
             providerUsageChipText(
-                AccountUsageResponse(lines = listOf("Provider: openrouter", "Credits balance: $6.43")),
+                accountUsage,
                 UsageSnapshotResponse(provider = "openrouter", costUsd = 1.0, costStatus = "unknown"),
             ),
         )
+    }
+
+    @Test
+    fun `provider line with plan suffix parses provider name`() {
+        val accountUsage =
+            AccountUsageResponse(
+                lines = listOf("Provider: openai-codex (Plus)", "Credits balance: $12.50"),
+            )
+
+        assertEquals("openai-codex $12.50", providerUsageChipText(accountUsage, null))
+    }
+
+    @Test
+    fun `unsupported providers render nothing`() {
+        assertNull(providerUsageChipText(AccountUsageResponse(), UsageSnapshotResponse(costUsd = 1.0)))
     }
 
     @Test

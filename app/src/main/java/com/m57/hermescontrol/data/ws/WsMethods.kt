@@ -309,6 +309,7 @@ object WsMethods {
             SESSION_CONTEXT_BREAKDOWN,
             SESSION_USAGE,
             SESSION_STATS,
+            SESSION_ACCOUNT_USAGE,
             SESSION_MUTATE,
             SESSION_ACTIVE_LIST,
             PROMPT_SUBMIT,

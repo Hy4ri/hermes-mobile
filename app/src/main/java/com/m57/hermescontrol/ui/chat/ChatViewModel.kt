@@ -7983,6 +7983,7 @@ class ChatViewModel(
         if (!state.isConnected || !state.isSessionReady || state.isAgentTyping) return
 
         val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val profile = scope?.activeProfileId ?: AuthManager.activeProfileId.value
         val capturedGeneration = sessionGeneration
         val key =
             listOf(
@@ -7990,6 +7991,10 @@ class ChatViewModel(
                 sessionId,
                 runtimeId,
                 capturedGeneration.toString(),
+                state.sessionUsage
+                    ?.apiCalls
+                    ?.toString()
+                    .orEmpty(),
             ).joinToString("\u001f")
         val now = System.currentTimeMillis()
         if (key == accountUsageLastFetchKey && now - accountUsageLastFetchMs < ACCOUNT_USAGE_REFRESH_MS) return
@@ -8000,30 +8005,80 @@ class ChatViewModel(
         val requestSequence = accountUsageRequestSequence.incrementAndGet()
         accountUsageJob =
             viewModelScope.launch(ioDispatcher) {
-                try {
-                    val result =
-                        wsClient.call(
-                            RpcMethods.SESSION_ACCOUNT_USAGE,
-                            SessionIdParams(runtimeId),
-                            suppressErrorEvent = true,
-                        )
-                    _uiState.update { current ->
-                        if (
-                            requestSequence != accountUsageRequestSequence.get() ||
-                            current.currentSessionId != sessionId ||
-                            runtimeSessionId != runtimeId ||
-                            sessionGeneration != capturedGeneration ||
-                            runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
-                        ) {
-                            current
-                        } else {
-                            current.copy(accountUsage = result)
+                val accountDeferred =
+                    async {
+                        try {
+                            wsClient.call(
+                                RpcMethods.SESSION_ACCOUNT_USAGE,
+                                SessionIdParams(runtimeId),
+                                suppressErrorEvent = true,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Unsupported methods (-32601), disconnects, malformed data, and provider failures keep the last value.
+                val detailCostDeferred =
+                    async {
+                        try {
+                            when (
+                                val detailResult =
+                                    safeApiRead {
+                                        ApiClient.hermesApi.getSessionDetail(
+                                            sessionId,
+                                            profile,
+                                        )
+                                    }
+                            ) {
+                                is NetworkResult.Success -> {
+                                    val detail = detailResult.data
+                                    val actual = detail.actual_cost_usd?.takeIf { it.isFinite() && it >= 0.0 }
+                                    val estimated = detail.estimated_cost_usd?.takeIf { it.isFinite() && it > 0.0 }
+                                    when {
+                                        actual != null -> actual to "actual"
+                                        estimated != null -> estimated to "estimated"
+                                        else -> null
+                                    }
+                                }
+
+                                is NetworkResult.Failure -> {
+                                    null
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                val accountResult = accountDeferred.await()
+                val detailCost = detailCostDeferred.await()
+                if (accountResult == null && detailCost == null) return@launch
+                _uiState.update { current ->
+                    if (
+                        requestSequence != accountUsageRequestSequence.get() ||
+                        current.currentSessionId != sessionId ||
+                        runtimeSessionId != runtimeId ||
+                        sessionGeneration != capturedGeneration ||
+                        runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
+                    ) {
+                        current
+                    } else {
+                        val updatedUsage =
+                            if (detailCost != null) {
+                                (current.sessionUsage ?: UsageSnapshotResponse()).copy(
+                                    costUsd = detailCost.first,
+                                    costStatus = detailCost.second,
+                                )
+                            } else {
+                                current.sessionUsage
+                            }
+                        current.copy(
+                            accountUsage = accountResult ?: current.accountUsage,
+                            sessionUsage = updatedUsage,
+                        )
+                    }
                 }
             }
     }

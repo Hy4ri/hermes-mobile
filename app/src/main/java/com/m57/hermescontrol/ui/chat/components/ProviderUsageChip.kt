@@ -75,15 +75,19 @@ internal fun providerUsageChipText(
             value.isFinite() && value >= 0.0 && !sessionUsage.costStatus.equals("unknown", ignoreCase = true)
         }
     val balanceUsd = parseCreditBalance(lines + nousLines) ?: accountUsage.nousUsage?.let { nousBalance(it) }
-    if (sessionUsageUsd == null || balanceUsd == null) return null
+    if (balanceUsd == null) return null
 
-    return "$providerLabel ${formatSessionUsage(sessionUsageUsd)} / ${formatBalance(balanceUsd)}"
+    return if (sessionUsageUsd != null) {
+        "$providerLabel ${formatSessionUsage(sessionUsageUsd)} / ${formatBalance(balanceUsd)}"
+    } else {
+        "$providerLabel ${formatBalance(balanceUsd)}"
+    }
 }
 
 private fun providerFromLines(lines: List<String>): String? =
     lines
         .firstNotNullOfOrNull { line ->
-            Regex("""(?i)^\s*provider\s*:\s*(\S+)\s*$""").find(line)?.groupValues?.getOrNull(1)
+            Regex("""(?i)^\s*provider\s*:\s*([^\s(]+)""").find(line)?.groupValues?.getOrNull(1)
         }?.trim()
         ?.takeIf { it.isNotBlank() }
 

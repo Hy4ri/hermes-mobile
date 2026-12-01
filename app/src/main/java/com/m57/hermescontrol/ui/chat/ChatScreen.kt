@@ -1047,38 +1047,38 @@ fun ChatScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!state.hasConversation && !timelineState.isHistorical) {
-                    ProjectPickerChip(
-                        projects = state.startableProjects,
-                        selected = state.stagedProject,
-                        onSelect = viewModel::selectStagedProject,
-                        modifier = Modifier.weight(1f),
-                    )
-                } else {
-                    val sessionProject =
-                        remember(state.sessionProjectId, state.stagedProject, state.startableProjects) {
-                            state.startableProjects.firstOrNull { it.id == state.sessionProjectId }
-                                ?: state.stagedProject
-                        }
-                    var showMoveSheet by remember { mutableStateOf(false) }
-                    if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {
-                        ProjectBadge(
-                            project = sessionProject,
-                            modifier = Modifier.weight(1f),
-                            onLongClick = { showMoveSheet = true },
+                Box(modifier = Modifier.weight(1f)) {
+                    if (!state.hasConversation && !timelineState.isHistorical) {
+                        ProjectPickerChip(
+                            projects = state.startableProjects,
+                            selected = state.stagedProject,
+                            onSelect = viewModel::selectStagedProject,
                         )
                     } else {
-                        sessionProject?.let { ProjectBadge(it, modifier = Modifier.weight(1f)) }
-                    }
-                    if (showMoveSheet) {
-                        ProjectPickerSheet(
-                            title = stringResource(R.string.chat_project_move_title),
-                            projects = state.startableProjects,
-                            selected = sessionProject,
-                            allowDefault = false,
-                            onSelect = { it?.let(viewModel::moveSessionToProject) },
-                            onDismiss = { showMoveSheet = false },
-                        )
+                        val sessionProject =
+                            remember(state.sessionProjectId, state.stagedProject, state.startableProjects) {
+                                state.startableProjects.firstOrNull { it.id == state.sessionProjectId }
+                                    ?: state.stagedProject
+                            }
+                        var showMoveSheet by remember { mutableStateOf(false) }
+                        if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {
+                            ProjectBadge(
+                                project = sessionProject,
+                                onLongClick = { showMoveSheet = true },
+                            )
+                        } else {
+                            sessionProject?.let { ProjectBadge(it) }
+                        }
+                        if (showMoveSheet) {
+                            ProjectPickerSheet(
+                                title = stringResource(R.string.chat_project_move_title),
+                                projects = state.startableProjects,
+                                selected = sessionProject,
+                                allowDefault = false,
+                                onSelect = { it?.let(viewModel::moveSessionToProject) },
+                                onDismiss = { showMoveSheet = false },
+                            )
+                        }
                     }
                 }
                 ProviderUsageChip(

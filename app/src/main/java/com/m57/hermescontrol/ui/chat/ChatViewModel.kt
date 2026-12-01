@@ -25,6 +25,7 @@ import com.m57.hermescontrol.data.model.SessionTimelineEntry
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
 import com.m57.hermescontrol.data.model.launchCwd
 import com.m57.hermescontrol.data.model.parseContextBreakdown
+import com.m57.hermescontrol.data.model.parseSlashUsageAccountUsage
 import com.m57.hermescontrol.data.model.parseUsageSnapshot
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.model.startable
@@ -121,6 +122,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -7976,6 +7978,45 @@ class ChatViewModel(
             currentModel.substringAfter('/').equals(rpcModel, ignoreCase = true)
     }
 
+    private data class AccountUsageDetail(
+        val costUsd: Double?,
+        val costStatus: String?,
+        val provider: String?,
+    )
+
+    private suspend fun fetchAccountUsage(runtimeId: String): AccountUsageResponse? {
+        if (wsClient.sessionAuthority) {
+            try {
+                return wsClient.call(
+                    RpcMethods.SESSION_ACCOUNT_USAGE,
+                    SessionIdParams(runtimeId),
+                    suppressErrorEvent = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: HermesWsClient.HermesRpcException) {
+                if (e.code != -32601) return null
+                // Fall back to legacy slash.exec /usage when the gateway does not serve session.account_usage.
+            } catch (_: Exception) {
+                return null
+            }
+        }
+        return try {
+            val result =
+                wsClient.call(
+                    RpcMethods.SLASH_EXEC,
+                    SlashExecParams(sessionId = runtimeId, command = "usage"),
+                    suppressErrorEvent = true,
+                )
+            val output = (result as? JsonObject)?.get("output")?.jsonPrimitive?.contentOrNull ?: return null
+            parseSlashUsageAccountUsage(output)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun refreshAccountUsage() {
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
@@ -8009,21 +8050,8 @@ class ChatViewModel(
         val requestSequence = accountUsageRequestSequence.incrementAndGet()
         accountUsageJob =
             viewModelScope.launch(ioDispatcher) {
-                val accountDeferred =
-                    async {
-                        try {
-                            wsClient.call(
-                                RpcMethods.SESSION_ACCOUNT_USAGE,
-                                SessionIdParams(runtimeId),
-                                suppressErrorEvent = true,
-                            )
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                val detailCostDeferred =
+                val accountDeferred = async { fetchAccountUsage(runtimeId) }
+                val detailDeferred =
                     async {
                         try {
                             when (
@@ -8039,10 +8067,21 @@ class ChatViewModel(
                                     val detail = detailResult.data
                                     val actual = detail.actual_cost_usd?.takeIf { it.isFinite() && it >= 0.0 }
                                     val estimated = detail.estimated_cost_usd?.takeIf { it.isFinite() && it > 0.0 }
-                                    when {
-                                        actual != null -> actual to "actual"
-                                        estimated != null -> estimated to "estimated"
-                                        else -> null
+                                    val (costUsd, costStatus) =
+                                        when {
+                                            actual != null -> actual to "actual"
+                                            estimated != null -> estimated to "estimated"
+                                            else -> null to null
+                                        }
+                                    val provider = detail.billing_provider?.trim()?.takeIf { it.isNotBlank() }
+                                    if (costUsd != null || provider != null) {
+                                        AccountUsageDetail(
+                                            costUsd = costUsd,
+                                            costStatus = costStatus,
+                                            provider = provider,
+                                        )
+                                    } else {
+                                        null
                                     }
                                 }
 
@@ -8057,8 +8096,8 @@ class ChatViewModel(
                         }
                     }
                 val accountResult = accountDeferred.await()
-                val detailCost = detailCostDeferred.await()
-                if (accountResult == null && detailCost == null) return@launch
+                val detailInfo = detailDeferred.await()
+                if (accountResult == null && detailInfo == null) return@launch
                 _uiState.update { current ->
                     if (
                         requestSequence != accountUsageRequestSequence.get() ||
@@ -8070,10 +8109,12 @@ class ChatViewModel(
                         current
                     } else {
                         val updatedUsage =
-                            if (detailCost != null) {
-                                (current.sessionUsage ?: UsageSnapshotResponse()).copy(
-                                    costUsd = detailCost.first,
-                                    costStatus = detailCost.second,
+                            if (detailInfo != null) {
+                                val base = current.sessionUsage ?: UsageSnapshotResponse()
+                                base.copy(
+                                    provider = base.provider?.takeIf { it.isNotBlank() } ?: detailInfo.provider,
+                                    costUsd = detailInfo.costUsd ?: base.costUsd,
+                                    costStatus = detailInfo.costStatus ?: base.costStatus,
                                 )
                             } else {
                                 current.sessionUsage

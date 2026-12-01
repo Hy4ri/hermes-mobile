@@ -3,6 +3,7 @@ package com.m57.hermescontrol.ui.chat.components
 import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.NousUsageDollars
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
+import com.m57.hermescontrol.data.model.parseSlashUsageAccountUsage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -128,5 +129,43 @@ class ProviderUsageChipTest {
                 UsageSnapshotResponse(provider = "openrouter", costUsd = 1.0),
             ),
         )
+    }
+
+    @Test
+    fun `legacy slash usage codex output ignores separate nous credits and renders codex window`() {
+        val parsed =
+            parseSlashUsageAccountUsage(
+                """
+                Session Token Usage
+                ────────────────────
+                Model: gpt-6-luna
+
+                📈 Account limits
+                Provider: openai-codex (Free)
+                Session: 100% remaining (0% used) • resets in 13d 14h (2026-12-15 12:20 +03)
+                Nous Portal balance (a separate account: this session runs on another provider)
+                📈 Nous credits
+                Provider: nous (Free)
+                Subscription credits: $0.00
+                Total usable: $0.00
+                """.trimIndent(),
+            )
+
+        assertEquals("Codex 5h 100%", providerUsageChipText(parsed, null))
+    }
+
+    @Test
+    fun `plan-only codex lines use billing_provider fallback instead of literal Provider`() {
+        val accountUsage =
+            AccountUsageResponse(
+                lines =
+                    listOf(
+                        "Plus",
+                        "5-hour  ████░░░░  25% used  ·  resets in 4h",
+                    ),
+            )
+        val sessionUsage = UsageSnapshotResponse(provider = "openai-codex")
+
+        assertEquals("Codex 5h 75%", providerUsageChipText(accountUsage, sessionUsage))
     }
 }

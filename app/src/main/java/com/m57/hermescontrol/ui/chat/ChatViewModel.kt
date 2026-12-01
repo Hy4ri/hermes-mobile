@@ -7995,9 +7995,13 @@ class ChatViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: HermesWsClient.HermesRpcException) {
-                if (e.code != -32601) return null
-                // Fall back to legacy slash.exec /usage when the gateway does not serve session.account_usage.
-            } catch (_: Exception) {
+                if (e.code != -32601) {
+                    Log.d(TAG, "account usage: session.account_usage failed (code=${e.code})")
+                    return null
+                }
+                Log.d(TAG, "account usage: session.account_usage unsupported (-32601), falling back to slash.exec")
+            } catch (e: Exception) {
+                Log.d(TAG, "account usage: session.account_usage failed: ${e.message}")
                 return null
             }
         }
@@ -8008,11 +8012,19 @@ class ChatViewModel(
                     SlashExecParams(sessionId = runtimeId, command = "usage"),
                     suppressErrorEvent = true,
                 )
-            val output = (result as? JsonObject)?.get("output")?.jsonPrimitive?.contentOrNull ?: return null
-            parseSlashUsageAccountUsage(output) ?: AccountUsageResponse()
+            val output = (result as? JsonObject)?.get("output")?.jsonPrimitive?.contentOrNull
+            if (output == null) {
+                Log.d(TAG, "account usage: slash.exec /usage returned no output")
+                return null
+            }
+            parseSlashUsageAccountUsage(output) ?: run {
+                Log.d(TAG, "account usage: slash.exec /usage had no account block for active route")
+                AccountUsageResponse()
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.d(TAG, "account usage: slash.exec /usage failed: ${e.message}")
             null
         }
     }

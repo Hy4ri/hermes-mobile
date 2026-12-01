@@ -1035,6 +1035,7 @@ fun ChatScreen(
                 state.isSessionReady,
                 state.isAgentTyping,
                 state.currentSessionId,
+                state.currentSessionModel,
                 state.sessionUsage,
                 timelineState.isHistorical,
             ) {

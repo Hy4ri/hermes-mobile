@@ -168,4 +168,23 @@ class ProviderUsageChipTest {
 
         assertEquals("Codex 5h 75%", providerUsageChipText(accountUsage, sessionUsage))
     }
+
+    @Test
+    fun `fresh account usage provider overrides stale session usage provider after switch`() {
+        val staleCodexSession = UsageSnapshotResponse(provider = "openai-codex")
+        val nousAccount =
+            AccountUsageResponse(
+                lines = emptyList(),
+                nousLines = listOf("📈 Nous credits", "Provider: nous (Free)", "Total usable: $0.00"),
+                nousRoute = true,
+            )
+        val openRouterAccount =
+            AccountUsageResponse(
+                lines = listOf("📈 Account limits", "Provider: openrouter", "Credits balance: $6.43"),
+                nousRoute = false,
+            )
+
+        assertEquals("Nous $0.00", providerUsageChipText(nousAccount, staleCodexSession))
+        assertEquals("OR $6.43", providerUsageChipText(openRouterAccount, staleCodexSession))
+    }
 }

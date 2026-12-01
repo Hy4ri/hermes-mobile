@@ -69,8 +69,14 @@ internal fun providerUsageChipText(
 
     val lines = accountUsage.lines.filter { it.isNotBlank() }
     val nousLines = if (accountUsage.nousRoute) accountUsage.nousLines.filter { it.isNotBlank() } else emptyList()
-    val provider = sessionUsage?.provider?.takeIf { it.isNotBlank() } ?: providerFromLines(lines)
-    val providerLabel = providerLabel(provider, accountUsage.nousRoute || accountUsage.nousUsage != null)
+    val isNousRoute = accountUsage.nousRoute || accountUsage.nousUsage != null
+    val provider =
+        if (isNousRoute && lines.isEmpty()) {
+            "nous"
+        } else {
+            providerFromLines(lines + nousLines) ?: sessionUsage?.provider?.takeIf { it.isNotBlank() }
+        }
+    val providerLabel = providerLabel(provider, isNousRoute)
     val hasAccountBlock =
         lines.isNotEmpty() || nousLines.isNotEmpty() || accountUsage.nousUsage != null || accountUsage.nousRoute
     if (!hasAccountBlock) return null

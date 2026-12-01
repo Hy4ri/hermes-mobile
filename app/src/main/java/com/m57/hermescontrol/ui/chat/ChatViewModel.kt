@@ -8009,7 +8009,7 @@ class ChatViewModel(
                     suppressErrorEvent = true,
                 )
             val output = (result as? JsonObject)?.get("output")?.jsonPrimitive?.contentOrNull ?: return null
-            parseSlashUsageAccountUsage(output)
+            parseSlashUsageAccountUsage(output) ?: AccountUsageResponse()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -8036,6 +8036,7 @@ class ChatViewModel(
                 sessionId,
                 runtimeId,
                 capturedGeneration.toString(),
+                state.currentSessionModel.orEmpty(),
                 state.sessionUsage
                     ?.apiCalls
                     ?.toString()
@@ -8112,7 +8113,7 @@ class ChatViewModel(
                             if (detailInfo != null) {
                                 val base = current.sessionUsage ?: UsageSnapshotResponse()
                                 base.copy(
-                                    provider = base.provider?.takeIf { it.isNotBlank() } ?: detailInfo.provider,
+                                    provider = detailInfo.provider ?: base.provider,
                                     costUsd = detailInfo.costUsd ?: base.costUsd,
                                     costStatus = detailInfo.costStatus ?: base.costStatus,
                                 )

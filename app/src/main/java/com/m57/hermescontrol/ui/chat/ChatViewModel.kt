@@ -7980,7 +7980,11 @@ class ChatViewModel(
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
         val runtimeId = runtimeSessionId ?: return
-        if (!state.isConnected || !state.isSessionReady || state.isAgentTyping) return
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !state.isSessionReady ||
+            state.isAgentTyping
+        ) {
+            return
+        }
 
         val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         val profile = scope?.activeProfileId ?: AuthManager.activeProfileId.value

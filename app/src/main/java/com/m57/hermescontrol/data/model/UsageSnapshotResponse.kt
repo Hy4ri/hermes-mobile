@@ -11,6 +11,7 @@ import kotlinx.serialization.json.longOrNull
 /** Complete cumulative `session.usage` snapshot returned by Hermes Agent. */
 data class UsageSnapshotResponse(
     val model: String? = null,
+    val provider: String? = null,
     val inputTokens: Long? = null,
     val outputTokens: Long? = null,
     val reasoningTokens: Long? = null,
@@ -33,6 +34,7 @@ data class UsageSnapshotResponse(
     val devCreditsSpentMicros: Long? = null,
     val costUsd: Double? = null,
     val costStatus: String? = null,
+    val costSource: String? = null,
     val creditsLines: List<String>? = null,
 )
 
@@ -43,6 +45,7 @@ fun UsageSnapshotResponse.mergeWith(previous: UsageSnapshotResponse?): UsageSnap
     } else {
         copy(
             model = model ?: previous.model,
+            provider = provider ?: previous.provider,
             inputTokens = inputTokens ?: previous.inputTokens,
             outputTokens = outputTokens ?: previous.outputTokens,
             reasoningTokens = reasoningTokens ?: previous.reasoningTokens,
@@ -65,6 +68,7 @@ fun UsageSnapshotResponse.mergeWith(previous: UsageSnapshotResponse?): UsageSnap
             devCreditsSpentMicros = devCreditsSpentMicros ?: previous.devCreditsSpentMicros,
             costUsd = costUsd ?: previous.costUsd,
             costStatus = costStatus ?: previous.costStatus,
+            costSource = costSource ?: previous.costSource,
             creditsLines = creditsLines ?: previous.creditsLines,
         )
     }
@@ -219,6 +223,7 @@ fun parseUsageSnapshot(result: Any?): UsageSnapshotResponse? {
 
     return UsageSnapshotResponse(
         model = string("model"),
+        provider = string("provider") ?: string("billing_provider"),
         inputTokens = num("input"),
         outputTokens = num("output"),
         reasoningTokens = num("reasoning"),
@@ -241,6 +246,7 @@ fun parseUsageSnapshot(result: Any?): UsageSnapshotResponse? {
         devCreditsSpentMicros = num("dev_credits_spent_micros"),
         costUsd = doubleNum("cost_usd"),
         costStatus = string("cost_status"),
+        costSource = string("cost_source"),
         creditsLines = strings("credits_lines"),
     )
 }
@@ -258,6 +264,7 @@ private val STATS_ALIASES =
         "cache_read" to "cache_read_tokens",
         "cache_write" to "cache_write_tokens",
         "compressions" to "compression_count",
+        "cost_usd" to "estimated_cost_usd",
         "context_used" to "context_tokens",
         "context_max" to "context_length",
         "avg_tps" to "tokens_per_s",

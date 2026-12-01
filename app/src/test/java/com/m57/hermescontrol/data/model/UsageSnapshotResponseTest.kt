@@ -20,6 +20,7 @@ class UsageSnapshotResponseTest {
     private fun completePayload(): Map<String, Any?> =
         mapOf(
             "model" to "provider/model",
+            "provider" to "openrouter",
             "input" to 13_000L,
             "output" to 2_700L,
             "reasoning" to 1_100L,
@@ -42,6 +43,7 @@ class UsageSnapshotResponseTest {
             "dev_credits_spent_micros" to 9_000L,
             "cost_usd" to 0.0125,
             "cost_status" to "estimated",
+            "cost_source" to "gateway",
             "credits_lines" to listOf("line one", "line two"),
         )
 
@@ -50,6 +52,7 @@ class UsageSnapshotResponseTest {
         val parsed = parseUsageSnapshot(completePayload())
 
         assertEquals("provider/model", parsed?.model)
+        assertEquals("openrouter", parsed?.provider)
         assertEquals(13_000L, parsed?.inputTokens)
         assertEquals(2_700L, parsed?.outputTokens)
         assertEquals(1_100L, parsed?.reasoningTokens)
@@ -72,6 +75,7 @@ class UsageSnapshotResponseTest {
         assertEquals(9_000L, parsed?.devCreditsSpentMicros)
         assertEquals(0.0125, parsed?.costUsd ?: 0.0, 0.0001)
         assertEquals("estimated", parsed?.costStatus)
+        assertEquals("gateway", parsed?.costSource)
         assertEquals(listOf("line one", "line two"), parsed?.creditsLines)
     }
 
@@ -92,6 +96,24 @@ class UsageSnapshotResponseTest {
         assertEquals(12.5, parsed?.avgTps ?: 0.0, 0.001)
         assertEquals(false, parsed?.contextEstimated)
         assertEquals(listOf("credit"), parsed?.creditsLines)
+    }
+
+    @Test
+    fun `estimated cost alias and provider map correctly`() {
+        val parsed =
+            parseUsageSnapshot(
+                mapOf(
+                    "provider" to "openrouter",
+                    "estimated_cost_usd" to 0.0813,
+                    "cost_status" to "estimated",
+                    "cost_source" to "gateway",
+                ),
+            )
+
+        assertEquals("openrouter", parsed?.provider)
+        assertEquals(0.0813, parsed?.costUsd ?: 0.0, 0.0001)
+        assertEquals("estimated", parsed?.costStatus)
+        assertEquals("gateway", parsed?.costSource)
     }
 
     @Test

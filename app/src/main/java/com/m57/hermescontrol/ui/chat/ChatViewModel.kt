@@ -10,6 +10,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.local.SlashUsageStore
+import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.ModelCapabilities
@@ -125,12 +126,14 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 private const val TAG = "ChatViewModel"
 private const val MESSAGE_PAGE_SIZE = 150
 private const val TIMELINE_PAGE_SIZE = 500
 private const val HISTORY_WINDOW_SIZE = 120
 private const val MAX_PENDING_RECEIPT_LOOKUPS = 8
+private const val ACCOUNT_USAGE_REFRESH_MS = 30_000L
 private const val VOICE_NOTE_OFFLINE_MESSAGE = "Voice note not sent — not connected"
 private const val VOICE_NOTE_EMPTY_MESSAGE = "No speech detected in the voice note"
 private const val VOICE_NOTE_FAILED_MESSAGE = "Voice note transcription failed"
@@ -321,6 +324,8 @@ data class ChatUiState(
     val latestTps: Double? = null,
     /** Latest cumulative backend usage snapshot for the current session. */
     val sessionUsage: UsageSnapshotResponse? = null,
+    /** Provider account blocks for the current session route, when the gateway/provider supports them. */
+    val accountUsage: AccountUsageResponse? = null,
     // Attachment state
     val pendingAttachments: List<Attachment> = emptyList(),
     /** One-shot composer recovery after an attachment is rejected before send. */
@@ -971,6 +976,10 @@ class ChatViewModel(
     }
 
     private val wsClient = HermesWsClient
+    private var accountUsageJob: Job? = null
+    private var accountUsageLastFetchKey: String? = null
+    private var accountUsageLastFetchMs: Long = 0L
+    private val accountUsageRequestSequence = AtomicLong(0L)
 
     // ── Session persistence ──────────────────────────────────────────────
     private val repo: ChatPersistenceRepository = repo
@@ -2445,6 +2454,7 @@ class ChatViewModel(
                 // A reply with `authority_epoch` comes from the session authority, which already saved the session.
                 createdSessionPersisted = resultMap.containsKey("authority_epoch")
                 sessionGoneRecoveryInFlight = false
+                cancelAccountUsageRefresh()
                 _uiState.update {
                     it.copy(
                         currentSessionId = storageId,
@@ -2459,6 +2469,7 @@ class ChatViewModel(
                         contextDetailError = null,
                         compressionCount = null,
                         sessionUsage = null,
+                        accountUsage = null,
                         isCompressing = false,
                         compressionStatus = null,
                     )
@@ -7324,6 +7335,7 @@ class ChatViewModel(
         contextDetailJob?.cancel()
         contextDetailJob = null
         contextDetailOwner = null
+        cancelAccountUsageRefresh()
         lastConfirmedSessionModel = null
         modelSwitchDelegate.reset()
         resumedGeneration = -1L
@@ -7403,6 +7415,7 @@ class ChatViewModel(
                 contextDetailError = null,
                 compressionCount = null,
                 sessionUsage = null,
+                accountUsage = null,
                 // #1433: compaction state belongs to the session being left.
                 isCompressing = false,
                 compressionStatus = null,
@@ -7961,6 +7974,66 @@ class ChatViewModel(
         if (currentModel.equals(rpcModel, ignoreCase = true)) return true
         return currentModel.contains('/') &&
             currentModel.substringAfter('/').equals(rpcModel, ignoreCase = true)
+    }
+
+    fun refreshAccountUsage() {
+        val state = _uiState.value
+        val sessionId = state.currentSessionId ?: return
+        val runtimeId = runtimeSessionId ?: return
+        if (!state.isConnected || !state.isSessionReady || state.isAgentTyping) return
+
+        val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val capturedGeneration = sessionGeneration
+        val key =
+            listOf(
+                scope?.toString().orEmpty(),
+                sessionId,
+                runtimeId,
+                capturedGeneration.toString(),
+            ).joinToString("\u001f")
+        val now = System.currentTimeMillis()
+        if (key == accountUsageLastFetchKey && now - accountUsageLastFetchMs < ACCOUNT_USAGE_REFRESH_MS) return
+
+        accountUsageLastFetchKey = key
+        accountUsageLastFetchMs = now
+        accountUsageJob?.cancel()
+        val requestSequence = accountUsageRequestSequence.incrementAndGet()
+        accountUsageJob =
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val result =
+                        wsClient.call(
+                            RpcMethods.SESSION_ACCOUNT_USAGE,
+                            SessionIdParams(runtimeId),
+                            suppressErrorEvent = true,
+                        )
+                    _uiState.update { current ->
+                        if (
+                            requestSequence != accountUsageRequestSequence.get() ||
+                            current.currentSessionId != sessionId ||
+                            runtimeSessionId != runtimeId ||
+                            sessionGeneration != capturedGeneration ||
+                            runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
+                        ) {
+                            current
+                        } else {
+                            current.copy(accountUsage = result)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Unsupported methods (-32601), disconnects, malformed data, and provider failures keep the last value.
+                }
+            }
+    }
+
+    private fun cancelAccountUsageRefresh() {
+        accountUsageJob?.cancel()
+        accountUsageJob = null
+        accountUsageLastFetchKey = null
+        accountUsageLastFetchMs = 0L
+        accountUsageRequestSequence.incrementAndGet()
     }
 
     /**

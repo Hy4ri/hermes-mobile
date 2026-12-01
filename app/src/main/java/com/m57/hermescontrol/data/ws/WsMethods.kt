@@ -33,6 +33,9 @@ object WsMethods {
     /** Canonical (session-authority) name of the same counters, with `*_tokens` field names. */
     const val SESSION_STATS = "session.stats"
 
+    /** Account balance/usage blocks for the provider route used by this session. */
+    const val SESSION_ACCOUNT_USAGE = "session.account_usage"
+
     /** Canonical (session-authority) revision-fenced session edit: archive, workspace move, ... */
     const val SESSION_MUTATE = "session.mutate"
 

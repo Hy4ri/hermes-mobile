@@ -33,6 +33,9 @@ interface CookieStore {
     /** Load the persisted cookie set for [serverId] (may be empty). */
     suspend fun load(serverId: String): List<Cookie>
 
+    /** Read only this scope, without claiming or migrating a legacy session. */
+    suspend fun loadPersisted(serverId: String): List<Cookie>
+
     /** Drop all persisted cookies for [serverId] (e.g. on logout). */
     suspend fun clear(serverId: String)
 
@@ -91,14 +94,7 @@ class EncryptedCookieStore(
             runCatching {
                 val migrated = readLegacyCookie()
                 loaded = migrated
-                val persisted =
-                    prefs
-                        .getString(keyFor(serverId), null)
-                        ?.let { raw ->
-                            runCatching {
-                                json.decodeFromString<List<CookieHolder>>(raw).mapNotNull { it.toCookie() }
-                            }.getOrDefault(emptyList())
-                        }.orEmpty()
+                val persisted = readScope(serverId)
                 loaded = (persisted + migrated).distinctBy { Triple(it.name, it.domain, it.path) }
                 if (migrated.isNotEmpty()) {
                     // Copy first; a failed commit leaves the source available for the next load.
@@ -116,6 +112,18 @@ class EncryptedCookieStore(
             }.onFailure { Log.w(TAG, "Unable to load encrypted cookies", it) }
             loaded
         }
+
+    override suspend fun loadPersisted(serverId: String): List<Cookie> =
+        withContext(Dispatchers.IO) { readScope(serverId) }
+
+    private fun readScope(serverId: String): List<Cookie> =
+        prefs
+            .getString(keyFor(serverId), null)
+            ?.let { raw ->
+                runCatching {
+                    json.decodeFromString<List<CookieHolder>>(raw).mapNotNull { it.toCookie() }
+                }.getOrDefault(emptyList())
+            }.orEmpty()
 
     override suspend fun clear(serverId: String) =
         withContext(Dispatchers.IO) {

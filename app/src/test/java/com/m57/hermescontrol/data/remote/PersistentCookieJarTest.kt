@@ -58,6 +58,36 @@ class PersistentCookieJarTest {
             .build()
 
     @Test
+    fun pinnedSnapshotDoesNotSelectTheStoreOrBorrowActiveCookies() =
+        runTest {
+            val store = FakeEncryptedCookieStore()
+            val url = "http://dashboard.local/api/cron/jobs".toHttpUrl()
+            store.save("server-a", listOf(sessionCookie(url.host, "cookie-a")))
+            store.save(
+                "server-b",
+                listOf(
+                    sessionCookie(url.host, "cookie-b"),
+                    sessionCookie("unrelated.local", "not-for-dashboard"),
+                ),
+            )
+            val jar =
+                PersistentCookieJar(
+                    object : CookieStore by store {
+                        override suspend fun load(serverId: String): List<Cookie> {
+                            check(serverId == "server-a") { "Background reads must never trigger legacy migration" }
+                            return store.load(serverId)
+                        }
+                    },
+                )
+            jar.useStore("server-a")
+
+            assertEquals(listOf("cookie-b"), jar.snapshotForRequest("server-b", url).map { it.value })
+            assertTrue(jar.snapshotForRequest("unsigned", url).isEmpty())
+            assertEquals("server-a", jar.currentServer())
+            assertEquals(listOf("cookie-a"), jar.loadForRequest(url).map { it.value })
+        }
+
+    @Test
     fun saveFromResponse_thenLoadForRequest_attachesCookie() =
         runTest {
             val jar = makeJar()

@@ -153,6 +153,23 @@ class PersistentCookieJar(
         saveFromResponse(url, cookies)
     }
 
+    /** Read without selecting, loading or migrating the active cookie store. */
+    internal suspend fun snapshotForRequest(
+        serverId: String,
+        url: HttpUrl,
+    ): List<Cookie> {
+        val snapshot =
+            if (loadedScopes.contains(serverId)) {
+                cache[serverId]?.get(url.host)?.let { synchronized(it) { it.toList() } }.orEmpty()
+            } else {
+                store.loadPersisted(serverId)
+            }
+        val now = System.currentTimeMillis()
+        return snapshot.filter {
+            it.domain == url.host && (it.expiresAt > now || isSessionCookie(it)) && it.matches(url)
+        }
+    }
+
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
         val serverId = currentServerId.get()
         if (!loadedScopes.contains(serverId)) {

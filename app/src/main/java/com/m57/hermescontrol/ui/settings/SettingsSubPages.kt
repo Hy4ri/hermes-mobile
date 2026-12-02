@@ -272,6 +272,8 @@ internal fun SettingsBehaviorPage(
                 onNotifySessionCompletionsChange = viewModel::onNotifySessionCompletionsChange,
                 notifyCronCompletions = state.notifyCronCompletions,
                 onNotifyCronCompletionsChange = viewModel::onNotifyCronCompletionsChange,
+                notifyCronAcrossConnections = state.notifyCronAcrossConnections,
+                onNotifyCronAcrossConnectionsChange = viewModel::onNotifyCronAcrossConnectionsChange,
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
                 restoreLastSession = state.restoreLastSession,

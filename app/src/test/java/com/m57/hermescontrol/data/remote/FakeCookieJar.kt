@@ -23,6 +23,8 @@ class FakeEncryptedCookieStore : CookieStore {
             ?.mapNotNull { it.toCookie() }
             .orEmpty()
 
+    override suspend fun loadPersisted(serverId: String): List<Cookie> = load(serverId)
+
     override suspend fun clear(serverId: String) {
         data.remove(serverId)
     }

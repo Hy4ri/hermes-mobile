@@ -53,6 +53,57 @@ class ScopedApiClientTest {
     }
 
     @Test
+    fun pinnedCronReadDoesNotRefreshCredentialsOrForwardToAnotherGateway() =
+        runBlocking {
+            MockWebServer().use { other ->
+                other.start()
+                val jar = CookieManager.cookieJar
+                val active = mockServer.url("/")
+                val inactive = other.url("/")
+                jar.useStore("active")
+                jar.saveFromResponse(active, listOf(cronCookie(active.host, "active-cookie")))
+                jar.useStore("inactive")
+                jar.saveFromResponse(inactive, listOf(cronCookie(inactive.host, "inactive-cookie")))
+                jar.useStore("active")
+                other.enqueue(MockResponse().setResponseCode(401).setHeader("Set-Cookie", "hermes_session_at=rotated"))
+                other.enqueue(
+                    MockResponse().setResponseCode(302).setHeader("Location", mockServer.url("/api/cron/jobs")),
+                )
+
+                val api =
+                    ApiClient.createScopedService(
+                        DataScope("inactive", inactive.toString(), "default"),
+                        token = null,
+                        cookies = jar.snapshotForRequest("inactive", other.url("/api/cron/jobs")),
+                    )
+                assertEquals(401, api.getCronJobs().code())
+                assertEquals(302, api.getCronJobs().code())
+                assertEquals(0, mockServer.requestCount)
+                assertEquals(2, other.requestCount)
+                val request = other.takeRequest()
+                assertEquals("GET", request.method)
+                assertEquals("/api/cron/jobs?profile=default", request.path)
+                assertEquals("hermes_session_at=inactive-cookie", request.getHeader("Cookie"))
+                assertNull(request.getHeader("Authorization"))
+                assertEquals("active", jar.currentServer())
+                assertEquals("active-cookie", jar.getSessionCookieValue())
+                assertEquals("inactive-cookie", jar.snapshotForRequest("inactive", inactive).single().value)
+            }
+        }
+
+    private fun cronCookie(
+        host: String,
+        value: String,
+    ): Cookie =
+        Cookie
+            .Builder()
+            .name(SESSION_COOKIE_NAME)
+            .value(value)
+            .hostOnlyDomain(host)
+            .path("/")
+            .build()
+
+    @Test
     fun `scoped service appends profile query and bearer token to requests`() =
         runBlocking {
             val scope =

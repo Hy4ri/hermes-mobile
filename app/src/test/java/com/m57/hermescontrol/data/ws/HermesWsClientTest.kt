@@ -1412,35 +1412,23 @@ class HermesWsClientTest {
 
     @Test
     fun testStatusTransitionOnConnect() {
-        val serverLatch = CountDownLatch(1)
-        mockWebServer.enqueue(
-            MockResponse().withClosingWebSocketUpgrade(
-                object : WebSocketListener() {
-                    override fun onOpen(
-                        webSocket: WebSocket,
-                        response: okhttp3.Response,
-                    ) {
-                        serverLatch.countDown()
-                    }
-                },
-            ),
-        )
+        val letUpgradeProceed = CountDownLatch(1)
+        mockWebServer.dispatcher =
+            object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    if (!letUpgradeProceed.await(5, TimeUnit.SECONDS)) return MockResponse().setResponseCode(503)
+                    return MockResponse().withClosingWebSocketUpgrade(object : WebSocketListener() {})
+                }
+            }
 
         assertEquals(ConnectionStatus.DISCONNECTED, HermesWsClient.connectionStatus.value)
+        try {
+            HermesWsClient.connect()
+            assertEquals(ConnectionStatus.CONNECTING, HermesWsClient.connectionStatus.value)
+        } finally {
+            letUpgradeProceed.countDown()
+        }
 
-        HermesWsClient.connect()
-
-        // After connect(), status should be CONNECTING
-        var status: ConnectionStatus
-        val deadline = System.currentTimeMillis() + 2000
-        do {
-            status = HermesWsClient.connectionStatus.value
-            if (status == ConnectionStatus.CONNECTING) break
-            Thread.sleep(10)
-        } while (System.currentTimeMillis() < deadline)
-        assertEquals(ConnectionStatus.CONNECTING, status)
-
-        // Wait for actual connection
         runBlocking { withTimeout(5000) { HermesWsClient.connectionStatus.first { it == ConnectionStatus.CONNECTED } } }
         assertEquals(ConnectionStatus.CONNECTED, HermesWsClient.connectionStatus.value)
     }

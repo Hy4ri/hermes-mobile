@@ -174,6 +174,7 @@ class SettingsViewModelTest {
         every { AuthManager.isNotifySessionCompletions() } returns false
         every { AuthManager.setNotifySessionCompletions(any()) } returns Unit
         every { AuthManager.isNotifyCronCompletions() } returns false
+        every { AuthManager.isNotifyCronAcrossConnections() } returns false
         every { AuthManager.setNotifyCronCompletions(any()) } returns Unit
         every { AuthManager.getConnectionProfiles() } returns emptyList()
         every { AuthManager.getSelectedProfileId() } answers { storedSelectedProfileId }

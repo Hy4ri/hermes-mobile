@@ -25,6 +25,8 @@ class SlowFakeEncryptedCookieStore : CookieStore {
         return store.load(serverId)
     }
 
+    override suspend fun loadPersisted(serverId: String): List<Cookie> = load(serverId)
+
     override suspend fun clear(serverId: String) {
         store.clear(serverId)
     }

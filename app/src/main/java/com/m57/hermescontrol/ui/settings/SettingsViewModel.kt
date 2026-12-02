@@ -56,6 +56,7 @@ data class SettingsUiState(
     val keepConnectedInBackground: Boolean = false,
     val notifySessionCompletions: Boolean = false,
     val notifyCronCompletions: Boolean = false,
+    val notifyCronAcrossConnections: Boolean = false,
     val notifyKanbanAlerts: Boolean = true,
     val profiles: List<ConnectionProfile> = emptyList(),
     val selectedProfileId: String? = null,
@@ -143,6 +144,7 @@ class SettingsViewModel(
                 keepConnectedInBackground = keepConnectedInBackground,
                 notifySessionCompletions = notifySessionCompletions,
                 notifyCronCompletions = notifyCronCompletions,
+                notifyCronAcrossConnections = AuthManager.isNotifyCronAcrossConnections(),
                 notifyKanbanAlerts = notifyKanbanAlerts,
                 profiles = profiles,
                 selectedProfileId = selectedId,
@@ -450,6 +452,11 @@ class SettingsViewModel(
     fun onNotifySessionCompletionsChange(enabled: Boolean) {
         _uiState.update { it.copy(notifySessionCompletions = enabled) }
         AuthManager.setNotifySessionCompletions(enabled)
+    }
+
+    fun onNotifyCronAcrossConnectionsChange(enabled: Boolean) {
+        AuthManager.setNotifyCronAcrossConnections(enabled)
+        _uiState.update { it.copy(notifyCronAcrossConnections = enabled) }
     }
 
     fun onNotifyCronCompletionsChange(enabled: Boolean) {

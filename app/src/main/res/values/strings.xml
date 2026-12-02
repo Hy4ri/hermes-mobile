@@ -389,6 +389,8 @@
     <string name="settings_notify_session_completions_desc">Alert when a non-cron Hermes session finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
     <string name="settings_notify_cron_completions_title">Notify when a cron job completes</string>
     <string name="settings_notify_cron_completions_desc">Alert when a scheduled cron job finishes while the app is in the background. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
+    <string name="settings_notify_cron_across_connections_title">Include other gateways</string>
+    <string name="settings_notify_cron_across_connections_desc">Check the default agent on other signed-in gateways while Hermes Mobile is in the background.</string>
     <string name="settings_sec_behavior">Behavior</string>
     <string name="settings_item_auto_reconnect">Auto-Reconnect</string>
     <string name="settings_desc_auto_reconnect">Automatically reconnect on disconnect</string>

@@ -912,6 +912,12 @@ object AuthManager {
         serverStore.update { it.copy(showModelProvider = shown) }
     }
 
+    fun isChatStatusBarEnabled(): Boolean = serverStore.getLatestState().chatStatusBarEnabled
+
+    fun setChatStatusBarEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(chatStatusBarEnabled = enabled) }
+    }
+
     fun isGroupConsecutiveTools(): Boolean = serverStore.getLatestState().groupConsecutiveTools
 
     fun setGroupConsecutiveTools(enabled: Boolean) {

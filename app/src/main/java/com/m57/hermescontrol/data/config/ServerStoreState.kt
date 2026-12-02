@@ -65,4 +65,7 @@ data class ServerStoreState(
     val dismissedUpdateTag: String? = null,
     // App version whose post-update "What's new" dialog was already handled.
     val lastSeenVersion: String? = null,
+    // Persistent chat status bar (issue #1929): toggled from the composer,
+    // persisted like the other chat display prefs. Off = zero height cost.
+    val chatStatusBarEnabled: Boolean = true,
 )

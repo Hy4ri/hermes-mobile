@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ConnectionOperationSnapshot
 import com.m57.hermescontrol.ui.chat.TodoItem
 
@@ -88,6 +89,8 @@ sealed class WsEvent {
          * `resume`) and will continue the reply itself: it did not stop here.
          */
         val paused: Boolean = false,
+        val admissionId: String? = null,
+        val admissionOwner: DataScope? = null,
     ) : WsEvent()
 
     data class MessageDone(

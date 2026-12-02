@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.contract.ApprovalRespondParams
 import com.m57.hermescontrol.data.ws.contract.PromptSubmitParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
@@ -10,6 +11,8 @@ import com.m57.hermescontrol.data.ws.contract.SessionCorrectionParams
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
 import com.m57.hermescontrol.data.ws.contract.SessionInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SessionWorkspaceMoveParams
+import com.m57.hermescontrol.notification.DetachedReplyAdmissions
+import com.m57.hermescontrol.notification.ReplyAdmissionKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +74,8 @@ class RpcChannelTest {
         val logParseFailureCallback: (Exception) -> Unit = {},
         decorateParams: (String, Map<String, Any>) -> Map<String, Any> = { _, p -> p },
         createSourceHost: () -> String = { "" },
+        detachedAdmissions: DetachedReplyAdmissions? = null,
+        detachedAdmissionOwner: () -> DataScope? = { null },
     ) {
         val sentRequests = mutableListOf<SentRequestRecord>()
         val sentFrames = mutableListOf<String>()
@@ -112,6 +117,8 @@ class RpcChannelTest {
                 logParseFailure = logParseFailureCallback,
                 decorateParams = decorateParams,
                 createSourceHost = createSourceHost,
+                detachedAdmissions = detachedAdmissions,
+                detachedAdmissionOwner = detachedAdmissionOwner,
             )
 
         data class SentRequestRecord(
@@ -120,6 +127,48 @@ class RpcChannelTest {
             val params: Map<String, Any>,
         )
     }
+
+    @Test
+    fun canonicalSubmitAckArmsOnlyTheExactPhoneTurn() =
+        runTest {
+            val admissions = DetachedReplyAdmissions()
+            val scope = DataScope("a", "https://a.test", "default", 1)
+            val gateway =
+                FakeGateway(
+                    backgroundScope,
+                    testJson,
+                    detachedAdmissions = admissions,
+                    detachedAdmissionOwner = { scope },
+                )
+            val tracker = ReplayTracker(this, { SessionEventsSinceResult() }, {})
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                tracker,
+            ) {}
+
+            fun ack(
+                id: String,
+                admission: String,
+            ) {
+                gateway.channel.handleIncomingFrame(
+                    """{"jsonrpc":"2.0","id":"$id","result":{"status":"started","admission_id":"$admission","ref":{"session_id":"s"}}}""",
+                    tracker,
+                ) {}
+            }
+
+            val unrelated = gateway.channel.createRequest(WsMethods.SESSION_LIST, emptyMap())
+            ack(unrelated.id, "desktop")
+            assertTrue(admissions.pending.value.isEmpty())
+
+            val submit = gateway.channel.createRequest(WsMethods.PROMPT_SUBMIT, mapOf("session_id" to "s"))
+            ack(submit.id, "mobile")
+            assertEquals(
+                ReplyAdmissionKey(scope, "s", "mobile"),
+                admissions.pending.value
+                    .single()
+                    .key,
+            )
+        }
 
     @Test
     fun nextIdProducesIncreasingNonBlankStrings() {

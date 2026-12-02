@@ -158,6 +158,7 @@ object EventParser {
                     rawPayload = payload,
                     completionId = completionId,
                     paused = payload?.get("paused") == true,
+                    admissionId = payload?.get("admission_id") as? String,
                 )
             }
 

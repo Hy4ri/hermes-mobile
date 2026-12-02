@@ -255,6 +255,17 @@ fun MainNavigation(sessionId: String? = null) {
         }
     }
 
+    val pendingDetachedReply = NavigationController.pendingDetachedReply
+    LaunchedEffect(pendingDetachedReply, hasToken) {
+        if (pendingDetachedReply != null && hasToken) {
+            val owner = pendingDetachedReply.applySelection()
+            if (owner != null) {
+                NavigationController.openChatSessionFromShortcut(pendingDetachedReply.sessionId, owner)
+            }
+            NavigationController.consumeDetachedReplyNotification(pendingDetachedReply)
+        }
+    }
+
     val pendingKanban = NavigationController.pendingKanbanNavigation
     LaunchedEffect(pendingKanban, hasToken) {
         if (hasToken && pendingKanban != null) {

@@ -8,6 +8,7 @@ import androidx.navigation3.runtime.NavKey
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.notification.CronGatewayTarget
+import com.m57.hermescontrol.notification.DetachedReplyTarget
 import com.m57.hermescontrol.profilelock.ProfileLock
 
 data class PendingChatNavigation(
@@ -53,6 +54,8 @@ object NavigationController {
     var pendingKanbanNavigation: PendingKanbanNavigation? by mutableStateOf(null)
         private set
     internal var pendingCronNotification: PendingCronNavigation? by mutableStateOf(null)
+        private set
+    internal var pendingDetachedReply: DetachedReplyTarget? by mutableStateOf(null)
         private set
 
     /**
@@ -149,6 +152,14 @@ object NavigationController {
 
     fun consumeCronNotification() {
         pendingCronNotification = null
+    }
+
+    internal fun queueDetachedReplyNotification(target: DetachedReplyTarget) {
+        pendingDetachedReply = target
+    }
+
+    internal fun consumeDetachedReplyNotification(target: DetachedReplyTarget) {
+        if (pendingDetachedReply == target) pendingDetachedReply = null
     }
 
     fun openChatSessionFromNotification(sessionId: String) {

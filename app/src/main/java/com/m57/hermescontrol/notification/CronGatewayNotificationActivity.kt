@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import androidx.navigation3.runtime.NavKey
+import com.m57.hermescontrol.ChatScreen
 import com.m57.hermescontrol.CronJobsScreen
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.NavigationController
@@ -18,41 +20,80 @@ internal data class CronGatewayTarget(
     val baseUrl: String,
     val activeProfileId: String,
 ) {
-    fun notificationIntent(context: Context): Intent =
+    private fun gateway() = NotificationGatewayTarget(profileId, baseUrl, activeProfileId)
+
+    fun notificationIntent(context: Context): Intent = gateway().notificationIntent(context, "hermes-cron")
+
+    suspend fun applySelection(): Boolean =
+        gateway().applySelection(CronJobsScreen) {
+            AuthManager.isNotifyCronCompletions() && AuthManager.isNotifyCronAcrossConnections()
+        }
+}
+
+internal data class DetachedReplyTarget(
+    val gateway: NotificationGatewayTarget,
+    val sessionId: String,
+) {
+    fun notificationIntent(context: Context): Intent = gateway.notificationIntent(context, "hermes-reply", sessionId)
+
+    suspend fun applySelection(): DataScope? =
+        if (gateway.applySelection(ChatScreen) { AuthManager.isNotifySessionCompletions() && !ProfileLock.isLocked }) {
+            AuthManager.currentDataScope()
+        } else {
+            null
+        }
+}
+
+internal data class NotificationGatewayTarget(
+    val profileId: String,
+    val baseUrl: String,
+    val activeProfileId: String,
+) {
+    fun notificationIntent(
+        context: Context,
+        scheme: String,
+        sessionId: String? = null,
+    ): Intent =
         Intent(context, CronGatewayNotificationActivity::class.java).apply {
-            // PendingIntent ignores extras for identity. Keep gateways and endpoint edits distinct.
+            // PendingIntent ignores extras for identity. Include the full destination in the URI.
             data =
                 Uri
                     .Builder()
-                    .scheme("hermes-cron")
+                    .scheme(scheme)
                     .appendPath(profileId)
                     .appendPath(baseUrl)
                     .appendPath(activeProfileId)
+                    .apply { sessionId?.let(::appendPath) }
                     .build()
         }
 
-    suspend fun applySelection(): Boolean {
-        if (!canOpen()) return false
+    suspend fun applySelection(
+        destination: NavKey,
+        enabled: () -> Boolean,
+    ): Boolean {
+        if (!canOpen(destination, enabled)) return false
         if (AuthManager.getSelectedProfileId() != profileId) {
             ProfileSwitchCoordinator.switchConnectionProfile(profileId)
         }
-        if (!canOpen() || !isSelected(AuthManager.currentDataScope())) return false
+        if (!canOpen(destination, enabled) || !isSelected(AuthManager.currentDataScope())) return false
         if (AuthManager.destructiveProfileId() != activeProfileId) {
             ProfileSwitchCoordinator.switchProfile(activeProfileId)
         }
         val actual = AuthManager.currentDataScope()
-        return canOpen() && isSelected(actual) && actual?.activeProfileId == activeProfileId
+        return canOpen(destination, enabled) && isSelected(actual) && actual?.activeProfileId == activeProfileId
     }
 
     private fun isSelected(actual: DataScope?): Boolean =
         actual?.connectionProfileId == profileId && actual.baseUrl.trimEnd('/') == baseUrl.trimEnd('/')
 
-    private fun canOpen(): Boolean =
-        ProfileLock.allows(CronJobsScreen) &&
+    private fun canOpen(
+        destination: NavKey,
+        enabled: () -> Boolean,
+    ): Boolean =
+        ProfileLock.allows(destination) &&
             ProfileLock.allowsConnection(profileId) &&
             ProfileLock.allowsActiveProfile(activeProfileId) &&
-            AuthManager.isNotifyCronCompletions() &&
-            AuthManager.isNotifyCronAcrossConnections() &&
+            enabled() &&
             !AuthManager.getProfileToken(profileId).isNullOrBlank() &&
             AuthManager.getConnectionProfiles().any {
                 it.id == profileId && it.baseUrl?.trimEnd('/') == baseUrl.trimEnd('/')
@@ -63,11 +104,8 @@ internal data class CronGatewayTarget(
 class CronGatewayNotificationActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val segments = intent?.data?.pathSegments
-        if (savedInstanceState == null && segments?.size == 3 && segments.all { it.isNotBlank() }) {
-            NavigationController.openCronJobsFromGatewayNotification(
-                CronGatewayTarget(segments[0], segments[1], segments[2]),
-            )
+        val uri = intent?.data
+        if (savedInstanceState == null && uri != null && enqueue(uri)) {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .setAction(Intent.ACTION_MAIN)
@@ -78,5 +116,29 @@ class CronGatewayNotificationActivity : Activity() {
             )
         }
         finish()
+    }
+
+    private fun enqueue(uri: Uri): Boolean {
+        val segments = uri.pathSegments
+        if (segments.any { it.isBlank() }) return false
+        return when {
+            uri.scheme == "hermes-cron" && segments.size == 3 -> {
+                NavigationController.openCronJobsFromGatewayNotification(
+                    CronGatewayTarget(segments[0], segments[1], segments[2]),
+                )
+                true
+            }
+
+            uri.scheme == "hermes-reply" && segments.size == 4 -> {
+                NavigationController.queueDetachedReplyNotification(
+                    DetachedReplyTarget(NotificationGatewayTarget(segments[0], segments[1], segments[2]), segments[3]),
+                )
+                true
+            }
+
+            else -> {
+                false
+            }
+        }
     }
 }

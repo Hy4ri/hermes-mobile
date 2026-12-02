@@ -1643,6 +1643,10 @@
     <string name="action_close">Close</string>
     <string name="action_remove">Remove</string>
 
+    <!-- Google Play closed testing notice (non-Play builds) -->
+    <string name="play_testing_notice_text">Help test Hermes Mobile on Google Play</string>
+    <string name="play_testing_notice_action">Join</string>
+
     <!-- Update notice banner (issue #890) -->
     <string name="update_notice_banner_text">Hermes Mobile %1$s is available</string>
     <string name="update_notice_banner_action">Update</string>

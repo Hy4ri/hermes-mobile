@@ -170,6 +170,17 @@ class ProviderUsageChipTest {
     }
 
     @Test
+    fun `showLabel false drops the provider prefix`() {
+        val accountUsage = AccountUsageResponse(lines = listOf("Provider: openrouter", "Credits balance: $6.43"))
+        val sessionUsage = UsageSnapshotResponse(provider = "openrouter", costUsd = 0.0813, costStatus = "estimated")
+
+        assertEquals("$0.0813 / $6.43", providerUsageChipText(accountUsage, sessionUsage, showLabel = false))
+        assertEquals("$6.43", providerUsageChipText(accountUsage, null, showLabel = false))
+        // The label still renders when asked for (composer row unchanged).
+        assertEquals("OR $0.0813 / $6.43", providerUsageChipText(accountUsage, sessionUsage, showLabel = true))
+    }
+
+    @Test
     fun `fresh account usage provider overrides stale session usage provider after switch`() {
         val staleCodexSession = UsageSnapshotResponse(provider = "openai-codex")
         val nousAccount =

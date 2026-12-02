@@ -33,14 +33,21 @@ private val windowRemainingPattern =
 private val windowUsedPattern =
     Regex("""(?i)^\s*([^:]+?)(?::|\s{2,}).*?(\d{1,3})%\s+used\b""")
 
-/** Compact provider readout: `OR $0.0813 / $6.43`; null hides unsupported providers. */
+/**
+ * Compact provider readout: `OR $0.0813 / $6.43`; null hides unsupported providers.
+ *
+ * [showLabel] keeps the provider prefix (`OR`, `Codex`, …) — the composer row
+ * needs it to identify the route, but the status bar's spend chip already
+ * sits beside the model chip, so the prefix is redundant there.
+ */
 @Composable
 fun ProviderUsageChip(
     accountUsage: AccountUsageResponse?,
     sessionUsage: UsageSnapshotResponse?,
     modifier: Modifier = Modifier,
+    showLabel: Boolean = true,
 ) {
-    val text = providerUsageChipText(accountUsage, sessionUsage) ?: return
+    val text = providerUsageChipText(accountUsage, sessionUsage, showLabel) ?: return
     Surface(
         modifier =
             modifier
@@ -60,10 +67,15 @@ fun ProviderUsageChip(
     }
 }
 
-/** Pure projection kept separate so supported/unsupported rendering is unit-testable. */
+/**
+ * Pure projection kept separate so supported/unsupported rendering is unit-testable.
+ * [showLabel] drops the provider prefix for contexts where the route is
+ * already identified elsewhere (the status bar's spend chip).
+ */
 internal fun providerUsageChipText(
     accountUsage: AccountUsageResponse?,
     sessionUsage: UsageSnapshotResponse?,
+    showLabel: Boolean = true,
 ): String? {
     if (accountUsage == null) return null
 
@@ -76,7 +88,7 @@ internal fun providerUsageChipText(
         } else {
             providerFromLines(lines + nousLines) ?: sessionUsage?.provider?.takeIf { it.isNotBlank() }
         }
-    val providerLabel = providerLabel(provider, isNousRoute)
+    val providerLabel = if (showLabel) providerLabel(provider, isNousRoute) else ""
     val hasAccountBlock =
         lines.isNotEmpty() || nousLines.isNotEmpty() || accountUsage.nousUsage != null || accountUsage.nousRoute
     if (!hasAccountBlock) return null
@@ -89,15 +101,23 @@ internal fun providerUsageChipText(
     val balanceUsd = parseCreditBalance(lines + nousLines) ?: accountUsage.nousUsage?.let { nousBalance(it) }
     if (balanceUsd != null) {
         return if (sessionUsageUsd != null) {
-            "$providerLabel ${formatSessionUsage(sessionUsageUsd)} / ${formatBalance(balanceUsd)}"
+            chipJoin(
+                providerLabel,
+                "${formatSessionUsage(sessionUsageUsd)} / ${formatBalance(balanceUsd)}",
+            )
         } else {
-            "$providerLabel ${formatBalance(balanceUsd)}"
+            chipJoin(providerLabel, formatBalance(balanceUsd))
         }
     }
 
     val windowSummary = parseUsageWindowSummary(lines) ?: return null
-    return "$providerLabel $windowSummary"
+    return chipJoin(providerLabel, windowSummary)
 }
+
+private fun chipJoin(
+    label: String,
+    body: String,
+): String = if (label.isEmpty()) body else "$label $body"
 
 private fun providerFromLines(lines: List<String>): String? =
     lines
@@ -154,13 +174,21 @@ private fun shortWindowLabel(rawLabel: String): String? {
     }
 }
 
-private fun nousBalance(usage: com.m57.hermescontrol.data.model.NousUsageDollars): Double? {
+internal fun nousBalance(usage: com.m57.hermescontrol.data.model.NousUsageDollars): Double? {
     usage.totalSpendableUsd?.takeIf { it.isFinite() }?.let { return it.coerceAtLeast(0.0) }
     val parts = listOfNotNull(usage.subscriptionRemainingUsd, usage.topupRemainingUsd).filter { it.isFinite() }
     return parts.sum().takeIf { parts.isNotEmpty() }?.coerceAtLeast(0.0)
 }
 
-private fun parseCreditBalance(lines: List<String>): Double? =
+/** The account's remaining credits in dollars, or null when the route reports none. */
+internal fun accountBalanceUsd(accountUsage: AccountUsageResponse?): Double? {
+    if (accountUsage == null) return null
+    val lines = accountUsage.lines.filter { it.isNotBlank() }
+    val nousLines = if (accountUsage.nousRoute) accountUsage.nousLines.filter { it.isNotBlank() } else emptyList()
+    return parseCreditBalance(lines + nousLines) ?: accountUsage.nousUsage?.let { nousBalance(it) }
+}
+
+internal fun parseCreditBalance(lines: List<String>): Double? =
     lines
         .firstNotNullOfOrNull { line ->
             creditBalancePatterns.firstNotNullOfOrNull { pattern ->

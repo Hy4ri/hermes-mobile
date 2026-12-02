@@ -101,6 +101,8 @@ fun FullBleedChatList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     scrollController: ChatScrollController,
     replyErrorContent: (@Composable () -> Unit)? = null,
+    /** Live chat text scale (pinch-to-zoom overrides the persisted value). */
+    chatFontScale: Float = LocalChatFontScale.current,
 ) {
     val messages = transcript.messages
     val streamingState = transcript.streamingState
@@ -326,7 +328,6 @@ fun FullBleedChatList(
         )
 
         val currentDensity = LocalDensity.current
-        val chatFontScale = LocalChatFontScale.current
         val chatDensity =
             remember(currentDensity, chatFontScale) {
                 Density(

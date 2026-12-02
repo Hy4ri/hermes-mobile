@@ -26,6 +26,9 @@ data class ServerStoreState(
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val typingEffectDelayMs: Int = 30,
     val chatFontScale: Float = 1.0f,
+    // Two-finger pinch on the transcript steps through the same text-size
+    // presets as Settings → Chat. Opt-in: off by default.
+    val chatPinchZoomEnabled: Boolean = false,
     val messageStatsEnabled: Boolean = false,
     val showUserMessageTokens: Boolean = true,
     val showAssistantMessageTokens: Boolean = true,

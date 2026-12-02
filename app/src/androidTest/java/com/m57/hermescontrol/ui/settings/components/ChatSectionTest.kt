@@ -125,6 +125,30 @@ class ChatSectionTest {
     }
 
     @Test
+    fun pinchToZoom_togglesStateAndRoutesCallback() {
+        var toggled: Boolean? = null
+        composeTestRule.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ChatSection(
+                    typingEffectEnabled = false,
+                    onTypingEffectEnabledChange = {},
+                    typingEffectDelayMs = 30,
+                    onTypingEffectDelayMsChange = {},
+                    chatPinchZoomEnabled = false,
+                    onChatPinchZoomEnabledChange = { toggled = it },
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithTag("settings_chat_pinch_zoom")
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        assertEquals(true, toggled)
+    }
+
+    @Test
     fun groupConsecutiveTools_togglesStateAndRoutesCallback() {
         var toggled = false
         composeTestRule.setContent {

@@ -427,6 +427,8 @@
     <string name="settings_font_scale_large">Large (1.15×)</string>
     <string name="settings_font_scale_xlarge">Extra Large (1.3×)</string>
     <string name="settings_font_scale_huge">Huge (1.5×)</string>
+    <string name="settings_item_chat_pinch_zoom">Pinch to zoom</string>
+    <string name="settings_desc_chat_pinch_zoom">Two-finger pinch the chat to step through text sizes</string>
     <string name="settings_chat_preview_title">Preview</string>
     <string name="settings_chat_preview_user">Can you adjust the chat text size?</string>
     <string name="settings_chat_preview_agent">Done! You can customize the font scale right here.</string>

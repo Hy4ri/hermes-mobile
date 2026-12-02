@@ -38,6 +38,7 @@ import com.m57.hermescontrol.ui.chat.InlineAttachment
 import com.m57.hermescontrol.ui.chat.MarkdownText
 import com.m57.hermescontrol.ui.chat.MessageSegment
 import com.m57.hermescontrol.ui.chat.TokenEstimator
+import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.components.MessageReactionChips
 import com.m57.hermescontrol.ui.chat.components.ReasoningCard
 import com.m57.hermescontrol.ui.chat.components.SpeechPlaybackButton
@@ -70,6 +71,7 @@ internal fun FullBleedAgentMessage(
     openingAttachmentPath: String? = null,
     canSaveAttachment: Boolean = true,
     onImageClick: (ImageViewerModel) -> Unit = {},
+    onArtifactClick: ((ArtifactModel) -> Unit)? = null,
     isSpeaking: Boolean = false,
     isPreparingSpeech: Boolean = false,
     onToggleSpeak: (() -> Unit)? = null,
@@ -123,6 +125,7 @@ internal fun FullBleedAgentMessage(
                             searchQuery = searchQuery,
                             isCurrentMatch = isCurrentMatch,
                             onImageClick = onImageClick,
+                            onArtifactClick = onArtifactClick,
                         )
                     }
                 }

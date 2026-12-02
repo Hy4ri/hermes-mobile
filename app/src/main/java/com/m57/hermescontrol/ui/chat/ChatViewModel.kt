@@ -264,6 +264,8 @@ data class ChatUiState(
     val showTokensPerSecond: Boolean = true,
     val showModelProvider: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
+    /** Persistent chat status bar (issue #1929) — toggled from the composer, persisted in ServerStore. */
+    val chatStatusBarEnabled: Boolean = true,
     // Commands catalog
     val commandCatalog: CommandCatalog = CommandCatalog(),
     // Per-command usage counts for the slash-autocomplete ranking (issue
@@ -6316,9 +6318,16 @@ class ChatViewModel(
                 showTokensPerSecond = AuthManager.isTokensPerSecondEnabled(),
                 showModelProvider = AuthManager.isModelProviderShown(),
                 groupConsecutiveTools = AuthManager.isGroupConsecutiveTools(),
+                chatStatusBarEnabled = AuthManager.isChatStatusBarEnabled(),
             )
         }
         publishPendingSends()
+    }
+
+    /** Composer toggle for the persistent status bar (issue #1929); persisted via ServerStore. */
+    fun setChatStatusBarEnabled(enabled: Boolean) {
+        AuthManager.setChatStatusBarEnabled(enabled)
+        _uiState.update { it.copy(chatStatusBarEnabled = enabled) }
     }
 
     /**

@@ -34,8 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -128,7 +131,6 @@ import com.m57.hermescontrol.ui.chat.components.PendingSendRecovery
 import com.m57.hermescontrol.ui.chat.components.ProjectBadge
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerChip
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerSheet
-import com.m57.hermescontrol.ui.chat.components.ProviderUsageChip
 import com.m57.hermescontrol.ui.chat.components.ReactionHeartsOverlay
 import com.m57.hermescontrol.ui.chat.components.ReloginDialog
 import com.m57.hermescontrol.ui.chat.components.ReplyErrorCard
@@ -153,6 +155,10 @@ import com.m57.hermescontrol.ui.chat.components.shouldShowProgressChip
 import com.m57.hermescontrol.ui.chat.components.tailContentKey
 import com.m57.hermescontrol.ui.chat.fullbleed.FullBleedChatList
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptActions
+import com.m57.hermescontrol.ui.chat.statusbar.HermesStatusBar
+import com.m57.hermescontrol.ui.chat.statusbar.StatusBarChipKind
+import com.m57.hermescontrol.ui.chat.statusbar.projectStatusBarChips
+import com.m57.hermescontrol.ui.chat.statusbar.statusBarRowHeight
 import com.m57.hermescontrol.ui.common.ActionProgressDialog
 import com.m57.hermescontrol.ui.common.AutoScrollingTitleText
 import com.m57.hermescontrol.ui.common.CredentialWarningBanner
@@ -567,6 +573,42 @@ fun ChatScreen(
         onClearDraft = { inputState.replaceComposerDraft("") },
     )
 
+    // Persistent chat status bar (issue #1929), directly above the composer.
+    // Off = zero height cost.
+    val statusBarEnabled = state.chatStatusBarEnabled
+    val statusBarProjection =
+        remember(
+            state.connectionStatus,
+            state.currentSessionModel,
+            state.sessionUsage,
+            state.accountUsage,
+            state.usedContextTokens,
+            state.fullContextTokens,
+            state.latestTps,
+        ) {
+            projectStatusBarChips(
+                connectionStatus = state.connectionStatus,
+                currentSessionModel = state.currentSessionModel,
+                sessionUsage = state.sessionUsage,
+                accountUsage = state.accountUsage,
+                usedContextTokens = state.usedContextTokens,
+                fullContextTokens = state.fullContextTokens,
+                latestTps = state.latestTps,
+                // The bar's model chip replaces the composer pill, so it
+                // inherits the pill's open-model-picker action.
+                onModelTap = { viewModel.openModelPicker() },
+                // Dipesh's review (2026-12-02): keep the pre-bar layout (model
+                // pill + context meter above the composer); the bar carries
+                // only throughput, cache and cost for now.
+                enabledChipIds =
+                    setOf(
+                        StatusBarChipKind.TPS.id,
+                        StatusBarChipKind.CACHE.id,
+                        StatusBarChipKind.SPEND.id,
+                    ),
+            )
+        }
+
     HermesScaffold(
         showConnectionBanner = false,
         modifier = modifier,
@@ -785,6 +827,8 @@ fun ChatScreen(
                         },
                         onKeepScreenAwakeChange = settingsViewModel::onKeepScreenAwakeChange,
                         onKeepConnectedInBackgroundChange = settingsViewModel::onKeepConnectedInBackgroundChange,
+                        statusBarEnabled = statusBarEnabled,
+                        onToggleStatusBar = viewModel::setChatStatusBarEnabled,
                     )
                 }
             }
@@ -1082,10 +1126,17 @@ fun ChatScreen(
                         }
                     }
                 }
-                ProviderUsageChip(
-                    accountUsage = state.accountUsage,
-                    sessionUsage = state.sessionUsage,
-                    modifier = Modifier.padding(end = 12.dp),
+                // The provider readout lives in the status bar's spend chip
+                // only — the old standalone chip is gone (it came back when
+                // the bar was toggled off, which Dipesh asked to remove).
+            }
+
+            // The bar sits above the context meter (which keeps hugging the
+            // composer, as in the pre-bar layout).
+            if (statusBarEnabled) {
+                HermesStatusBar(
+                    projection = statusBarProjection,
+                    visibleHeightLimit = statusBarRowHeight,
                 )
             }
 
@@ -1176,6 +1227,9 @@ fun ChatScreen(
                 fastSupported = state.currentModelCapabilities?.fast == true,
                 isFastModeChanging = state.isFastModeChanging,
                 onToggleFastMode = { viewModel.toggleFastMode() },
+                // The pre-bar layout keeps the model pill (with reasoning +
+                // fast mode); the bar no longer carries a model chip. The bar
+                // on/off toggle lives in the ⋮ menu.
             )
         }
 

@@ -2,18 +2,23 @@ package com.m57.hermescontrol.ui.chat.components
 
 import android.content.res.Configuration
 import android.view.View
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -22,11 +27,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +73,9 @@ internal fun ChatOverflowMenuContent(
     onArchiveChat: () -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onKeepConnectedInBackgroundChange: (Boolean) -> Unit,
+    /** Persistent status bar (issue #1929): visibility toggle, persisted. */
+    statusBarEnabled: Boolean = true,
+    onToggleStatusBar: (Boolean) -> Unit = {},
 ) {
     if (!profileLocked && !activeConnectionName.isNullOrBlank()) {
         DropdownMenuItem(
@@ -192,6 +206,43 @@ internal fun ChatOverflowMenuContent(
     ChatBackgroundConnectionMenuItem(
         checked = keepConnectedInBackground,
         onToggle = onKeepConnectedInBackgroundChange,
+    )
+    // Status bar visibility lives here (not in the composer) so the composer
+    // keeps its original + / pill / mic row.
+    DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(
+                    if (statusBarEnabled) R.string.chat_status_bar_hide else R.string.chat_status_bar_show,
+                ),
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = if (statusBarEnabled) Icons.Filled.Visibility else Icons.Filled.BarChart,
+                contentDescription = null,
+            )
+        },
+        trailingIcon = {
+            Box(
+                modifier = Modifier.size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Checkbox(
+                    checked = statusBarEnabled,
+                    onCheckedChange = null,
+                    modifier = Modifier.testTag("chat_menu_status_bar_toggle"),
+                )
+            }
+        },
+        onClick = { onToggleStatusBar(!statusBarEnabled) },
+        modifier =
+            Modifier
+                .testTag("chat_menu_status_bar")
+                .semantics {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(statusBarEnabled)
+                },
     )
 }
 

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,7 +104,10 @@ fun ProjectPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Open fully expanded: on long project lists, dragging Material3 1.5.0's ModalBottomSheet
+    // up from PartiallyExpanded via its drag handle/header wedges row clicks and upward scroll.
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         // #1741: with enough projects the sheet is taller than the screen and ModalBottomSheet
         // does not scroll its content, so the rows past the fold used to be unreachable.
         Column(

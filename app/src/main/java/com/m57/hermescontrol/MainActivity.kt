@@ -127,9 +127,11 @@ class MainActivity : ComponentActivity() {
         // A recreated activity (rotation, process restore) still holds the original intent.
         if (savedInstanceState == null) consumeShareIntent(intent)
 
-        lifecycleScope.launch {
-            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-            WhatsNewNotice.checkOnLaunch(this@MainActivity)
+        if (!BuildConfig.PLAY_DISTRIBUTION) {
+            lifecycleScope.launch {
+                AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+                WhatsNewNotice.checkOnLaunch(this@MainActivity)
+            }
         }
 
         lifecycleScope.launch {
@@ -400,9 +402,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appLockController.resume()
-        lifecycleScope.launch {
-            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-            UpdateNoticeManager.checkOnLaunch()
+        if (!BuildConfig.PLAY_DISTRIBUTION) {
+            lifecycleScope.launch {
+                AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+                UpdateNoticeManager.checkOnLaunch()
+            }
         }
         ShortcutRefreshEvents.refresh()
         HermesWsClient.setCanAlert(NotificationManagerCompat.from(this).areNotificationsEnabled())

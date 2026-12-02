@@ -8,6 +8,17 @@ import org.junit.Test
 
 class ServerEndpointTest {
     @Test
+    fun `Play transport policy accepts HTTPS and numeric loopback but not LAN or remote HTTP`() {
+        val policy = CleartextPolicy.LOOPBACK_ONLY
+        assertEquals("https://example.com/", ServerEndpoint.parse("https://example.com", policy).baseUrl.toString())
+        assertEquals("127.0.0.1", ServerEndpoint.parse("http://127.0.0.1:9119", policy).baseUrl.host)
+        assertEquals("::1", ServerEndpoint.parse("http://[::1]:9119", policy).baseUrl.host)
+        listOf("http://192.168.1.10", "http://example.com", "http://127.0.0.1.example.com").forEach { url ->
+            assertThrows<IllegalArgumentException> { ServerEndpoint.parse(url, policy) }
+        }
+    }
+
+    @Test
     fun `endpoints parsed separately from the same url are equal`() {
         // The kanban events stream compares a captured endpoint with a freshly built one (#628).
         val a = ServerEndpoint.parse("http://192.168.1.57:9119", CleartextPolicy.ALLOW_WITH_WARNING)

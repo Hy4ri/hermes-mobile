@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.theme.Spacing
 import com.m57.hermescontrol.ui.common.InfoRow
@@ -80,19 +81,20 @@ fun LazyListScope.portalSection(
                         )
                     }
 
-                    // Manage subscription link
-                    portal.subscription_url?.let { url ->
-                        TextButton(
-                            onClick = { uriHandler.openUri(url) },
-                            modifier = Modifier.padding(top = spacing.xs),
-                        ) {
-                            Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(spacing.xs))
-                            Text(
-                                stringResource(R.string.system_portal_manage_subscription),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                    if (!BuildConfig.PLAY_DISTRIBUTION) {
+                        portal.subscription_url?.let { url ->
+                            TextButton(
+                                onClick = { uriHandler.openUri(url) },
+                                modifier = Modifier.padding(top = spacing.xs),
+                            ) {
+                                Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(spacing.xs))
+                                Text(
+                                    stringResource(R.string.system_portal_manage_subscription),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
 

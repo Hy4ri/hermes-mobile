@@ -9,7 +9,6 @@ import com.m57.hermescontrol.data.local.ComposerDraftStore
 import com.m57.hermescontrol.data.local.SessionListCacheStore
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.remote.ApiClient
-import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.ServerEndpoint
@@ -118,7 +117,7 @@ class SettingsViewModel(
             profiles.firstOrNull { p -> p.id == selectedId }?.name ?: ""
         val transportWarning =
             runCatching {
-                ServerEndpoint.parse(baseUrl, CleartextPolicy.ALLOW_WITH_WARNING).securityWarning
+                ServerEndpoint.parseForBuild(baseUrl).securityWarning
             }.getOrNull()
         _uiState.update {
             it.copy(
@@ -235,7 +234,7 @@ class SettingsViewModel(
         val trimmed = value.trim()
         val error =
             runCatching {
-                ServerEndpoint.parse(trimmed, CleartextPolicy.ALLOW_WITH_WARNING)
+                ServerEndpoint.parseForBuild(trimmed)
             }.exceptionOrNull()?.message
         _uiState.update { it.copy(dialogProfileBaseUrl = trimmed, dialogProfileError = error) }
     }
@@ -252,7 +251,7 @@ class SettingsViewModel(
         if (name.isBlank()) return
         val normalized =
             runCatching {
-                ServerEndpoint.parse(baseUrl, CleartextPolicy.ALLOW_WITH_WARNING).baseUrl.toString()
+                ServerEndpoint.parseForBuild(baseUrl).baseUrl.toString()
             }.getOrNull() ?: return
         val token = state.dialogProfileToken
 
@@ -344,7 +343,7 @@ class SettingsViewModel(
         val trimmed = value.trim()
         val transportWarning =
             runCatching {
-                ServerEndpoint.parse(trimmed, CleartextPolicy.ALLOW_WITH_WARNING).securityWarning
+                ServerEndpoint.parseForBuild(trimmed).securityWarning
             }.getOrNull()
         _uiState.update { it.copy(baseUrl = trimmed, transportWarning = transportWarning, isSaved = false) }
     }
@@ -507,7 +506,7 @@ class SettingsViewModel(
         val state = _uiState.value
         val normalized =
             runCatching {
-                ServerEndpoint.parse(state.baseUrl, CleartextPolicy.ALLOW_WITH_WARNING).baseUrl.toString()
+                ServerEndpoint.parseForBuild(state.baseUrl).baseUrl.toString()
             }.getOrNull() ?: ServerEndpoint.DEFAULT_BASE_URL
 
         AuthManager.setBaseUrl(normalized)

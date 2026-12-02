@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockSettingsSection
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -285,8 +286,31 @@ internal fun SettingsBehaviorPage(
 }
 
 @Composable
-internal fun SettingsAboutPage(
-    onBack: () -> Unit,
+internal fun SettingsAboutPage(onBack: () -> Unit) {
+    HermesScaffold(
+        title = { Text(stringResource(R.string.settings_sec_about)) },
+        navigationIcon = NavIcon.Back(onBack),
+        drawerGesturesEnabled = false,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (BuildConfig.PLAY_DISTRIBUTION) {
+                AboutSection()
+            } else {
+                UpdatableAboutSection()
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdatableAboutSection(
     viewModel: AppUpdateViewModel =
         viewModel {
             val app =
@@ -323,36 +347,21 @@ internal fun SettingsAboutPage(
             lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
-    HermesScaffold(
-        title = { Text(stringResource(R.string.settings_sec_about)) },
-        navigationIcon = NavIcon.Back(onBack),
-        drawerGesturesEnabled = false,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            AboutSection(
-                updateState = updateState,
-                checkReleaseCandidateUpdates = checkReleaseCandidateUpdates,
-                onCheckUpdate = viewModel::checkForUpdate,
-                onStartUpdate = viewModel::startUpdate,
-                onCheckReleaseCandidateUpdatesChange = viewModel::setCheckReleaseCandidateUpdates,
-                onOpenInstallSettings = {
-                    val intent =
-                        Intent(
-                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                            Uri.parse("package:${context.packageName}"),
-                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(intent)
-                },
-            )
-        }
-    }
+    AboutSection(
+        updateState = updateState,
+        checkReleaseCandidateUpdates = checkReleaseCandidateUpdates,
+        onCheckUpdate = viewModel::checkForUpdate,
+        onStartUpdate = viewModel::startUpdate,
+        onCheckReleaseCandidateUpdatesChange = viewModel::setCheckReleaseCandidateUpdates,
+        onOpenInstallSettings = {
+            val intent =
+                Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        },
+    )
 }
 
 @Composable

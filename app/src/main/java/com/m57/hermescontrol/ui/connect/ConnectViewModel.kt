@@ -15,7 +15,6 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.HealthStatus
 import com.m57.hermescontrol.data.model.StatusResponse
 import com.m57.hermescontrol.data.remote.ApiClient
-import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.ServerEndpoint
@@ -154,7 +153,7 @@ class ConnectViewModel(
         val trimmed = value.trim()
         val warning =
             runCatching {
-                ServerEndpoint.parse(trimmed, CleartextPolicy.ALLOW_WITH_WARNING).securityWarning
+                ServerEndpoint.parseForBuild(trimmed).securityWarning
             }.getOrNull()
         _uiState.update { it.copy(baseUrl = trimmed, transportWarning = warning, errorMessage = null) }
     }

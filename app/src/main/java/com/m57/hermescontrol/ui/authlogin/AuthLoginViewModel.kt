@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.resolveBaseUrl
@@ -16,7 +17,6 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.AuthPayloads
 import com.m57.hermescontrol.data.remote.CertificateOrigin
-import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.ClientCertificates
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
@@ -169,7 +169,7 @@ class AuthLoginViewModel(
         val trimmed = value.trim()
         val warning =
             runCatching {
-                ServerEndpoint.parse(trimmed, CleartextPolicy.ALLOW_WITH_WARNING).securityWarning
+                ServerEndpoint.parseForBuild(trimmed).securityWarning
             }.getOrNull()
         _uiState.update {
             it.copy(
@@ -356,7 +356,13 @@ class AuthLoginViewModel(
         val endpoint =
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull()
         if (endpoint == null) {
-            _uiState.update { it.copy(errorMessage = app.getString(R.string.connect_error_url_invalid)) }
+            val errorRes =
+                if (BuildConfig.PLAY_DISTRIBUTION) {
+                    R.string.connect_error_url_invalid_play
+                } else {
+                    R.string.connect_error_url_invalid
+                }
+            _uiState.update { it.copy(errorMessage = app.getString(errorRes)) }
             return
         }
 

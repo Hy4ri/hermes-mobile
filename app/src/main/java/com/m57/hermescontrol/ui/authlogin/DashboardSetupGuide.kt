@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -107,7 +108,12 @@ private fun DashboardSetupSteps(modifier: Modifier = Modifier) {
         )
         SetupStep(
             number = 2,
-            text = stringResource(R.string.auth_login_setup_step_connect, URL_EXAMPLE),
+            text =
+                if (BuildConfig.PLAY_DISTRIBUTION) {
+                    stringResource(R.string.auth_login_setup_step_connect_play)
+                } else {
+                    stringResource(R.string.auth_login_setup_step_connect, URL_EXAMPLE)
+                },
         )
     }
 }

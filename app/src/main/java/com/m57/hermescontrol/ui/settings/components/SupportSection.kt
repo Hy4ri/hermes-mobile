@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 
@@ -23,6 +24,8 @@ internal const val KO_FI_URL = "https://ko-fi.com/m_5_7"
 
 @Composable
 internal fun SupportSection() {
+    if (BuildConfig.PLAY_DISTRIBUTION) return
+
     val context = LocalContext.current
 
     Card(

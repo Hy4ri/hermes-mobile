@@ -8,10 +8,17 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val playDistribution = providers.gradleProperty("playDistribution").map(String::toBooleanStrict).orElse(false).get()
+
 android {
     namespace = "com.m57.hermescontrol"
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/src/test/resources/tls")
+    if (playDistribution) {
+        for (buildType in listOf("debug", "release")) {
+            sourceSets.getByName(buildType).manifest.srcFile("src/play/AndroidManifest.xml")
+        }
+    }
 
     lint {
         disable += "MissingTranslation"
@@ -41,6 +48,11 @@ android {
                 commandLine("git", "rev-parse", "HEAD")
             }.standardOutput.asText.get().trim().take(7)
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
+        buildConfigField("boolean", "PLAY_DISTRIBUTION", playDistribution.toString())
+        buildConfigField("boolean", "ALLOW_CLEARTEXT", (!playDistribution).toString())
+        manifestPlaceholders["usesCleartextTraffic"] = (!playDistribution).toString()
+        manifestPlaceholders["networkSecurityConfig"] =
+            if (playDistribution) "@xml/network_security_config_play" else "@xml/network_security_config"
     }
 
     signingConfigs {
@@ -61,8 +73,6 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
 
-            buildConfigField("boolean", "ALLOW_CLEARTEXT", "true")
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
         }
 
         release {
@@ -73,8 +83,6 @@ android {
                 "proguard-rules.pro",
             )
             // CI signs the verified main-branch APK outside Gradle when it is released.
-            buildConfigField("boolean", "ALLOW_CLEARTEXT", "true")
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
         }
     }
 

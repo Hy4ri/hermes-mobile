@@ -82,7 +82,7 @@ data class ScreenDefinition(
 
 object ScreenRegistry {
     val ALL_SCREENS =
-        listOf(
+        listOfNotNull(
             ScreenDefinition(
                 ChatScreen,
                 R.string.screen_chat,
@@ -227,12 +227,16 @@ object ScreenRegistry {
                 Icons.Filled.BarChart,
                 DrawerSection.INSPECT,
             ) { sessionId, openDrawer -> AnalyticsScreenContent(onOpenDrawer = openDrawer) },
-            ScreenDefinition(
-                BillingScreen,
-                R.string.screen_billing,
-                Icons.Filled.AccountBalanceWallet,
-                DrawerSection.INSPECT,
-            ) { sessionId, openDrawer -> BillingScreenContent(onOpenDrawer = openDrawer) },
+            if (BuildConfig.PLAY_DISTRIBUTION) {
+                null
+            } else {
+                ScreenDefinition(
+                    BillingScreen,
+                    R.string.screen_billing,
+                    Icons.Filled.AccountBalanceWallet,
+                    DrawerSection.INSPECT,
+                ) { sessionId, openDrawer -> BillingScreenContent(onOpenDrawer = openDrawer) }
+            },
             ScreenDefinition(
                 FilesScreen,
                 R.string.screen_files,

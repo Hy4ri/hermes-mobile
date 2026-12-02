@@ -15,6 +15,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.data.update.AppUpdateCache
 import com.m57.hermescontrol.data.update.AppUpdateState
 import com.m57.hermescontrol.data.update.UpdateNoticeManager
@@ -25,6 +26,8 @@ import com.m57.hermescontrol.ui.settings.AppUpdateViewModel
 
 @Composable
 fun ChatAppUpdateSection() {
+    if (BuildConfig.PLAY_DISTRIBUTION) return
+
     val updateNotice by AppUpdateCache.state.collectAsStateWithLifecycle()
     val appUpdateViewModel: AppUpdateViewModel =
         viewModel {

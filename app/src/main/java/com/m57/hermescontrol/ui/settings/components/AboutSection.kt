@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveSwitch as Switch
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 internal fun AboutSection(
@@ -55,21 +57,23 @@ internal fun AboutSection(
             label = stringResource(R.string.settings_about_version),
             value = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         )
-        UpdateRow(
-            state = updateState,
-            onCheckUpdate = onCheckUpdate,
-            onStartUpdate = onStartUpdate,
-            onOpenInstallSettings = onOpenInstallSettings,
-        )
-        ReleaseCandidateRow(
-            checked = checkReleaseCandidateUpdates,
-            // Mid-download / mid-install the channel must not flip under the
-            // in-flight APK.
-            enabled =
-                updateState !is AppUpdateState.Downloading &&
-                    updateState !is AppUpdateState.Installing,
-            onCheckedChange = onCheckReleaseCandidateUpdatesChange,
-        )
+        if (!BuildConfig.PLAY_DISTRIBUTION) {
+            UpdateRow(
+                state = updateState,
+                onCheckUpdate = onCheckUpdate,
+                onStartUpdate = onStartUpdate,
+                onOpenInstallSettings = onOpenInstallSettings,
+            )
+            ReleaseCandidateRow(
+                checked = checkReleaseCandidateUpdates,
+                // Mid-download / mid-install the channel must not flip under the
+                // in-flight APK.
+                enabled =
+                    updateState !is AppUpdateState.Downloading &&
+                        updateState !is AppUpdateState.Installing,
+                onCheckedChange = onCheckReleaseCandidateUpdatesChange,
+            )
+        }
         InfoRow(
             label = stringResource(R.string.settings_about_build),
             value =
@@ -84,6 +88,13 @@ internal fun AboutSection(
                 label = stringResource(R.string.settings_about_commit),
                 value = BuildConfig.GIT_SHA,
             )
+        }
+
+        if (BuildConfig.PLAY_DISTRIBUTION) {
+            val uriHandler = LocalUriHandler.current
+            TextButton(onClick = { uriHandler.openUri("https://hy4ri.github.io/hermes-mobile/privacy.html") }) {
+                Text(stringResource(R.string.settings_privacy_policy))
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))

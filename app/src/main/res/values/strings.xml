@@ -1924,6 +1924,38 @@
     <string name="group_chat_stopped_by_user">Discussion stopped</string>
     <string name="group_chat_action_stop">Stop generation</string>
 
+    <!-- Settings redesign (grouped M3 Expressive hub & subpages) -->
+    <string name="settings_group_workspace">Workspace &amp; Security</string>
+    <string name="settings_group_experience">Experience</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_sec_notifications">Notifications</string>
+    <string name="settings_sec_security">Security &amp; Privacy</string>
+    <string name="settings_sec_general">General &amp; Behavior</string>
+    <string name="settings_summary_profile_active">%1$s · %2$d saved</string>
+    <string name="settings_summary_not_configured">Not configured</string>
+    <string name="settings_summary_security_profile_locked">Profile locked</string>
+    <string name="settings_summary_security_app_lock_on">App lock on</string>
+    <string name="settings_summary_security_default">App lock, certificates &amp; trust</string>
+    <string name="settings_summary_appearance_detail">%1$s · %2$s</string>
+    <string name="settings_summary_notifications_count">%1$d of %2$d enabled</string>
+    <string name="settings_summary_notifications_off">All off</string>
+    <string name="settings_summary_chat_detail">%1$d%% text · %2$s</string>
+    <string name="settings_summary_behavior_active">%1$s · %2$d active</string>
+    <string name="settings_summary_support">Support development on Ko-fi</string>
+    <string name="settings_chat_group_input">Input &amp; Streaming</string>
+    <string name="settings_chat_group_reading">Reading &amp; Typography</string>
+    <string name="settings_chat_group_details">Message Details &amp; Tools</string>
+    <string name="settings_security_group_access">Access Lock</string>
+    <string name="settings_security_group_network">Certificates &amp; Trust</string>
+    <string name="settings_security_certs_summary">Manage mTLS client certificates</string>
+    <string name="settings_behavior_group_language">Language</string>
+    <string name="settings_behavior_group_session">Session &amp; Connectivity</string>
+    <string name="settings_notifications_group_alerts">Background Alerts</string>
+    <string name="settings_connection_group_profiles">Server Profiles</string>
+    <string name="settings_connection_group_transport">Transport</string>
+    <string name="settings_appearance_group_theme">Theme</string>
+    <string name="settings_appearance_group_preset">Color Preset</string>
+
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">Credential Vault</string>
     <string name="settings_summary_vault">Password managers &amp; credentials</string>

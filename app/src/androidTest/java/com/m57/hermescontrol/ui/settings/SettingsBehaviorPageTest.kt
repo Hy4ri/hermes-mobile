@@ -49,7 +49,7 @@ class SettingsBehaviorPageTest {
             composeTestRule.setContent {
                 HermesControlTheme {
                     CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
-                        SettingsBehaviorPage(onBack = {})
+                        SettingsNotificationsPage(onBack = {})
                     }
                 }
             }

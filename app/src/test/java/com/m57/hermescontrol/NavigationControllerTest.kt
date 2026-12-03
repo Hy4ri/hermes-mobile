@@ -418,6 +418,11 @@ class NavigationControllerTest {
         assertFalse("SettingsLanguage should NOT be primary", NavigationController.isPrimaryScreen(SettingsLanguage))
         assertFalse("SettingsChat should NOT be primary", NavigationController.isPrimaryScreen(SettingsChat))
         assertFalse("SettingsBehavior should NOT be primary", NavigationController.isPrimaryScreen(SettingsBehavior))
+        assertFalse(
+            "SettingsNotifications should NOT be primary",
+            NavigationController.isPrimaryScreen(SettingsNotifications),
+        )
+        assertFalse("SettingsSecurity should NOT be primary", NavigationController.isPrimaryScreen(SettingsSecurity))
         assertFalse("SettingsAbout should NOT be primary", NavigationController.isPrimaryScreen(SettingsAbout))
         assertFalse(
             "ToolsetDetailKey should NOT be primary",

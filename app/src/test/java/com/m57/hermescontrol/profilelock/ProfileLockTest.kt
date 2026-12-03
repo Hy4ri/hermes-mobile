@@ -21,7 +21,9 @@ import com.m57.hermescontrol.SettingsBehavior
 import com.m57.hermescontrol.SettingsChat
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.SettingsLanguage
+import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
+import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.SkillsScreen
 import com.m57.hermescontrol.ToolsetDetailKey
@@ -84,6 +86,8 @@ class ProfileLockTest {
                 SettingsLanguage,
                 SettingsChat,
                 SettingsBehavior,
+                SettingsNotifications,
+                SettingsSecurity,
                 SettingsAbout,
             )
         allowed.forEach { assertTrue("$it should stay reachable", ProfileLock.allows(it)) }

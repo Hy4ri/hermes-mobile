@@ -11,7 +11,9 @@ import com.m57.hermescontrol.ProfilesScreen
 import com.m57.hermescontrol.ProvidersScreen
 import com.m57.hermescontrol.SettingsAppearance
 import com.m57.hermescontrol.SettingsConnection
+import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
+import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.SettingsVault
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -56,7 +58,12 @@ class ProfileLockNavigationTest {
 
         NavigationController.navigateTo(SettingsScreen)
         NavigationController.navigateTo(SettingsAppearance)
-        assertEquals(listOf(ChatScreen, SettingsScreen, SettingsAppearance), stack.toList())
+        NavigationController.navigateTo(SettingsNotifications)
+        NavigationController.navigateTo(SettingsSecurity)
+        assertEquals(
+            listOf(ChatScreen, SettingsScreen, SettingsAppearance, SettingsNotifications, SettingsSecurity),
+            stack.toList(),
+        )
     }
 
     @Test

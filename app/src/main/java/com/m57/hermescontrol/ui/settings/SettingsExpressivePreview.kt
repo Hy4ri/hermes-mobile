@@ -17,12 +17,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.theme.ThemePreference
+import com.m57.hermescontrol.theme.ThemePreset
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
-import com.m57.hermescontrol.ui.settings.components.SupportSection
 
-/** Static fixture of the production settings index, without a live ViewModel or profile lock. */
+/** Static fixture of the redesigned grouped settings hub, without a live ViewModel or profile lock. */
 @Preview(name = "Light", widthDp = 360, heightDp = 800)
 @Preview(name = "Dark", widthDp = 360, heightDp = 800, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "Narrow Arabic large text", widthDp = 320, heightDp = 800, fontScale = 1.5f, locale = "ar")
@@ -36,6 +38,22 @@ private fun SettingsExpressivePreview() {
         } else {
             LayoutDirection.Ltr
         }
+    val sampleState =
+        SettingsUiState(
+            profiles =
+                listOf(
+                    ConnectionProfile(id = "home", name = "Home", baseUrl = "http://192.168.1.57:9119/"),
+                    ConnectionProfile(id = "office", name = "Office", baseUrl = "https://hermes.example.internal/"),
+                ),
+            selectedProfileId = "home",
+            themePreference = ThemePreference.DARK,
+            themePreset = ThemePreset.CATPPUCCIN,
+            autoReconnect = true,
+            keepConnectedInBackground = true,
+            notifySessionCompletions = true,
+            notifyCronCompletions = true,
+            notifyKanbanAlerts = true,
+        )
     CompositionLocalProvider(LocalLayoutDirection provides direction) {
         HermesControlTheme {
             HermesScaffold(
@@ -46,10 +64,16 @@ private fun SettingsExpressivePreview() {
                     Modifier
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
                 ) {
-                    SettingsCategoryCard(settingsRows(SettingsUiState(), profileLocked = false))
-                    SupportSection()
+                    SettingsHubContent(
+                        sections =
+                            settingsSections(
+                                state = sampleState,
+                                profileLocked = false,
+                                appLockEnabled = true,
+                            ),
+                    )
                 }
             }
         }

@@ -12,7 +12,9 @@ import com.m57.hermescontrol.SettingsAppearance
 import com.m57.hermescontrol.SettingsBehavior
 import com.m57.hermescontrol.SettingsChat
 import com.m57.hermescontrol.SettingsLanguage
+import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
+import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.data.ws.WsMethods
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +73,8 @@ object ProfileLock {
             SettingsLanguage,
             SettingsChat,
             SettingsBehavior,
+            SettingsNotifications,
+            SettingsSecurity,
             SettingsAbout,
         )
 

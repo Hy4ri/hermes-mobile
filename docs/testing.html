@@ -9,19 +9,28 @@
     body { max-width: 44rem; margin: 3rem auto; padding: 0 1.25rem; font: 1rem/1.65 system-ui, sans-serif; }
     h1, h2 { line-height: 1.2; }
     a { overflow-wrap: anywhere; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 1.25rem 0; }
+    .btn { display: inline-block; padding: 0.6rem 1rem; border-radius: 0.5rem; border: 1px solid currentColor; text-decoration: none; font-weight: 600; }
   </style>
 </head>
 <body>
   <main>
     <p><a href="./">Hermes Mobile</a> &middot; <a href="./privacy.html">Privacy Policy</a></p>
     <h1>Join Google Play Closed Testing</h1>
-    <p>Hermes Mobile is preparing for its public Google Play launch. Google requires at least 12 opted-in testers for 14 consecutive days before opening public access.</p>
+    <p>Hermes Mobile is in closed testing ahead of its public Google Play launch. Google requires at least 12 opted-in testers for 14 consecutive days before opening public access.</p>
+    <div class="actions">
+      <a class="btn" href="https://groups.google.com/g/hermes-mobile">1. Join Google Group</a>
+      <a class="btn" href="https://play.google.com/apps/testing/com.m57.hermescontrol">2. Opt In on the Web</a>
+      <a class="btn" href="https://play.google.com/store/apps/details?id=com.m57.hermescontrol">3. Install on Google Play</a>
+    </div>
     <h2>How to sign up</h2>
     <ol>
-      <li>The Google Group and Play opt-in link will be posted on this page as soon as the closed testing track goes live.</li>
-      <li>Until then, you can follow updates or drop your interest in <a href="https://github.com/Hy4ri/hermes-mobile/discussions">GitHub Discussions</a>.</li>
-      <li>Once opted in, install Hermes Mobile from Google Play and keep it installed for at least 14 days.</li>
+      <li>Join the tester Google Group at <a href="https://groups.google.com/g/hermes-mobile">groups.google.com/g/hermes-mobile</a> using the same Google account you use on Google Play.</li>
+      <li>Open the Google Play opt-in page at <a href="https://play.google.com/apps/testing/com.m57.hermescontrol">play.google.com/apps/testing/com.m57.hermescontrol</a> and tap <strong>Become a tester</strong>.</li>
+      <li>Install Hermes Mobile from Google Play at <a href="https://play.google.com/store/apps/details?id=com.m57.hermescontrol">play.google.com/store/apps/details?id=com.m57.hermescontrol</a> and keep it installed for at least 14 consecutive days.</li>
     </ol>
+    <h2>Feedback</h2>
+    <p>Share bugs or feedback in <a href="https://github.com/Hy4ri/hermes-mobile/discussions">GitHub Discussions</a> or the Play Store beta feedback box.</p>
     <h2>Notes</h2>
     <p>The Google Play build is signed with a separate Google Play signing key from the GitHub and F-Droid APKs, so switching to the Play build requires reinstalling the app. GitHub Releases and F-Droid builds remain available as usual.</p>
   </main>

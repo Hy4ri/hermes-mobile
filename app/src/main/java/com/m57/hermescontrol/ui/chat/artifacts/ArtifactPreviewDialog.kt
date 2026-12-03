@@ -30,16 +30,8 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,10 +67,14 @@ import com.m57.hermescontrol.ui.chat.MediaExportHelper
 import com.m57.hermescontrol.ui.chat.acceptedSaveDestination
 import com.m57.hermescontrol.ui.chat.components.highlightSyntax
 import com.m57.hermescontrol.ui.chat.components.rememberCopyFeedback
+import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
 
 /**
  * Full-screen preview dialog for Claude-style chat artifacts (HTML / SVG / Mermaid).
@@ -102,7 +98,6 @@ fun ArtifactPreviewDialog(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArtifactPreviewContent(
     artifact: ArtifactModel,
@@ -294,16 +289,13 @@ private fun ArtifactPreviewContent(
                                     .padding(horizontal = 4.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            IconButton(
+                            HermesIconButton(
                                 onClick = onDismissRequest,
                                 modifier = Modifier.testTag("artifact_close_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.image_viewer_close),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                label = stringResource(R.string.image_viewer_close),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
                             Column(
                                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                             ) {
@@ -324,38 +316,32 @@ private fun ArtifactPreviewContent(
                                 )
                             }
                             if (!showSource) {
-                                IconButton(
+                                HermesIconButton(
                                     onClick = {
                                         consoleError = null
                                         reloadSignal += 1
                                     },
                                     modifier = Modifier.testTag("artifact_reload_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Refresh,
-                                        contentDescription = stringResource(R.string.artifact_reload),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onCopySource,
-                                modifier = Modifier.testTag("artifact_copy_button"),
-                            ) {
-                                Icon(
-                                    imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                    contentDescription =
-                                        stringResource(
-                                            if (copied) R.string.artifact_copied else R.string.artifact_copy_source,
-                                        ),
-                                    tint =
-                                        if (copied) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
+                                    imageVector = Icons.Filled.Refresh,
+                                    label = stringResource(R.string.artifact_reload),
+                                    tint = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
+                            HermesIconButton(
+                                onClick = onCopySource,
+                                modifier = Modifier.testTag("artifact_copy_button"),
+                                imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                label =
+                                    stringResource(
+                                        if (copied) R.string.artifact_copied else R.string.artifact_copy_source,
+                                    ),
+                                tint =
+                                    if (copied) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                            )
                             if (isBusy) {
                                 Box(
                                     modifier = Modifier.size(48.dp),
@@ -368,52 +354,36 @@ private fun ArtifactPreviewContent(
                                     )
                                 }
                             } else {
-                                IconButton(
+                                HermesIconButton(
                                     onClick = onSave,
                                     modifier = Modifier.testTag("artifact_save_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Download,
-                                        contentDescription = stringResource(R.string.image_viewer_save),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
-                                IconButton(
+                                    imageVector = Icons.Filled.Download,
+                                    label = stringResource(R.string.image_viewer_save),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                                HermesIconButton(
                                     onClick = onShare,
                                     modifier = Modifier.testTag("artifact_share_button"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Share,
-                                        contentDescription = stringResource(R.string.image_viewer_share),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                }
+                                    imageVector = Icons.Filled.Share,
+                                    label = stringResource(R.string.image_viewer_share),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
                             }
                         }
 
-                        SingleChoiceSegmentedButtonRow(
+                        ExpressiveChoiceRow(
+                            options =
+                                listOf(
+                                    stringResource(R.string.artifact_tab_preview),
+                                    stringResource(R.string.artifact_tab_source),
+                                ),
+                            selectedIndex = if (showSource) 1 else 0,
+                            onSelect = { showSource = it == 1 },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                        ) {
-                            SegmentedButton(
-                                selected = !showSource,
-                                onClick = { showSource = false },
-                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                modifier = Modifier.testTag("artifact_tab_preview"),
-                            ) {
-                                Text(text = stringResource(R.string.artifact_tab_preview))
-                            }
-                            SegmentedButton(
-                                selected = showSource,
-                                onClick = { showSource = true },
-                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                modifier = Modifier.testTag("artifact_source_button"),
-                            ) {
-                                Text(text = stringResource(R.string.artifact_tab_source))
-                            }
-                        }
+                        )
                     }
                 }
 
@@ -451,16 +421,13 @@ private fun ArtifactPreviewContent(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            IconButton(
+                            HermesIconButton(
                                 onClick = { consoleError = null },
                                 modifier = Modifier.testTag("artifact_dismiss_error"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.artifact_dismiss_error),
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
+                                imageVector = Icons.Filled.Close,
+                                label = stringResource(R.string.artifact_dismiss_error),
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                            )
                         }
                     }
                 }

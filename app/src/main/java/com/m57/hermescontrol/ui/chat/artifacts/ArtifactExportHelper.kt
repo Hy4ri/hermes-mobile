@@ -2,10 +2,9 @@ package com.m57.hermescontrol.ui.chat.artifacts
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.FileProvider
 import com.m57.hermescontrol.ui.chat.MediaExportHelper
-import com.m57.hermescontrol.ui.chat.MediaSaveStrategy
-import com.m57.hermescontrol.ui.chat.mediaSaveStrategy
 import com.m57.hermescontrol.ui.chat.normalizeFrameworkMime
 import java.io.File
 import java.util.UUID
@@ -71,32 +70,28 @@ object ArtifactExportHelper {
         onSafPick: (stagedUri: android.net.Uri, fileName: String, mime: String) -> Unit,
     ): String {
         val fileName = sanitizeFileName(artifact.fileName)
-        return when (mediaSaveStrategy()) {
-            MediaSaveStrategy.MEDIA_STORE -> {
-                // Stage to a plain file, then stream via the media pipeline
-                // (it accepts file paths — MediaStreamResolver handles them).
-                val staged =
-                    runCatching {
-                        val dir = File(context.cacheDir, "artifact_share").also { it.mkdirs() }
-                        val sessionDir = File(dir, UUID.randomUUID().toString()).also { it.mkdirs() }
-                        File(sessionDir, fileName).also { it.writeText(artifact.source) }
-                    }.getOrNull()
-                        ?: throw java.io.IOException("Could not stage artifact for save")
-                MediaExportHelper.saveMediaToDownloads(
-                    context = context,
-                    uri = staged.absolutePath,
-                    fallbackMime = artifact.kind.mimeType,
-                    displayName = fileName,
-                )
-            }
-
-            MediaSaveStrategy.CREATE_DOCUMENT -> {
-                val stagedUri =
-                    stageForShare(context, artifact)
-                        ?: throw java.io.IOException("Could not stage artifact for save")
-                onSafPick(stagedUri, fileName, normalizeFrameworkMime(artifact.kind.mimeType))
-                throw SafPickRequired()
-            }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Stage to a plain file, then stream via the media pipeline
+            // (it accepts file paths — MediaStreamResolver handles them).
+            val staged =
+                runCatching {
+                    val dir = File(context.cacheDir, "artifact_share").also { it.mkdirs() }
+                    val sessionDir = File(dir, UUID.randomUUID().toString()).also { it.mkdirs() }
+                    File(sessionDir, fileName).also { it.writeText(artifact.source) }
+                }.getOrNull()
+                    ?: throw java.io.IOException("Could not stage artifact for save")
+            MediaExportHelper.saveMediaToDownloads(
+                context = context,
+                uri = staged.absolutePath,
+                fallbackMime = artifact.kind.mimeType,
+                displayName = fileName,
+            )
+        } else {
+            val stagedUri =
+                stageForShare(context, artifact)
+                    ?: throw java.io.IOException("Could not stage artifact for save")
+            onSafPick(stagedUri, fileName, normalizeFrameworkMime(artifact.kind.mimeType))
+            throw SafPickRequired()
         }
     }
 

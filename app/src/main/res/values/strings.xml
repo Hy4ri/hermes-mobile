@@ -1691,6 +1691,18 @@
     <string name="image_viewer_close">Close</string>
     <string name="image_viewer_save">Save to device</string>
     <string name="image_viewer_share">Share</string>
+    <!-- Artifact preview (HTML / SVG / Mermaid code blocks) -->
+    <string name="artifact_preview">Preview</string>
+    <string name="artifact_preview_diagram">Preview diagram</string>
+    <string name="artifact_preview_html_title">HTML preview</string>
+    <string name="artifact_preview_svg_title">SVG preview</string>
+    <string name="artifact_preview_mermaid_title">Diagram preview</string>
+    <string name="artifact_tab_preview">Preview</string>
+    <string name="artifact_tab_source">Source</string>
+    <string name="artifact_reload">Reload preview</string>
+    <string name="artifact_copy_source">Copy source</string>
+    <string name="artifact_copied">Copied</string>
+    <string name="artifact_dismiss_error">Dismiss error</string>
     <string name="plugins_memory_manage">Manage provider…</string>
     <string name="memory_provider_empty_title">No provider config</string>
     <string name="memory_provider_empty_desc">This provider has no configurable surface.</string>

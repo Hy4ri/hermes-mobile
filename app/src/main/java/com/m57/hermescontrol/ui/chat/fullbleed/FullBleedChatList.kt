@@ -521,6 +521,7 @@ fun FullBleedChatList(
                                                                 openingAttachmentPath = openingAttachmentPath,
                                                                 canSaveAttachment = savingAttachmentPath == null,
                                                                 onImageClick = actions.onImageClick,
+                                                                onArtifactClick = actions.onArtifactClick,
                                                                 isSpeaking = isSpeakingThis,
                                                                 isPreparingSpeech =
                                                                     transcript.preparingSpeechId == proseMessage.id,

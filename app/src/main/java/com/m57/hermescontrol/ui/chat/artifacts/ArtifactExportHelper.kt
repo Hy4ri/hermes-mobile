@@ -27,11 +27,15 @@ object ArtifactExportHelper {
      * the alternative is a tri-state return that every caller must branch on.
      */
     class SafPickRequired : Exception()
+
     /**
      * Stages [artifact] source into `cache/artifact_share/<uuid>/<fileName>`
      * and returns the shareable `content://` URI, or null on failure.
      */
-    fun stageForShare(context: Context, artifact: ArtifactModel): android.net.Uri? =
+    fun stageForShare(
+        context: Context,
+        artifact: ArtifactModel,
+    ): android.net.Uri? =
         runCatching {
             val dir = File(context.cacheDir, "artifact_share").also { it.mkdirs() }
             MediaExportHelper.sweepOldShareFiles(dir)
@@ -42,7 +46,10 @@ object ArtifactExportHelper {
         }.getOrNull()
 
     /** Builds an ACTION_SEND intent for the staged artifact file. */
-    fun shareIntent(contentUri: android.net.Uri, artifact: ArtifactModel): Intent =
+    fun shareIntent(
+        contentUri: android.net.Uri,
+        artifact: ArtifactModel,
+    ): Intent =
         Intent(Intent.ACTION_SEND).apply {
             type = normalizeFrameworkMime(artifact.kind.mimeType)
             putExtra(Intent.EXTRA_STREAM, contentUri)
@@ -82,6 +89,7 @@ object ArtifactExportHelper {
                     displayName = fileName,
                 )
             }
+
             MediaSaveStrategy.CREATE_DOCUMENT -> {
                 val stagedUri =
                     stageForShare(context, artifact)

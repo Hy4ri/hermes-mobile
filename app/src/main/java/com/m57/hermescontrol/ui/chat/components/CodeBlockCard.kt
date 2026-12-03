@@ -31,9 +31,9 @@ import com.m57.hermescontrol.theme.searchHighlightColors
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactKind
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.detectArtifact
-import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 /**
  * Terminal-style card for a fenced code block with syntax highlighting,

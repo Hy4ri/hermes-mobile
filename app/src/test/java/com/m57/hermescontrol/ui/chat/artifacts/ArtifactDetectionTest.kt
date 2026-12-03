@@ -1,64 +1,100 @@
 package com.m57.hermescontrol.ui.chat.artifacts
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Detection rules for Claude-artifact-style previews on fenced code blocks.
- * False negatives are acceptable; false positives are not — a wrong hit
- * would add a Preview button to ordinary code.
+ * Unit tests for Claude-style artifact detection, title/filename inference,
+ * and preview document building (HTML / SVG / Mermaid).
  */
 class ArtifactDetectionTest {
     @Test
-    fun htmlFence_withDoctype_detectsHtml() {
-        val code = "<!DOCTYPE html>\n<html><body><h1>Hi</h1></body></html>"
+    fun htmlFence_withDoctype_detectsHtmlAndTitle() {
+        val code = "<!DOCTYPE html><html><head><title>Sales &amp; Growth</title></head><body><h1>Hi</h1></body></html>"
         val artifact = detectArtifact("html", code)
         assertNotNull(artifact)
         assertEquals(ArtifactKind.HTML, artifact!!.kind)
-        assertEquals("artifact.html", artifact.fileName)
+        assertEquals("Sales & Growth", artifact.title)
+        assertEquals("sales-growth.html", artifact.fileName)
     }
 
     @Test
-    fun htmlFence_fragmentWithDivTag_detectsHtml() {
+    fun htmlFence_withoutTitle_usesH1Fallback() {
+        val code = "<div class=\"card\">\n  <h1>Weekly <em>Report</em></h1>\n  <p>Hello</p>\n</div>"
+        val artifact = detectArtifact("html", code)
+        assertNotNull(artifact)
+        assertEquals(ArtifactKind.HTML, artifact!!.kind)
+        assertEquals("Weekly Report", artifact.title)
+        assertEquals("weekly-report.html", artifact.fileName)
+    }
+
+    @Test
+    fun htmlFence_fragmentWithoutHeading_usesDefaultFileName() {
         val code = "<div class=\"card\">\n  <p>Hello</p>\n</div>"
-        assertEquals(ArtifactKind.HTML, detectArtifact("html", code)!!.kind)
+        val artifact = detectArtifact("html", code)!!
+        assertEquals(ArtifactKind.HTML, artifact.kind)
+        assertNull(artifact.title)
+        assertEquals("artifact.html", artifact.fileName)
     }
 
     @Test
     fun untaggedFence_withHtmlContent_detectsHtml() {
         val code = "<section><h1>Report</h1><canvas id=\"c\"></canvas></section>"
-        assertEquals(ArtifactKind.HTML, detectArtifact(null, code)!!.kind)
+        val artifact = detectArtifact(null, code)!!
+        assertEquals(ArtifactKind.HTML, artifact.kind)
+        assertEquals("Report", artifact.title)
+        assertEquals("report.html", artifact.fileName)
     }
 
     @Test
-    fun svgFence_detectsSvg() {
-        val code = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"></svg>"
+    fun svgFence_detectsSvgAndTitle() {
+        val code =
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\">" +
+                "<title>Architecture Badge</title></svg>"
         val artifact = detectArtifact("svg", code)
         assertNotNull(artifact)
         assertEquals(ArtifactKind.SVG, artifact!!.kind)
+        assertEquals("Architecture Badge", artifact.title)
+        assertEquals("architecture-badge.svg", artifact.fileName)
     }
 
     @Test
     fun untaggedFence_startingWithSvgTag_detectsSvg() {
         val code = "<svg viewBox=\"0 0 10 10\"><circle cx=\"5\" cy=\"5\" r=\"4\"/></svg>"
-        assertEquals(ArtifactKind.SVG, detectArtifact("", code)!!.kind)
+        val artifact = detectArtifact("", code)!!
+        assertEquals(ArtifactKind.SVG, artifact.kind)
+        assertNull(artifact.title)
+        assertEquals("graphic.svg", artifact.fileName)
     }
 
     @Test
-    fun mermaidFence_detectsMermaid() {
+    fun mermaidFence_detectsMermaidAndDiagramTypeTitle() {
         val code = "graph TD\n  A-->B"
         val artifact = detectArtifact("mermaid", code)
         assertNotNull(artifact)
         assertEquals(ArtifactKind.MERMAID, artifact!!.kind)
-        assertEquals("diagram.mmd", artifact.fileName)
+        assertEquals("Flowchart", artifact.title)
+        assertEquals("flowchart.mmd", artifact.fileName)
+    }
+
+    @Test
+    fun mermaidFence_frontmatterTitle_takesPrecedence() {
+        val code = "---\ntitle: \"Auth Flow\"\n---\nsequenceDiagram\n  A->>B: login"
+        val artifact = detectArtifact("mermaid", code)!!
+        assertEquals(ArtifactKind.MERMAID, artifact.kind)
+        assertEquals("Auth Flow", artifact.title)
+        assertEquals("auth-flow.mmd", artifact.fileName)
     }
 
     @Test
     fun mmdAlias_detectsMermaid() {
-        assertEquals(ArtifactKind.MERMAID, detectArtifact("MMD", "graph TD\n  A-->B")!!.kind)
+        val artifact = detectArtifact("MMD", "sequenceDiagram\n  A->>B: ping")!!
+        assertEquals(ArtifactKind.MERMAID, artifact.kind)
+        assertEquals("Sequence diagram", artifact.title)
     }
 
     @Test
@@ -78,7 +114,7 @@ class ArtifactDetectionTest {
 
     @Test
     fun genericTextFence_withHtmlContent_detectsHtml() {
-        // Untagged/generic fences have no language to trust — sniff content.
+        // Untagged/generic fences have no language to trust: sniff content.
         assertEquals(
             ArtifactKind.HTML,
             detectArtifact("text", "<div><p>x</p></div>")!!.kind,
@@ -107,43 +143,54 @@ class ArtifactDetectionTest {
 }
 
 /**
- * Verifies the preview documents wrap source correctly and the mermaid
- * page pins a versioned CDN bundle (offline shows the fallback message).
+ * Verifies the preview documents wrap source correctly, respect dark/light themes,
+ * and pin a versioned Mermaid CDN bundle.
  */
 class ArtifactDocumentTest {
     @Test
     fun htmlDocument_passthrough() {
         val doc = "<!DOCTYPE html><html><body><p>x</p></body></html>"
         val out = buildPreviewDocument(ArtifactModel(doc, ArtifactKind.HTML, "artifact.html"))
-        assertTrue(out.contains("<p>x</p>"))
+        assertEquals(doc, out)
     }
 
     @Test
-    fun htmlFragment_getsDocumentShell() {
-        val out =
-            buildPreviewDocument(
-                ArtifactModel("<div><p>frag</p></div>", ArtifactKind.HTML, "artifact.html"),
-            )
-        assertTrue(out.contains("<html>"))
-        assertTrue(out.contains("<p>frag</p>"))
+    fun htmlFragment_getsThemeAwareDocumentShell() {
+        val artifact = ArtifactModel("<div><p>frag</p></div>", ArtifactKind.HTML, "artifact.html")
+        val lightOut = buildPreviewDocument(artifact, isDarkTheme = false)
+        val darkOut = buildPreviewDocument(artifact, isDarkTheme = true)
+        assertTrue(lightOut.contains("<html>"))
+        assertTrue(lightOut.contains("<p>frag</p>"))
+        assertTrue(lightOut.contains("content=\"light\""))
+        assertTrue(darkOut.contains("content=\"dark\""))
+        assertTrue(darkOut.contains("background:#16161a"))
     }
 
     @Test
-    fun svgDocument_centersSvg() {
+    fun svgDocument_centersSvgAndAdaptsCanvasToTheme() {
         val svg = "<svg viewBox=\"0 0 10 10\"></svg>"
-        val out = buildPreviewDocument(ArtifactModel(svg, ArtifactKind.SVG, "graphic.svg"))
-        assertTrue(out.contains(svg))
-        assertTrue(out.contains("align-items:center"))
+        val artifact = ArtifactModel(svg, ArtifactKind.SVG, "graphic.svg")
+        val lightOut = buildPreviewDocument(artifact, isDarkTheme = false)
+        val darkOut = buildPreviewDocument(artifact, isDarkTheme = true)
+        assertTrue(lightOut.contains(svg))
+        assertTrue(lightOut.contains("align-items:center"))
+        assertFalse(lightOut.contains("border-radius:12px"))
+        assertTrue(darkOut.contains("background:#16161a"))
+        assertTrue(darkOut.contains("border-radius:12px"))
     }
 
     @Test
-    fun mermaidDocument_escapesSourceAndPinsCdn() {
+    fun mermaidDocument_escapesSourcePinsCdnAndRespectsTheme() {
         val source = "graph TD\n  A[\"<b>x</b> & y\"]-->B"
-        val out = buildPreviewDocument(ArtifactModel(source, ArtifactKind.MERMAID, "diagram.mmd"))
+        val artifact = ArtifactModel(source, ArtifactKind.MERMAID, "diagram.mmd")
+        val lightOut = buildPreviewDocument(artifact, isDarkTheme = false)
+        val darkOut = buildPreviewDocument(artifact, isDarkTheme = true)
         // Raw angle brackets must not leak into the <pre> embed.
-        assertTrue(out.contains("&lt;b&gt;x&lt;/b&gt; &amp; y"))
-        assertTrue(out.contains("mermaid@11/dist/mermaid.min.js"))
-        assertTrue(out.contains("securityLevel"))
+        assertTrue(lightOut.contains("&lt;b&gt;x&lt;/b&gt; &amp; y"))
+        assertTrue(lightOut.contains("mermaid@11/dist/mermaid.min.js"))
+        assertTrue(lightOut.contains("securityLevel"))
+        assertTrue(lightOut.contains("theme: 'default'"))
+        assertTrue(darkOut.contains("theme: 'dark'"))
     }
 
     @Test

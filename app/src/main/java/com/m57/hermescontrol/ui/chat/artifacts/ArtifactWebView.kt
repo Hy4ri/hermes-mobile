@@ -1,5 +1,9 @@
 package com.m57.hermescontrol.ui.chat.artifacts
 
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.webkit.ConsoleMessage
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -7,6 +11,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -16,13 +21,17 @@ import java.io.ByteArrayInputStream
 /**
  * Builds the standalone HTML document rendered in the preview WebView.
  *
- * - HTML artifacts render as-is (wrapped in a full document shell when the
- *   source is only a fragment, so fragments don't show up blank).
- * - SVG artifacts render centered on the theme-neutral canvas.
- * - Mermaid diagrams render via the pinned mermaid.js CDN bundle with a
- *   no-JS fallback message when offline.
+ * - HTML artifacts render as-is when they are already a full document; fragments are
+ *   wrapped in a theme-aware document shell so they match dark/light mode.
+ * - SVG artifacts render centered on a theme-aware canvas (using a subtle light card
+ *   in dark mode so dark-stroke SVGs stay legible without a full-screen white flash).
+ * - Mermaid diagrams render via the pinned mermaid.js CDN bundle using the matching
+ *   dark/default Mermaid theme, reporting offline or syntax errors to the console.
  */
-internal fun buildPreviewDocument(artifact: ArtifactModel): String =
+internal fun buildPreviewDocument(
+    artifact: ArtifactModel,
+    isDarkTheme: Boolean = false,
+): String =
     when (artifact.kind) {
         ArtifactKind.HTML -> {
             val trimmed = artifact.source.trim()
@@ -31,12 +40,18 @@ internal fun buildPreviewDocument(artifact: ArtifactModel): String =
             ) {
                 artifact.source
             } else {
+                val bg = if (isDarkTheme) "#16161a" else "#ffffff"
+                val fg = if (isDarkTheme) "#e6e6eb" else "#1c1b1f"
+                val scheme = if (isDarkTheme) "dark" else "light"
                 """
                 <!DOCTYPE html>
                 <html>
                 <head>
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;}</style>
+                <meta name="color-scheme" content="$scheme">
+                <style>
+                html,body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:$bg;color:$fg;}
+                </style>
                 </head>
                 <body>${artifact.source}</body>
                 </html>
@@ -46,37 +61,53 @@ internal fun buildPreviewDocument(artifact: ArtifactModel): String =
 
         ArtifactKind.SVG -> {
             val escapedTitle = artifact.fileName.replace("&", "&amp;").replace("<", "&lt;")
+            val outerBg = if (isDarkTheme) "#16161a" else "#ffffff"
+            val stageStyle =
+                if (isDarkTheme) {
+                    "background:#ffffff;border-radius:12px;padding:16px;max-width:calc(100% - 32px);" +
+                        "display:flex;align-items:center;justify-content:center;box-sizing:border-box;"
+                } else {
+                    "padding:16px;max-width:100%;display:flex;" +
+                        "align-items:center;justify-content:center;box-sizing:border-box;"
+                }
             """
             <!DOCTYPE html>
             <html>
             <head>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
-            html,body{margin:0;height:100%;background:#fff;display:flex;align-items:center;justify-content:center;}
-            svg{max-width:100%;max-height:100%;}
+            html,body{margin:0;min-height:100vh;background:$outerBg;display:flex;align-items:center;justify-content:center;}
+            .svg-stage{$stageStyle}
+            svg{max-width:100%;height:auto;display:block;}
             </style>
             <title>$escapedTitle</title>
             </head>
-            <body>${artifact.source}</body>
+            <body><div class="svg-stage">${artifact.source}</div></body>
             </html>
             """.trimIndent()
         }
 
         ArtifactKind.MERMAID -> {
             // Escape the mermaid source for embedding inside <pre>. Only the
-            // five XML-significant sequences matter; mermaid syntax itself
-            // never needs entity decoding since we read textContent back.
+            // XML-significant sequences matter; mermaid reads textContent back.
             val escaped =
                 artifact.source
                     .replace("&", "&amp;")
                     .replace("<", "&lt;")
                     .replace(">", "&gt;")
+            val bg = if (isDarkTheme) "#16161a" else "#ffffff"
+            val fg = if (isDarkTheme) "#e6e6eb" else "#1c1b1f"
+            val errColor = if (isDarkTheme) "#ffb4ab" else "#b3261e"
+            val mermaidTheme = if (isDarkTheme) "dark" else "default"
             """
             <!DOCTYPE html>
             <html>
             <head>
             <meta name="viewport" content="width=device-width, initial-scale=1">
-            <style>body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#fff;} .mermaid{display:flex;justify-content:center;}</style>
+            <style>
+            body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:$bg;color:$fg;}
+            .mermaid{display:flex;justify-content:center;}
+            </style>
             </head>
             <body>
             <pre class="mermaid">$escaped</pre>
@@ -84,12 +115,13 @@ internal fun buildPreviewDocument(artifact: ArtifactModel): String =
             <script>
             (function(){
               function fail(msg){
+                console.error('Mermaid: ' + msg);
                 document.body.insertAdjacentHTML('beforeend',
-                  '<p style="color:#b3261e">Could not load the diagram renderer ('+msg+'). Check your connection and reopen the preview.</p>');
+                  '<p style="color:$errColor">Could not load the diagram renderer ('+msg+'). Check your connection and reload the preview.</p>');
               }
               if (typeof mermaid === 'undefined') { fail('offline'); return; }
               try {
-                mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: 'default' });
+                mermaid.initialize({ startOnLoad: true, securityLevel: 'strict', theme: '$mermaidTheme' });
               } catch (e) { fail(e && e.message || e); }
             })();
             </script>
@@ -103,22 +135,29 @@ internal fun buildPreviewDocument(artifact: ArtifactModel): String =
  * Sandboxed WebView for artifact previews (HTML / SVG / Mermaid).
  *
  * Security posture:
- * - JavaScript is required for mermaid, but the WebView exposes **no**
- *   JavaScript bridge (`addJavascriptInterface` is never called) and loads
- *   content via `loadDataWithBaseURL(null, …)` so the document has an opaque
+ * - JavaScript is required for interactive HTML and Mermaid, but the WebView exposes
+ *   **no** JavaScript bridge (`addJavascriptInterface` is never called) and loads
+ *   content via `loadDataWithBaseURL(null, ...)` so the document has an opaque
  *   `about:blank`-derived origin with no file-scheme access.
- * - File access, content access, and geolocation are all disabled; only the
- *   mermaid CDN host is allow-listed for subresources (offline → the
- *   fallback message in [buildPreviewDocument] explains the failure).
- * - No history, no cache, no passwords/forms — a pure one-shot renderer.
+ * - File access and content access are disabled; only the Mermaid CDN host is
+ *   allow-listed for subresources (offline shows a fallback message in the document).
+ * - No history, no DOM storage, no multiple windows: a pure one-shot renderer.
  */
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ArtifactWebView(
     artifact: ArtifactModel,
+    isDarkTheme: Boolean,
+    reloadSignal: Int = 0,
+    onLoadingChanged: (Boolean) -> Unit = {},
+    onError: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val document = remember(artifact) { buildPreviewDocument(artifact) }
+    val document = remember(artifact, isDarkTheme) { buildPreviewDocument(artifact, isDarkTheme) }
+    val currentOnLoadingChanged = rememberUpdatedState(onLoadingChanged)
+    val currentOnError = rememberUpdatedState(onError)
     val context = LocalContext.current
+
     AndroidView(
         factory = {
             WebView(context).apply {
@@ -127,18 +166,42 @@ fun ArtifactWebView(
                     domStorageEnabled = false
                     allowFileAccess = false
                     allowContentAccess = false
-                    @Suppress("SetJavaScriptEnabled")
-                    setGeolocationEnabled(false)
-                    @android.annotation.SuppressLint("NewApi")
                     mediaPlaybackRequiresUserGesture = true
                     builtInZoomControls = true
                     displayZoomControls = false
                     setSupportMultipleWindows(false)
                 }
+                webChromeClient =
+                    object : WebChromeClient() {
+                        override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                            if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                val msg = consoleMessage.message()?.trim().orEmpty()
+                                if (msg.isNotEmpty()) {
+                                    currentOnError.value(msg)
+                                }
+                            }
+                            return super.onConsoleMessage(consoleMessage)
+                        }
+                    }
                 // Never send the preview anywhere: block navigations that
                 // would leave the rendered document.
                 webViewClient =
                     object : WebViewClient() {
+                        override fun onPageStarted(
+                            view: WebView,
+                            url: String?,
+                            favicon: Bitmap?,
+                        ) {
+                            currentOnLoadingChanged.value(true)
+                        }
+
+                        override fun onPageFinished(
+                            view: WebView,
+                            url: String?,
+                        ) {
+                            currentOnLoadingChanged.value(false)
+                        }
+
                         override fun shouldOverrideUrlLoading(
                             view: WebView,
                             request: WebResourceRequest,
@@ -167,22 +230,20 @@ fun ArtifactWebView(
                             return super.shouldInterceptRequest(view, request)
                         }
                     }
-                loadDataWithBaseURL(null, document, "text/html", "utf-8", null)
             }
         },
         update = { view ->
-            // Reload only when the artifact identity actually changed; the
-            // factory's keyed remember would otherwise reload on every
-            // recomposition-driven recreation of this node.
-            val current = view.getTag(WEBVIEW_DOC_TAG_KEY) as? String
-            if (current != document) {
-                view.setTag(WEBVIEW_DOC_TAG_KEY, document)
+            val loadKey = document to reloadSignal
+            if (view.tag != loadKey) {
+                view.tag = loadKey
+                currentOnLoadingChanged.value(true)
                 view.loadDataWithBaseURL(null, document, "text/html", "utf-8", null)
             }
         },
-        onRelease = { view -> view.destroy() },
+        onRelease = { view ->
+            view.stopLoading()
+            view.destroy()
+        },
         modifier = modifier.fillMaxSize().testTag("artifact_webview"),
     )
 }
-
-private const val WEBVIEW_DOC_TAG_KEY = 0xA971FAC

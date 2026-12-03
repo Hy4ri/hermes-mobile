@@ -8,14 +8,21 @@ import org.junit.Test
 
 class ServerEndpointTest {
     @Test
-    fun `Play transport policy accepts HTTPS and numeric loopback but not LAN or remote HTTP`() {
-        val policy = CleartextPolicy.LOOPBACK_ONLY
-        assertEquals("https://example.com/", ServerEndpoint.parse("https://example.com", policy).baseUrl.toString())
-        assertEquals("127.0.0.1", ServerEndpoint.parse("http://127.0.0.1:9119", policy).baseUrl.host)
-        assertEquals("::1", ServerEndpoint.parse("http://[::1]:9119", policy).baseUrl.host)
-        listOf("http://192.168.1.10", "http://example.com", "http://127.0.0.1.example.com").forEach { url ->
-            assertThrows<IllegalArgumentException> { ServerEndpoint.parse(url, policy) }
+    fun `gateway builds support explicit LAN HTTP and WS with a security warning`() {
+        val endpoint = ServerEndpoint.parseForBuild("http://192.168.1.10:9119/hermes")
+
+        assertEquals("http://192.168.1.10:9119/hermes/api/status", endpoint.resolve("api/status").toString())
+        assertEquals("ws://192.168.1.10:9119/hermes/api/ws?ticket=test", endpoint.webSocketUrl("ticket", "test"))
+        assertEquals(ServerEndpoint.CLEARTEXT_WARNING, endpoint.securityWarning)
+        assertEquals(true, endpoint.isOffDeviceHttp)
+    }
+
+    @Test
+    fun `only off-device HTTP needs confirmation`() {
+        listOf("https://example.com", "http://127.0.0.1:9119", "http://[::1]:9119").forEach { url ->
+            assertEquals(false, ServerEndpoint.parseForBuild(url).isOffDeviceHttp)
         }
+        assertEquals(true, ServerEndpoint.parseForBuild("http://127.0.0.1.example.com").isOffDeviceHttp)
     }
 
     @Test

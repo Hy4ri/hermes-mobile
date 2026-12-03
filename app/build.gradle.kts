@@ -49,10 +49,6 @@ android {
             }.standardOutput.asText.get().trim().take(7)
         buildConfigField("String", "GIT_SHA", "\"$gitSha\"")
         buildConfigField("boolean", "PLAY_DISTRIBUTION", playDistribution.toString())
-        buildConfigField("boolean", "ALLOW_CLEARTEXT", (!playDistribution).toString())
-        manifestPlaceholders["usesCleartextTraffic"] = (!playDistribution).toString()
-        manifestPlaceholders["networkSecurityConfig"] =
-            if (playDistribution) "@xml/network_security_config_play" else "@xml/network_security_config"
     }
 
     signingConfigs {

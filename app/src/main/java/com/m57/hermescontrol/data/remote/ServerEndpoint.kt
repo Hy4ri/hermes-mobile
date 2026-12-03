@@ -1,13 +1,11 @@
 package com.m57.hermescontrol.data.remote
 
-import com.m57.hermescontrol.BuildConfig
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Policy applied when a complete dashboard base URL uses cleartext HTTP. */
 enum class CleartextPolicy {
     DENY,
-    LOOPBACK_ONLY,
     ALLOW_WITH_WARNING,
 }
 
@@ -22,6 +20,9 @@ class ServerEndpoint private constructor(
     val baseUrl: HttpUrl,
     val securityWarning: String?,
 ) {
+    val isOffDeviceHttp: Boolean
+        get() = !baseUrl.isHttps && baseUrl.host != "127.0.0.1" && baseUrl.host != "::1"
+
     // Value equality on the base URL: callers (e.g. the kanban events stream) compare endpoints captured at
     // different times, and every AuthManager.endpointForBuild() call builds a fresh instance.
     override fun equals(other: Any?): Boolean = other is ServerEndpoint && other.baseUrl == baseUrl
@@ -121,28 +122,14 @@ class ServerEndpoint private constructor(
                     parsed.newBuilder().addPathSegment("").build()
                 }
 
-            if (!normalized.isHttps) {
-                val allowed =
-                    when (cleartextPolicy) {
-                        CleartextPolicy.DENY -> false
-                        CleartextPolicy.LOOPBACK_ONLY -> normalized.host == "127.0.0.1" || normalized.host == "::1"
-                        CleartextPolicy.ALLOW_WITH_WARNING -> true
-                    }
-                require(allowed) { "Use HTTPS for dashboard connections outside this device." }
+            require(normalized.isHttps || cleartextPolicy == CleartextPolicy.ALLOW_WITH_WARNING) {
+                "Use HTTPS for dashboard connections."
             }
             val warning = if (normalized.isHttps) null else CLEARTEXT_WARNING
             return ServerEndpoint(normalized, warning)
         }
 
-        fun parseForBuild(rawValue: String): ServerEndpoint =
-            parse(
-                rawValue,
-                if (BuildConfig.ALLOW_CLEARTEXT) {
-                    CleartextPolicy.ALLOW_WITH_WARNING
-                } else {
-                    CleartextPolicy.LOOPBACK_ONLY
-                },
-            )
+        fun parseForBuild(rawValue: String): ServerEndpoint = parse(rawValue, CleartextPolicy.ALLOW_WITH_WARNING)
 
         /** Preserve the pre-migration HTTP behavior for an existing install. */
         fun fromLegacy(

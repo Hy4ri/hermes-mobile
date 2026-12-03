@@ -60,6 +60,8 @@ import com.m57.hermescontrol.profilelock.LockedLandingContent
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.ui.common.CustomHeadersButton
 import com.m57.hermescontrol.ui.common.SshTunnelButton
+import com.m57.hermescontrol.ui.common.httpGatewayRequiringConfirmation
+import com.m57.hermescontrol.ui.common.rememberHttpGatewayConfirmation
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -88,7 +90,14 @@ fun AuthLoginScreen(
         return
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val confirmHttp = rememberHttpGatewayConfirmation(state.baseUrl)
     val context = LocalContext.current
+    val reprobeAfterConnectionOptionsChange = {
+        // Saving headers or tunnel settings is not consent to send traffic over HTTP.
+        if (httpGatewayRequiringConfirmation(viewModel.uiState.value.baseUrl) == null) {
+            viewModel.requestProbe(context)
+        }
+    }
     val lanPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             viewModel.onLanPermissionResult(granted)
@@ -224,13 +233,13 @@ fun AuthLoginScreen(
             CustomHeadersButton(
                 baseUrl = state.baseUrl,
                 enabled = !state.probing && !state.isLoading,
-                onSaved = { viewModel.requestProbe(context) },
+                onSaved = reprobeAfterConnectionOptionsChange,
             )
 
             SshTunnelButton(
                 baseUrl = state.baseUrl,
                 enabled = !state.probing && !state.isLoading,
-                onSaved = { viewModel.requestProbe(context) },
+                onSaved = reprobeAfterConnectionOptionsChange,
             )
 
             // Cleartext transport warning
@@ -429,19 +438,21 @@ fun AuthLoginScreen(
             // Connect / Probe button
             Button(
                 onClick = {
-                    when (state.authMode) {
-                        null -> {
-                            viewModel.requestProbe(context)
-                        }
-
-                        DashboardAuthMode.BROWSER -> {
-                            viewModel.requestBrowserLogin(context) { url ->
-                                CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
+                    confirmHttp {
+                        when (state.authMode) {
+                            null -> {
+                                viewModel.requestProbe(context)
                             }
-                        }
 
-                        else -> {
-                            viewModel.requestConnect(context)
+                            DashboardAuthMode.BROWSER -> {
+                                viewModel.requestBrowserLogin(context) { url ->
+                                    CustomTabsIntent.Builder().build().launchUrl(context, url.toUri())
+                                }
+                            }
+
+                            else -> {
+                                viewModel.requestConnect(context)
+                            }
                         }
                     }
                 },

@@ -57,6 +57,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.PressureBanner
+import com.m57.hermescontrol.ui.common.rememberHttpGatewayConfirmation
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -77,6 +78,7 @@ fun ConnectScreen(
         ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val confirmHttp = rememberHttpGatewayConfirmation(state.baseUrl)
 
     val context = LocalContext.current
     val lanPermissionLauncher =
@@ -235,7 +237,7 @@ fun ConnectScreen(
                 }
 
                 Button(
-                    onClick = { viewModel.requestConnect(context) },
+                    onClick = { confirmHttp { viewModel.requestConnect(context) } },
                     enabled = !state.isConnecting,
                     modifier =
                         Modifier

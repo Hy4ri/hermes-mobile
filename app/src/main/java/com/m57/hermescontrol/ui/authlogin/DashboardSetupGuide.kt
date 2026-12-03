@@ -14,8 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,7 +60,7 @@ fun DashboardSetupGuideButton(modifier: Modifier = Modifier) {
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = true }, modifier = modifier) {
         Icon(
-            imageVector = Icons.Outlined.HelpOutline,
+            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )

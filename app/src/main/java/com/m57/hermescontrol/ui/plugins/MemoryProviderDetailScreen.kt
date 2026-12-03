@@ -369,6 +369,8 @@ private fun ProviderFieldRow(
                 }
 
                 else -> {
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = value,
                         onValueChange = onChange,

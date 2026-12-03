@@ -175,6 +175,8 @@ fun GroupChatComposer(
     val isInputRtl = inputLayoutDirection == LayoutDirection.Rtl
 
     CompositionLocalProvider(LocalLayoutDirection provides inputLayoutDirection) {
+        // Value-based TextFieldValue callback + IME/focus compatibility boundary; keep BasicTextField(TextFieldValue).
+        @Suppress("DEPRECATION")
         BasicTextField(
             value = inputFieldValue,
             onValueChange = onInputValueChange,

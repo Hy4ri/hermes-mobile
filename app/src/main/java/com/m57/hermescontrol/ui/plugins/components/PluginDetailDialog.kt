@@ -362,6 +362,8 @@ private fun PluginSettingFieldRow(
                 }
 
                 else -> {
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = value,
                         onValueChange = onChange,

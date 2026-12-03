@@ -217,6 +217,8 @@ internal fun ConnectionSetupContent(
 
             else -> {
                 target.requiredEnv.forEach { field ->
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = values[field.name].orEmpty(),
                         onValueChange = { values[field.name] = it },

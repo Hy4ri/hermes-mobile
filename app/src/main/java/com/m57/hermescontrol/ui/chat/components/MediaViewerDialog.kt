@@ -74,6 +74,7 @@ import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.chat.MediaKind
 import com.m57.hermescontrol.ui.chat.classifyMedia
 import com.m57.hermescontrol.ui.chat.mediaNameFromPath
+import com.m57.hermescontrol.ui.common.rememberControlledSliderState
 import kotlinx.coroutines.delay
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -505,8 +506,14 @@ private fun MediaViewerContent(
                             modifier = Modifier.width(48.dp),
                         )
 
+                        val seekValue = displayPosition.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat()
+                        val seekSliderState =
+                            rememberControlledSliderState(
+                                value = seekValue,
+                                valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+                            )
                         Slider(
-                            value = displayPosition.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
+                            state = seekSliderState,
                             onValueChange = {
                                 isDragging = true
                                 dragPositionMs = it.toLong()
@@ -518,7 +525,6 @@ private fun MediaViewerContent(
                                 isDragging = false
                             },
                             enabled = durationMs > 0 && !hasError && player.isCurrentMediaItemSeekable,
-                            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
                             modifier = Modifier.weight(1f).testTag("media_seek_slider"),
                             colors =
                                 SliderDefaults.colors(

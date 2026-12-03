@@ -300,6 +300,8 @@ private fun SshTunnelDialog(
                     )
                 }
                 if (draft.authMode == SshAuthMode.PASSWORD) {
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = draft.password,
                         onValueChange = {
@@ -327,6 +329,8 @@ private fun SshTunnelDialog(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = draft.passphrase,
                         onValueChange = {

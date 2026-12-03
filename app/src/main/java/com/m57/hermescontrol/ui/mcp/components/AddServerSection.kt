@@ -109,6 +109,8 @@ fun AddServerSection(
             }
             if (state.addServerAuth == "header") {
                 Spacer(modifier = Modifier.height(spacing.sm))
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = state.addServerBearerToken,
                     onValueChange = viewModel::updateAddServerBearerToken,

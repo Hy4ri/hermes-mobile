@@ -423,6 +423,8 @@ internal fun ConfigureForm(
     Spacer(modifier = Modifier.height(8.dp))
 
     envFields.forEach { field ->
+        // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+        @Suppress("DEPRECATION")
         OutlinedTextField(
             value = inputValues[field.key].orEmpty(),
             onValueChange = {

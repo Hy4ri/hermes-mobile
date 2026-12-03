@@ -275,6 +275,8 @@ private fun PinField(
     tag: String,
     onChange: (String) -> Unit,
 ) {
+    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+    @Suppress("DEPRECATION")
     OutlinedTextField(
         value = value,
         onValueChange = { next -> onChange(next.filter { it in '0'..'9' }.take(ProfileLock.MAX_PIN_LENGTH)) },

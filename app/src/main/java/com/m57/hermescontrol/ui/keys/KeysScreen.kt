@@ -457,7 +457,8 @@ private fun AddKeyDialog(
                     },
                     enabled = !isAdding,
                 )
-
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = newKeyValue,
                     onValueChange = onValueChange,
@@ -672,6 +673,8 @@ private fun EnvVarCard(
             // Value Display Box (Single-line, horizontally scrollable) or Edit Form
             if (isEditing) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = editedValue,
                         onValueChange = { editedValue = it },

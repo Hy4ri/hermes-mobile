@@ -125,16 +125,6 @@ fun ChatTimelineSheet(
                             key = { it.row_id },
                         ) { entry ->
                             ListItem(
-                                headlineContent = {
-                                    Text(
-                                        text =
-                                            entry.preview.ifBlank {
-                                                stringResource(R.string.chat_timeline_prompt_fallback)
-                                            },
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
                                 trailingContent = {
                                     if (state.jumpingRowId == entry.row_id) {
                                         CircularProgressIndicator(modifier = Modifier.size(20.dp))
@@ -145,7 +135,16 @@ fun ChatTimelineSheet(
                                         enabled = state.jumpingRowId == null,
                                         onClick = { onJump(entry.row_id) },
                                     ),
-                            )
+                            ) {
+                                Text(
+                                    text =
+                                        entry.preview.ifBlank {
+                                            stringResource(R.string.chat_timeline_prompt_fallback)
+                                        },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                             HorizontalDivider()
                         }
 

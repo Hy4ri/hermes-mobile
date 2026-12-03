@@ -37,9 +37,13 @@ class EncryptedCookieStoreTest {
         mockkStatic(Log::class)
         every { Log.w(any(), any<String>()) } returns 0
         every { Log.w(any(), any<String>(), any<Throwable>()) } returns 0
+        @Suppress("DEPRECATION")
         mockkStatic(MasterKeys::class)
+        @Suppress("DEPRECATION")
         every { MasterKeys.getOrCreate(any()) } returns "test-key"
+        @Suppress("DEPRECATION")
         mockkStatic(EncryptedSharedPreferences::class)
+        @Suppress("DEPRECATION")
         every {
             EncryptedSharedPreferences.create(
                 any<String>(),

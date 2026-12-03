@@ -112,8 +112,9 @@ private fun ExpressiveComponentsPreview() {
                         ExpressiveSwitch(true, {}, enabled = false)
                     }
                     var value by remember { mutableFloatStateOf(2f) }
+                    val sliderState = rememberControlledSliderState(value = value, valueRange = 0f..4f, steps = 3)
                     Text(stringResource(R.string.settings_item_chat_font_size))
-                    Slider(value, { value = it }, valueRange = 0f..4f, steps = 3)
+                    Slider(state = sliderState, onValueChange = { value = it })
                 }
             }
         }

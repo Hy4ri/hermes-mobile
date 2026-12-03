@@ -525,6 +525,8 @@ private fun ToolsetEnvVarRow(
             }
 
             if (editing) {
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = value,
                     onValueChange = { value = it },

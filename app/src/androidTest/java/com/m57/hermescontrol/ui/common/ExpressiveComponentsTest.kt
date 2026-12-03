@@ -35,7 +35,7 @@ import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.assertTouchWidthIsEqualTo
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -219,11 +219,10 @@ class ExpressiveComponentsTest {
         var value by mutableFloatStateOf(2f)
         compose.setContent {
             HermesControlTheme {
+                val sliderState = rememberControlledSliderState(value = value, valueRange = 0f..4f, steps = 3)
                 Slider(
-                    value = value,
+                    state = sliderState,
                     onValueChange = { value = it },
-                    valueRange = 0f..4f,
-                    steps = 3,
                     modifier = Modifier.testTag("slider"),
                 )
             }
@@ -240,6 +239,12 @@ class ExpressiveComponentsTest {
                     ),
                 ),
             ).performSemanticsAction(SemanticsActions.SetProgress) { setProgress -> setProgress(3f) }
-        compose.runOnIdle { assertEquals(3f, value) }
+        compose.runOnIdle {
+            assertEquals(3f, value)
+            value = 1f
+        }
+        compose.onNodeWithTag("slider").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(1f, 0f..4f, 3)),
+        )
     }
 }

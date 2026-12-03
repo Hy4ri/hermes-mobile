@@ -10,6 +10,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalFoundationApi::class)
 class ChatTimelinePrefetchStrategyTest {
+    @Suppress("DEPRECATION") // Verifies the compatibility strategy never schedules legacy callbacks.
     @Test
     fun strategy_neverSchedulesOffscreenChatItems() {
         val scope = mockk<LazyListPrefetchScope>(relaxed = true)

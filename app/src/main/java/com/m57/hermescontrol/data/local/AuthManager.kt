@@ -211,7 +211,11 @@ object AuthManager {
                         _serverStore = store
                         ensureDefaultProfile()
                         store.update { it.migrateConnectionAuthParam() }
+                        // Retained to preserve existing EncryptedSharedPreferences credentials.
+                        @Suppress("DEPRECATION")
                         val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
+
+                        @Suppress("DEPRECATION")
                         val p =
                             EncryptedSharedPreferences.create(
                                 PREFS_FILE,

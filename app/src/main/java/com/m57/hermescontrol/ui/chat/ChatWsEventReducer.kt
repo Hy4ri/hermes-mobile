@@ -856,17 +856,16 @@ object ChatWsEventReducer {
         var orphanToPersist: ChatMessage? = null
         val streamingReasoning =
             streamingState.reasoningText.ifBlank { streamingState.streamingMessage?.reasoningText.orEmpty() }
-        val sealsSegment =
-            streamingState.streamingMessage != null &&
-                (streamingState.streamingMessage.content.isNotEmpty() || streamingReasoning.isNotBlank())
+        val streamingMessage = streamingState.streamingMessage
         val newState =
-            if (sealsSegment && streamingState.streamingMessage != null) {
-                val reasoning = streamingReasoning
+            if (streamingMessage != null &&
+                (streamingMessage.content.isNotEmpty() || streamingReasoning.isNotBlank())
+            ) {
                 val finalized =
-                    streamingState.streamingMessage
+                    streamingMessage
                         .copy(
                             isStreaming = false,
-                            reasoningText = reasoning,
+                            reasoningText = streamingReasoning,
                             finishTimestamp = System.currentTimeMillis(),
                             tokenCount = null,
                             tps = null,

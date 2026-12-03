@@ -48,6 +48,7 @@ import com.m57.hermescontrol.ui.bots.group.MAX_ALLOWED_BOT_MESSAGES
 import com.m57.hermescontrol.ui.bots.group.MAX_ALLOWED_CONTINUATION_PASSES
 import com.m57.hermescontrol.ui.bots.group.WARN_MAX_BOT_MESSAGES
 import com.m57.hermescontrol.ui.bots.group.WARN_MAX_CONTINUATION_PASSES
+import com.m57.hermescontrol.ui.common.rememberControlledSliderState
 import kotlin.math.roundToInt
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
@@ -125,11 +126,15 @@ fun GroupChatSettingsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val maxMessagesSliderState =
+                        rememberControlledSliderState(
+                            value = maxMessages,
+                            valueRange = 1f..MAX_ALLOWED_BOT_MESSAGES.toFloat(),
+                            steps = MAX_ALLOWED_BOT_MESSAGES - 2,
+                        )
                     Slider(
-                        value = maxMessages,
+                        state = maxMessagesSliderState,
                         onValueChange = { maxMessages = it },
-                        valueRange = 1f..MAX_ALLOWED_BOT_MESSAGES.toFloat(),
-                        steps = MAX_ALLOWED_BOT_MESSAGES - 2,
                         modifier = Modifier.testTag("max_messages_slider"),
                     )
                 }
@@ -167,11 +172,15 @@ fun GroupChatSettingsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    val maxPassesSliderState =
+                        rememberControlledSliderState(
+                            value = maxPasses,
+                            valueRange = 0f..MAX_ALLOWED_CONTINUATION_PASSES.toFloat(),
+                            steps = MAX_ALLOWED_CONTINUATION_PASSES - 1,
+                        )
                     Slider(
-                        value = maxPasses,
+                        state = maxPassesSliderState,
                         onValueChange = { maxPasses = it },
-                        valueRange = 0f..MAX_ALLOWED_CONTINUATION_PASSES.toFloat(),
-                        steps = MAX_ALLOWED_CONTINUATION_PASSES - 1,
                         modifier = Modifier.testTag("max_handoffs_slider"),
                     )
                 }

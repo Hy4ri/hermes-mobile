@@ -127,6 +127,8 @@ class ServerStoreMigration(
         Log.d("ServerStoreMigration", "Migration cleanup complete.")
     }
 
+    // Retained to read and mark legacy EncryptedSharedPreferences during migration.
+    @Suppress("DEPRECATION")
     private fun getPrefs(): android.content.SharedPreferences? =
         try {
             val masterKey = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)

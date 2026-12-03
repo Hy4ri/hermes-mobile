@@ -298,6 +298,8 @@ fun AuthLoginScreen(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = state.token,
                     onValueChange = viewModel::onTokenChange,
@@ -351,6 +353,8 @@ fun AuthLoginScreen(
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = state.password,
                     onValueChange = viewModel::onPasswordChange,

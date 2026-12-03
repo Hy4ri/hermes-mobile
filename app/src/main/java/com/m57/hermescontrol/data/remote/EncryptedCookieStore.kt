@@ -65,8 +65,11 @@ class EncryptedCookieStore(
             encodeDefaults = true
         }
 
+    // Retained to preserve existing EncryptedSharedPreferences cookie storage.
+    @Suppress("DEPRECATION")
     private val masterKeyAlias by lazy { MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC) }
 
+    @Suppress("DEPRECATION")
     private val prefs by lazy {
         EncryptedSharedPreferences.create(
             PREFS_FILE,

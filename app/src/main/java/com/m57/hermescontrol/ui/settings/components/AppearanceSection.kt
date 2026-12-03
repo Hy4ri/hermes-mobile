@@ -39,6 +39,7 @@ import com.m57.hermescontrol.theme.ThemePreset
 import com.m57.hermescontrol.theme.ThemeRegistry
 import com.m57.hermescontrol.ui.chat.label
 import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
+import com.m57.hermescontrol.ui.common.rememberControlledSliderState
 import com.m57.hermescontrol.ui.settings.SectionCard
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -256,11 +257,15 @@ internal fun ChatSection(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        val fontScaleSliderState =
+            rememberControlledSliderState(
+                value = currentIndex.toFloat(),
+                valueRange = 0f..(fontScaleOptions.size - 1).toFloat(),
+                steps = fontScaleOptions.size - 2,
+            )
         Slider(
-            value = currentIndex.toFloat(),
+            state = fontScaleSliderState,
             onValueChange = { onChatFontScaleChange(fontScaleOptions[it.roundToInt()]) },
-            valueRange = 0f..(fontScaleOptions.size - 1).toFloat(),
-            steps = fontScaleOptions.size - 2,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -512,11 +517,15 @@ internal fun ChatSection(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                val typingDelaySliderState =
+                    rememberControlledSliderState(
+                        value = typingEffectDelayMs.toFloat(),
+                        valueRange = 10f..100f,
+                        steps = 8, // 10, 20, 30, 40, 50, 60, 70, 80, 90, 100
+                    )
                 Slider(
-                    value = typingEffectDelayMs.toFloat(),
+                    state = typingDelaySliderState,
                     onValueChange = { onTypingEffectDelayMsChange(it.toInt()) },
-                    valueRange = 10f..100f,
-                    steps = 8, // 10, 20, 30, 40, 50, 60, 70, 80, 90, 100
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(

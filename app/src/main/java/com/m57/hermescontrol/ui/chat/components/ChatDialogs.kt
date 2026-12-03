@@ -55,6 +55,8 @@ fun SudoPromptDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = stringResource(R.string.chat_sudo_body))
                 Spacer(modifier = Modifier.height(4.dp))
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
@@ -110,6 +112,8 @@ fun SecretPromptDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = bodyText)
                 Spacer(modifier = Modifier.height(4.dp))
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
                 OutlinedTextField(
                     value = secret,
                     onValueChange = { secret = it },
@@ -220,6 +224,8 @@ fun ReloginDialog(
                                 enabled = !state.busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                            @Suppress("DEPRECATION")
                             OutlinedTextField(
                                 value = password,
                                 onValueChange = {

@@ -300,6 +300,8 @@ fun ConnectScreen(
                                 )
                             }
                         }
+                        // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                        @Suppress("DEPRECATION")
                         OutlinedTextField(
                             value = state.token,
                             onValueChange = viewModel::onTokenChange,

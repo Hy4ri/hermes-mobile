@@ -4,6 +4,7 @@ import android.view.View
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -26,7 +27,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
@@ -102,8 +103,8 @@ class AppLockGateTest {
                     val body: @Composable () -> Unit = {
                         val root = LocalView.current.rootView
                         SideEffect { privateRoot = root }
-                        var draft by remember { mutableStateOf("") }
-                        BasicTextField(draft, { draft = it }, Modifier.testTag("private_draft"))
+                        val draft = rememberTextFieldState()
+                        BasicTextField(state = draft, modifier = Modifier.testTag("private_draft"))
                         Button(onClick = { sends++ }) { Text("private send") }
                     }
                     Box {

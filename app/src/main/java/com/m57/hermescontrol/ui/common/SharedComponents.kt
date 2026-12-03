@@ -203,6 +203,8 @@ fun SearchBar(
     placeholder: String = "Search…",
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
+    // Value-based callback (query/onQueryChange) compatibility boundary; keep BasicTextField(String).
+    @Suppress("DEPRECATION")
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,

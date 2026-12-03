@@ -44,7 +44,9 @@ class ConnectionAuthIsolationTest {
         every { android.util.Log.e(any(), any(), any()) } returns 0
         every { android.util.Log.w(any(), any<String>()) } returns 0
         every { android.util.Log.i(any(), any()) } returns 0
+        @Suppress("DEPRECATION")
         mockkStatic(EncryptedSharedPreferences::class)
+        @Suppress("DEPRECATION")
         every {
             EncryptedSharedPreferences.create(
                 any<String>(),
@@ -54,7 +56,9 @@ class ConnectionAuthIsolationTest {
                 any<EncryptedSharedPreferences.PrefValueEncryptionScheme>(),
             )
         } returns prefs
+        @Suppress("DEPRECATION")
         mockkStatic(MasterKeys::class)
+        @Suppress("DEPRECATION")
         every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
         runBlocking { AuthManager.resetAndAwaitForTest() }
         AuthManager.init(context)

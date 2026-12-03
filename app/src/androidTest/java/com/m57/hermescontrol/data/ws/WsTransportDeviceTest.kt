@@ -94,10 +94,10 @@ class WsTransportDeviceTest {
             }
 
         val recordedEvents = ConcurrentLinkedQueue<WsEvent>()
-        lateinit var transport: WsTransport
-        lateinit var rpc: RpcChannel
-        lateinit var health: ConnectionHealth
-        lateinit var replay: ReplayTracker
+        var transport: WsTransport
+        var rpc: RpcChannel
+        var health: ConnectionHealth
+        var replay: ReplayTracker
 
         init {
             health =
@@ -227,7 +227,7 @@ class WsTransportDeviceTest {
                         },
                     )
 
-                assertEquals(returnedId, req1.id.toString())
+                assertEquals(returnedId, req1.id)
                 assertEquals(returnedId, recordedId)
                 assertTrue(callbackRanUnderLock)
 

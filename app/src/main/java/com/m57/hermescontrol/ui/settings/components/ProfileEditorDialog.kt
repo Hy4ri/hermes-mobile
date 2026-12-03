@@ -74,6 +74,8 @@ internal fun ProfileEditorDialog(
                     )
                 }
                 if (isEditing) {
+                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                    @Suppress("DEPRECATION")
                     OutlinedTextField(
                         value = token,
                         onValueChange = onTokenChange,

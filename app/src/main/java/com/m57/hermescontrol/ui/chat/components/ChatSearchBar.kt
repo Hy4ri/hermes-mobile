@@ -41,6 +41,8 @@ fun CompactSearchInput(
     val errorColor = MaterialTheme.colorScheme.error
     val outlineColor = if (isError) errorColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
 
+    // Value-based callback (value/onValueChange) compatibility boundary; keep BasicTextField(String) to preserve caller contract.
+    @Suppress("DEPRECATION")
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

@@ -100,7 +100,8 @@ fun VaultUnlockCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-
+            // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+            @Suppress("DEPRECATION")
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
@@ -232,7 +233,8 @@ fun VaultSaveLoginCard(
                         keyboardType = KeyboardType.Email,
                     ),
             )
-
+            // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+            @Suppress("DEPRECATION")
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },

@@ -67,7 +67,9 @@ class AuthManagerTest {
         testContext = TestContext(tempFolder.root, mockContext)
 
         // Mock EncryptedSharedPreferences static methods
+        @Suppress("DEPRECATION")
         mockkStatic(EncryptedSharedPreferences::class)
+        @Suppress("DEPRECATION")
         every {
             EncryptedSharedPreferences.create(
                 any<String>(),
@@ -78,7 +80,9 @@ class AuthManagerTest {
             )
         } returns mockPrefs
 
+        @Suppress("DEPRECATION")
         mockkStatic(MasterKeys::class)
+        @Suppress("DEPRECATION")
         every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
 
         // Reset prefs singleton instance using reflection
@@ -112,6 +116,7 @@ class AuthManagerTest {
         unmockkAll()
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun delayedKeystoreDoesNotBlockCallerOrExpireAfterTwoSeconds() =
         kotlinx.coroutines.runBlocking {
@@ -138,6 +143,7 @@ class AuthManagerTest {
             }
         }
 
+    @Suppress("DEPRECATION")
     @Test
     fun failedKeystoreCanRetryWithoutClearingCredentials() =
         kotlinx.coroutines.runBlocking {

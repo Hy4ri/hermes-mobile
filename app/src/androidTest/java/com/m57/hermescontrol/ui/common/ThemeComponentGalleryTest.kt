@@ -20,6 +20,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -38,7 +39,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
@@ -190,7 +191,11 @@ class ThemeComponentGalleryTest(
                     Checkbox(true, {}, Modifier.testTag("check_on"))
                     Checkbox(false, {}, Modifier.testTag("check_off"))
                 }
-                Slider(0.5f, {}, Modifier.testTag("slider"))
+                Slider(
+                    state = remember { SliderState(value = 0.5f) },
+                    onValueChange = {},
+                    modifier = Modifier.testTag("slider"),
+                )
                 OutlinedTextField("Value", {
                 }, Modifier.fillMaxWidth().testTag("field_normal"), readOnly = true, label = { Text("Normal") })
                 OutlinedTextField(

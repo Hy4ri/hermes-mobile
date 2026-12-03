@@ -269,7 +269,7 @@ internal class SessionMutations {
                 }
 
                 token == "--session" -> {
-                    Unit
+                    // The session route is already selected.
                 }
 
                 token.startsWith("--") -> {

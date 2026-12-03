@@ -19,9 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -79,7 +80,11 @@ internal fun ConnectionQuickSwitcherSheet(
     onOpenConnectionSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -154,15 +159,6 @@ internal fun ConnectionQuickSwitcherContent(
         HorizontalDivider(modifier = Modifier.padding(vertical = spacing.xs))
 
         ListItem(
-            headlineContent = {
-                Text(
-                    text = stringResource(R.string.chat_connection_switcher_open_settings),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
             leadingContent = {
                 Icon(
                     imageVector = Icons.Filled.Settings,
@@ -182,7 +178,15 @@ internal fun ConnectionQuickSwitcherContent(
                 Modifier
                     .clickable(onClick = onOpenConnectionSettings)
                     .testTag("connection_switcher_open_settings"),
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.chat_connection_switcher_open_settings),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -196,18 +200,6 @@ private fun ConnectionProfileRow(
     onClick: () -> Unit,
 ) {
     ListItem(
-        headlineContent = {
-            Text(
-                text = name,
-                style =
-                    MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                        textDirection = TextDirection.Content,
-                    ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
         supportingContent = {
             Text(
                 text = url,
@@ -240,7 +232,18 @@ private fun ConnectionProfileRow(
         },
         colors = colors,
         modifier = modifier.clickable(onClick = onClick),
-    )
+    ) {
+        Text(
+            text = name,
+            style =
+                MaterialTheme.typography.bodyLarge.copy(
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    textDirection = TextDirection.Content,
+                ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Preview(name = "Light", widthDp = 360)

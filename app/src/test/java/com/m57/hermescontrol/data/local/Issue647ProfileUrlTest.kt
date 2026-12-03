@@ -70,7 +70,9 @@ class Issue647ProfileUrlTest {
         val tempFile = java.io.File(tempDir, "server_store.json")
         if (tempFile.exists()) tempFile.delete()
 
+        @Suppress("DEPRECATION")
         mockkStatic(EncryptedSharedPreferences::class)
+        @Suppress("DEPRECATION")
         every {
             EncryptedSharedPreferences.create(
                 any<String>(),
@@ -81,7 +83,9 @@ class Issue647ProfileUrlTest {
             )
         } returns mockPrefs
 
+        @Suppress("DEPRECATION")
         mockkStatic(MasterKeys::class)
+        @Suppress("DEPRECATION")
         every { MasterKeys.getOrCreate(any()) } returns "mockMasterKey"
 
         val field = AuthManager::class.java.getDeclaredField("prefsDeferred")

@@ -36,7 +36,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -412,7 +411,6 @@ private fun PkceFlowContent(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             isError = error != null,
-            visualTransformation = VisualTransformation.None,
         )
         error?.let {
             Text(

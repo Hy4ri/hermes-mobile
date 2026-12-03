@@ -78,13 +78,13 @@ internal fun HostedRoomContextDialog(
     val validMembers = members.filter { !it.memberId.isNullOrBlank() }.distinctBy { it.memberId }
     val invalidLead = current?.routing == "lead" && validMembers.none { it.memberId == current.leadMemberId }
     val routingChanged =
-        current != null && (current.routing != initial?.routing || current.leadMemberId != initial?.leadMemberId)
+        current != null && (current.routing != initial?.routing || current.leadMemberId != initial.leadMemberId)
     val submittedRouting = current?.routing?.takeIf { routingChanged }
     val submittedLeadMemberId =
         when {
             !routingChanged -> null
             submittedRouting == "everyone" -> ""
-            else -> current?.leadMemberId
+            else -> current.leadMemberId
         }
     val exactPendingRetry =
         current != null &&

@@ -77,7 +77,6 @@ internal fun SettingsSegmentedSwitchItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     switchContentDescription: String? = null,
-    switchModifier: Modifier = Modifier,
 ) {
     ListItem(
         checked = checked,
@@ -115,7 +114,6 @@ internal fun SettingsSegmentedSwitchItem(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                modifier = switchModifier,
             )
         },
     )

@@ -486,7 +486,7 @@ internal fun ChatSection(
                     onCheckedChange = onChatPinchZoomEnabledChange,
                     index = 1,
                     count = 2,
-                    switchModifier = Modifier.testTag("settings_chat_pinch_zoom"),
+                    modifier = Modifier.testTag("settings_chat_pinch_zoom"),
                 )
             }
         }
@@ -552,7 +552,7 @@ internal fun ChatSection(
                     onCheckedChange = onShowModelProviderChange,
                     index = 1,
                     count = 3,
-                    switchModifier = Modifier.testTag("settings_show_model_provider"),
+                    modifier = Modifier.testTag("settings_show_model_provider"),
                 )
 
                 SettingsSegmentedSwitchItem(
@@ -562,7 +562,7 @@ internal fun ChatSection(
                     onCheckedChange = onGroupConsecutiveToolsChange,
                     index = 2,
                     count = 3,
-                    switchModifier = Modifier.testTag("settings_group_consecutive_tools"),
+                    modifier = Modifier.testTag("settings_group_consecutive_tools"),
                 )
             }
         }

@@ -63,6 +63,7 @@ import com.m57.hermescontrol.data.remote.GatewayFileClient
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.SearchHighlightColors
 import com.m57.hermescontrol.theme.searchHighlightColors
+import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.markdown.BulletRun
 import com.m57.hermescontrol.ui.chat.markdown.FnNote
 import com.m57.hermescontrol.ui.chat.markdown.InlineMathSegment
@@ -101,6 +102,7 @@ fun MarkdownText(
     isCurrentMatch: Boolean = false,
     modifier: Modifier = Modifier,
     onImageClick: (ImageViewerModel) -> Unit = {},
+    onArtifactClick: ((ArtifactModel) -> Unit)? = null,
 ) {
     val statusColors = LocalHermesStatusColors.current
     val highlights = searchHighlightColors(statusColors)
@@ -118,6 +120,7 @@ fun MarkdownText(
                         onCopy = { /* clipboard handled internally */ },
                         searchQuery = searchQuery,
                         isCurrentMatch = isCurrentMatch,
+                        onPreview = onArtifactClick,
                     )
                 }
 
@@ -261,6 +264,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        onArtifactClick = onArtifactClick,
                                     )
                                 }
                             }
@@ -321,6 +325,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        onArtifactClick = onArtifactClick,
                                     )
                                 }
                             }
@@ -369,6 +374,7 @@ fun MarkdownText(
                                         searchQuery = searchQuery,
                                         isCurrentMatch = isCurrentMatch,
                                         onImageClick = onImageClick,
+                                        onArtifactClick = onArtifactClick,
                                     )
                                 }
                             }
@@ -419,6 +425,7 @@ fun MarkdownText(
                                     isCurrentMatch = isCurrentMatch,
                                     modifier = Modifier.weight(1f),
                                     onImageClick = onImageClick,
+                                    onArtifactClick = onArtifactClick,
                                 )
                             }
                         }

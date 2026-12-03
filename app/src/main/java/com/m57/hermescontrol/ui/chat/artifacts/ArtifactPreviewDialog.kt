@@ -117,6 +117,7 @@ private fun ArtifactPreviewContent(
     var pendingStagedUri by remember { mutableStateOf<Uri?>(null) }
     var copied by rememberCopyFeedback()
 
+    val saved = stringResource(R.string.media_player_saved)
     val saveFailed = stringResource(R.string.media_player_save_failed)
     val shareFailed = stringResource(R.string.media_player_share_failed)
     val shareTitle = stringResource(R.string.media_player_share_title)
@@ -207,12 +208,7 @@ private fun ArtifactPreviewContent(
                         }
                     if (savedDirectly) {
                         withContext(Dispatchers.Main) {
-                            Toast
-                                .makeText(
-                                    context,
-                                    context.getString(R.string.media_player_saved),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                            Toast.makeText(context, saved, Toast.LENGTH_SHORT).show()
                         }
                         isBusy = false
                     }

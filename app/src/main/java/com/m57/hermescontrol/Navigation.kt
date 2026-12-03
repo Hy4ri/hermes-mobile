@@ -88,6 +88,8 @@ import com.m57.hermescontrol.ui.settings.SettingsBehaviorPage
 import com.m57.hermescontrol.ui.settings.SettingsChatPage
 import com.m57.hermescontrol.ui.settings.SettingsConnectionPage
 import com.m57.hermescontrol.ui.settings.SettingsLanguagePage
+import com.m57.hermescontrol.ui.settings.SettingsNotificationsPage
+import com.m57.hermescontrol.ui.settings.SettingsSecurityPage
 import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
@@ -172,6 +174,17 @@ private fun appEntryProvider(
         SettingsBehaviorPage(
             onBack = { NavigationController.goBack() },
             viewModel = viewModel { SettingsViewModel() },
+        )
+    }
+    entry<SettingsNotifications> {
+        SettingsNotificationsPage(
+            onBack = { NavigationController.goBack() },
+            viewModel = viewModel { SettingsViewModel() },
+        )
+    }
+    entry<SettingsSecurity> {
+        SettingsSecurityPage(
+            onBack = { NavigationController.goBack() },
         )
     }
     entry<SettingsVault> {

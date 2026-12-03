@@ -45,6 +45,7 @@ data class SettingsUiState(
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val typingEffectDelayMs: Int = 30,
     val chatFontScale: Float = 1.0f,
+    val chatPinchZoomEnabled: Boolean = false,
     val messageStatsEnabled: Boolean = false,
     val showUserMessageTokens: Boolean = true,
     val showAssistantMessageTokens: Boolean = true,
@@ -100,6 +101,7 @@ class SettingsViewModel(
         val busySendMode = AuthManager.getBusySendMode()
         val typingEffectDelayMs = AuthManager.getTypingEffectDelayMs()
         val chatFontScale = AuthManager.getChatFontScale()
+        val chatPinchZoomEnabled = AuthManager.isChatPinchZoomEnabled()
         val messageStatsEnabled = AuthManager.isMessageStatsEnabled()
         val showUserMessageTokens = AuthManager.isUserMessageTokensEnabled()
         val showAssistantMessageTokens = AuthManager.isAssistantMessageTokensEnabled()
@@ -133,6 +135,7 @@ class SettingsViewModel(
                 busySendMode = busySendMode,
                 typingEffectDelayMs = typingEffectDelayMs,
                 chatFontScale = chatFontScale,
+                chatPinchZoomEnabled = chatPinchZoomEnabled,
                 messageStatsEnabled = messageStatsEnabled,
                 showUserMessageTokens = showUserMessageTokens,
                 showAssistantMessageTokens = showAssistantMessageTokens,
@@ -400,6 +403,11 @@ class SettingsViewModel(
     fun onChatFontScaleChange(scale: Float) {
         _uiState.update { it.copy(chatFontScale = scale, isSaved = false) }
         AuthManager.setChatFontScale(scale)
+    }
+
+    fun onChatPinchZoomEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(chatPinchZoomEnabled = enabled, isSaved = false) }
+        AuthManager.setChatPinchZoomEnabled(enabled)
     }
 
     fun onMessageStatsEnabledChange(enabled: Boolean) {

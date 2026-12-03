@@ -33,6 +33,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockSettingsSection
+import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SshTunnelButton
@@ -198,6 +199,10 @@ internal fun SettingsChatPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The pinch gesture writes through AuthManager, not this ViewModel. Read the
+    // live value so the slider always shows the size actually in effect, even
+    // when this page's ViewModel was created before the pinch.
+    val chatFontScale by AuthManager.chatFontScaleFlow.collectAsStateWithLifecycle()
 
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_chat)) },
@@ -219,8 +224,10 @@ internal fun SettingsChatPage(
                 onTypingEffectEnabledChange = viewModel::onTypingEffectEnabledChange,
                 typingEffectDelayMs = state.typingEffectDelayMs,
                 onTypingEffectDelayMsChange = viewModel::onTypingEffectDelayMsChange,
-                chatFontScale = state.chatFontScale,
+                chatFontScale = chatFontScale,
                 onChatFontScaleChange = viewModel::onChatFontScaleChange,
+                chatPinchZoomEnabled = state.chatPinchZoomEnabled,
+                onChatPinchZoomEnabledChange = viewModel::onChatPinchZoomEnabledChange,
                 messageStatsEnabled = state.messageStatsEnabled,
                 onMessageStatsEnabledChange = viewModel::onMessageStatsEnabledChange,
                 showUserMessageTokens = state.showUserMessageTokens,

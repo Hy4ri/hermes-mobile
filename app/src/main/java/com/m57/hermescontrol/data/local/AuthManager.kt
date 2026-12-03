@@ -87,6 +87,9 @@ object AuthManager {
     private val _chatFontScaleFlow = MutableStateFlow<Float>(1.0f)
     val chatFontScaleFlow: StateFlow<Float> = _chatFontScaleFlow.asStateFlow()
 
+    private val _chatPinchZoomEnabledFlow = MutableStateFlow<Boolean>(false)
+    val chatPinchZoomEnabledFlow: StateFlow<Boolean> = _chatPinchZoomEnabledFlow.asStateFlow()
+
     private val _tokenFlow = MutableStateFlow<String?>(null)
     val tokenFlow: StateFlow<String?> = _tokenFlow.asStateFlow()
 
@@ -252,12 +255,14 @@ object AuthManager {
                         _useDynamicColorsFlow.value = state.useDynamicColors
                         _themePresetFlow.value = state.themePreset
                         _chatFontScaleFlow.value = state.chatFontScale
+                        _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
                         scope.launch {
                             store.stateFlow.collect { latest ->
                                 _themePreferenceFlow.value = latest.themePreference
                                 _useDynamicColorsFlow.value = latest.useDynamicColors
                                 _themePresetFlow.value = latest.themePreset
                                 _chatFontScaleFlow.value = latest.chatFontScale
+                                _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
@@ -965,6 +970,14 @@ object AuthManager {
     fun setChatFontScale(scale: Float) {
         serverStore.update { it.copy(chatFontScale = scale) }
         _chatFontScaleFlow.value = scale
+    }
+
+    /** Whether a two-finger pinch steps the chat text size (Settings → Chat). */
+    fun isChatPinchZoomEnabled(): Boolean = serverStore.getLatestState().chatPinchZoomEnabled
+
+    fun setChatPinchZoomEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(chatPinchZoomEnabled = enabled) }
+        _chatPinchZoomEnabledFlow.value = enabled
     }
 
     // ── In-app update check (issue #867) ─────────────────────────────────

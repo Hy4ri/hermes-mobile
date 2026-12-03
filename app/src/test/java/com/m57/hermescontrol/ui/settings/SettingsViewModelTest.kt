@@ -160,6 +160,7 @@ class SettingsViewModelTest {
         every { AuthManager.setBusySendMode(any()) } returns Unit
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.getChatFontScale() } returns 1.0f
+        every { AuthManager.isChatPinchZoomEnabled() } returns false
         every { AuthManager.isMessageStatsEnabled() } returns false
         every { AuthManager.isUserMessageTokensEnabled() } returns true
         every { AuthManager.isAssistantMessageTokensEnabled() } returns true
@@ -188,6 +189,7 @@ class SettingsViewModelTest {
         every { AuthManager.setTypingEffectEnabled(any()) } returns Unit
         every { AuthManager.setTypingEffectDelayMs(any()) } returns Unit
         every { AuthManager.setChatFontScale(any()) } returns Unit
+        every { AuthManager.setChatPinchZoomEnabled(any()) } returns Unit
         every { AuthManager.setMessageStatsEnabled(any()) } returns Unit
         every { AuthManager.setUserMessageTokensEnabled(any()) } returns Unit
         every { AuthManager.setAssistantMessageTokensEnabled(any()) } returns Unit
@@ -280,6 +282,16 @@ class SettingsViewModelTest {
 
         assertEquals(1.15f, viewModel.uiState.value.chatFontScale)
         verify { AuthManager.setChatFontScale(1.15f) }
+    }
+
+    @Test
+    fun testOnChatPinchZoomEnabledChange_updatesStateAndAuthManager() {
+        val viewModel = createViewModel()
+
+        viewModel.onChatPinchZoomEnabledChange(true)
+
+        assertEquals(true, viewModel.uiState.value.chatPinchZoomEnabled)
+        verify { AuthManager.setChatPinchZoomEnabled(true) }
     }
 
     @Test

@@ -2250,6 +2250,4 @@
     <string name="play_testing_notice_text">Padėkite išbandyti „Hermes Mobile“ „Google Play“</string>
     <string name="settings_notify_cron_across_connections_title">Įtraukti kitus šliuzus</string>
     <string name="settings_notify_cron_across_connections_desc">Tikrinti numatytąjį agentą kituose šliuzuose, prie kurių esate prisijungę, kai „Hermes Mobile“ veikia fone.</string>
-    <string name="connect_error_url_invalid_play">Įveskite HTTPS valdymo skydelio arba vietinį „loopback“ URL adresą.</string>
-    <string name="auth_login_setup_step_connect_play">Sukonfigūruokite HTTPS savo valdymo skydeliui arba naudokite SSH tunelį. Įveskite valdymo skydelio URL į lauką „Serverio URL“, tada prisijunkite.</string>
 </resources>

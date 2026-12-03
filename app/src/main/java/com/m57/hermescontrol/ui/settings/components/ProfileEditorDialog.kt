@@ -19,6 +19,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.common.CustomHeadersButton
+import com.m57.hermescontrol.ui.common.rememberHttpGatewayConfirmation
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
@@ -36,6 +37,7 @@ internal fun ProfileEditorDialog(
     onDismiss: () -> Unit,
     onHeadersSaved: () -> Unit,
 ) {
+    val confirmHttp = rememberHttpGatewayConfirmation(baseUrl)
     val title =
         if (isEditing) {
             stringResource(R.string.settings_title_edit_profile)
@@ -93,7 +95,7 @@ internal fun ProfileEditorDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onSave, enabled = name.isNotBlank() && error == null) {
+            Button(onClick = { confirmHttp(onSave) }, enabled = name.isNotBlank() && error == null) {
                 Text(stringResource(R.string.action_save))
             }
         },

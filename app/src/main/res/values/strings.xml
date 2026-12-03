@@ -530,7 +530,9 @@
     <string name="connect_placeholder_token">API token</string>
     <string name="connect_server_url_label">Server URL</string>
     <string name="connect_placeholder_server_url">https://host:9119/ or http://127.0.0.1:9119/</string>
-    <string name="connect_error_url_invalid_play">Enter an HTTPS dashboard URL or a local loopback URL.</string>
+    <string name="connect_http_confirm_title">Use unencrypted HTTP?</string>
+    <string name="connect_http_confirm_body">%1$s does not use encryption. Anyone who can see this connection can read your credentials and messages. Use HTTPS or an SSH tunnel unless you trust this network.</string>
+    <string name="connect_http_confirm_action">Allow HTTP for this gateway</string>
     <string name="connect_error_url_invalid">Enter a valid server URL (https:// or http://)</string>
     <string name="connect_error_lan_permission_denied">Local network access denied. Grant the Local network permission in Settings, or connect to a remote gateway URL instead.</string>
     <string name="action_connect">Connect</string>
@@ -1610,7 +1612,7 @@
     <string name="auth_login_use_profile">Enter as %1$s</string>
     <string name="auth_login_setup_guide_title">How to set up the Hermes dashboard</string>
     <string name="auth_login_setup_step_start">On the computer that runs Hermes, run this command. The first time, choose Username &amp; password, then pick yours.</string>
-    <string name="auth_login_setup_step_connect_play">Set up HTTPS for your dashboard, or use an SSH tunnel. Enter the dashboard URL in the Server URL field, then sign in.</string>
+    <string name="auth_login_setup_step_connect_play">Use HTTPS or an SSH tunnel when possible. To use HTTP on a trusted network, enter the full http:// dashboard URL and confirm before connecting.</string>
     <string name="auth_login_setup_step_connect">Back in this app, type the computer\'s IP address and port 9119 in the Server URL field, for example %1$s. Then enter the username and password from step&#160;1 here to sign in.</string>
     <string name="auth_login_setup_full_guide">Full setup guide</string>
 

@@ -218,6 +218,10 @@ object ApiClient {
         Interceptor { chain ->
             // #1552: recovery uses the generation which sent this request, not a later profile selection.
             val scope = AuthManager.currentDataScope()
+            val expectedScope = chain.request().tag(DataScope::class.java)
+            if (expectedScope != null && expectedScope != scope) {
+                throw java.io.IOException("Request no longer belongs to the selected data scope")
+            }
             val request =
                 chain
                     .request()

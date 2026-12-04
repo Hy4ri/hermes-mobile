@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.remote
 
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AchievementsResponse
 import com.m57.hermescontrol.data.model.ActionResponse
 import com.m57.hermescontrol.data.model.ActionStatusResponse
@@ -182,6 +183,7 @@ import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
+import retrofit2.http.Tag
 
 interface HermesApiService : KanbanApiService {
     @GET("api/skills/content")
@@ -353,12 +355,14 @@ interface HermesApiService : KanbanApiService {
     suspend fun getAnalytics(
         @Query("days") days: Int,
         @Query("profile") profile: String? = null,
+        @Tag scope: DataScope? = null,
     ): Response<AnalyticsResponse>
 
     @GET("api/analytics/models")
     suspend fun getModelsAnalytics(
         @Query("days") days: Int,
         @Query("profile") profile: String? = null,
+        @Tag scope: DataScope? = null,
     ): Response<ModelsAnalyticsResponse>
 
     @GET("api/skills")

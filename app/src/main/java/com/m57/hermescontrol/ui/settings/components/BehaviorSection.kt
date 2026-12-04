@@ -1,8 +1,12 @@
 package com.m57.hermescontrol.ui.settings.components
 
 import android.Manifest
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +14,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,9 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.notification.ChatNotificationService
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -85,6 +100,7 @@ internal fun NotificationsSection(
     onNotifyCronAcrossConnectionsChange: (Boolean) -> Unit,
     notifyKanbanAlerts: Boolean,
     onNotifyKanbanAlertsChange: (Boolean) -> Unit,
+    keepConnectedInBackground: Boolean = false,
 ) {
     val context = LocalContext.current
     val sessionCompletionsLabel = stringResource(R.string.settings_notify_session_completions_title)
@@ -92,6 +108,32 @@ internal fun NotificationsSection(
     val acrossConnectionsLabel = stringResource(R.string.settings_notify_cron_across_connections_title)
     val kanbanAlertsLabel = stringResource(R.string.settings_notify_kanban_alerts_title)
     var pendingNotificationEnable by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val preview = LocalInspectionMode.current
+    var androidState by remember(context, preview) { mutableStateOf(if (preview) null else androidAlertState(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!preview) androidState = androidAlertState(context)
+    }
+    val connected =
+        if (preview) {
+            true
+        } else {
+            val connection by HermesWsClient.connectionStatus.collectAsStateWithLifecycle()
+            connection == ConnectionStatus.CONNECTED
+        }
+    val statusText =
+        androidState ?: when {
+            notifyKanbanAlerts && !keepConnectedInBackground && !notifySessionCompletions && !notifyCronCompletions -> {
+                R.string.settings_notification_kanban_needs_connection
+            }
+
+            (notifySessionCompletions || notifyCronCompletions || notifyKanbanAlerts) && !connected -> {
+                R.string.settings_notification_gateway_disconnected
+            }
+
+            else -> {
+                null
+            }
+        }
 
     // Turning background completion alerts on needs POST_NOTIFICATIONS (Android
     // 13+). Gate here so enabling never lands in a state where the OS silently
@@ -101,6 +143,7 @@ internal fun NotificationsSection(
             val onGranted = pendingNotificationEnable
             pendingNotificationEnable = null
             if (granted) onGranted?.invoke()
+            if (!preview) androidState = androidAlertState(context)
         }
     val toggleWithNotificationPermission: (Boolean, (Boolean) -> Unit) -> Unit = { enabled, onChange ->
         if (!enabled) {
@@ -127,6 +170,23 @@ internal fun NotificationsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
+        statusText?.let {
+            Text(
+                text = stringResource(it),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (androidState != null) {
+            TextButton(onClick = {
+                val intent =
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                context.startActivity(intent)
+            }) {
+                Text(stringResource(R.string.settings_notification_open_android))
+            }
+        }
         SettingsSegmentedSwitchItem(
             title = sessionCompletionsLabel,
             subtitle = stringResource(R.string.settings_notify_session_completions_desc),
@@ -171,5 +231,17 @@ internal fun NotificationsSection(
             count = totalItems,
             switchContentDescription = kanbanAlertsLabel,
         )
+    }
+}
+
+private fun androidAlertState(context: Context): Int? {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        return R.string.settings_notification_android_blocked
+    }
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return null
+    val alerts = manager.getNotificationChannel(ChatNotificationService.CHAT_CHANNEL_ID)
+    return R.string.settings_notification_channel_blocked.takeIf {
+        alerts?.importance ==
+            NotificationManager.IMPORTANCE_NONE
     }
 }

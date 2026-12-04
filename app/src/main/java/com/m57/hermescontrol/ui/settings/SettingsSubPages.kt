@@ -325,6 +325,7 @@ internal fun SettingsNotificationsPage(
                 onNotifyCronAcrossConnectionsChange = viewModel::onNotifyCronAcrossConnectionsChange,
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
+                keepConnectedInBackground = state.keepConnectedInBackground,
             )
         }
     }

@@ -3,16 +3,17 @@ package com.m57.hermescontrol.ui.authlogin
 import android.content.Context
 import android.util.Log
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.LoginKeepAliveService
 import com.m57.hermescontrol.data.remote.LoopbackCallbackServer
 import com.m57.hermescontrol.data.remote.NativeCallback
 import com.m57.hermescontrol.data.remote.NativePkce
+import com.m57.hermescontrol.data.remote.NativeRequestOwner
 import com.m57.hermescontrol.data.remote.NativeTokenResult
 import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
+import com.m57.hermescontrol.data.remote.nativeAuthClient
 import com.m57.hermescontrol.data.remote.nativeAuthorizeUrl
 import com.m57.hermescontrol.data.remote.redeemNativeCode
 import kotlinx.coroutines.CancellationException
@@ -144,18 +145,22 @@ sealed interface WsTicketResult {
     data object Missing : WsTicketResult
 }
 
-/** Mint a WebSocket ticket from the session cookie already in the shared jar. */
+/** Mint a ticket using either the password session cookie or a freshly redeemed native access token. */
 suspend fun mintWsTicket(
     client: OkHttpClient,
     endpoint: ServerEndpoint,
+    nativeAccessToken: String? = null,
 ): WsTicketResult {
     val ticketReq =
         Request
             .Builder()
             .url(endpoint.resolve("api/auth/ws-ticket").toString())
+            .tag(NativeRequestOwner::class.java, NativeRequestOwner(null))
+            .apply { if (nativeAccessToken != null) header("Authorization", "Bearer $nativeAccessToken") }
             .post("{}".toRequestBody())
             .build()
-    client.newCall(ticketReq).await().use { resp ->
+    val ticketClient = if (nativeAccessToken == null) client else client.nativeAuthClient()
+    ticketClient.newCall(ticketReq).await().use { resp ->
         if (!resp.isSuccessful) return WsTicketResult.HttpError(resp.code)
         val ticket =
             Regex(""""ticket":"([^"]+)"""")
@@ -169,6 +174,7 @@ suspend fun mintWsTicket(
 sealed interface BrowserLoginResult {
     data class Success(
         val wsTicket: String,
+        val tokens: NativeTokens,
     ) : BrowserLoginResult
 
     /** The loopback listener closed (the login was cancelled); not an error. */
@@ -199,7 +205,7 @@ sealed interface BrowserLoginResult {
 /**
  * Sign in through the system browser (RFC 8252: loopback redirect + PKCE) against [provider].
  * [openBrowser] receives the authorize URL and must show it; it may throw when no browser exists.
- * On success the session cookies are installed in the shared jar and a WS ticket is returned.
+ * Returns the native session and its first WS ticket; the caller owns committing them to its profile.
  * Blocking: call from an IO context.
  */
 suspend fun runNativeBrowserLogin(
@@ -209,8 +215,6 @@ suspend fun runNativeBrowserLogin(
     provider: String,
     openBrowser: (String) -> Unit,
     timeoutMs: Long = BROWSER_LOGIN_TIMEOUT_MS,
-    installSession: (NativeTokens, ServerEndpoint) -> Unit = CookieManager::installNativeSession,
-    clearSession: (ServerEndpoint) -> Unit = { CookieManager.setSessionCookie(null, it) },
 ): BrowserLoginResult {
     val verifier = NativePkce.randomUrlSafe()
     val clientState = NativePkce.randomUrlSafe()
@@ -248,28 +252,10 @@ suspend fun runNativeBrowserLogin(
                 return@use BrowserLoginResult.NoBrowser
             }
             when (val callback = server.awaitCallback(clientState, timeoutMs)) {
-                is NativeCallback.Code -> {
-                    redeemBrowserCode(
-                        client,
-                        endpoint,
-                        callback.code,
-                        verifier,
-                        installSession,
-                        clearSession,
-                    )
-                }
-
-                is NativeCallback.Denied -> {
-                    BrowserLoginResult.Denied(callback.error)
-                }
-
-                NativeCallback.TimedOut -> {
-                    BrowserLoginResult.TimedOut
-                }
-
-                NativeCallback.Closed -> {
-                    BrowserLoginResult.Cancelled
-                }
+                is NativeCallback.Code -> redeemBrowserCode(client, endpoint, callback.code, verifier)
+                is NativeCallback.Denied -> BrowserLoginResult.Denied(callback.error)
+                NativeCallback.TimedOut -> BrowserLoginResult.TimedOut
+                NativeCallback.Closed -> BrowserLoginResult.Cancelled
             }
         } finally {
             try {
@@ -287,37 +273,31 @@ private suspend fun redeemBrowserCode(
     endpoint: ServerEndpoint,
     code: String,
     verifier: String,
-    installSession: (NativeTokens, ServerEndpoint) -> Unit,
-    clearSession: (ServerEndpoint) -> Unit,
 ): BrowserLoginResult {
     val result =
         try {
-            redeemNativeCode(client, endpoint, code, verifier)
+            redeemNativeCode(client.nativeAuthClient(), endpoint, code, verifier)
         } catch (e: IOException) {
             return BrowserLoginResult.ConnectionFailed(e.message.orEmpty())
         }
     return when (result) {
         is NativeTokenResult.Success -> {
-            installSession(result.tokens, endpoint)
             val ticket =
                 try {
-                    mintWsTicket(client, endpoint)
+                    mintWsTicket(client, endpoint, result.tokens.accessToken)
                 } catch (e: IOException) {
-                    clearSession(endpoint)
                     return BrowserLoginResult.ConnectionFailed(e.message.orEmpty())
                 }
             when (ticket) {
                 is WsTicketResult.Success -> {
-                    BrowserLoginResult.Success(ticket.ticket)
+                    BrowserLoginResult.Success(ticket.ticket, result.tokens)
                 }
 
                 is WsTicketResult.HttpError -> {
-                    clearSession(endpoint)
                     BrowserLoginResult.HttpError(ticket.code)
                 }
 
                 WsTicketResult.Missing -> {
-                    clearSession(endpoint)
                     BrowserLoginResult.TicketMissing
                 }
             }

@@ -12,8 +12,8 @@ object TokenRefreshAuthenticator : Authenticator {
         route: Route?,
         response: Response,
     ): Request? {
-        if (response.priorResponse != null) {
-            return null // Only retry once
+        if (response.priorResponse != null || response.request.tag(NativeExchange::class.java) != null) {
+            return null // Only retry once; native sessions own their own refresh.
         }
         // Gated mode (session-cookie auth): a REST 401 here means the session
         // cookie is genuinely expired (the shared CookieJar re-attaches it on

@@ -17,6 +17,8 @@ import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.AuthPayloads
 import com.m57.hermescontrol.data.remote.CertificateOrigin
 import com.m57.hermescontrol.data.remote.ClientCertificates
+import com.m57.hermescontrol.data.remote.NativeSessionStore
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
@@ -102,6 +104,7 @@ class AuthLoginViewModel(
 
     internal val addGatewayTunnel = if (addGateway) AddGatewayTunnel(app) else null
     private var draftSelection: String? = null
+    private var draftAuthGeneration = 0L
     private var activeTransport: ServerEndpoint? = null
     private var draftAttempt: DraftAttempt? = null
     private var probeJob: Job? = null
@@ -123,6 +126,8 @@ class AuthLoginViewModel(
             OkHttpProvider.probe
                 .newBuilder()
                 .cookieJar(cookies)
+                // Even a second login on the same origin must not inherit the active OIDC bearer.
+                .apply { interceptors().remove(OkHttpProvider.nativeSessionInterceptor) }
                 .let(tunnel::configure)
                 .build()
         return DraftAttempt(endpoint, cookies, client).also { draftAttempt = it }
@@ -132,6 +137,7 @@ class AuthLoginViewModel(
         attempt: DraftAttempt,
         token: String,
         authParam: String,
+        nativeTokens: NativeTokens? = null,
     ): Boolean {
         val url = attempt.endpoint.baseUrl
         return ProfileSwitchCoordinator.addConnectionProfile(
@@ -139,7 +145,9 @@ class AuthLoginViewModel(
             expectedSelection = draftSelection,
             url = url,
             token = token,
-            cookies = if (authParam == "ticket") attempt.cookies.snapshot() else emptyList(),
+            cookies = if (authParam == "ticket" && nativeTokens == null) attempt.cookies.snapshot() else emptyList(),
+            expectedAuthGeneration = draftAuthGeneration,
+            nativeTokens = nativeTokens,
         )
     }
 
@@ -160,6 +168,7 @@ class AuthLoginViewModel(
         val selectedConnectionId = AuthManager.getSelectedProfileId()
         if (addGateway) {
             draftSelection = selectedConnectionId
+            draftAuthGeneration = AuthManager.authGenerationFlow.value
             activeTransport =
                 if (AuthManager.getToken().isNullOrBlank()) {
                     null
@@ -696,6 +705,7 @@ class AuthLoginViewModel(
                         return@launch
                     }
                     AuthManager.setBaseUrl(state.baseUrl)
+                    NativeSessionStore.clear(AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID)
                     AuthManager.setToken(result.wsCredential)
                     if (state.authMode == DashboardAuthMode.TOKEN_ONLY) {
                         // Loopback mode — no session cookie; ensure any stale one
@@ -864,7 +874,7 @@ class AuthLoginViewModel(
      * Sign in through the system browser (RFC 8252: loopback redirect + PKCE) against the selected
      * provider. [openBrowser] receives the authorize URL and must show it in a browser; it may throw
      * if none is available. The flow keeps running while the app is in the background and finishes
-     * by installing the same session cookies and WebSocket ticket the password login produces.
+     * by storing the native bearer session alongside the WebSocket ticket.
      */
     fun startBrowserLogin(openBrowser: (String) -> Unit) {
         val state = _uiState.value
@@ -878,36 +888,44 @@ class AuthLoginViewModel(
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull() ?: return
 
         val draft = candidateFor(endpoint)
+        val profileId = AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID
+        val generation = AuthManager.authGenerationFlow.value
         _uiState.update { it.copy(isLoading = true, browserWaiting = true, errorMessage = null) }
         browserJob =
             viewModelScope.launch {
                 val outcome =
                     withContext(Dispatchers.IO) {
-                        if (draft == null) {
-                            runNativeBrowserLogin(app, OkHttpProvider.probe, endpoint, provider, openBrowser)
-                        } else {
-                            runNativeBrowserLogin(
-                                app,
-                                draft.client,
-                                endpoint,
-                                provider,
-                                openBrowser,
-                                installSession = draft.cookies::installNativeSession,
-                                clearSession = { draft.cookies.clear() },
-                            )
-                        }
+                        runNativeBrowserLogin(
+                            app,
+                            draft?.client ?: OkHttpProvider.probe,
+                            endpoint,
+                            provider,
+                            openBrowser,
+                        )
                     }
                 val connected =
                     if (outcome is BrowserLoginResult.Success) {
                         ensureActive()
-                        if (draft != null) {
-                            promote(draft, outcome.wsTicket, "ticket")
-                        } else {
-                            AuthManager.setBaseUrl(state.baseUrl)
-                            AuthManager.setToken(outcome.wsTicket)
-                            AuthManager.setWsAuthParam("ticket")
-                            ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
-                            true
+                        val sameOwner =
+                            profileId == (AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID) &&
+                                generation == AuthManager.authGenerationFlow.value
+                        when {
+                            !sameOwner -> {
+                                false
+                            }
+
+                            draft != null -> {
+                                promote(draft, outcome.wsTicket, "ticket", outcome.tokens)
+                            }
+
+                            else -> {
+                                AuthManager.setBaseUrl(state.baseUrl)
+                                NativeSessionStore.install(profileId, endpoint.baseUrl, outcome.tokens)
+                                AuthManager.setToken(outcome.wsTicket)
+                                AuthManager.setWsAuthParam("ticket")
+                                ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
+                                true
+                            }
                         }
                     } else {
                         false

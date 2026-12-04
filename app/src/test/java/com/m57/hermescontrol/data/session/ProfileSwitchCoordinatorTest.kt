@@ -24,6 +24,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -77,6 +78,7 @@ class ProfileSwitchCoordinatorTest {
 
         mockkObject(AuthManager)
         every { AuthManager.setActiveProfileId(any()) } returns Unit
+        every { AuthManager.authGenerationFlow } returns MutableStateFlow(0L)
 
         mockkObject(HermesWsClient)
         every { HermesWsClient.disconnect(any()) } returns Unit
@@ -152,7 +154,7 @@ class ProfileSwitchCoordinatorTest {
             coEvery { AuthManager.syncCookieStoreForProfile("candidate") } returns Unit
             every { ApiClient.rebuild() } returns Unit
 
-            assertTrue(ProfileSwitchCoordinator.addConnectionProfile(profile, "active", url, "ticket", cookies))
+            assertTrue(ProfileSwitchCoordinator.addConnectionProfile(profile, "active", url, "ticket", cookies, 0L))
             coVerify(ordering = Ordering.ORDERED) {
                 jar.stageNewProfile("candidate", url, cookies)
                 AuthManager.setProfileToken("candidate", "ticket")
@@ -172,7 +174,7 @@ class ProfileSwitchCoordinatorTest {
             val profile = ConnectionProfile(id = "candidate", name = url.host, baseUrl = url.toString())
             every { AuthManager.getSelectedProfileId() } returns "other"
 
-            assertFalse(ProfileSwitchCoordinator.addConnectionProfile(profile, "active", url, "token", emptyList()))
+            assertFalse(ProfileSwitchCoordinator.addConnectionProfile(profile, "active", url, "token", emptyList(), 0L))
             verify(exactly = 0) { AuthManager.appendConnectionProfile(any()) }
             verify(exactly = 0) { AuthManager.setProfileToken(any(), any()) }
             verify(exactly = 0) { HermesWsClient.disconnect(any()) }

@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat
 
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.ui.authlogin.AuthProviderOption
 import com.m57.hermescontrol.ui.authlogin.BrowserLoginResult
 import com.m57.hermescontrol.ui.authlogin.GatewayAuthInfo
@@ -82,7 +83,7 @@ class ChatReloginControllerTest {
         assertEquals(listOf("self-hosted"), backend.browserCalls)
         assertEquals(1, opened.size)
 
-        backend.browserResult.complete(BrowserLoginResult.Success("ticket"))
+        backend.browserResult.complete(BrowserLoginResult.Success("ticket", NativeTokens("access", "refresh", "oidc")))
         scope.advanceUntilIdle()
         assertFalse(c.state.value.visible)
         assertEquals(1, authenticated)
@@ -215,7 +216,7 @@ class ChatReloginControllerTest {
         scope.advanceUntilIdle()
 
         c.dismiss()
-        backend.browserResult.complete(BrowserLoginResult.Success("late"))
+        backend.browserResult.complete(BrowserLoginResult.Success("late", NativeTokens("access", "refresh", "oidc")))
         scope.advanceUntilIdle()
 
         assertFalse(c.state.value.visible)

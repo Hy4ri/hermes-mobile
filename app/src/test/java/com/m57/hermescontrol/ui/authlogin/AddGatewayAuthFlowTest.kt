@@ -4,11 +4,21 @@ import android.app.Application
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.remote.CustomHeaders
+import com.m57.hermescontrol.data.remote.LoginKeepAliveService
+import com.m57.hermescontrol.data.remote.LoopbackCallbackServer
+import com.m57.hermescontrol.data.remote.NativeCallback
+import com.m57.hermescontrol.data.remote.NativeSessionInterceptor
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.OkHttpProvider
+import com.m57.hermescontrol.data.remote.ScopedServerHeaders
+import com.m57.hermescontrol.data.remote.ServerHeadersInterceptor
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
@@ -16,6 +26,7 @@ import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,6 +46,7 @@ import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AddGatewayAuthFlowTest {
@@ -48,6 +60,7 @@ class AddGatewayAuthFlowTest {
         mockkObject(AuthManager, OkHttpProvider, ProfileSwitchCoordinator)
         every { AuthManager.getSelectedProfileId() } returns "active"
         every { AuthManager.getToken() } returns null
+        every { AuthManager.authGenerationFlow } returns MutableStateFlow(7L)
         every { OkHttpProvider.probe } returns OkHttpClient.Builder().cookieJar(activeJar).build()
         every { app.getString(R.string.connect_error_401) } returns "Wrong credentials"
         model = AuthLoginViewModel(app, addGateway = true)
@@ -74,12 +87,13 @@ class AddGatewayAuthFlowTest {
                         any(),
                         "ws",
                         capture(pendingCookies),
+                        7L,
                     )
                 } returns true
                 discoverPassword(gateway)
                 coVerify(
                     exactly = 0,
-                ) { ProfileSwitchCoordinator.addConnectionProfile(any(), any(), any(), any(), any()) }
+                ) { ProfileSwitchCoordinator.addConnectionProfile(any(), any(), any(), any(), any(), any(), any()) }
 
                 gateway.enqueue(MockResponse().addHeader("Set-Cookie", "hermes_session_at=candidate; Path=/"))
                 gateway.enqueue(MockResponse().setBody("""{"ticket":"ws"}"""))
@@ -116,7 +130,7 @@ class AddGatewayAuthFlowTest {
                 assertEquals(DashboardAuthMode.BASIC_AUTH, model.uiState.value.authMode)
                 coVerify(
                     exactly = 0,
-                ) { ProfileSwitchCoordinator.addConnectionProfile(any(), any(), any(), any(), any()) }
+                ) { ProfileSwitchCoordinator.addConnectionProfile(any(), any(), any(), any(), any(), any(), any()) }
                 verify(exactly = 0) { activeJar.loadForRequest(any()) }
                 verify(exactly = 0) { activeJar.saveFromResponse(any(), any()) }
 
@@ -144,7 +158,7 @@ class AddGatewayAuthFlowTest {
         runBlocking {
             MockWebServer().use { gateway ->
                 coEvery {
-                    ProfileSwitchCoordinator.addConnectionProfile(any(), "active", any(), "embedded", emptyList())
+                    ProfileSwitchCoordinator.addConnectionProfile(any(), "active", any(), "embedded", emptyList(), 7L)
                 } returns true
                 gateway.enqueue(MockResponse().setBody("""{"auth_required":false}"""))
                 gateway.enqueue(MockResponse().setBody("""window.__HERMES_SESSION_TOKEN__ = "embedded";"""))
@@ -167,8 +181,94 @@ class AddGatewayAuthFlowTest {
                         any(),
                         "embedded",
                         emptyList(),
+                        7L,
                     )
                 }
+            }
+        }
+
+    @Test
+    fun `native OIDC sends scoped custom headers and promotes only the candidate bearer`() =
+        runBlocking {
+            MockWebServer().use { gateway ->
+                val base = gateway.url("/hermes/")
+                val scope = ScopedServerHeaders(base, CustomHeaders.parse(listOf("X-Gateway-Key" to "candidate-key")))
+                val activeScopeReads = AtomicInteger()
+                val activeNative =
+                    NativeSessionInterceptor(
+                        refreshClient = { error("The current gateway must not refresh during candidate sign-in") },
+                        activeScope = {
+                            activeScopeReads.incrementAndGet()
+                            null
+                        },
+                    )
+                every { OkHttpProvider.nativeSessionInterceptor } returns activeNative
+                every { OkHttpProvider.probe } returns
+                    OkHttpClient
+                        .Builder()
+                        .cookieJar(activeJar)
+                        .addInterceptor(activeNative)
+                        .addNetworkInterceptor(ServerHeadersInterceptor { url -> scope.takeIf { it.contains(url) } })
+                        .build()
+
+                val listener = mockk<LoopbackCallbackServer>()
+                mockkObject(LoginKeepAliveService.Companion, LoopbackCallbackServer.Companion)
+                every { LoopbackCallbackServer.open() } returns listener
+                every { listener.redirectUri } returns "http://127.0.0.1:5000/callback"
+                every { listener.close() } just Runs
+                every { LoginKeepAliveService.start(app) } just Runs
+                every { LoginKeepAliveService.stop(app) } just Runs
+                coEvery { listener.awaitCallback(any(), BROWSER_LOGIN_TIMEOUT_MS) } returns NativeCallback.Code("code")
+                val tokens = slot<NativeTokens>()
+                coEvery {
+                    ProfileSwitchCoordinator.addConnectionProfile(
+                        any(),
+                        "active",
+                        base,
+                        "ws",
+                        emptyList(),
+                        7L,
+                        capture(tokens),
+                    )
+                } returns true
+
+                gateway.enqueue(
+                    MockResponse().setBody(
+                        """{"auth_required":true,"auth_providers":["oidc"],"auth_flows":["native_pkce"]}""",
+                    ),
+                )
+                gateway.enqueue(MockResponse().setResponseCode(404))
+                gateway.enqueue(
+                    MockResponse().setBody("""{"access_token":"access","refresh_token":"refresh","provider":"oidc"}"""),
+                )
+                gateway.enqueue(MockResponse().setBody("""{"ticket":"ws"}"""))
+
+                model.onBaseUrlChange(base.toString())
+                model.probe()
+                withTimeout(5000) { model.uiState.first { it.authMode == DashboardAuthMode.BROWSER } }
+                model.startBrowserLogin {}
+                withTimeout(5000) { model.uiState.first { it.connectionSuccess } }
+
+                assertEquals("access", tokens.captured.accessToken)
+                assertEquals("refresh", tokens.captured.refreshToken)
+                assertEquals(0, activeScopeReads.get())
+                val calls = List(4) { checkNotNull(gateway.takeRequest(3, TimeUnit.SECONDS)) }
+                assertEquals(
+                    listOf(
+                        "/hermes/api/status",
+                        "/hermes/api/auth/providers",
+                        "/hermes/auth/native/token",
+                        "/hermes/api/auth/ws-ticket",
+                    ),
+                    calls.map { it.path },
+                )
+                calls.forEach { request ->
+                    assertEquals("candidate-key", request.getHeader("X-Gateway-Key"))
+                    assertNull(request.getHeader("Cookie"))
+                }
+                assertNull(calls[2].getHeader("Authorization"))
+                assertEquals("Bearer access", calls[3].getHeader("Authorization"))
+                verify(exactly = 0) { AuthManager.setToken(any()) }
             }
         }
 

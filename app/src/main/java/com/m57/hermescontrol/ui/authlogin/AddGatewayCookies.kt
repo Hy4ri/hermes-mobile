@@ -1,8 +1,5 @@
 package com.m57.hermescontrol.ui.authlogin
 
-import com.m57.hermescontrol.data.remote.CookieManager
-import com.m57.hermescontrol.data.remote.NativeTokens
-import com.m57.hermescontrol.data.remote.ServerEndpoint
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -38,18 +35,6 @@ internal class AddGatewayCookies(
 
     @Synchronized
     fun snapshot(): List<Cookie> = cookies.values.filter { it.expiresAt > System.currentTimeMillis() }
-
-    @Synchronized
-    fun installNativeSession(
-        tokens: NativeTokens,
-        endpoint: ServerEndpoint,
-    ) {
-        clear()
-        saveFromResponse(endpoint.baseUrl, CookieManager.nativeSessionCookies(tokens, endpoint.baseUrl))
-    }
-
-    @Synchronized
-    fun clear() = cookies.clear()
 
     private fun isOrigin(url: HttpUrl): Boolean =
         url.scheme == origin.scheme && url.host == origin.host && url.port == origin.port

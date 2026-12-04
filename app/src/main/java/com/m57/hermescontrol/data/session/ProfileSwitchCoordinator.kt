@@ -4,6 +4,8 @@ import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.NativeSessionStore
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.ws.HermesWsClient
@@ -115,12 +117,18 @@ object ProfileSwitchCoordinator {
         url: HttpUrl,
         token: String,
         cookies: List<Cookie>,
+        expectedAuthGeneration: Long,
+        nativeTokens: NativeTokens? = null,
     ): Boolean =
         switchMutex.withLock {
-            if (!ProfileLock.allowsConnection(profile.id) || AuthManager.getSelectedProfileId() != expectedSelection) {
+            if (!ProfileLock.allowsConnection(profile.id) ||
+                AuthManager.getSelectedProfileId() != expectedSelection ||
+                AuthManager.authGenerationFlow.value != expectedAuthGeneration
+            ) {
                 return@withLock false
             }
             withContext(NonCancellable) {
+                if (nativeTokens != null) NativeSessionStore.install(profile.id, url, nativeTokens)
                 if (cookies.isNotEmpty()) CookieManager.cookieJar.stageNewProfile(profile.id, url, cookies)
                 AuthManager.setProfileToken(profile.id, token)
                 AuthManager.appendConnectionProfile(profile)

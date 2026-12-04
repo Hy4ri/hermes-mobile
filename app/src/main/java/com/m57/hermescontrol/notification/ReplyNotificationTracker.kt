@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 data class ReplyNotificationTarget(
@@ -288,4 +290,10 @@ object ReplyNotificationTracker {
     }
 }
 
-internal fun replyNotificationScopeId(): String? = AuthManager.currentDataScope()?.inMemoryKey("reply-notifications")
+private val notificationProcessNonce = UUID.randomUUID().toString()
+
+internal fun replyNotificationScopeId(): String? = AuthManager.currentDataScope()?.let(::replyNotificationScopeId)
+
+internal fun replyNotificationScopeId(owner: DataScope): String =
+    AuthManager.notificationEnrollment(owner)?.let { owner.persistentKey("reply-notifications:$it") }
+        ?: owner.inMemoryKey("reply-notifications:$notificationProcessNonce")

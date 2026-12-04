@@ -531,7 +531,7 @@ class ChatNotificationService : Service() {
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
     ): Boolean {
-        val scopeId = notificationOwner.inMemoryKey("reply-notifications")
+        val scopeId = replyNotificationScopeId(notificationOwner)
         val builder =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
@@ -542,7 +542,6 @@ class ChatNotificationService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
                 .setContentIntent(buildContentIntent(sessionId, scopeId))
 
         var replyGeneration: Long? = null
@@ -658,7 +657,7 @@ class ChatNotificationService : Service() {
         body: String,
         owner: DataScope,
     ) {
-        val scopeId = owner.inMemoryKey("reply-notifications")
+        val scopeId = replyNotificationScopeId(owner)
         val notification =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)

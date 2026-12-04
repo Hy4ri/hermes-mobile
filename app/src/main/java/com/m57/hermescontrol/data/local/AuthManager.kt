@@ -498,18 +498,23 @@ object AuthManager {
         token: String?,
         preserveNotificationEnrollment: Boolean,
     ) {
-        synchronized(notificationEnrollmentLock) {
-            val prefs = requirePrefs()
-            val tokenKey = "token_$profileId"
-            val epochKey = "notification_epoch_$profileId"
-            val edit = prefs.edit().putString(tokenKey, token)
-            if (token.isNullOrBlank()) {
-                edit.remove(epochKey)
-            } else if (!preserveNotificationEnrollment && token != prefs.getString(tokenKey, null)) {
-                edit.putString(epochKey, UUID.randomUUID().toString())
+        val replaced =
+            synchronized(notificationEnrollmentLock) {
+                val prefs = requirePrefs()
+                val tokenKey = "token_$profileId"
+                val epochKey = "notification_epoch_$profileId"
+                val previous = prefs.getString(tokenKey, null)
+                val changed = !preserveNotificationEnrollment && !previous.isNullOrBlank() && previous != token
+                val edit = prefs.edit().putString(tokenKey, token)
+                if (token.isNullOrBlank()) {
+                    edit.remove(epochKey).remove("${epochKey}_origin")
+                } else if (!preserveNotificationEnrollment && previous != token) {
+                    edit.putString(epochKey, UUID.randomUUID().toString())
+                }
+                edit.apply()
+                changed
             }
-            edit.apply()
-        }
+        if (replaced && getSelectedProfileId() == profileId) invalidateAuthGeneration()
         if (getSelectedProfileId() == profileId || profileId == DEFAULT_PROFILE_ID) {
             if (token == null) ActiveSessionHolder.clear()
             // B7 (Jul 08 2026, kanban t_470): sync in-memory cachedToken

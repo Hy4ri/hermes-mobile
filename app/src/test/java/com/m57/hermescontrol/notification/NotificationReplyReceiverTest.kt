@@ -66,7 +66,7 @@ class NotificationReplyReceiverTest {
     // Call counters for suspend function tracking
     private var upsertCallCount = 0
     private val owner = DataScope("connection", "https://example.test", "default")
-    private val scope = owner.inMemoryKey("reply-notifications")
+    private val scope = owner.persistentKey("reply-notifications:epoch")
     private val tag = "chat-reply:" + scope.length + ":" + scope + ":session-abc"
 
     @Before
@@ -113,6 +113,7 @@ class NotificationReplyReceiverTest {
         mockkObject(HermesWsClient)
         mockkObject(AuthManager)
         every { AuthManager.currentDataScope() } returns owner
+        every { AuthManager.notificationEnrollment(owner) } returns "epoch"
         every { HermesWsClient.connectionGeneration } returns 7
         coEvery { HermesWsClient.callOnSocket(RpcMethods.SESSION_RESUME, any(), owner, 7, any()) } answers {
             SessionResumeResult(sessionId = "runtime-" + arg<SessionResumeParams>(1).sessionId)

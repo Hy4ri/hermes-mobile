@@ -153,7 +153,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                             ReplyNotificationTracker.postRepliedNotification(
                                 context,
                                 repliedNotification,
-                                owner.inMemoryKey("reply-notifications"),
+                                replyNotificationScopeId(owner),
                                 sessionId,
                             )
 

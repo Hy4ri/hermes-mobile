@@ -88,6 +88,8 @@ object AuthManager {
 
     private val _themePresetFlow = MutableStateFlow<ThemePreset>(ThemePreset.DEFAULT)
     val themePresetFlow: StateFlow<ThemePreset> = _themePresetFlow.asStateFlow()
+    private val _customAccentRgbFlow = MutableStateFlow<Int?>(null)
+    val customAccentRgbFlow: StateFlow<Int?> = _customAccentRgbFlow.asStateFlow()
 
     private val _customThemeFlow = MutableStateFlow(CustomThemeOptions())
     val customThemeFlow: StateFlow<CustomThemeOptions> = _customThemeFlow.asStateFlow()
@@ -263,7 +265,7 @@ object AuthManager {
                         _themePreferenceFlow.value = state.themePreference
                         _useDynamicColorsFlow.value = state.useDynamicColors
                         _themePresetFlow.value = state.themePreset
-                        _customThemeFlow.value = state.customTheme
+                        _customAccentRgbFlow.value = state.customAccentRgb
                         _chatFontScaleFlow.value = state.chatFontScale
                         _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
                         scope.launch {
@@ -271,7 +273,7 @@ object AuthManager {
                                 _themePreferenceFlow.value = latest.themePreference
                                 _useDynamicColorsFlow.value = latest.useDynamicColors
                                 _themePresetFlow.value = latest.themePreset
-                                _customThemeFlow.value = latest.customTheme
+                                _customAccentRgbFlow.value = latest.customAccentRgb
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
                                 syncCookieStoreForProfile(latest.selectedProfileId)
@@ -985,16 +987,9 @@ object AuthManager {
         serverStore.update { it.copy(themePreset = preset) }
     }
 
-    internal fun setCustomTheme(options: CustomThemeOptions) {
-        require(options.accentRgb == null || isAccentRgb(options.accentRgb))
-        require(options.backgroundRgb == null || isAccentRgb(options.backgroundRgb))
-        serverStore.update {
-            it.copy(
-                customAccentRgb = options.accentRgb,
-                chatBubbleStyle = options.bubbleStyle,
-                customBackgroundRgb = options.backgroundRgb,
-            )
-        }
+    internal fun setCustomAccentRgb(rgb: Int?) {
+        require(rgb == null || isAccentRgb(rgb))
+        serverStore.update { it.copy(customAccentRgb = rgb) }
     }
 
     /** Canonical build-allowed Retrofit base URL. */

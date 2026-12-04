@@ -20,29 +20,25 @@ internal fun accentHex(rgb: Int): String = String.format(Locale.ROOT, "#%06X", r
 
 internal fun isAccentRgb(rgb: Int): Boolean = rgb in 0..0xFFFFFF
 
-internal fun activeCustomColor(
+internal fun activeCustomAccent(
     rgb: Int?,
+    entitled: Boolean,
     usesDynamicColors: Boolean,
-): Int? = if (!usesDynamicColors) rgb?.takeIf(::isAccentRgb) else null
+): Int? = if (entitled && !usesDynamicColors) rgb?.takeIf(::isAccentRgb) else null
 
 internal fun accentColor(rgb: Int): Color = Color(0xFF000000.toInt() or rgb)
 
 internal fun accentOnColor(fill: Color): Color {
     val luminance = fill.luminance()
-    return if (luminanceContrast(luminance, 0f) >= luminanceContrast(luminance, 1f)) Color.Black else Color.White
+    return if (contrast(luminance, 0f) >= contrast(luminance, 1f)) Color.Black else Color.White
 }
 
-internal data class CustomAccentPalette(
-    val scheme: ColorScheme,
-    val primaryAdjusted: Boolean,
-)
-
-/** The preset owns surfaces and secondary accents. Status colors follow Default, not the seed. */
-internal fun resolveCustomAccent(
+/** Recolors the primary family only. The preset still owns surfaces, status and other accents. */
+internal fun customAccentScheme(
     preset: ThemePreset,
     darkTheme: Boolean,
     rgb: Int,
-): CustomAccentPalette {
+): ColorScheme {
     val base = resolveColorScheme(preset, darkTheme)
     val seed = accentColor(rgb)
     val primaryLimit = if (darkTheme) Color.White else Color.Black
@@ -62,35 +58,26 @@ internal fun resolveCustomAccent(
     val sliderTrack = base.secondaryContainer.luminance()
     val primary =
         adjustToward(seed, primaryLimit) { luminance ->
-            surfaces.all { luminanceContrast(luminance, it) >= 4.5f } && luminanceContrast(luminance, sliderTrack) >= 3f
+            surfaces.all { contrast(luminance, it) >= 4.5f } && contrast(luminance, sliderTrack) >= 3f
         }
     val container = seed.copy(alpha = 0.22f).compositeOver(base.surface)
     val surfaceText = base.onSurface.luminance()
-    val readableContainer = adjustToward(container, base.surface) { luminanceContrast(it, surfaceText) >= 4.5f }
+    val readableContainer = adjustToward(container, base.surface) { contrast(it, surfaceText) >= 4.5f }
     val inverseSurface = base.inverseSurface.luminance()
-    val status = resolveStatusColors(preset, darkTheme, customAccent = true)
-    return CustomAccentPalette(
-        scheme =
-            base.copy(
-                primary = primary,
-                onPrimary = accentOnColor(primary),
-                primaryContainer = readableContainer,
-                onPrimaryContainer = base.onSurface,
-                surfaceTint = primary,
-                inversePrimary =
-                    adjustToward(seed, if (darkTheme) Color.Black else Color.White) {
-                        luminanceContrast(it, inverseSurface) >= 4.5f
-                    },
-                primaryFixed = seed.copy(alpha = 0.30f).compositeOver(Color.White),
-                primaryFixedDim = seed.copy(alpha = 0.45f).compositeOver(Color.White),
-                onPrimaryFixed = Color.Black,
-                onPrimaryFixedVariant = Color.Black,
-                error = status.error,
-                onError = status.onError,
-                errorContainer = status.errorContainer,
-                onErrorContainer = status.onErrorContainer,
-            ),
-        primaryAdjusted = primary != seed,
+    return base.copy(
+        primary = primary,
+        onPrimary = accentOnColor(primary),
+        primaryContainer = readableContainer,
+        onPrimaryContainer = base.onSurface,
+        surfaceTint = primary,
+        inversePrimary =
+            adjustToward(seed, if (darkTheme) Color.Black else Color.White) {
+                contrast(it, inverseSurface) >= 4.5f
+            },
+        primaryFixed = seed.copy(alpha = 0.30f).compositeOver(Color.White),
+        primaryFixedDim = seed.copy(alpha = 0.45f).compositeOver(Color.White),
+        onPrimaryFixed = Color.Black,
+        onPrimaryFixedVariant = Color.Black,
     )
 }
 
@@ -117,7 +104,7 @@ private inline fun adjustToward(
     return best
 }
 
-internal fun luminanceContrast(
+private fun contrast(
     a: Float,
     b: Float,
 ): Float = (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)

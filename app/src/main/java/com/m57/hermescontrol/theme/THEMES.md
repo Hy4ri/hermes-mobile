@@ -168,36 +168,17 @@ Dynamic (Material You) color on API 31+ can optionally override the preset schem
 active preset via `LocalHermesStatusColors`. The preset selector stays enabled
 and explains that it controls status colors while Material You supplies app colors.
 
-### Custom theme
+### Supporter custom accent
 
-Appearance > Custom theme offers one optional accent, one optional background,
-and a sent-message bubble style over the selected preset. The Accent and Background
-rows show the requested colors and expand one at a time. Either editor offers
-a six-digit RGB field and hue, saturation, and brightness sliders; Accent also
-has ready-to-use swatches. Switching rows drops incomplete HEX input and keeps
-the previous valid draft. Nothing changes outside the editor until Apply.
-Each color can reset without changing any other choice.
-
-ChatBubbleStyle.kt defines Solid (the default primary fill), Soft (a tint of the
-current accent), and Neutral (the high surface container). Chat and both mode
-previews use the same resolver and contrast-checked foreground. Changing only
-the bubble style cannot apply an accent or change the semantic status palette.
-
-CustomAccent.kt derives readable primary colors and matching text for each mode.
-When a custom color cannot be used as the exact primary tone, the picker
-explains which mode needs adjustment and previews the actual resolved result. Secondary accents stay with the preset; semantic status colors and Material
-error roles use Default's mode-specific palette, not the accent.
-
-CustomBackground.kt resolves the chosen seed separately for light and dark.
-It only changes background and surface, leaving elevated cards, other palette
-roles, and status colors alone. It chooses an adjusted tone when the requested
-color would compromise text or indicator contrast against the active preset
-and accent. The previews use the same resolver as the root theme and label
-adjusted colors per mode, with a visible notice on a changed draft.
-
-The preference is device-wide. Material You takes precedence on supported
-devices without clearing either saved color, and bubble style still works with
-wallpaper colors.
+One optional opaque RGB seed is saved on-device. It recolors the selected preset's primary,
+container, inverse and fixed roles, using that preset's surfaces and keeping status colors intact.
+The same resolver produces the two Appearance previews and the app scheme. Five fixed swatches
+and a custom hue/saturation/brightness picker (with hex entry) change only the draft. Apply saves
+the seed; Reset removes it without changing the preset or mode. Material You suspends the custom accent
+where available. The preference is never proof of ownership: the app theme and editor both require
+`LocalSupporterPackEntitled`, which defaults to false. When #1052 lands, collect its shared verified
+entitlement in `MainActivity` and provide it above `HermesControlTheme`, so both theme resolution
+and Settings see the same value. No debug override is exposed in the app.
 
 ## Adding a new theme
 

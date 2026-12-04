@@ -2096,6 +2096,29 @@
     <string name="settings_connection_group_transport">Transport</string>
     <string name="settings_appearance_group_theme">Theme</string>
     <string name="settings_appearance_group_preset">Color Preset</string>
+    <string name="settings_custom_accent_title">Custom accent</string>
+    <string name="settings_custom_accent_description">Pick one color to use in both modes. Your color preset still sets the background and status colors.</string>
+    <string name="settings_custom_accent_saved">Saved accent: %1$s</string>
+    <string name="settings_custom_accent_material_you">Turn off Material You to apply a custom accent.</string>
+    <string name="settings_custom_accent_picker">Color swatches</string>
+    <string name="settings_custom_accent_open_picker">Pick a custom color</string>
+    <string name="settings_custom_accent_dialog_title">Pick a color</string>
+    <string name="settings_custom_accent_use_color">Use color</string>
+    <string name="settings_custom_accent_hue">Hue</string>
+    <string name="settings_custom_accent_saturation">Saturation</string>
+    <string name="settings_custom_accent_brightness">Brightness</string>
+    <string name="settings_custom_accent_hex">Hex color</string>
+    <string name="settings_custom_accent_invalid">Enter six hex digits, like #7851C8.</string>
+    <string name="settings_custom_accent_preview_light">Light preview</string>
+    <string name="settings_custom_accent_preview_dark">Dark preview</string>
+    <string name="settings_custom_accent_sample">Accent sample</string>
+    <string name="settings_custom_accent_apply">Apply accent</string>
+    <string name="settings_custom_accent_reset">Reset accent</string>
+    <string name="settings_custom_accent_violet">Violet</string>
+    <string name="settings_custom_accent_blue">Blue</string>
+    <string name="settings_custom_accent_teal">Teal</string>
+    <string name="settings_custom_accent_amber">Amber</string>
+    <string name="settings_custom_accent_rose">Rose</string>
 
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">Credential Vault</string>

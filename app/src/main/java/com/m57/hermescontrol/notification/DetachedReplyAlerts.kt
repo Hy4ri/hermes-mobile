@@ -102,10 +102,30 @@ private suspend fun watchDetachedReply(
                 if (receipt.status == "terminal") {
                     val failure = receipt.outcome == "failed"
                     val willAlert = receipt.outcome == "completed" || failure
-                    if (admissions.claimDetached(key, willAlert) && willAlert) {
-                        postDetachedReply(context, key, failure)
+                    if (!willAlert) {
+                        admissions.claimDetached(key, false)
+                        return
                     }
-                    return
+                    val enrollment = AuthManager.notificationEnrollment(key.owner) ?: return
+                    val result =
+                        NotificationDeliveryCoordinator.process.deliver(
+                            context,
+                            NotificationEvent(
+                                key.owner,
+                                enrollment,
+                                replyCompletionSourceKey(key.sessionId, key.admissionId),
+                                "reply",
+                                key.sessionId,
+                            ),
+                            isEligible = ::eligible,
+                        ) { postDetachedReply(context, key, failure) }
+                    if (result != DeliveryResult.UNAVAILABLE) {
+                        admissions.claimDetached(
+                            key,
+                            result == DeliveryResult.POSTED || result == DeliveryResult.ALREADY_OBSERVED,
+                        )
+                        return
+                    }
                 }
                 if (receipt.status != "queued" && receipt.status != "started") break
             }
@@ -120,8 +140,8 @@ private fun postDetachedReply(
     context: Context,
     key: ReplyAdmissionKey,
     failure: Boolean,
-) {
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return
+): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
     val owner = key.owner
     ensureChatNotificationChannel(context, manager)
     val label =
@@ -131,7 +151,7 @@ private fun postDetachedReply(
             ?.name
             ?.lineSequence()
             ?.firstOrNull()
-            ?.take(80) ?: return
+            ?.take(80) ?: return false
     val target =
         DetachedReplyTarget(
             NotificationGatewayTarget(owner.connectionProfileId, owner.baseUrl, owner.activeProfileId),
@@ -154,13 +174,11 @@ private fun postDetachedReply(
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .build()
-    try {
-        manager.notify(owner.persistentKey(key.admissionId), DETACHED_REPLY_NOTIFICATION_ID, notification)
-    } catch (_: SecurityException) {
-        // Notification permission can be revoked between the eligibility check and notify.
-    }
+    manager.notify(owner.persistentKey(key.admissionId), DETACHED_REPLY_NOTIFICATION_ID, notification)
+    return true
 }
 
 private const val DETACHED_REPLY_NOTIFICATION_ID = 10_001

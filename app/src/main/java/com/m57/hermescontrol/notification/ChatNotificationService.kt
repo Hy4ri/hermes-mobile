@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
@@ -276,6 +277,7 @@ class ChatNotificationService : Service() {
                             if (isCurrent()) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
+                                        if (event.paused) return@launch
                                         val owner = event.admissionOwner
                                         val sessionId = event.sessionId
                                         val admissionId = event.admissionId
@@ -318,15 +320,47 @@ class ChatNotificationService : Service() {
                                                         )
                                                     }
                                                 if (!isCurrent()) return@launch
-                                                showReplyNotification(
-                                                    text = plan.text,
-                                                    sessionId = plan.sessionId,
-                                                    notificationOwner = eventOwner,
-                                                    isReplyMessage = plan.isReplyMessage,
-                                                    completionId = plan.completionId,
-                                                    allowInlineReply = plan.allowInlineReply,
-                                                    serverMessageId = rowId,
-                                                )
+                                                val destination = plan.sessionId
+                                                val enrollment = AuthManager.notificationEnrollment(eventOwner)
+                                                val eventKey =
+                                                    if (destination != null && !admissionId.isNullOrBlank()) {
+                                                        replyCompletionSourceKey(destination, admissionId)
+                                                    } else {
+                                                        null
+                                                    }
+                                                val publish = {
+                                                    showReplyNotification(
+                                                        text = plan.text,
+                                                        sessionId = destination,
+                                                        notificationOwner = eventOwner,
+                                                        isReplyMessage = plan.isReplyMessage,
+                                                        completionId = plan.completionId,
+                                                        allowInlineReply = plan.allowInlineReply,
+                                                        serverMessageId = rowId,
+                                                    )
+                                                }
+                                                if (eventKey == null || enrollment == null || destination == null) {
+                                                    if (isCurrent()) publish()
+                                                } else {
+                                                    NotificationDeliveryCoordinator.process.deliver(
+                                                        this@ChatNotificationService,
+                                                        NotificationEvent(
+                                                            eventOwner,
+                                                            enrollment,
+                                                            eventKey,
+                                                            "reply",
+                                                            destination,
+                                                        ),
+                                                        isEligible = {
+                                                            isCurrent() &&
+                                                                NotificationManagerCompat
+                                                                    .from(
+                                                                        this@ChatNotificationService,
+                                                                    ).areNotificationsEnabled()
+                                                        },
+                                                        post = publish,
+                                                    )
+                                                }
                                                 // The wait is over: retire the foreground service
                                                 // (issue #794). A delayed completion must not
                                                 // retire a newer turn/start.
@@ -496,7 +530,7 @@ class ChatNotificationService : Service() {
         completionId: String? = null,
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
-    ) {
+    ): Boolean {
         val scopeId = notificationOwner.inMemoryKey("reply-notifications")
         val builder =
             NotificationCompat
@@ -508,6 +542,7 @@ class ChatNotificationService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
                 .setContentIntent(buildContentIntent(sessionId, scopeId))
 
         var replyGeneration: Long? = null
@@ -593,7 +628,7 @@ class ChatNotificationService : Service() {
         }
 
         val notification = builder.build()
-        if (replyGeneration != null) {
+        return if (replyGeneration != null) {
             ReplyNotificationTracker.postReplyNotification(
                 context = this,
                 notification = notification,

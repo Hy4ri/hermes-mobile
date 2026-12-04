@@ -103,7 +103,12 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertTrue(wasCancelled)
-        verify { mockNotificationManager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify {
+            mockNotificationManager.cancel(
+                "chat-reply:${scopeId.length}:$scopeId:$sessionId",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+            )
+        }
     }
 
     @Test
@@ -164,7 +169,7 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse(wasCancelledWhenScrolledUp)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(inverse = true) { mockNotificationManager.cancel(any<String>(), any<Int>()) }
 
         // Now user scrolls down: target message enters viewport (offset 400, size 300)
         val scrolledDownLayout =
@@ -191,7 +196,12 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertTrue(wasCancelledWhenScrolledDown)
-        verify { mockNotificationManager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify {
+            mockNotificationManager.cancel(
+                "chat-reply:${scopeId.length}:$scopeId:$sessionId",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+            )
+        }
     }
 
     @Test
@@ -239,7 +249,7 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse(wasCancelled)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(inverse = true) { mockNotificationManager.cancel(any<String>(), any<Int>()) }
     }
 
     @Test
@@ -291,6 +301,6 @@ class ChatReadNotificationIntegrationTest {
         }
 
         assertFalse("Action notification must NOT be dismissed by reading chat message", wasCancelled)
-        verify(inverse = true) { mockNotificationManager.cancel(any()) }
+        verify(inverse = true) { mockNotificationManager.cancel(any<String>(), any<Int>()) }
     }
 }

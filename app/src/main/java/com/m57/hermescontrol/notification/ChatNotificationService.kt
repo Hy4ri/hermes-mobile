@@ -480,6 +480,7 @@ class ChatNotificationService : Service() {
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
     ) {
+        val scopeId = replyNotificationScopeId() ?: return
         val builder =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
@@ -494,7 +495,6 @@ class ChatNotificationService : Service() {
 
         var replyGeneration: Long? = null
         if (isReplyMessage && !sessionId.isNullOrBlank() && !completionId.isNullOrBlank()) {
-            val scopeId = correlationScopeId()
             val generation =
                 ReplyNotificationTracker.registerPendingReply(
                     scopeId = scopeId,
@@ -579,6 +579,8 @@ class ChatNotificationService : Service() {
             ReplyNotificationTracker.postActionNotification(
                 context = this,
                 notification = notification,
+                scopeId = scopeId,
+                sessionId = sessionId,
             )
         }
     }

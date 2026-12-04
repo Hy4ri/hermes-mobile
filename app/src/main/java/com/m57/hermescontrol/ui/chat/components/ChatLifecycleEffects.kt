@@ -31,7 +31,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.notification.ReplyNotificationTracker
-import com.m57.hermescontrol.notification.correlationScopeId
+import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.ui.chat.ChatMessage
 import com.m57.hermescontrol.ui.chat.ChatViewModel
 import com.m57.hermescontrol.ui.chat.ClarifyUi
@@ -147,7 +147,7 @@ fun ChatLifecycleEffects(
                 }
             }.distinctUntilChanged()
                 .collect { visibleAssistantMsgs ->
-                    val scopeId = correlationScopeId()
+                    val scopeId = replyNotificationScopeId()
                     for (msg in visibleAssistantMsgs) {
                         ReplyNotificationTracker.onMessageVisible(
                             context = context,

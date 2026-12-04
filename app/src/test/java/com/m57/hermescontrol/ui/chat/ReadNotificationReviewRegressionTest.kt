@@ -388,7 +388,7 @@ class ReadNotificationReviewRegressionTest {
     fun metadataFreeReplacementMustNotBeCancelled() {
         postTarget()
         ReplyNotificationTracker.activeNotificationProvider = {
-            ActiveReplyInfo(2, null, null, null, null, null, 0L, 1L)
+            ActiveReplyInfo(2, null, null, null, null, null, 0L, 1L, tag = "chat-reply:7:default:session")
         }
         assertFalse(ReplyNotificationTracker.onMessageVisible(context, "default", "session", "new-completion"))
         verify(exactly = 0) { manager.cancel(any()) }
@@ -453,13 +453,17 @@ class ReadNotificationReviewRegressionTest {
         val replyNotif = mockk<Notification>()
 
         // Action arrives and posts
-        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif))
-        verify(exactly = 1) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, actionNotif) }
+        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif, "default", "session"))
+        verify(exactly = 1) {
+            manager.notify("chat-reply:7:default:session", ChatNotificationService.PENDING_NOTIFICATION_ID, actionNotif)
+        }
 
         // Stale reply 1 tries to post after action arrived
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, gen1)
         assertFalse("Stale reply must be rejected after action notification was posted", posted)
-        verify(exactly = 0) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify(exactly = 0) {
+            manager.notify("chat-reply:7:default:session", ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif)
+        }
         assertNull("Active target must remain null for action", ReplyNotificationTracker.getActiveTarget())
     }
 
@@ -497,7 +501,9 @@ class ReadNotificationReviewRegressionTest {
         // Delayed background service finally tries to post reply
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, gen1)
         assertFalse("Tombstoned/cancelled generation must not post notification ID 2", posted)
-        verify(exactly = 0) { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify(exactly = 0) {
+            manager.notify("chat-reply:7:default:session", ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif)
+        }
     }
 
     @Test
@@ -636,7 +642,13 @@ class ReadNotificationReviewRegressionTest {
         val replyNotif = mockk<Notification>()
         val posted = ReplyNotificationTracker.postReplyNotification(context, replyNotif, newGen)
         assertTrue("New reply notification must be accepted and posted", posted)
-        verify { manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, replyNotif) }
+        verify {
+            manager.notify(
+                "chat-reply:7:default:session",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                replyNotif,
+            )
+        }
     }
 
     @Test
@@ -660,7 +672,7 @@ class ReadNotificationReviewRegressionTest {
 
         // Post action
         val actionNotif = mockk<Notification>()
-        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif))
+        assertTrue(ReplyNotificationTracker.postActionNotification(context, actionNotif, "default", "session"))
 
         // Register new reply
         val newGen = ReplyNotificationTracker.registerPendingReply("default", "session", "comp-39", "Reply 39")

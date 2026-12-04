@@ -19,14 +19,16 @@ internal data class CronGatewayTarget(
     val profileId: String,
     val baseUrl: String,
     val activeProfileId: String,
+    val enrollment: String? = null,
 ) {
-    private fun gateway() = NotificationGatewayTarget(profileId, baseUrl, activeProfileId)
+    private fun gateway() = NotificationGatewayTarget(profileId, baseUrl, activeProfileId, enrollment)
 
     fun notificationIntent(context: Context): Intent = gateway().notificationIntent(context, "hermes-cron")
 
     suspend fun applySelection(): Boolean =
         gateway().applySelection(CronJobsScreen) {
-            AuthManager.isNotifyCronCompletions() && AuthManager.isNotifyCronAcrossConnections()
+            AuthManager.isNotifyCronCompletions() &&
+                (AuthManager.isNotifyCronAcrossConnections() || AuthManager.getSelectedProfileId() == profileId)
         }
 }
 
@@ -129,9 +131,9 @@ class CronGatewayNotificationActivity : Activity() {
         val segments = uri.pathSegments
         if (segments.any { it.isBlank() }) return false
         return when {
-            uri.scheme == "hermes-cron" && segments.size == 3 -> {
+            uri.scheme == "hermes-cron" && segments.size == 4 -> {
                 NavigationController.openCronJobsFromGatewayNotification(
-                    CronGatewayTarget(segments[0], segments[1], segments[2]),
+                    CronGatewayTarget(segments[0], segments[1], segments[2], segments[3]),
                 )
                 true
             }

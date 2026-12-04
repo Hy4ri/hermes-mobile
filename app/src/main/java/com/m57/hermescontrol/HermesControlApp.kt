@@ -23,6 +23,7 @@ import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.SessionAttentionTracker
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.notification.TurnCorrelationTracker
+import com.m57.hermescontrol.notification.startCronBackgroundAlerts
 import com.m57.hermescontrol.notification.startDetachedReplyAlerts
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.SHARE_INBOX_DIRECTORY
@@ -64,6 +65,7 @@ class HermesControlApp :
         // each mobile prompt, consumed by the matching completion).
         TurnCorrelationTracker.attach(this)
         startDetachedReplyAlerts(this, appScope)
+        startCronBackgroundAlerts(this, appScope)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

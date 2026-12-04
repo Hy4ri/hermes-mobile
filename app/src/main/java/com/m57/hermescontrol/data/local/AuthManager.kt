@@ -1025,8 +1025,16 @@ object AuthManager {
 
     fun isNotifyCronCompletions(): Boolean = serverStore.getLatestState().notifyCronCompletions
 
+    fun cronNotificationRevision(): String = serverStore.getLatestState().cronNotificationRevision
+
     fun setNotifyCronCompletions(enabled: Boolean) {
-        serverStore.update { it.copy(notifyCronCompletions = enabled) }
+        serverStore.update {
+            if (it.notifyCronCompletions == enabled) {
+                it
+            } else {
+                it.copy(notifyCronCompletions = enabled, cronNotificationRevision = UUID.randomUUID().toString())
+            }
+        }
     }
 
     // ── Chat Font Scale (issue #1004) ───────────────────────────────────

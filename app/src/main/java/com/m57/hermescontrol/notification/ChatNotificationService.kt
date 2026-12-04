@@ -255,7 +255,6 @@ class ChatNotificationService : Service() {
         startEventCollection()
         startStatusCollection()
         kanbanAlertMonitor.start(serviceScope)
-        startCronBackgroundAlerts(this, serviceScope)
         startOtherGatewayCronAlerts(this, serviceScope)
     }
 

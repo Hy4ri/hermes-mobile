@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CronBackgroundAlertMonitorTest {
@@ -18,7 +19,10 @@ class CronBackgroundAlertMonitorTest {
 
         assertEquals(emptyList<CronRunAlert>(), tracker.observe(listOf(job("2026-11-22T22:00:00Z"))))
         val next = job("2026-11-23T01:01:00+03:00")
-        assertEquals(listOf(CronRunAlert("report", "Triage", CronRunOutcome.Completed)), tracker.observe(listOf(next)))
+        assertEquals(
+            listOf(CronRunAlert("report", "Triage", CronRunOutcome.Completed, Instant.parse("2026-11-22T22:01:00Z"))),
+            tracker.observe(listOf(next)),
+        )
         // An edit, an equivalent timestamp, and an older result are not new runs.
         assertEquals(emptyList<CronRunAlert>(), tracker.observe(listOf(next.copy(name = "Renamed"))))
         assertEquals(emptyList<CronRunAlert>(), tracker.observe(listOf(job("2026-11-22T22:01:00Z"))))
@@ -42,8 +46,13 @@ class CronBackgroundAlertMonitorTest {
 
         assertEquals(
             listOf(
-                CronRunAlert("report", "Triage", CronRunOutcome.Failed),
-                CronRunAlert("delivery", "Triage", CronRunOutcome.DeliveryFailed),
+                CronRunAlert("report", "Triage", CronRunOutcome.Failed, Instant.parse("2026-11-22T22:00:00Z")),
+                CronRunAlert(
+                    "delivery",
+                    "Triage",
+                    CronRunOutcome.DeliveryFailed,
+                    Instant.parse("2026-11-22T22:01:00.123456Z"),
+                ),
             ),
             results,
         )
@@ -83,7 +92,12 @@ class CronBackgroundAlertMonitorTest {
                 refreshes.tryEmit(Unit)
                 runCurrent()
             }
-            assertEquals(listOf(CronRunAlert("report", "Triage", CronRunOutcome.Completed)), alerts)
+            assertEquals(
+                listOf(
+                    CronRunAlert("report", "Triage", CronRunOutcome.Completed, Instant.parse("2026-11-22T22:01:00Z")),
+                ),
+                alerts,
+            )
         }
 
     @Test

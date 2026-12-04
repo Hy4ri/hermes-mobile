@@ -16,6 +16,7 @@ import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveSessionsResponse
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
@@ -263,9 +264,16 @@ class ChatNotificationService : Service() {
                 HermesWsClient.events.collect { event ->
                     if (!foregroundState.value) {
                         val generation = lifecycle.generation
+                        val eventOwner = AuthManager.currentDataScope() ?: return@collect
+                        val socketGeneration = HermesWsClient.connectionGeneration
+
+                        fun isCurrent() =
+                            !foregroundState.value &&
+                                eventOwner == AuthManager.currentDataScope() &&
+                                socketGeneration == HermesWsClient.connectionGeneration
                         launch {
                             delay(500)
-                            if (!foregroundState.value) {
+                            if (isCurrent()) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
                                         val owner = event.admissionOwner
@@ -300,21 +308,24 @@ class ChatNotificationService : Service() {
                                                         newMessageText = getString(R.string.notif_new_message),
                                                         failureText = getString(R.string.chat_reply_failed_title),
                                                     )
+                                                // Resolve against the existing turn boundary before posting; both
+                                                // the lookup and the background delay can span a profile switch.
+                                                val rowId =
+                                                    plan.correlationText?.let {
+                                                        coalesceTurnRow(
+                                                            plan.sessionId,
+                                                            it,
+                                                        )
+                                                    }
+                                                if (!isCurrent()) return@launch
                                                 showReplyNotification(
                                                     text = plan.text,
                                                     sessionId = plan.sessionId,
+                                                    notificationOwner = eventOwner,
                                                     isReplyMessage = plan.isReplyMessage,
                                                     completionId = plan.completionId,
                                                     allowInlineReply = plan.allowInlineReply,
-                                                    // The durable REST row for this turn, when the
-                                                    // boundary armed before the prompt was submitted
-                                                    // still lets us name it unambiguously. Null is a
-                                                    // normal, safe outcome: the notification is then
-                                                    // never auto-dismissed from REST hydration.
-                                                    serverMessageId =
-                                                        plan.correlationText?.let {
-                                                            coalesceTurnRow(plan.sessionId, it)
-                                                        },
+                                                    serverMessageId = rowId,
                                                 )
                                                 // The wait is over: retire the foreground service
                                                 // (issue #794). A delayed completion must not
@@ -347,6 +358,7 @@ class ChatNotificationService : Service() {
                                                     } catch (_: Exception) {
                                                         null
                                                     }
+                                                if (!isCurrent()) return@launch
                                                 if (ref != null && !ref.isCron) {
                                                     // A failed turn must not read as success.
                                                     val failure =
@@ -365,7 +377,7 @@ class ChatNotificationService : Service() {
                                                         } else {
                                                             getString(R.string.notif_session_complete, snippet)
                                                         }
-                                                    showSessionCompleteNotification(ref, body)
+                                                    showSessionCompleteNotification(ref, body, eventOwner)
                                                 } else if (ref?.isCron == true) {
                                                     Log.d(
                                                         TAG,
@@ -410,11 +422,15 @@ class ChatNotificationService : Service() {
 
                                     // Legacy credential/clarify events (not wrapped in a server request).
                                     is WsEvent.ClarifyRequest -> {
-                                        showReplyNotification(getString(R.string.notif_clarification_needed), null)
+                                        showReplyNotification(
+                                            getString(R.string.notif_clarification_needed),
+                                            null,
+                                            eventOwner,
+                                        )
                                     }
 
                                     is WsEvent.SudoRequest -> {
-                                        showReplyNotification(getString(R.string.notif_input_needed), null)
+                                        showReplyNotification(getString(R.string.notif_input_needed), null, eventOwner)
                                     }
 
                                     is WsEvent.SecretRequest -> {
@@ -422,14 +438,14 @@ class ChatNotificationService : Service() {
                                             event.prompt?.takeIf { it.isNotBlank() }
                                                 ?: event.envVar?.takeIf { it.isNotBlank() }
                                                 ?: getString(R.string.notif_input_needed)
-                                        showReplyNotification(body, null)
+                                        showReplyNotification(body, null, eventOwner)
                                     }
 
                                     is WsEvent.VaultUnlockRequest,
                                     is WsEvent.VaultSaveLoginRequest,
                                     is WsEvent.VaultCodeRequest,
                                     -> {
-                                        showReplyNotification(getString(R.string.notif_input_needed), null)
+                                        showReplyNotification(getString(R.string.notif_input_needed), null, eventOwner)
                                     }
 
                                     else -> {}
@@ -475,12 +491,13 @@ class ChatNotificationService : Service() {
     private fun showReplyNotification(
         text: String,
         sessionId: String?,
+        notificationOwner: DataScope,
         isReplyMessage: Boolean = false,
         completionId: String? = null,
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
     ) {
-        val scopeId = replyNotificationScopeId() ?: return
+        val scopeId = notificationOwner.inMemoryKey("reply-notifications")
         val builder =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
@@ -491,7 +508,7 @@ class ChatNotificationService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setContentIntent(buildContentIntent(sessionId))
+                .setContentIntent(buildContentIntent(sessionId, scopeId))
 
         var replyGeneration: Long? = null
         if (isReplyMessage && !sessionId.isNullOrBlank() && !completionId.isNullOrBlank()) {
@@ -525,10 +542,17 @@ class ChatNotificationService : Service() {
             )
         }
 
-        if (allowInlineReply && !sessionId.isNullOrBlank() &&
-            !com.m57.hermescontrol.applock.AppLockStore
-                .blocksNotificationReplies(this)
-        ) {
+        val actionAddress =
+            sessionId?.takeIf(String::isNotBlank)?.let {
+                ReplyNotificationActions.process.replace(
+                    notificationOwner,
+                    it,
+                    allowInlineReply &&
+                        !com.m57.hermescontrol.applock.AppLockStore
+                            .blocksNotificationReplies(this),
+                )
+            }
+        if (actionAddress != null) {
             val replyLabel = getString(R.string.notif_reply_placeholder)
             val remoteInput =
                 RemoteInput
@@ -545,15 +569,15 @@ class ChatNotificationService : Service() {
                             NotificationReplyReceiver::class.java,
                         )
                     setPackage(packageName)
-                    putExtra(NotificationReplyReceiver.EXTRA_SESSION_ID, sessionId)
+                    data = android.net.Uri.parse(actionAddress)
                 }
 
             val replyPendingIntent =
                 PendingIntent.getBroadcast(
                     this,
-                    sessionId.hashCode(),
+                    0,
                     replyIntent,
-                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT,
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_ONE_SHOT,
                 )
 
             val action =
@@ -597,7 +621,9 @@ class ChatNotificationService : Service() {
     private fun showSessionCompleteNotification(
         ref: CompletedSessionRef,
         body: String,
+        owner: DataScope,
     ) {
+        val scopeId = owner.inMemoryKey("reply-notifications")
         val notification =
             NotificationCompat
                 .Builder(this, CHAT_CHANNEL_ID)
@@ -608,16 +634,21 @@ class ChatNotificationService : Service() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setContentIntent(buildContentIntent(ref.storedId))
+                .setContentIntent(buildContentIntent(ref.storedId, scopeId))
                 .build()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        manager.notify(ref.storedId, SESSION_COMPLETE_NOTIFICATION_ID, notification)
+        manager.notify(owner.inMemoryKey(ref.storedId), SESSION_COMPLETE_NOTIFICATION_ID, notification)
     }
 
-    private fun buildContentIntent(sessionId: String?): PendingIntent {
+    private fun buildContentIntent(
+        sessionId: String?,
+        scopeId: String,
+    ): PendingIntent {
         val intent =
             Intent(this, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_OPEN_CHAT_FROM_NOTIFICATION
+                action = MainActivity.ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION
+                data = android.net.Uri.parse("hermes-chat://open/" + java.util.UUID.randomUUID())
+                putExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID, scopeId)
                 component = android.content.ComponentName(this@ChatNotificationService, MainActivity::class.java)
                 setPackage(packageName)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -627,9 +658,9 @@ class ChatNotificationService : Service() {
             }
         return PendingIntent.getActivity(
             this,
-            sessionId?.hashCode() ?: 0,
+            0,
             intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_ONE_SHOT,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
         )
     }
 

@@ -226,6 +226,10 @@ internal class RpcChannel(
 
     fun encodeRequest(request: JsonRpcRequest): String = json.encodeToString(request)
 
+    fun forgetDetachedAdmission(id: String) {
+        detachedAdmissions?.forgetRequest(id)
+    }
+
     /**
      * Send a JSON-RPC request that expects a result and returns a [CompletableDeferred] for it.
      */
@@ -234,12 +238,31 @@ internal class RpcChannel(
         params: Map<String, Any> = emptyMap(),
         timeoutMs: Long = HermesWsClient.REQUEST_TIMEOUT_MS,
         suppressErrorEvent: Boolean = false,
+    ): CompletableDeferred<Any?> = requestWithSender(method, params, timeoutMs, suppressErrorEvent, sendRequest)
+
+    /**
+     * Send a JSON-RPC request through a caller-supplied [sender] under [outboundLock].
+     */
+    fun requestOnSocket(
+        method: String,
+        params: Map<String, Any> = emptyMap(),
+        timeoutMs: Long = HermesWsClient.REQUEST_TIMEOUT_MS,
+        suppressErrorEvent: Boolean = false,
+        sender: (method: String, params: Map<String, Any>, onSent: (String) -> Unit) -> String,
+    ): CompletableDeferred<Any?> = requestWithSender(method, params, timeoutMs, suppressErrorEvent, sender)
+
+    private fun requestWithSender(
+        method: String,
+        params: Map<String, Any>,
+        timeoutMs: Long,
+        suppressErrorEvent: Boolean,
+        sender: (method: String, params: Map<String, Any>, onSent: (String) -> Unit) -> String,
     ): CompletableDeferred<Any?> =
         synchronized(outboundLock) {
             // #1564: arm the timeout within the same registration/teardown transaction.
             val deferred = CompletableDeferred<Any?>()
             val id =
-                sendRequest(method, params) { reqId ->
+                sender(method, params) { reqId ->
                     pendingCalls[reqId] = PendingCall(method, deferred, suppressErrorEvent = suppressErrorEvent)
                 }
             deferred.invokeOnCompletion { cause ->

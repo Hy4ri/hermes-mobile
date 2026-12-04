@@ -52,6 +52,8 @@ import com.m57.hermescontrol.data.update.WhatsNewNotice
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.notification.NotificationHelper
 import com.m57.hermescontrol.notification.NotificationReplyReceiver
+import com.m57.hermescontrol.notification.ReplyNotificationTracker
+import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
@@ -88,6 +90,9 @@ class MainActivity : ComponentActivity() {
          */
         const val ACTION_OPEN_CHAT_FROM_NOTIFICATION =
             "com.m57.hermescontrol.ACTION_OPEN_CHAT_FROM_NOTIFICATION"
+
+        internal const val ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION =
+            "com.m57.hermescontrol.ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION"
         const val ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION =
             "com.m57.hermescontrol.ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION"
         const val ACTION_OPEN_CRON_FROM_NOTIFICATION =
@@ -460,6 +465,22 @@ class MainActivity : ComponentActivity() {
         // Issue #832: MainActivity is exported (launcher requirement) — only
         // honor intents stamped with our own notification action.
         when (intent?.action) {
+            ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION -> {
+                val scope = intent.getStringExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
+                val sessionId = intent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
+                intent.action = null
+                intent.removeExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
+                intent.removeExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
+                if (!scope.isNullOrBlank() && !sessionId.isNullOrBlank()) {
+                    lifecycleScope.launch {
+                        AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+                        if (scope == replyNotificationScopeId()) {
+                            NavigationController.openChatSessionFromNotification(sessionId)
+                        }
+                    }
+                }
+            }
+
             ACTION_OPEN_CHAT_FROM_NOTIFICATION -> {
                 val sessionId = intent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
                 intent.removeExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)

@@ -406,6 +406,37 @@ internal class WsTransport(
             if (ws == null || !connected.get()) false else ws.send(frameJson)
         }
 
+    fun sendOnConnectedSocket(
+        request: JsonRpcRequest,
+        expectedGeneration: Int,
+        onSent: ((String) -> Unit)? = null,
+    ): String {
+        val id = request.id
+        val method = request.method
+        val json = rpcChannel.encodeRequest(request)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, formatSafeOutgoingFrameLog(id, method, request.params.keys, json.length, queued = false))
+        }
+        synchronized(outboundLock) {
+            if (connectionGeneration.get() != expectedGeneration) {
+                throw HermesWsClient.HermesRpcException("Socket generation changed")
+            }
+            val ws = webSocket
+            if (ws == null || !connected.get()) {
+                throw HermesWsClient.HermesRpcException("Socket is not connected")
+            }
+            if (!ws.send(json)) {
+                throw HermesWsClient.HermesRpcException("Socket rejected outgoing request")
+            }
+            if (method == WsMethods.PROMPT_SUBMIT) {
+                pendingPromptSubmits.add(id)
+                pendingReply = true
+            }
+            onSent?.invoke(id)
+        }
+        return id
+    }
+
     fun send(
         request: JsonRpcRequest,
         onSent: ((String) -> Unit)? = null,

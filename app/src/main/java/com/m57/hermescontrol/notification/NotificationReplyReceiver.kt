@@ -11,6 +11,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockStore
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
@@ -82,14 +83,21 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         if (AppLockStore.blocksNotificationReplies(context)) return
         val remoteInput = RemoteInput.getResultsFromIntent(intent)
         val replyText = remoteInput?.getCharSequence(KEY_TEXT_REPLY)?.toString()
-        val sessionId = intent.getStringExtra(EXTRA_SESSION_ID)
+        if (!replyText.isNullOrBlank()) {
+            val action =
+                ReplyNotificationActions.process.claim(intent.dataString, AuthManager.currentDataScope()) ?: return
+            val sessionId = action.sessionId
+            val owner = action.owner
+            val socketGeneration = HermesWsClient.connectionGeneration
 
-        if (!replyText.isNullOrBlank() && !sessionId.isNullOrBlank()) {
+            fun stillCurrent() =
+                AuthManager.currentDataScope() == owner && HermesWsClient.connectionGeneration == socketGeneration
             val pendingResult = goAsyncCompat()
             replyScope.launch {
                 try {
                     withTimeout(persistenceTimeoutMs) {
                         withContext(Dispatchers.IO) {
+                            if (!stillCurrent()) return@withContext
                             val db =
                                 com.m57.hermescontrol.data.local.HermesDatabase
                                     .get(context)
@@ -116,13 +124,16 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                             if (AppLockStore.blocksNotificationReplies(context)) return@withContext
                             val runtimeSessionId =
                                 ActiveSessionHolder.resolveRuntimeSessionId(sessionId)
-                                    ?: resumeSession(sessionId)
+                                    ?: resumeSession(sessionId, owner, socketGeneration)
                             if (AppLockStore.blocksNotificationReplies(context)) return@withContext
-                            HermesWsClient.call(
+                            HermesWsClient.callOnSocket(
                                 method = RpcMethods.PROMPT_SUBMIT,
                                 params = PromptSubmitParams(sessionId = runtimeSessionId, text = replyText),
+                                expectedOwner = owner,
+                                expectedGeneration = socketGeneration,
                                 timeoutMs = REPLY_TIMEOUT_MS,
                             )
+                            if (!stillCurrent()) return@withContext
 
                             val entity =
                                 com.m57.hermescontrol.data.local.ChatMessageEntity(
@@ -137,8 +148,14 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                                 )
                             dao.upsert(entity)
 
+                            if (!stillCurrent()) return@withContext
                             val repliedNotification = buildReplyNotification(context)
-                            ReplyNotificationTracker.postRepliedNotification(context, repliedNotification)
+                            ReplyNotificationTracker.postRepliedNotification(
+                                context,
+                                repliedNotification,
+                                owner.inMemoryKey("reply-notifications"),
+                                sessionId,
+                            )
 
                             // The follow-up turn is now pending — keep the
                             // foreground service alive if it retired after the
@@ -159,8 +176,12 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun resumeSession(storedSessionId: String): String {
-        val profile = AuthManager.activeProfileId.value?.takeIf { it.isNotBlank() }
+    private suspend fun resumeSession(
+        storedSessionId: String,
+        owner: DataScope,
+        socketGeneration: Int,
+    ): String {
+        val profile = owner.activeProfileId.takeUnless { it == AuthManager.DEFAULT_PROFILE_ID }
         val params =
             SessionResumeParams(
                 sessionId = storedSessionId,
@@ -169,14 +190,17 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
                 profile = profile,
             )
         val result =
-            HermesWsClient.call(
+            HermesWsClient.callOnSocket(
                 method = RpcMethods.SESSION_RESUME,
                 params = params,
+                expectedOwner = owner,
+                expectedGeneration = socketGeneration,
                 timeoutMs = REPLY_TIMEOUT_MS,
             )
         val runtimeSessionId =
             result.sessionId?.takeIf { it.isNotBlank() }
                 ?: error("Resume returned no runtime session id")
+        check(AuthManager.currentDataScope() == owner && HermesWsClient.connectionGeneration == socketGeneration)
         ActiveSessionHolder.set(runtimeSessionId, storedSessionId)
         return runtimeSessionId
     }

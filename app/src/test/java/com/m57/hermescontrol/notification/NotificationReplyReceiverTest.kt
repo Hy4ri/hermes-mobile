@@ -6,13 +6,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.RemoteInput
+import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.ChatMessageDao
 import com.m57.hermescontrol.data.local.ChatMessageEntity
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.HermesWsClient
-import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.PromptSubmitResult
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SessionResumeParams
+import com.m57.hermescontrol.data.ws.contract.SessionResumeResult
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -21,7 +27,6 @@ import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +65,9 @@ class NotificationReplyReceiverTest {
 
     // Call counters for suspend function tracking
     private var upsertCallCount = 0
+    private val owner = DataScope("connection", "https://example.test", "default")
+    private val scope = owner.inMemoryKey("reply-notifications")
+    private val tag = "chat-reply:" + scope.length + ":" + scope + ":session-abc"
 
     @Before
     fun setUp() {
@@ -103,17 +111,14 @@ class NotificationReplyReceiverTest {
 
         // Mock HermesWsClient singleton
         mockkObject(HermesWsClient)
-        every { HermesWsClient.request(any(), any(), any()) } answers {
-            val method = arg<String>(0)
-            val params = arg<Map<String, Any>>(1)
-            val result =
-                if (method == WsMethods.SESSION_RESUME) {
-                    mapOf("session_id" to "runtime-${params.str("session_id")}")
-                } else {
-                    mapOf("accepted" to true)
-                }
-            CompletableDeferred<Any?>(result)
+        mockkObject(AuthManager)
+        every { AuthManager.currentDataScope() } returns owner
+        every { HermesWsClient.connectionGeneration } returns 7
+        coEvery { HermesWsClient.callOnSocket(RpcMethods.SESSION_RESUME, any(), owner, 7, any()) } answers {
+            SessionResumeResult(sessionId = "runtime-" + arg<SessionResumeParams>(1).sessionId)
         }
+        coEvery { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), owner, 7, any()) } returns
+            PromptSubmitResult(status = "started")
 
         // Create receiver with overridden goAsyncCompat() and buildReplyNotification()
         // — BroadcastReceiver.goAsync() is final (Java) and cannot be mocked via spyk,
@@ -142,7 +147,7 @@ class NotificationReplyReceiverTest {
         every { mockContext.getSharedPreferences(any(), any()).getBoolean("enabled", false) } returns true
         receiver.onReceive(mockContext, mockIntent)
         verify(exactly = 0) { RemoteInput.getResultsFromIntent(any()) }
-        verify(exactly = 0) { HermesWsClient.request(any(), any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         verify(exactly = 0) { mockPendingResult.finish() }
         assertEquals(0, upsertCallCount)
     }
@@ -154,10 +159,12 @@ class NotificationReplyReceiverTest {
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(500) // Need to wait for coroutine
 
-        verify {
-            HermesWsClient.request(
-                WsMethods.PROMPT_SUBMIT,
-                match { it.str("session_id") == "runtime-session-abc" && it.str("text") == "Hello" },
+        coVerify {
+            HermesWsClient.callOnSocket(
+                RpcMethods.PROMPT_SUBMIT,
+                match { it.sessionId == "runtime-session-abc" && it.text == "Hello" },
+                owner,
+                7,
                 any(),
             )
         }
@@ -192,6 +199,7 @@ class NotificationReplyReceiverTest {
 
         verify {
             mockNotificationManager.notify(
+                tag,
                 ChatNotificationService.PENDING_NOTIFICATION_ID,
                 any(),
             )
@@ -201,7 +209,7 @@ class NotificationReplyReceiverTest {
     @Test
     fun `valid reply clears active reply notification target`() {
         ReplyNotificationTracker.onReplyNotificationPosted(
-            scopeId = "prof-1",
+            scopeId = scope,
             sessionId = "session-abc",
             completionId = "comp-1",
             textSnippet = "old reply",
@@ -234,7 +242,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for empty reply", upsertCallCount > 0)
     }
 
@@ -244,7 +252,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for null reply", upsertCallCount > 0)
     }
 
@@ -254,7 +262,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for null sessionId", upsertCallCount > 0)
     }
 
@@ -264,7 +272,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for empty sessionId", upsertCallCount > 0)
     }
 
@@ -274,7 +282,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for blank sessionId", upsertCallCount > 0)
     }
 
@@ -285,7 +293,7 @@ class NotificationReplyReceiverTest {
 
         receiver.onReceive(mockContext, mockIntent)
 
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         assertFalse("upsert should NOT be called for null remote input", upsertCallCount > 0)
     }
 
@@ -300,7 +308,7 @@ class NotificationReplyReceiverTest {
         Thread.sleep(500)
 
         // HermesWsClient should not be called
-        verify(inverse = true) { HermesWsClient.sendMessage(any(), any()) }
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
         // DB upsert should not be called
         assertFalse("upsert should NOT be called for unknown sessionId", upsertCallCount > 0)
         // Pending result should still be finished
@@ -335,28 +343,34 @@ class NotificationReplyReceiverTest {
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(500)
 
-        verify {
-            HermesWsClient.request(
-                WsMethods.SESSION_RESUME,
+        coVerify {
+            HermesWsClient.callOnSocket(
+                RpcMethods.SESSION_RESUME,
                 match {
-                    it.str("session_id") == "session-abc" &&
-                        it["omit_messages"] == JsonPrimitive(true) &&
+                    it.sessionId == "session-abc" &&
+                        it.omitMessages == true &&
                         // #1450: source must match session.create, or the gateway resolves the
                         // resumed runtime from its host env and stages a bogus surface switch.
-                        it["source"] == JsonPrimitive("desktop")
+                        it.source == "desktop"
                 },
+                owner,
+                7,
                 any(),
             )
-            HermesWsClient.request(
-                WsMethods.PROMPT_SUBMIT,
-                match { it.str("session_id") == "runtime-session-abc" },
+            HermesWsClient.callOnSocket(
+                RpcMethods.PROMPT_SUBMIT,
+                match { it.sessionId == "runtime-session-abc" },
+                owner,
+                7,
                 any(),
             )
         }
-        verify(inverse = true) {
-            HermesWsClient.request(
-                WsMethods.PROMPT_SUBMIT,
-                match { it.str("session_id") == "stale-runtime" },
+        coVerify(exactly = 0) {
+            HermesWsClient.callOnSocket(
+                RpcMethods.PROMPT_SUBMIT,
+                match { it.sessionId == "stale-runtime" },
+                owner,
+                7,
                 any(),
             )
         }
@@ -364,52 +378,51 @@ class NotificationReplyReceiverTest {
 
     @Test
     fun `reply is persisted and confirmed only after send succeeds`() {
-        val sendResult = CompletableDeferred<Any?>()
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns sendResult
+        val sendResult = CompletableDeferred<PromptSubmitResult>()
+        coEvery { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), owner, 7, any()) } coAnswers
+            { sendResult.await() }
         givenValidReply("session-abc", "Hello")
 
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(100)
 
         assertEquals(0, upsertCallCount)
-        verify(inverse = true) { mockNotificationManager.notify(any(), any()) }
+        verify(inverse = true) { mockNotificationManager.notify(any<String>(), any<Int>(), any()) }
 
-        sendResult.complete(mapOf("accepted" to true))
+        sendResult.complete(PromptSubmitResult(status = "started"))
         Thread.sleep(500)
 
         assertEquals(1, upsertCallCount)
-        verify { mockNotificationManager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, any()) }
+        verify { mockNotificationManager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, any()) }
     }
 
     @Test
     fun `failed send is neither persisted nor confirmed`() {
-        every { HermesWsClient.request(WsMethods.PROMPT_SUBMIT, any(), any()) } returns
-            CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("rejected")) }
+        coEvery { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), owner, 7, any()) } throws
+            IllegalStateException("rejected")
         givenValidReply("session-abc", "Hello")
 
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(500)
 
         assertEquals(0, upsertCallCount)
-        verify(inverse = true) { mockNotificationManager.notify(any(), any()) }
+        verify(inverse = true) { mockNotificationManager.notify(any<String>(), any<Int>(), any()) }
         verify { mockPendingResult.finish() }
     }
 
     @Test
     fun `failed resume remains retryable on the next reply`() {
         var resumeAttempts = 0
-        every { HermesWsClient.request(WsMethods.SESSION_RESUME, any(), any()) } answers {
+        coEvery { HermesWsClient.callOnSocket(RpcMethods.SESSION_RESUME, any(), owner, 7, any()) } answers {
             resumeAttempts++
-            if (resumeAttempts == 1) {
-                CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("rejected")) }
-            } else {
-                CompletableDeferred<Any?>(mapOf("session_id" to "runtime-session-abc"))
-            }
+            if (resumeAttempts == 1) throw IllegalStateException("rejected")
+            SessionResumeResult(sessionId = "runtime-session-abc")
         }
         givenValidReply("session-abc", "Hello")
 
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(500)
+        givenValidReply("session-abc", "Hello again")
         receiver.onReceive(mockContext, mockIntent)
         Thread.sleep(500)
 
@@ -448,6 +461,15 @@ class NotificationReplyReceiverTest {
 
     // ── Helpers ────────────────────────────────────────────────────────────
 
+    @Test
+    fun `action from a different connection does not submit`() {
+        givenValidReply("session-abc", "Hello")
+        every { AuthManager.currentDataScope() } returns owner.copy(connectionProfileId = "different")
+        receiver.onReceive(mockContext, mockIntent)
+        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
+        verify(exactly = 0) { mockPendingResult.finish() }
+    }
+
     private fun givenValidReply(
         sessionId: String?,
         replyText: String,
@@ -457,7 +479,12 @@ class NotificationReplyReceiverTest {
             mockRemoteInputResult.getCharSequence(NotificationReplyReceiver.KEY_TEXT_REPLY)
         } returns replyText
         every { RemoteInput.getResultsFromIntent(mockIntent) } returns mockRemoteInputResult
-        every { mockIntent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID) } returns sessionId
+        val address =
+            sessionId
+                ?.takeIf(
+                    String::isNotBlank,
+                )?.let { ReplyNotificationActions.process.replace(owner, it, true) }
+        every { mockIntent.dataString } returns address
     }
 
     private fun givenEmptyRemoteInput(sessionId: String?) {
@@ -466,8 +493,11 @@ class NotificationReplyReceiverTest {
             mockRemoteInputResult.getCharSequence(NotificationReplyReceiver.KEY_TEXT_REPLY)
         } returns null
         every { RemoteInput.getResultsFromIntent(mockIntent) } returns mockRemoteInputResult
-        every { mockIntent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID) } returns sessionId
+        val address =
+            sessionId
+                ?.takeIf(
+                    String::isNotBlank,
+                )?.let { ReplyNotificationActions.process.replace(owner, it, true) }
+        every { mockIntent.dataString } returns address
     }
 }
-
-private fun Map<String, Any>.str(key: String): String? = (this[key] as? JsonPrimitive)?.content ?: this[key] as? String

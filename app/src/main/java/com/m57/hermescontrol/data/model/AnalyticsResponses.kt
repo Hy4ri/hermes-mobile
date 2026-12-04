@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 data class AnalyticsResponse(
     val daily: List<AnalyticsDailyEntry> = emptyList(),
     val by_model: List<AnalyticsModelEntry> = emptyList(),
+    val by_task: List<AnalyticsAuxiliaryTask> = emptyList(),
     val totals: AnalyticsTotals = AnalyticsTotals(),
     val period_days: Int = 0,
     val skills: AnalyticsSkills = AnalyticsSkills(),
@@ -26,12 +27,12 @@ data class AnalyticsToolUsage(
 @Serializable
 data class AnalyticsDailyEntry(
     val day: String = "",
-    val input_tokens: Long = 0,
-    val output_tokens: Long = 0,
-    val cache_read_tokens: Long = 0,
-    val reasoning_tokens: Long = 0,
-    val estimated_cost: Double = 0.0,
-    val actual_cost: Double = 0.0,
+    val input_tokens: Long? = null,
+    val output_tokens: Long? = null,
+    val cache_read_tokens: Long? = null,
+    val reasoning_tokens: Long? = null,
+    val estimated_cost: Double? = null,
+    val actual_cost: Double? = null,
     val sessions: Int = 0,
     val api_calls: Int = 0,
 )
@@ -39,21 +40,32 @@ data class AnalyticsDailyEntry(
 @Serializable
 data class AnalyticsModelEntry(
     val model: String = "",
-    val input_tokens: Long = 0,
-    val output_tokens: Long = 0,
-    val estimated_cost: Double = 0.0,
+    val input_tokens: Long? = null,
+    val output_tokens: Long? = null,
+    val estimated_cost: Double? = null,
     val sessions: Int = 0,
     val api_calls: Int = 0,
+    val aux_tasks: List<AnalyticsAuxiliaryTask> = emptyList(),
+)
+
+@Serializable
+data class AnalyticsAuxiliaryTask(
+    val task: String = "",
+    val input_tokens: Long? = null,
+    val output_tokens: Long? = null,
+    val estimated_cost: Double? = null,
+    val api_calls: Int = 0,
+    val models: List<String> = emptyList(),
 )
 
 @Serializable
 data class AnalyticsTotals(
-    val total_input: Long = 0,
-    val total_output: Long = 0,
-    val total_cache_read: Long = 0,
-    val total_reasoning: Long = 0,
-    val total_estimated_cost: Double = 0.0,
-    val total_actual_cost: Double = 0.0,
+    val total_input: Long? = null,
+    val total_output: Long? = null,
+    val total_cache_read: Long? = null,
+    val total_reasoning: Long? = null,
+    val total_estimated_cost: Double? = null,
+    val total_actual_cost: Double? = null,
     val total_sessions: Int = 0,
     val total_api_calls: Int = 0,
 )
@@ -98,28 +110,44 @@ data class ModelsAnalyticsResponse(
 data class ModelsAnalyticsModelEntry(
     val model: String = "",
     val provider: String = "",
-    val input_tokens: Long = 0,
-    val output_tokens: Long = 0,
-    val cache_read_tokens: Long = 0,
-    val reasoning_tokens: Long = 0,
-    val estimated_cost: Double = 0.0,
-    val actual_cost: Double = 0.0,
+    val input_tokens: Long? = null,
+    val output_tokens: Long? = null,
+    val cache_read_tokens: Long? = null,
+    val reasoning_tokens: Long? = null,
+    val estimated_cost: Double? = null,
+    val actual_cost: Double? = null,
     val sessions: Int = 0,
     val api_calls: Int = 0,
-    val tool_calls: Int = 0,
+    val tool_calls: Int? = null,
     val last_used_at: Double? = null,
-    val avg_tokens_per_session: Double = 0.0,
+    val avg_tokens_per_session: Double? = null,
+    val capabilities: AnalyticsModelCapabilities? = null,
 )
+
+@Serializable
+data class AnalyticsModelCapabilities(
+    val supports_tools: Boolean? = null,
+    val supports_vision: Boolean? = null,
+    val supports_reasoning: Boolean? = null,
+    val context_window: Long? = null,
+    val max_output_tokens: Long? = null,
+    val model_family: String? = null,
+) {
+    val hasMetadata: Boolean
+        get() =
+            supports_tools != null || supports_vision != null || supports_reasoning != null ||
+                context_window != null || max_output_tokens != null || !model_family.isNullOrBlank()
+}
 
 @Serializable
 data class ModelsAnalyticsTotals(
     val distinct_models: Int = 0,
-    val total_input: Long = 0,
-    val total_output: Long = 0,
-    val total_cache_read: Long = 0,
-    val total_reasoning: Long = 0,
-    val total_estimated_cost: Double = 0.0,
-    val total_actual_cost: Double = 0.0,
+    val total_input: Long? = null,
+    val total_output: Long? = null,
+    val total_cache_read: Long? = null,
+    val total_reasoning: Long? = null,
+    val total_estimated_cost: Double? = null,
+    val total_actual_cost: Double? = null,
     val total_sessions: Int = 0,
     val total_api_calls: Int = 0,
 )

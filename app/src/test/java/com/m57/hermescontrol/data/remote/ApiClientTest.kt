@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.remote
 
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
@@ -62,6 +63,21 @@ class ApiClientTest {
         mockWebServer.shutdown()
         unmockkAll()
     }
+
+    @Test
+    fun analyticsRejectsARequestCapturedForAnotherProfile() =
+        runTest {
+            val previous = DataScope("connection", mockWebServer.url("/").toString().trimEnd('/'), "previous")
+            every { AuthManager.currentDataScope() } returns previous.copy(activeProfileId = "current")
+            ApiClient.rebuild()
+            mockWebServer.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+
+            val result =
+                safeApiRead(retries = 0) { ApiClient.hermesApi.getAnalytics(7, previous.activeProfileId, previous) }
+
+            assertTrue(result is NetworkResult.Failure)
+            assertEquals(0, mockWebServer.requestCount)
+        }
 
     @Test
     fun testAuthInterceptor_addsBearerTokenWhenPresent() =

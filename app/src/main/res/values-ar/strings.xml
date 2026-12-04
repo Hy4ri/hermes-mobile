@@ -1268,6 +1268,7 @@
 <string name="analytics_empty_title">لا توجد تحليلات بعد</string>
 <string name="analytics_empty_desc">ستظهر إحصائيات الاستخدام هنا بمجرد أن يبدأ الوكيل بالعمل.</string>
 <string name="analytics_days">%1$d يومًا</string>
+<string name="analytics_days_short">%1$d ي</string>
 <string name="analytics_estimated_cost">التكلفة التقديرية</string>
 <string name="analytics_sessions">الجلسات</string>
 <string name="analytics_api_calls">نداءات API</string>

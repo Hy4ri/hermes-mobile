@@ -175,7 +175,9 @@ internal class RpcChannel(
         ) {
             val owner = detachedAdmissionOwner()
             val sessionId = request.params["session_id"].eventStringOrNull()
-            if (owner != null && !sessionId.isNullOrBlank()) detachedAdmissions?.sent(id, owner, sessionId)
+            if (owner != null && !sessionId.isNullOrBlank()) {
+                detachedAdmissions?.sent(id, owner, resolveStoredSessionId(sessionId) ?: sessionId)
+            }
         }
         if (wire == WsMethods.SESSION_MUTATE && method != wire) mutations.track(id, JsonObject(request.params))
         if (method != WsMethods.SESSION_CREATE || request.source() != DESKTOP_SESSION_SOURCE) return request

@@ -279,8 +279,14 @@ class ChatNotificationService : Service() {
                                     is WsEvent.MessageComplete -> {
                                         if (event.paused) return@launch
                                         val owner = event.admissionOwner
-                                        val sessionId = event.sessionId
+                                        val sessionId = event.storedSessionId ?: event.sessionId
                                         val admissionId = event.admissionId
+                                        val admission =
+                                            if (owner != null && sessionId != null && admissionId != null) {
+                                                ReplyAdmissionKey(owner, sessionId, admissionId)
+                                            } else {
+                                                null
+                                            }
                                         if (owner != null && sessionId != null && admissionId != null &&
                                             (
                                                 owner != AuthManager.currentDataScope() ||
@@ -293,11 +299,17 @@ class ChatNotificationService : Service() {
                                         }
                                         when (
                                             val route =
-                                                messageCompleteRoute(
-                                                    holderSessionId = ActiveSessionHolder.activeSessionId.value,
-                                                    toggleOn = AuthManager.isNotifySessionCompletions(),
-                                                    eventSessionId = event.sessionId,
-                                                )
+                                                if (admission != null &&
+                                                    DetachedReplyAdmissions.process.knows(admission)
+                                                ) {
+                                                    MessageCompleteRoute.Reply
+                                                } else {
+                                                    messageCompleteRoute(
+                                                        holderSessionId = ActiveSessionHolder.activeSessionId.value,
+                                                        toggleOn = AuthManager.isNotifySessionCompletions(),
+                                                        eventSessionId = event.sessionId,
+                                                    )
+                                                }
                                         ) {
                                             MessageCompleteRoute.Reply -> {
                                                 val targetSessionId =
@@ -339,32 +351,45 @@ class ChatNotificationService : Service() {
                                                         serverMessageId = rowId,
                                                     )
                                                 }
-                                                if (eventKey == null || enrollment == null || destination == null) {
-                                                    if (isCurrent()) publish()
-                                                } else {
-                                                    NotificationDeliveryCoordinator.process.deliver(
-                                                        this@ChatNotificationService,
-                                                        NotificationEvent(
-                                                            eventOwner,
-                                                            enrollment,
-                                                            eventKey,
-                                                            "reply",
-                                                            destination,
-                                                        ),
-                                                        isEligible = {
-                                                            isCurrent() &&
-                                                                NotificationManagerCompat
-                                                                    .from(
-                                                                        this@ChatNotificationService,
-                                                                    ).areNotificationsEnabled()
-                                                        },
-                                                        post = publish,
-                                                    )
+                                                val delivered =
+                                                    if (eventKey == null || enrollment == null || destination == null) {
+                                                        isCurrent() && publish()
+                                                    } else {
+                                                        val result =
+                                                            NotificationDeliveryCoordinator.process.deliver(
+                                                                this@ChatNotificationService,
+                                                                NotificationEvent(
+                                                                    eventOwner,
+                                                                    enrollment,
+                                                                    eventKey,
+                                                                    "reply",
+                                                                    destination,
+                                                                ),
+                                                                isEligible = {
+                                                                    isCurrent() &&
+                                                                        NotificationManagerCompat
+                                                                            .from(
+                                                                                this@ChatNotificationService,
+                                                                            ).areNotificationsEnabled()
+                                                                },
+                                                                post = publish,
+                                                            )
+                                                        result == DeliveryResult.POSTED ||
+                                                            result == DeliveryResult.ALREADY_OBSERVED
+                                                    }
+                                                if (delivered && admission != null) {
+                                                    DetachedReplyAdmissions.process.primarySettled(admission)
                                                 }
                                                 // The wait is over: retire the foreground service
                                                 // (issue #794). A delayed completion must not
                                                 // retire a newer turn/start.
-                                                BackgroundConnectionController.default.onReplyCompleted(generation)
+                                                BackgroundConnectionController.default.onReplyCompleted(
+                                                    generation,
+                                                    anotherReplyPending =
+                                                        DetachedReplyAdmissions.process.hasPending(
+                                                            eventOwner,
+                                                        ),
+                                                )
                                             }
 
                                             MessageCompleteRoute.ForeignSession -> {

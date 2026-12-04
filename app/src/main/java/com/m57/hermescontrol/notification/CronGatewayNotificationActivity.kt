@@ -48,6 +48,7 @@ internal data class NotificationGatewayTarget(
     val profileId: String,
     val baseUrl: String,
     val activeProfileId: String,
+    val enrollment: String? = null,
 ) {
     fun notificationIntent(
         context: Context,
@@ -63,8 +64,10 @@ internal data class NotificationGatewayTarget(
                     .appendPath(profileId)
                     .appendPath(baseUrl)
                     .appendPath(activeProfileId)
-                    .apply { sessionId?.let(::appendPath) }
-                    .build()
+                    .apply {
+                        sessionId?.let(::appendPath)
+                        enrollment?.let(::appendPath)
+                    }.build()
         }
 
     suspend fun applySelection(
@@ -94,6 +97,10 @@ internal data class NotificationGatewayTarget(
             ProfileLock.allowsConnection(profileId) &&
             ProfileLock.allowsActiveProfile(activeProfileId) &&
             enabled() &&
+            (
+                enrollment == null ||
+                    AuthManager.notificationEnrollment(DataScope(profileId, baseUrl, activeProfileId)) == enrollment
+            ) &&
             !AuthManager.getProfileToken(profileId).isNullOrBlank() &&
             AuthManager.getConnectionProfiles().any {
                 it.id == profileId && it.baseUrl?.trimEnd('/') == baseUrl.trimEnd('/')
@@ -129,9 +136,12 @@ class CronGatewayNotificationActivity : Activity() {
                 true
             }
 
-            uri.scheme == "hermes-reply" && segments.size == 4 -> {
+            uri.scheme == "hermes-reply" && segments.size == 5 -> {
                 NavigationController.queueDetachedReplyNotification(
-                    DetachedReplyTarget(NotificationGatewayTarget(segments[0], segments[1], segments[2]), segments[3]),
+                    DetachedReplyTarget(
+                        NotificationGatewayTarget(segments[0], segments[1], segments[2], segments[4]),
+                        segments[3],
+                    ),
                 )
                 true
             }

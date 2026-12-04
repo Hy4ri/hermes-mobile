@@ -72,8 +72,9 @@ object HermesWsClient {
             ) {
                 val owner = AuthManager.currentDataScope()
                 if (owner != null) {
-                    val key = ReplyAdmissionKey(owner, event.sessionId, event.admissionId)
-                    DetachedReplyAdmissions.process.primarySettled(key)
+                    val sessionId = event.storedSessionId ?: event.sessionId
+                    val key = ReplyAdmissionKey(owner, sessionId, event.admissionId)
+                    DetachedReplyAdmissions.process.recordLiveCompletion(key, event.completionId)
                     event.copy(admissionOwner = owner)
                 } else {
                     event

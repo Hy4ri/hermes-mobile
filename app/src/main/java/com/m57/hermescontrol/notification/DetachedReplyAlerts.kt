@@ -10,7 +10,14 @@ import androidx.core.app.NotificationManagerCompat
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.config.ServerStoreState
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.local.HermesDatabase
+import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.contract.PromptReceiptParams
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.profilelock.ProfileLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -19,12 +26,16 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
 private const val RECEIPT_INTERVAL_MS = 15_000L
-private const val MAX_UNAVAILABLE_READS = 3
+private const val MAX_RECEIPT_BACKOFF_MS = 60_000L
 
 internal fun detachedReplyCandidates(
     settings: ServerStoreState,
@@ -52,53 +63,146 @@ internal fun startDetachedReplyAlerts(
     scope.launch(Dispatchers.IO) {
         AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
         val admissions = DetachedReplyAdmissions.process
-        combine(
-            AuthManager.serverStore.stateFlow,
-            ProfileLock.state,
-            AuthManager.authGenerationFlow,
-            admissions.pending,
-        ) { settings, lock, generation, pending ->
-            detachedReplyCandidates(settings, lock.locked, generation, pending)
-        }.distinctUntilChanged()
-            .collectLatest { pending ->
-                val permits = Semaphore(2)
-                coroutineScope {
-                    pending.forEach { admission ->
-                        launch { watchDetachedReply(context, admissions, admission, permits) }
-                    }
+        val permits = Semaphore(2)
+        launch { persistPendingReplies(context, admissions) }
+        val contextChanges =
+            combine(
+                AuthManager.dataScopeFlow,
+                AuthManager.serverStore.stateFlow,
+                ProfileLock.state,
+            ) { selected, settings, lock -> Triple(selected, settings, lock.locked) }
+        val readWakeups =
+            merge(
+                HermesWsClient.connectionStatus.map { Unit },
+                ChatNotificationService.appForeground.map { Unit },
+            )
+        combine(contextChanges, admissions.pending, readWakeups) { (selected, settings, locked), pending, _ ->
+            val generation = AuthManager.authGenerationFlow.value
+            val detached = detachedReplyCandidates(settings, locked, generation, pending)
+            val selectedPending =
+                if (settings.notifySessionCompletions &&
+                    !locked
+                ) {
+                    pending.filter { it.key.owner == selected }
+                } else {
+                    emptyList()
+                }
+            (selectedPending + detached).distinctBy { it.key }
+        }.collectLatest { pending ->
+            coroutineScope {
+                pending.forEach { admission ->
+                    launch { watchPendingReply(context, admissions, admission, permits) }
                 }
             }
+        }
     }
 }
 
-private suspend fun watchDetachedReply(
+private suspend fun persistPendingReplies(
+    context: Context,
+    admissions: DetachedReplyAdmissions,
+) {
+    try {
+        val store = PendingReplyStore(HermesDatabase.get(context).notificationDeliveryDao())
+        val persisted = mutableMapOf<ReplyAdmissionKey, String>()
+        val lock = Mutex()
+
+        suspend fun restore(selected: DataScope?) {
+            val generation = AuthManager.authGenerationFlow.value
+            val saved =
+                AuthManager.getConnectionProfiles().mapNotNull { profile ->
+                    val url = profile.baseUrl?.trimEnd('/')?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                    DataScope(profile.id, url, AuthManager.DEFAULT_PROFILE_ID, generation)
+                }
+            val owners = (listOfNotNull(selected) + saved).distinct()
+            val loaded = ArrayList<ReplyAdmission>()
+            for (owner in owners) {
+                val epoch = AuthManager.notificationEnrollment(owner) ?: continue
+                for (entry in store.load(owner, epoch)) {
+                    if (entry.expiresAtMs - System.currentTimeMillis() > PendingReplyStore.DEFAULT_TTL_MS) continue
+                    val key = ReplyAdmissionKey(owner, entry.sessionId, entry.admissionId)
+                    loaded += ReplyAdmission(key, entry.expiresAtMs)
+                    persisted[key] = epoch
+                }
+            }
+            admissions.restore(loaded)
+        }
+
+        suspend fun reconcile() {
+            val pending = admissions.pending.value
+            val currentKeys = pending.mapTo(mutableSetOf()) { it.key }
+            for (removed in persisted.keys.toList() - currentKeys) {
+                val epoch = persisted.remove(removed) ?: continue
+                store.remove(removed.owner, epoch, removed.sessionId, removed.admissionId)
+            }
+            for ((key, expiry) in pending) {
+                if (key in persisted ||
+                    key.owner.inMemoryAuthGeneration != AuthManager.authGenerationFlow.value
+                ) {
+                    continue
+                }
+                val epoch = AuthManager.notificationEnrollment(key.owner) ?: continue
+                if (store.upsert(key.owner, epoch, key.sessionId, key.admissionId, expiry)) persisted[key] = epoch
+            }
+        }
+
+        coroutineScope {
+            launch {
+                AuthManager.dataScopeFlow.collect {
+                    lock.withLock {
+                        restore(it)
+                        reconcile()
+                    }
+                }
+            }
+            admissions.pending.collect { lock.withLock { reconcile() } }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("ReplyRecovery", "Persistence unavailable: " + e.javaClass.simpleName)
+    }
+}
+
+private suspend fun watchPendingReply(
     context: Context,
     admissions: DetachedReplyAdmissions,
     admission: ReplyAdmission,
     permits: Semaphore,
 ) {
     val key = admission.key
-    var unavailable = 0
+    val enrollment = AuthManager.notificationEnrollment(key.owner) ?: return
+    var delayMs = RECEIPT_INTERVAL_MS
+
+    fun isSelected() = key.owner == AuthManager.currentDataScope()
 
     fun eligible() =
-        detachedReplyCandidates(
-            AuthManager.serverStore.getLatestState(),
-            ProfileLock.isLocked,
-            AuthManager.authGenerationFlow.value,
-            listOf(admission),
-        ).isNotEmpty() && NotificationManagerCompat.from(context).areNotificationsEnabled()
-    while (System.nanoTime() / 1_000_000L < admission.deadlineMs && eligible()) {
-        // Use the existing opt-in service in the background. Do not start a second FGS.
+        admission.deadlineMs > System.currentTimeMillis() &&
+            AuthManager.isNotifySessionCompletions() &&
+            !ProfileLock.isLocked &&
+            admissions.pending.value.any { it.key == key } &&
+            AuthManager.authGenerationFlow.value == key.owner.inMemoryAuthGeneration &&
+            AuthManager.notificationEnrollment(key.owner) == enrollment &&
+            (isSelected() || key.owner.activeProfileId == AuthManager.DEFAULT_PROFILE_ID) &&
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+
+    // Give a normal live frame and an already visible reply the first opportunity to settle it.
+    delay(if (isSelected()) SELECTED_RECEIPT_GRACE_MS else 0L)
+    while (eligible()) {
         if (ChatNotificationService.isAppInForeground() || ChatNotificationService.activeServiceInstance != null) {
             val receipt =
                 permits.withPermit {
-                    if (eligible()) readDetachedReceipt(key.owner, key.sessionId, key.admissionId) else null
+                    when {
+                        !eligible() -> null
+                        isSelected() -> readSelectedReceipt(key)
+                        else -> readDetachedReceipt(key.owner, key.sessionId, key.admissionId)
+                    }
                 }
             if (!eligible()) return
             if (receipt == null) {
-                if (++unavailable >= MAX_UNAVAILABLE_READS) break
+                delayMs = (delayMs * 2).coerceAtMost(MAX_RECEIPT_BACKOFF_MS)
             } else {
-                unavailable = 0
+                delayMs = RECEIPT_INTERVAL_MS
                 if (receipt.status == "terminal") {
                     val failure = receipt.outcome == "failed"
                     val willAlert = receipt.outcome == "completed" || failure
@@ -106,7 +210,6 @@ private suspend fun watchDetachedReply(
                         admissions.claimDetached(key, false)
                         return
                     }
-                    val enrollment = AuthManager.notificationEnrollment(key.owner) ?: return
                     val result =
                         NotificationDeliveryCoordinator.process.deliver(
                             context,
@@ -118,27 +221,54 @@ private suspend fun watchDetachedReply(
                                 key.sessionId,
                             ),
                             isEligible = ::eligible,
-                        ) { postDetachedReply(context, key, failure) }
-                    if (result != DeliveryResult.UNAVAILABLE) {
-                        admissions.claimDetached(
-                            key,
-                            result == DeliveryResult.POSTED || result == DeliveryResult.ALREADY_OBSERVED,
-                        )
+                        ) { postDetachedReply(context, key, enrollment, failure) }
+                    if (result == DeliveryResult.POSTED || result == DeliveryResult.ALREADY_OBSERVED) {
+                        admissions.claimDetached(key, true)
                         return
                     }
                 }
-                if (receipt.status != "queued" && receipt.status != "started") break
             }
         }
-        delay(RECEIPT_INTERVAL_MS)
+        // Periodic retry is best effort, and only while the already running app or service can read.
+        delay(minOf(delayMs, (admission.deadlineMs - System.currentTimeMillis()).coerceAtLeast(1)))
     }
-    // A selection change is a handback, not cancellation of the server's admission.
-    if (eligible()) admissions.drop(key)
+    if (System.currentTimeMillis() >= admission.deadlineMs) admissions.drop(key)
+}
+
+private const val SELECTED_RECEIPT_GRACE_MS = 5_000L
+
+private suspend fun readSelectedReceipt(
+    key: ReplyAdmissionKey,
+): com.m57.hermescontrol.data.ws.contract.PromptReceiptResult? {
+    if (!HermesWsClient.sessionAuthority ||
+        HermesWsClient.connectionStatus.value != ConnectionStatus.CONNECTED
+    ) {
+        return null
+    }
+    return try {
+        HermesWsClient
+            .callOnSocket(
+                RpcMethods.PROMPT_RECEIPT,
+                PromptReceiptParams(key.sessionId, key.admissionId, includeResult = false),
+                key.owner,
+                HermesWsClient.connectionGeneration,
+                timeoutMs = RECEIPT_INTERVAL_MS,
+                suppressErrorEvent = true,
+            ).takeIf {
+                it.admissionId == key.admissionId && it.ref?.sessionId == key.sessionId &&
+                    (it.ref.profileId ?: AuthManager.DEFAULT_PROFILE_ID) == key.owner.activeProfileId
+            }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 }
 
 private fun postDetachedReply(
     context: Context,
     key: ReplyAdmissionKey,
+    enrollment: String,
     failure: Boolean,
 ): Boolean {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false
@@ -154,7 +284,7 @@ private fun postDetachedReply(
             ?.take(80) ?: return false
     val target =
         DetachedReplyTarget(
-            NotificationGatewayTarget(owner.connectionProfileId, owner.baseUrl, owner.activeProfileId),
+            NotificationGatewayTarget(owner.connectionProfileId, owner.baseUrl, owner.activeProfileId, enrollment),
             key.sessionId,
         )
     val contentIntent =

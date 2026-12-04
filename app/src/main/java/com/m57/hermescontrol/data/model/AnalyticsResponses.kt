@@ -13,6 +13,7 @@ data class AnalyticsResponse(
     val by_task: List<AnalyticsAuxiliaryTask> = emptyList(),
     val totals: AnalyticsTotals = AnalyticsTotals(),
     val period_days: Int = 0,
+    val calendar_today: String? = null,
     val skills: AnalyticsSkills = AnalyticsSkills(),
     val tools: List<AnalyticsToolUsage> = emptyList(),
 )
@@ -67,7 +68,7 @@ data class AnalyticsTotals(
     val total_estimated_cost: Double? = null,
     val total_actual_cost: Double? = null,
     val total_sessions: Int = 0,
-    val total_api_calls: Int = 0,
+    val total_api_calls: Int? = null,
 )
 
 @Serializable

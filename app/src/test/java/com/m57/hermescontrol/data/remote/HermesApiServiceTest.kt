@@ -369,6 +369,36 @@ class HermesApiServiceTest {
         }
 
     @Test
+    fun boundedAnalyticsAcceptsAnEmptyWindowFromOlderGateways() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody("""{"daily":[],"totals":{"total_sessions":0,"total_api_calls":null},"period_days":1}"""),
+            )
+            val body = apiService.getAnalytics(1).body()
+            assertNotNull(body)
+            assertEquals(0, body?.totals?.total_sessions)
+            assertNull(body?.totals?.total_api_calls)
+        }
+
+    @Test
+    fun lifetimeAnalyticsUsesASeparateTotalsOnlyEndpoint() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setBody("""{"total_input":120,"total_output":30,"total_sessions":2}"""),
+            )
+
+            val body = apiService.getLifetimeAnalytics("work").body()
+            assertNotNull(body)
+            assertEquals(120L, body?.total_input)
+            assertEquals(30L, body?.total_output)
+            assertEquals("/api/analytics/usage/lifetime?profile=work", mockWebServer.takeRequest().path)
+        }
+
+    @Test
     fun testGetModelsAnalytics_forwardsProfileParam() =
         runTest {
             mockWebServer.enqueue(

@@ -22,13 +22,18 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.SessionMessage
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.notification.ChatNotificationService
 import com.m57.hermescontrol.notification.ReplyNotificationTracker
+import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.ui.chat.components.ChatLifecycleEffects
 import com.m57.hermescontrol.ui.chat.components.rememberChatScrollController
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonPrimitive
@@ -49,11 +54,21 @@ class ChatReadNotificationTest {
     private lateinit var context: Context
     private lateinit var notificationManager: NotificationManager
     private val testChannelId = "test_chat_channel"
+    private val testOwner =
+        DataScope(
+            connectionProfileId = "test-profile",
+            baseUrl = "https://test.hermes.local",
+            activeProfileId = "default",
+            inMemoryAuthGeneration = 1,
+        )
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        mockkObject(AuthManager)
+        every { AuthManager.currentDataScope() } returns testOwner
+        every { AuthManager.notificationEnrollment(testOwner) } returns "test-enrollment"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             InstrumentationRegistry
                 .getInstrumentation()
@@ -78,6 +93,7 @@ class ChatReadNotificationTest {
     fun tearDown() {
         notificationManager.cancelAll()
         ReplyNotificationTracker.resetForTest()
+        unmockkObject(AuthManager)
     }
 
     private fun awaitNotification(
@@ -159,7 +175,7 @@ class ChatReadNotificationTest {
 
         postRealNotification(
             kind = ReplyNotificationTracker.KIND_REPLY,
-            scopeId = AuthManager.activeProfileId.value.orEmpty(),
+            scopeId = replyNotificationScopeId(testOwner),
             sessionId = sessionId,
             completionId = completionId,
             textSnippet = replyText,
@@ -230,7 +246,7 @@ class ChatReadNotificationTest {
 
         postRealNotification(
             kind = ReplyNotificationTracker.KIND_REPLY,
-            scopeId = AuthManager.activeProfileId.value.orEmpty(),
+            scopeId = replyNotificationScopeId(testOwner),
             sessionId = sessionId,
             completionId = "comp-exact-row",
             textSnippet = replyText,
@@ -315,7 +331,7 @@ class ChatReadNotificationTest {
 
         postRealNotification(
             kind = ReplyNotificationTracker.KIND_ACTION,
-            scopeId = AuthManager.activeProfileId.value.orEmpty(),
+            scopeId = replyNotificationScopeId(testOwner),
             sessionId = sessionId,
             completionId = completionId,
             textSnippet = promptText,
@@ -381,7 +397,7 @@ class ChatReadNotificationTest {
 
         postRealNotification(
             kind = ReplyNotificationTracker.KIND_REPLIED,
-            scopeId = AuthManager.activeProfileId.value.orEmpty(),
+            scopeId = replyNotificationScopeId(testOwner),
             sessionId = sessionId,
             completionId = completionId,
             textSnippet = replyStatusText,
@@ -448,7 +464,7 @@ class ChatReadNotificationTest {
 
         postRealNotification(
             kind = ReplyNotificationTracker.KIND_REPLY,
-            scopeId = AuthManager.activeProfileId.value.orEmpty(),
+            scopeId = replyNotificationScopeId(testOwner),
             sessionId = sessionIdWithNotif,
             completionId = completionId,
             textSnippet = replyText,

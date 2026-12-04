@@ -2,6 +2,7 @@ package com.m57.hermescontrol.data.ws
 
 import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
@@ -310,6 +311,25 @@ class WsTransportTest {
             verify(exactly = 0) { staleSocket.send(any<String>()) }
             assertEquals(currentSocket, fixture.transport.webSocketForTest)
             assertEquals(1, fixture.transport.messageQueueForTest.size)
+        }
+
+    @Test
+    fun incomingFrameFromPreviousSignInIsNotParsedBeforeSocketClose() =
+        runTest {
+            val fixture = Fixture(this, testJson)
+            val original = DataScope("gateway", "https://example.test", "default", 1)
+            val socket = mockk<WebSocket>()
+            fixture.transport.connectionGenerationForTest.set(1)
+            fixture.transport.webSocketForTest = socket
+            val listener = fixture.transport.createListenerForTest(1, original)
+
+            every { AuthManager.currentDataScope() } returns original.copy(inMemoryAuthGeneration = 2L)
+            listener.onMessage(socket, "old sign-in frame")
+            assertTrue(fixture.rawMessages.isEmpty())
+
+            every { AuthManager.currentDataScope() } returns original
+            listener.onMessage(socket, "current frame")
+            assertEquals(listOf("current frame"), fixture.rawMessages)
         }
 
     @Test

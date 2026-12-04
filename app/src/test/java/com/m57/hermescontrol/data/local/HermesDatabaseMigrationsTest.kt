@@ -13,6 +13,25 @@ import org.junit.Test
 
 class HermesDatabaseMigrationsTest {
     @Test
+    fun migration11to12OnlyAddsNotificationTablesAndIndex() =
+        runBlocking {
+            val connection = mockk<SQLiteConnection>(relaxed = true)
+            HermesDatabase.MIGRATION_11_12.migrate(connection)
+            verify(exactly = 1) {
+                connection.execSQL(match { it.startsWith("CREATE TABLE IF NOT EXISTS `notification_deliveries`") })
+            }
+            verify(exactly = 1) {
+                connection.execSQL(match { it.startsWith("CREATE TABLE IF NOT EXISTS `notification_checkpoints`") })
+            }
+            verify(exactly = 1) {
+                connection.execSQL(
+                    match { it.startsWith("CREATE INDEX IF NOT EXISTS `index_notification_deliveries_") },
+                )
+            }
+            verify(exactly = 3) { connection.execSQL(any()) }
+        }
+
+    @Test
     fun migration10to11AddsNullablePlacementWithoutDeletingLegacyHistory() =
         runBlocking {
             val connection = mockk<SQLiteConnection>(relaxed = true)

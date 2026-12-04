@@ -17,13 +17,14 @@ internal data class ReplyAdmission(
 
 /** Only acknowledgments for requests armed on this phone may become a detached watch. */
 internal class DetachedReplyAdmissions(
-    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     private data class Sent(
         val owner: DataScope,
         val sessionId: String,
     )
 
+    private val visibleCompletions = LinkedHashMap<String, ReplyAdmissionKey>()
     private val sent = LinkedHashMap<String, Sent>()
     private val settled = LinkedHashMap<ReplyAdmissionKey, Boolean>()
     private val _pending = MutableStateFlow<List<ReplyAdmission>>(emptyList())
@@ -70,6 +71,40 @@ internal class DetachedReplyAdmissions(
             (_pending.value.filter { it.deadlineMs > now } + ReplyAdmission(key, now + WINDOW_MS)).takeLast(MAX_TRACKED)
     }
 
+    @Synchronized
+    fun restore(admissions: List<ReplyAdmission>) {
+        val now = nowMs()
+        val merged = (_pending.value + admissions).distinctBy { it.key }
+        _pending.value = merged.filter { it.deadlineMs > now && it.key !in settled }.takeLast(MAX_TRACKED)
+    }
+
+    fun hasPending(owner: DataScope?): Boolean =
+        owner != null && _pending.value.any { it.key.owner == owner && it.deadlineMs > nowMs() }
+
+    @Synchronized
+    fun knows(key: ReplyAdmissionKey): Boolean = _pending.value.any { it.key == key } || key in settled
+
+    @Synchronized
+    fun recordLiveCompletion(
+        key: ReplyAdmissionKey,
+        completionId: String,
+    ) {
+        visibleCompletions[completionId] = key
+        if (visibleCompletions.size > MAX_SETTLED) visibleCompletions.remove(visibleCompletions.keys.first())
+    }
+
+    @Synchronized
+    fun markVisible(
+        owner: DataScope,
+        sessionId: String,
+        completionId: String,
+    ) {
+        val key = visibleCompletions[completionId] ?: return
+        if (owner != key.owner || sessionId != key.sessionId) return
+        visibleCompletions.remove(completionId)
+        primarySettled(key)
+    }
+
     /** A fast live completion can beat its submit acknowledgment. Keep a bounded tombstone. */
     @Synchronized
     fun primarySettled(key: ReplyAdmissionKey) {
@@ -87,6 +122,9 @@ internal class DetachedReplyAdmissions(
         _pending.value = _pending.value.filterNot { it.key == key }
         return true
     }
+
+    @Synchronized
+    fun isSettled(key: ReplyAdmissionKey): Boolean = key in settled
 
     @Synchronized
     fun alreadyAlerted(key: ReplyAdmissionKey): Boolean = settled[key] == true

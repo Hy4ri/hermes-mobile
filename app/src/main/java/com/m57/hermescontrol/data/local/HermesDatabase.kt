@@ -13,12 +13,18 @@ import net.zetetic.database.sqlcipher.driver.SQLCipherDriver
 import java.io.File
 
 @Database(
-    entities = [ChatMessageEntity::class],
-    version = 11,
+    entities = [
+        ChatMessageEntity::class,
+        NotificationDeliveryEntity::class,
+        NotificationCheckpointEntity::class,
+    ],
+    version = 12,
     exportSchema = true,
 )
 abstract class HermesDatabase : RoomDatabase() {
     abstract fun chatMessageDao(): ChatMessageDao
+
+    abstract fun notificationDeliveryDao(): NotificationDeliveryDao
 
     companion object {
         @Volatile
@@ -135,6 +141,39 @@ abstract class HermesDatabase : RoomDatabase() {
                 }
             }
 
+        val MIGRATION_11_12: Migration =
+            object : Migration(11, 12) {
+                override suspend fun migrate(connection: SQLiteConnection) {
+                    connection.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `notification_deliveries` (" +
+                            "`scope_key` TEXT NOT NULL, " +
+                            "`epoch` TEXT NOT NULL, " +
+                            "`source_key` TEXT NOT NULL, " +
+                            "`kind` TEXT NOT NULL, " +
+                            "`destination_key` TEXT NOT NULL, " +
+                            "`observed_at` INTEGER NOT NULL, " +
+                            "`state` TEXT NOT NULL, " +
+                            "PRIMARY KEY(`scope_key`, `epoch`, `source_key`)" +
+                            ")",
+                    )
+                    connection.execSQL(
+                        "CREATE INDEX IF NOT EXISTS " +
+                            "`index_notification_deliveries_scope_key_epoch_state_observed_at` " +
+                            "ON `notification_deliveries` (`scope_key`, `epoch`, `state`, `observed_at`)",
+                    )
+                    connection.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `notification_checkpoints` (" +
+                            "`scope_key` TEXT NOT NULL, " +
+                            "`epoch` TEXT NOT NULL, " +
+                            "`stream_key` TEXT NOT NULL, " +
+                            "`cursor` TEXT NOT NULL, " +
+                            "`updated_at` INTEGER NOT NULL, " +
+                            "PRIMARY KEY(`scope_key`, `epoch`, `stream_key`)" +
+                            ")",
+                    )
+                }
+            }
+
         suspend fun get(context: Context): HermesDatabase =
             withContext(Dispatchers.IO) {
                 instance?.let { return@withContext it }
@@ -178,6 +217,7 @@ abstract class HermesDatabase : RoomDatabase() {
                             MIGRATION_8_9,
                             MIGRATION_9_10,
                             MIGRATION_10_11,
+                            MIGRATION_11_12,
                         ).fallbackToDestructiveMigration(false)
                         .build()
                         .also { instance = it }

@@ -64,6 +64,20 @@ class DetachedReplyAdmissionsTest {
     }
 
     @Test
+    fun observedFrameDoesNotClearPendingUntilTheOwnerSeesIt() {
+        tracker.sent("rpc", a, key.sessionId)
+        ack()
+        tracker.recordLiveCompletion(key, "visible-turn")
+        assertTrue(tracker.hasPending(a))
+        tracker.markVisible(b, key.sessionId, "visible-turn")
+        assertTrue(tracker.hasPending(a))
+        tracker.markVisible(a, key.sessionId, "visible-turn")
+        assertFalse(tracker.hasPending(a))
+        tracker.restore(listOf(ReplyAdmission(key, clock + 1000)))
+        assertFalse(tracker.hasPending(a))
+    }
+
+    @Test
     fun detachedClaimSuppressesOnlyTheSameScopedAdmissionOnReturn() {
         tracker.sent("rpc", a, key.sessionId)
         ack()

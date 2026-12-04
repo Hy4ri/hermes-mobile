@@ -46,7 +46,9 @@ class BackgroundConnectionController(
                 appInForeground = ChatNotificationService.isAppInForeground(),
                 isDeparting = isDeparting,
                 keepConnectedOptIn = AuthManager.isKeepConnectedInBackground(),
-                pendingReply = HermesWsClient.pendingReply,
+                pendingReply =
+                    HermesWsClient.pendingReply ||
+                        DetachedReplyAdmissions.process.hasPending(AuthManager.currentDataScope()),
                 isEligibleForConnection = isEligible,
                 status = status,
                 isAutoReconnect = AuthManager.isAutoReconnect(),
@@ -86,8 +88,11 @@ class BackgroundConnectionController(
         requestServiceStop()
     }
 
-    fun onReplyCompleted(generation: Long) {
-        val snapshot = snapshotProvider(false).copy(pendingReply = false)
+    fun onReplyCompleted(
+        generation: Long,
+        anotherReplyPending: Boolean = false,
+    ) {
+        val snapshot = snapshotProvider(false).copy(pendingReply = anotherReplyPending)
         val decision = BackgroundConnectionPolicy.evaluate(snapshot)
 
         if (decision.shouldHoldService) {

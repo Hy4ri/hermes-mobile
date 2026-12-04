@@ -80,6 +80,10 @@ class PendingReplyStoreTest {
             epoch: String,
         ): Int = 0
 
+        override suspend fun purgeDeliveriesForEnrollment(epoch: String): Int = 0
+
+        override suspend fun purgeCheckpointsForEnrollment(epoch: String): Int = 0
+
         override suspend fun pruneAllTerminalDeliveriesBefore(
             terminalStates: List<String>,
             olderThanObservedAt: Long,

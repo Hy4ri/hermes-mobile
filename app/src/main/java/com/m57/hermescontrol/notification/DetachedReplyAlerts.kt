@@ -6,7 +6,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.config.ServerStoreState
 import com.m57.hermescontrol.data.local.AuthManager
@@ -142,7 +141,13 @@ private suspend fun persistPendingReplies(
                     continue
                 }
                 val epoch = AuthManager.notificationEnrollment(key.owner) ?: continue
-                if (store.upsert(key.owner, epoch, key.sessionId, key.admissionId, expiry)) persisted[key] = epoch
+                NotificationDeliveryCoordinator.process.recordIfCurrent(
+                    key.owner,
+                    epoch,
+                    { key.owner.inMemoryAuthGeneration == AuthManager.authGenerationFlow.value },
+                ) {
+                    if (store.upsert(key.owner, epoch, key.sessionId, key.admissionId, expiry)) persisted[key] = epoch
+                }
             }
         }
 
@@ -184,7 +189,7 @@ private suspend fun watchPendingReply(
             AuthManager.authGenerationFlow.value == key.owner.inMemoryAuthGeneration &&
             AuthManager.notificationEnrollment(key.owner) == enrollment &&
             (isSelected() || key.owner.activeProfileId == AuthManager.DEFAULT_PROFILE_ID) &&
-            NotificationManagerCompat.from(context).areNotificationsEnabled()
+            LiveNotificationPostingBoundary.isChannelEnabled(context, ChatNotificationService.CHAT_CHANNEL_ID)
 
     // Give a normal live frame and an already visible reply the first opportunity to settle it.
     delay(if (isSelected()) SELECTED_RECEIPT_GRACE_MS else 0L)
@@ -301,14 +306,19 @@ private fun postDetachedReply(
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(message))
             .setSubText(label)
+            .markNotificationEnrollment(enrollment)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
             .build()
-    manager.notify(owner.persistentKey(key.admissionId), DETACHED_REPLY_NOTIFICATION_ID, notification)
-    return true
+    return AndroidNotificationSink.post(
+        context,
+        owner.persistentKey("recovered:$enrollment:${replyCompletionSourceKey(key.sessionId, key.admissionId)}"),
+        DETACHED_REPLY_NOTIFICATION_ID,
+        notification,
+    )
 }
 
 private const val DETACHED_REPLY_NOTIFICATION_ID = 10_001

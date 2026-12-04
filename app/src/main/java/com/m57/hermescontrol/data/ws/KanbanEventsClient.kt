@@ -149,6 +149,7 @@ class KanbanEventsClient {
         since: Long? = null,
         onEvents: (KanbanEventsEnvelope) -> Unit,
         onStatus: (KanbanLiveStatus) -> Unit,
+        autoAdvanceCursor: Boolean = true,
     ) {
         val capturedEndpoint = runCatching { AuthManager.endpointForBuild() }.getOrNull()
         val capturedScope = AuthManager.currentDataScope()
@@ -175,7 +176,14 @@ class KanbanEventsClient {
         oldJob?.cancel()
         oldSocket?.cancel()
 
-        openSocket(scope, gen, board, onEvents, onStatus)
+        openSocket(scope, gen, board, onEvents, onStatus, autoAdvanceCursor)
+    }
+
+    /** Advance the reconnect cursor after durable downstream processing. */
+    fun acknowledgeCursor(ackedCursor: Long) {
+        synchronized(lock) {
+            cursor = maxOf(cursor ?: 0L, ackedCursor)
+        }
     }
 
     /** Close the stream and cancel any pending reconnect. */
@@ -242,6 +250,7 @@ class KanbanEventsClient {
         board: String,
         onEvents: (KanbanEventsEnvelope) -> Unit,
         onStatus: (KanbanLiveStatus) -> Unit,
+        autoAdvanceCursor: Boolean = true,
     ) {
         val endpoint: ServerEndpoint
         val queryCursor: Long?
@@ -328,12 +337,18 @@ class KanbanEventsClient {
                                     ) {
                                         return@synchronized false
                                     }
-                                    envelope.cursor?.let { newCursor ->
-                                        cursor = maxOf(cursor ?: 0L, newCursor)
+                                    if (autoAdvanceCursor) {
+                                        envelope.cursor?.let { newCursor ->
+                                            cursor = maxOf(cursor ?: 0L, newCursor)
+                                        }
                                     }
                                     envelope.events.isNotEmpty()
                                 }
-                            if (shouldDispatch) {
+                            if (shouldDispatch && !autoAdvanceCursor) {
+                                // Durable consumers enqueue into a bounded channel. Dispatch in the socket's frame
+                                // order rather than launching one coroutine per batch, which can reorder writes.
+                                if (isAttemptCurrent(gen, attempt, board, webSocket)) onEvents(envelope)
+                            } else if (shouldDispatch) {
                                 scope.launch {
                                     if (isAttemptCurrent(gen, attempt, board, webSocket)) {
                                         onEvents(envelope)
@@ -389,7 +404,7 @@ class KanbanEventsClient {
                                 return
                             }
                             if (shouldReconnect) {
-                                scheduleReconnect(scope, gen, board, onEvents, onStatus)
+                                scheduleReconnect(scope, gen, board, onEvents, onStatus, autoAdvanceCursor)
                             }
                         }
 
@@ -398,6 +413,7 @@ class KanbanEventsClient {
                             t: Throwable,
                             response: Response?,
                         ) {
+                            val authRejected = !autoAdvanceCursor && (response?.code == 401 || response?.code == 403)
                             val shouldReconnect: Boolean
                             synchronized(lock) {
                                 if (!isCurrentLocked(gen, board) ||
@@ -409,11 +425,16 @@ class KanbanEventsClient {
                                 if (this@KanbanEventsClient.webSocket === webSocket) {
                                     this@KanbanEventsClient.webSocket = null
                                 }
-                                shouldReconnect = true
+                                shouldReconnect = !authRejected
                             }
                             if (BuildConfig.DEBUG) Log.d(TAG, "Stream failure: ${t.javaClass.simpleName}")
+                            if (authRejected) {
+                                scope.launch {
+                                    if (isCurrent(gen, board)) onStatus(KanbanLiveStatus.AUTH_FAILED)
+                                }
+                            }
                             if (shouldReconnect) {
-                                scheduleReconnect(scope, gen, board, onEvents, onStatus)
+                                scheduleReconnect(scope, gen, board, onEvents, onStatus, autoAdvanceCursor)
                             }
                         }
                     },
@@ -438,6 +459,7 @@ class KanbanEventsClient {
         board: String,
         onEvents: (KanbanEventsEnvelope) -> Unit,
         onStatus: (KanbanLiveStatus) -> Unit,
+        autoAdvanceCursor: Boolean = true,
     ) {
         val delayTime: Long
         val oldJob: Job?
@@ -461,7 +483,7 @@ class KanbanEventsClient {
         val job =
             scope.launch {
                 delay(delayTime)
-                openSocket(scope, gen, board, onEvents, onStatus)
+                openSocket(scope, gen, board, onEvents, onStatus, autoAdvanceCursor)
             }
 
         var cancelNewJob = false

@@ -386,7 +386,7 @@
     <string name="settings_keep_connected_in_background_title">Stay connected in background</string>
     <string name="settings_keep_connected_in_background_desc">Keep Hermes connected while using other apps. Shows an ongoing notification and may use more battery.</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
-    <string name="settings_notify_session_completions_desc">Alert when a non-cron session finishes in the background, or when a reply you started on this phone finishes on a gateway you switched away from. Keeps Hermes connected in the background (ongoing notification, extra battery use).</string>
+    <string name="settings_notify_session_completions_desc">Alert when a non-cron session finishes in the background. Missed replies can recover on reconnect if the gateway supports receipts. Nothing arrives in real time after Android force-stops Hermes.</string>
     <string name="settings_notify_cron_completions_title">Notify when a cron job completes</string>
     <string name="settings_notify_cron_completions_desc">Alert for the latest observed run of each job. Runs between checks may be missed. Keeps Hermes connected in the background.</string>
     <string name="settings_notify_cron_across_connections_title">Include other gateways</string>
@@ -400,7 +400,7 @@
     <string name="settings_notification_kanban_needs_connection">Background Kanban alerts need Stay connected in background or another alert that keeps the connection open.</string>
     <string name="settings_notification_gateway_disconnected">Gateway disconnected. Alerts that require a live connection may not arrive until Hermes reconnects.</string>
     <string name="settings_notify_kanban_alerts_title">Kanban alerts</string>
-    <string name="settings_notify_kanban_alerts_desc">Show notifications when Kanban tasks finish or need attention</string>
+    <string name="settings_notify_kanban_alerts_desc">Alert when tasks finish or need attention on up to %1$d active boards. Catch-up needs a gateway that reports a board event cursor.</string>
     <string name="settings_item_restore_session">Restore Last Session</string>
     <string name="settings_desc_restore_session">Reopen the most recent chat session on startup</string>
     <string name="settings_sec_appearance">Appearance</string>

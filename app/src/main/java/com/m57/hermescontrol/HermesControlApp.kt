@@ -22,6 +22,7 @@ import com.m57.hermescontrol.data.remote.ServerTrust
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.SessionAttentionTracker
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
+import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
 import com.m57.hermescontrol.notification.TurnCorrelationTracker
 import com.m57.hermescontrol.notification.startCronBackgroundAlerts
 import com.m57.hermescontrol.notification.startDetachedReplyAlerts
@@ -64,6 +65,7 @@ class HermesControlApp :
         // Reply-notification turn boundaries survive process death (armed before
         // each mobile prompt, consumed by the matching completion).
         TurnCorrelationTracker.attach(this)
+        NotificationEnrollmentCleanup.start(this, appScope)
         startDetachedReplyAlerts(this, appScope)
         startCronBackgroundAlerts(this, appScope)
     }

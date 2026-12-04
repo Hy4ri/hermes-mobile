@@ -107,6 +107,18 @@ interface NotificationDeliveryDao {
         epoch: String,
     ): Int = purgeDeliveriesForEpoch(scopeKey, epoch) + purgeCheckpointsForEpoch(scopeKey, epoch)
 
+    @Query("DELETE FROM notification_deliveries WHERE epoch = :epoch")
+    suspend fun purgeDeliveriesForEnrollment(epoch: String): Int
+
+    @Query("DELETE FROM notification_checkpoints WHERE epoch = :epoch")
+    suspend fun purgeCheckpointsForEnrollment(epoch: String): Int
+
+    @Transaction
+    suspend fun purgeEnrollment(epoch: String) {
+        purgeDeliveriesForEnrollment(epoch)
+        purgeCheckpointsForEnrollment(epoch)
+    }
+
     @Query(
         "DELETE FROM notification_deliveries " +
             "WHERE scope_key = :scopeKey AND epoch = :epoch " +

@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.RemoteInput
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
@@ -234,6 +233,7 @@ class ChatNotificationService : Service() {
         /** The chat shows open requests itself, so retire their shade alerts on return. */
         internal fun retireRequestNotifications(context: Context) {
             RequestNoticeCoordinator.notices.clearOpen().forEach { RequestNotifications.cancel(context, it.key) }
+            RequestNoticeCoordinator.clearActions()
         }
 
         fun isAppInForeground(): Boolean = foregroundState.value
@@ -272,7 +272,7 @@ class ChatNotificationService : Service() {
                                 eventOwner == AuthManager.currentDataScope() &&
                                 socketGeneration == HermesWsClient.connectionGeneration
                         launch {
-                            delay(500)
+                            if (event !is WsEvent.ServerRequestCancelled) delay(500)
                             if (isCurrent()) {
                                 when (event) {
                                     is WsEvent.MessageComplete -> {
@@ -364,13 +364,7 @@ class ChatNotificationService : Service() {
                                                                     "reply",
                                                                     destination,
                                                                 ),
-                                                                isEligible = {
-                                                                    isCurrent() &&
-                                                                        NotificationManagerCompat
-                                                                            .from(
-                                                                                this@ChatNotificationService,
-                                                                            ).areNotificationsEnabled()
-                                                                },
+                                                                isEligible = ::isCurrent,
                                                                 post = publish,
                                                             )
                                                         result == DeliveryResult.POSTED ||
@@ -417,7 +411,7 @@ class ChatNotificationService : Service() {
                                                         null
                                                     }
                                                 if (!isCurrent()) return@launch
-                                                if (ref != null && !ref.isCron) {
+                                                if (ref != null && !ref.isCron && isCurrent()) {
                                                     // A failed turn must not read as success.
                                                     val failure =
                                                         replyFailureFromPayload(
@@ -435,7 +429,7 @@ class ChatNotificationService : Service() {
                                                         } else {
                                                             getString(R.string.notif_session_complete, snippet)
                                                         }
-                                                    showSessionCompleteNotification(ref, body, eventOwner)
+                                                    showSessionCompleteNotification(ref, body, eventOwner, ::isCurrent)
                                                 } else if (ref?.isCron == true) {
                                                     Log.d(
                                                         TAG,
@@ -464,18 +458,25 @@ class ChatNotificationService : Service() {
                                                 MALFORMED_APPROVAL_MESSAGE,
                                             )
                                         } else {
-                                            requestNoticeFor(event, correlationScopeId())?.let(::alertRequest)
+                                            requestNoticeFor(event, replyNotificationScopeId(eventOwner))?.let {
+                                                alertRequest(it, eventOwner, socketGeneration, ::isCurrent)
+                                            }
                                         }
                                     }
 
                                     is WsEvent.ServerRequestCancelled -> {
                                         RequestNoticeCoordinator.notices
-                                            .closeServerRequest(event.id)
-                                            ?.let { RequestNotifications.cancel(this@ChatNotificationService, it.key) }
+                                            .closeServerRequest(event.id, replyNotificationScopeId(eventOwner))
+                                            ?.let {
+                                                RequestNoticeCoordinator.revokeActionsForKey(it.key)
+                                                RequestNotifications.cancel(this@ChatNotificationService, it.key)
+                                            }
                                     }
 
                                     is WsEvent.ApprovalRequest -> {
-                                        requestNoticeFor(event, correlationScopeId())?.let(::alertRequest)
+                                        requestNoticeFor(event, replyNotificationScopeId(eventOwner))?.let {
+                                            alertRequest(it, eventOwner, socketGeneration, ::isCurrent)
+                                        }
                                     }
 
                                     // Legacy credential/clarify events (not wrapped in a server request).
@@ -515,9 +516,26 @@ class ChatNotificationService : Service() {
             }
     }
 
-    private fun alertRequest(notice: RequestNotice) {
-        if (RequestNoticeCoordinator.notices.register(notice, HermesWsClient.connectionGeneration)) {
-            RequestNotifications.post(this, notice)
+    private suspend fun alertRequest(
+        notice: RequestNotice,
+        owner: DataScope,
+        generation: Int,
+        isOwnerEligible: () -> Boolean,
+    ) {
+        val enrollment = AuthManager.notificationEnrollment(owner) ?: return
+        LiveNotificationPostingBoundary.withLock {
+            LiveNotificationPostingBoundary.postIfEligible(
+                context = this,
+                channelId = CHAT_CHANNEL_ID,
+                isOwnerEligible = { isOwnerEligible() && AuthManager.notificationEnrollment(owner) == enrollment },
+                canPost = { RequestNoticeCoordinator.notices.register(notice, generation) },
+                onEligiblePost = {
+                    RequestNoticeCoordinator.notices.postIfOpen(notice.key, generation) {
+                        if (!isOwnerEligible()) return@postIfOpen false
+                        RequestNotifications.post(this, notice, enrollment)
+                    }
+                },
+            )
         }
     }
 
@@ -555,6 +573,11 @@ class ChatNotificationService : Service() {
         serverMessageId: Int? = null,
         allowInlineReply: Boolean = true,
     ): Boolean {
+        if (AuthManager.currentDataScope() != notificationOwner ||
+            !LiveNotificationPostingBoundary.isChannelEnabled(this, CHAT_CHANNEL_ID)
+        ) {
+            return false
+        }
         val scopeId = replyNotificationScopeId(notificationOwner)
         val builder =
             NotificationCompat
@@ -564,6 +587,7 @@ class ChatNotificationService : Service() {
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .markNotificationEnrollment(AuthManager.notificationEnrollment(notificationOwner))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .setContentIntent(buildContentIntent(sessionId, scopeId))
@@ -680,22 +704,36 @@ class ChatNotificationService : Service() {
         ref: CompletedSessionRef,
         body: String,
         owner: DataScope,
+        isOwnerEligible: () -> Boolean,
     ) {
-        val scopeId = replyNotificationScopeId(owner)
-        val notification =
-            NotificationCompat
-                .Builder(this, CHAT_CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(ref.title ?: AgentDisplayName.current.value)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .setContentIntent(buildContentIntent(ref.storedId, scopeId))
-                .build()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        manager.notify(owner.inMemoryKey(ref.storedId), SESSION_COMPLETE_NOTIFICATION_ID, notification)
+        LiveNotificationPostingBoundary.postIfEligible(
+            context = this,
+            channelId = CHAT_CHANNEL_ID,
+            isOwnerEligible = isOwnerEligible,
+            onEligiblePost = {
+                val scopeId = replyNotificationScopeId(owner)
+                val enrollment = AuthManager.notificationEnrollment(owner)
+                val notification =
+                    NotificationCompat
+                        .Builder(this, CHAT_CHANNEL_ID)
+                        .setSmallIcon(R.drawable.ic_notification)
+                        .setContentTitle(ref.title ?: AgentDisplayName.current.value)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                        .setAutoCancel(true)
+                        .setContentIntent(buildContentIntent(ref.storedId, scopeId))
+                        .markNotificationEnrollment(enrollment)
+                        .build()
+                AndroidNotificationSink.post(
+                    this,
+                    owner.inMemoryKey(ref.storedId),
+                    SESSION_COMPLETE_NOTIFICATION_ID,
+                    notification,
+                )
+            },
+        )
     }
 
     private fun buildContentIntent(
@@ -807,6 +845,7 @@ class ChatNotificationService : Service() {
     override fun onDestroy() {
         if (activeServiceInstance === this) {
             activeServiceInstance = null
+            retireRequestNotifications(this)
         }
         lifecycle.onDestroyed(this)
         eventCollector?.cancel()

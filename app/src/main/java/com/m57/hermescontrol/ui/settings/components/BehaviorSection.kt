@@ -35,6 +35,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.notification.ChatNotificationService
+import com.m57.hermescontrol.notification.MAX_MONITORED_BOARDS
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -224,7 +225,7 @@ internal fun NotificationsSection(
         }
         SettingsSegmentedSwitchItem(
             title = kanbanAlertsLabel,
-            subtitle = stringResource(R.string.settings_notify_kanban_alerts_desc),
+            subtitle = stringResource(R.string.settings_notify_kanban_alerts_desc, MAX_MONITORED_BOARDS),
             checked = notifyKanbanAlerts,
             onCheckedChange = onNotifyKanbanAlertsChange,
             index = nextIndex,

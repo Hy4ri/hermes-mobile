@@ -96,7 +96,11 @@ internal class CronSnapshotDelivery(
                         cursor = prefix + CronSnapshotStateCodec.encode(reduction.state),
                         updatedAt = observedAt,
                     )
-                dao.recordEventsAndCheckpoint(pendingRows, checkpoint)
+                val recorded =
+                    coordinator.recordIfCurrent(owner, epoch, { revision() == currentRevision && isEligible() }) {
+                        dao.recordEventsAndCheckpoint(pendingRows, checkpoint)
+                    }
+                if (!recorded) return false
                 names
             }
 

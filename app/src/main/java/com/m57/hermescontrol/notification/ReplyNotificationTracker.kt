@@ -132,9 +132,12 @@ object ReplyNotificationTracker {
         generation: Long,
     ): Boolean {
         val key = targets.entries.firstOrNull { it.value.generation == generation }?.key ?: return false
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
-        manager.notify(key.tag, ChatNotificationService.PENDING_NOTIFICATION_ID, notification)
-        return true
+        return AndroidNotificationSink.post(
+            context,
+            key.tag,
+            ChatNotificationService.PENDING_NOTIFICATION_ID,
+            notification,
+        )
     }
 
     @Synchronized
@@ -144,16 +147,16 @@ object ReplyNotificationTracker {
         scopeId: String? = null,
         sessionId: String? = null,
     ): Boolean {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
-        if (scopeId != null && !sessionId.isNullOrBlank()) {
-            val key = Key(scopeId, sessionId)
-            nextGeneration()
-            targets.remove(key)
-            manager.notify(key.tag, ChatNotificationService.PENDING_NOTIFICATION_ID, notification)
-        } else {
-            manager.notify(ChatNotificationService.PENDING_NOTIFICATION_ID, notification)
-        }
-        return true
+        val tag =
+            if (scopeId != null && !sessionId.isNullOrBlank()) {
+                val key = Key(scopeId, sessionId)
+                nextGeneration()
+                targets.remove(key)
+                key.tag
+            } else {
+                null
+            }
+        return AndroidNotificationSink.post(context, tag, ChatNotificationService.PENDING_NOTIFICATION_ID, notification)
     }
 
     fun postRepliedNotification(

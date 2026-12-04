@@ -6,10 +6,12 @@ import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationDeliveryCoordinatorTest {
@@ -67,6 +69,17 @@ class NotificationDeliveryCoordinatorTest {
                 dispatcher.deliver(context, event, { true }) { error("must not post") },
             )
             assertEquals(null, state)
+        }
+
+    @Test
+    fun retiredEnrollmentCancelsCardsAndPurgesOnlyThatEnrollment() =
+        runBlocking {
+            coEvery { dao.purgeEnrollment("old") } returns Unit
+            var cardsCancelled = false
+            dispatcher.retireEnrollment(context, "old") { cardsCancelled = true }
+            assertTrue(cardsCancelled)
+            coVerify(exactly = 1) { dao.purgeEnrollment("old") }
+            coVerify(exactly = 0) { dao.purgeEnrollment("epoch") }
         }
 
     @Test

@@ -405,6 +405,22 @@ object HermesWsClient {
         result: JsonElement,
     ): Boolean = rpcChannel.respondToServerRequest(id, result)
 
+    internal fun respondToServerRequestOnSocket(
+        id: String,
+        result: JsonElement,
+        owner: DataScope,
+        generation: Int,
+    ): Boolean =
+        synchronized(outboundLock) {
+            if (AuthManager.currentDataScope() != owner ||
+                transport.currentGeneration != generation ||
+                !transport.scopeMatchesBoundSocket()
+            ) {
+                return@synchronized false
+            }
+            rpcChannel.respondToServerRequest(id, result)
+        }
+
     fun respondToServerRequestError(
         id: String,
         code: Int,

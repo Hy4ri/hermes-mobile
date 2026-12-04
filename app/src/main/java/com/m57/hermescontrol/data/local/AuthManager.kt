@@ -23,6 +23,7 @@ import com.m57.hermescontrol.data.remote.ServerHeaders
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
+import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
@@ -383,7 +384,14 @@ object AuthManager {
     fun getConnectionProfiles(): List<ConnectionProfile> = serverStore.getLatestState().connectionProfiles
 
     fun saveConnectionProfiles(profiles: List<ConnectionProfile>) {
+        val old = getConnectionProfiles()
         serverStore.update { it.copy(connectionProfiles = profiles) }
+        old.forEach { profile ->
+            val saved = profiles.firstOrNull { it.id == profile.id }
+            if (saved == null || profile.baseUrl?.trimEnd('/') != saved.baseUrl?.trimEnd('/')) {
+                retireNotificationOrigin(profile.id, saved?.baseUrl?.trimEnd('/'))
+            }
+        }
     }
 
     /**
@@ -506,12 +514,13 @@ object AuthManager {
                 val previous = prefs.getString(tokenKey, null)
                 val changed = !preserveNotificationEnrollment && !previous.isNullOrBlank() && previous != token
                 val edit = prefs.edit().putString(tokenKey, token)
+                val revokedEpoch = prefs.getString(epochKey, null).takeIf { changed || token.isNullOrBlank() }
                 if (token.isNullOrBlank()) {
                     edit.remove(epochKey).remove("${epochKey}_origin")
                 } else if (!preserveNotificationEnrollment && previous != token) {
                     edit.putString(epochKey, UUID.randomUUID().toString())
                 }
-                edit.apply()
+                persistEnrollmentChange(prefs, edit, revokedEpoch)
                 changed
             }
         if (replaced && getSelectedProfileId() == profileId) invalidateAuthGeneration()
@@ -735,6 +744,49 @@ object AuthManager {
     }
 
     private val notificationEnrollmentLock = Any()
+    private const val RETIRED_ENROLLMENTS = "retired_notification_enrollments"
+
+    private fun persistEnrollmentChange(
+        prefs: SharedPreferences,
+        edit: SharedPreferences.Editor,
+        retired: String?,
+    ) {
+        if (retired != null) {
+            edit.putStringSet(
+                RETIRED_ENROLLMENTS,
+                prefs.getStringSet(RETIRED_ENROLLMENTS, emptySet()).orEmpty() + retired,
+            )
+        }
+        edit.apply()
+        if (retired != null) NotificationEnrollmentCleanup.wake()
+    }
+
+    internal fun retiredNotificationEnrollments(): Set<String> =
+        synchronized(notificationEnrollmentLock) {
+            requirePrefs().getStringSet(RETIRED_ENROLLMENTS, emptySet()).orEmpty().toSet()
+        }
+
+    internal fun acknowledgeRetiredNotificationEnrollment(epoch: String) {
+        synchronized(notificationEnrollmentLock) {
+            val prefs = requirePrefs()
+            prefs.edit().putStringSet(RETIRED_ENROLLMENTS, retiredNotificationEnrollments() - epoch).apply()
+        }
+    }
+
+    private fun retireNotificationOrigin(
+        profileId: String,
+        nextOrigin: String?,
+    ) {
+        if (initializationState.value != InitializationState.Ready) return
+        synchronized(notificationEnrollmentLock) {
+            val prefs = requirePrefs()
+            val key = "notification_epoch_$profileId"
+            val epoch = prefs.getString(key, null) ?: return
+            val origin = prefs.getString("${key}_origin", null)
+            if (origin == null || origin == nextOrigin) return
+            persistEnrollmentChange(prefs, prefs.edit().remove(key).remove("${key}_origin"), epoch)
+        }
+    }
 
     /**
      * An enrollment is local and is never a substitute for gateway authorization.
@@ -759,13 +811,11 @@ object AuthManager {
             val existing = prefs.getString(key, null)
             if (existing != null && prefs.getString(endpointKey, null) == endpoint) return@synchronized existing
             UUID.randomUUID().toString().also {
-                prefs
-                    .edit()
-                    .putString(
-                        key,
-                        it,
-                    ).putString(endpointKey, endpoint)
-                    .apply()
+                persistEnrollmentChange(
+                    prefs,
+                    prefs.edit().putString(key, it).putString(endpointKey, endpoint),
+                    existing,
+                )
             }
         }
 
@@ -837,6 +887,7 @@ object AuthManager {
                 connectionProfiles = profiles,
             )
         }
+        retireNotificationOrigin(selectedId, normalized.trimEnd('/'))
     }
 
     /** Convenience accessors for the resolved host/port (WebSocket + chat). */

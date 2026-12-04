@@ -155,7 +155,7 @@ internal class PendingRequestNotices(
 
     private val open = LinkedHashMap<String, Entry>()
     private val closed = LinkedHashSet<String>()
-    private val closedServerIds = LinkedHashSet<String>()
+    private val closedServerIds = LinkedHashSet<Pair<String?, String>>()
 
     /** Returns true when the notice is new and should alert. */
     @Synchronized
@@ -170,13 +170,26 @@ internal class PendingRequestNotices(
             existing.generation = connectionGeneration
             return false
         }
-        if (key in closed || notice.serverRequestId in closedServerIds) return false
+        if (key in closed || notice.serverRequestId?.let { id ->
+                (notice.scopeId to id) in closedServerIds || (null to id) in closedServerIds
+            } == true
+        ) {
+            return false
+        }
         open[key] = Entry(notice, connectionGeneration)
         return true
     }
 
     @Synchronized
     fun find(key: String): Pair<RequestNotice, Int>? = open[key]?.let { it.notice to it.generation }
+
+    /** Order the actual post against close/withdraw, so a cancelled card cannot be recreated. */
+    @Synchronized
+    fun postIfOpen(
+        key: String,
+        generation: Int,
+        post: () -> Boolean,
+    ): Boolean = open[key]?.generation == generation && post()
 
     /** Mark a request finished (answered or cancelled). Returns its notice if it was open. */
     @Synchronized
@@ -189,12 +202,20 @@ internal class PendingRequestNotices(
 
     /** Close the open modern request with this JSON-RPC id (cancel frame). */
     @Synchronized
-    fun closeServerRequest(serverRequestId: String): RequestNotice? {
+    fun closeServerRequest(
+        serverRequestId: String,
+        scopeId: String? = null,
+    ): RequestNotice? {
         // Remember the id even when no notice exists yet, so a cancel that beats
         // the delayed alert still suppresses it.
-        closedServerIds.add(serverRequestId)
+        closedServerIds.add(scopeId to serverRequestId)
         while (closedServerIds.size > maxClosed) closedServerIds.remove(closedServerIds.first())
-        val key = open.entries.firstOrNull { it.value.notice.serverRequestId == serverRequestId }?.key
+        val key =
+            open.entries
+                .firstOrNull {
+                    val notice = it.value.notice
+                    notice.serverRequestId == serverRequestId && (scopeId == null || scopeId == notice.scopeId)
+                }?.key
         return key?.let { close(it) }
     }
 

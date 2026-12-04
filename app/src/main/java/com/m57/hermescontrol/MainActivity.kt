@@ -495,10 +495,21 @@ class MainActivity : ComponentActivity() {
             ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION -> {
                 val board = intent.getStringExtra(EXTRA_KANBAN_BOARD)
                 val taskId = intent.getStringExtra(EXTRA_KANBAN_TASK)
+                val scope = intent.getStringExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
+                intent.action = null
                 intent.removeExtra(EXTRA_KANBAN_BOARD)
                 intent.removeExtra(EXTRA_KANBAN_TASK)
-                if (board != null && taskId != null) {
-                    NavigationController.openKanbanTaskFromNotification(board, taskId)
+                intent.removeExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
+                if (!scope.isNullOrBlank() && !board.isNullOrBlank() && !taskId.isNullOrBlank()) {
+                    lifecycleScope.launch {
+                        AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+                        if (scope == replyNotificationScopeId() &&
+                            com.m57.hermescontrol.profilelock.ProfileLock
+                                .allows(KanbanScreen)
+                        ) {
+                            NavigationController.openKanbanTaskFromNotification(board, taskId)
+                        }
+                    }
                 }
             }
         }

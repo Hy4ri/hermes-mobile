@@ -107,6 +107,30 @@ internal class NotificationDeliveryCoordinator(
             }
         }
 
+    /** Order a checkpoint transaction against sign-in retirement, without doing network work under the lock. */
+    suspend fun recordIfCurrent(
+        owner: DataScope,
+        epoch: String,
+        isEligible: () -> Boolean,
+        record: suspend () -> Unit,
+    ): Boolean =
+        dispatch.withLock {
+            if (enrollment(owner) != epoch || !isEligible()) return@withLock false
+            record()
+            true
+        }
+
+    internal suspend fun retireEnrollment(
+        context: Context,
+        epoch: String,
+        cancelCards: () -> Unit,
+    ) {
+        dispatch.withLock {
+            cancelCards()
+            store(context).purgeEnrollment(epoch)
+        }
+    }
+
     companion object {
         val process =
             NotificationDeliveryCoordinator(

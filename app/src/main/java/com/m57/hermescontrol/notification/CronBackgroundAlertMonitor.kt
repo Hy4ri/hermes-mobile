@@ -1,11 +1,9 @@
 package com.m57.hermescontrol.notification
 
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import com.m57.hermescontrol.CronJobsScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
@@ -185,8 +183,13 @@ internal fun postCronAlert(
     alert: CronRunAlert,
     gatewayLabel: String? = null,
 ): Boolean {
-    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    if (!LiveNotificationPostingBoundary.isChannelEnabled(
+            context,
+            ChatNotificationService.CHAT_CHANNEL_ID,
+        )
+    ) {
+        return false
+    }
     val enrollment = AuthManager.notificationEnrollment(owner) ?: return false
     val openCron =
         CronGatewayTarget(
@@ -217,15 +220,16 @@ internal fun postCronAlert(
             ).setContentText(body)
             .setSubText(gatewayLabel?.lineSequence()?.firstOrNull()?.take(80))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .markNotificationEnrollment(enrollment)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setSilent(alert.lastRunAt.isBefore(Instant.now().minusSeconds(300)))
             .setContentIntent(openIntent)
             .build()
-    manager.notify(
+    return AndroidNotificationSink.post(
+        context,
         owner.persistentKey("cron:$enrollment:${alert.jobId.length}:${alert.jobId}:${alert.lastRunAt}"),
         0,
         notification,
     )
-    return true
 }

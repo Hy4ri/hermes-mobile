@@ -11,7 +11,9 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.presets.DefaultTheme
 import kotlinx.serialization.Serializable
 
@@ -61,6 +63,7 @@ fun HermesControlTheme(
     useDynamicColors: Boolean = false,
     themePreset: ThemePreset = ThemePreset.DEFAULT,
     chatFontScale: Float = LocalChatFontScale.current,
+    customAccentRgb: Int? = null,
     content: @Composable () -> Unit,
 ) {
     val darkTheme =
@@ -73,6 +76,7 @@ fun HermesControlTheme(
     val context = LocalContext.current
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val accent = activeCustomAccent(customAccentRgb, LocalSupporterPackEntitled.current, dynamicAvailable)
     val colorScheme =
         if (dynamicAvailable) {
             if (darkTheme) {
@@ -80,6 +84,8 @@ fun HermesControlTheme(
             } else {
                 dynamicLightColorScheme(context)
             }
+        } else if (accent != null) {
+            remember(themePreset, darkTheme, accent) { customAccentScheme(themePreset, darkTheme, accent) }
         } else {
             resolveColorScheme(themePreset, darkTheme)
         }

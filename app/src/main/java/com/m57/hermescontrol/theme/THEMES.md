@@ -167,6 +167,18 @@ Dynamic (Material You) color on API 31+ can optionally override the preset schem
 active preset via `LocalHermesStatusColors`. The preset selector stays enabled
 and explains that it controls status colors while Material You supplies app colors.
 
+### Supporter custom accent
+
+One optional opaque RGB seed is saved on-device. It recolors the selected preset's primary,
+container, inverse and fixed roles, using that preset's surfaces and keeping status colors intact.
+The same resolver produces the two Appearance previews and the app scheme. Five fixed swatches
+and a custom hue/saturation/brightness picker (with hex entry) change only the draft. Apply saves
+the seed; Reset removes it without changing the preset or mode. Material You suspends the custom accent
+where available. The preference is never proof of ownership: the app theme and editor both require
+`LocalSupporterPackEntitled`, which defaults to false. When #1052 lands, collect its shared verified
+entitlement in `MainActivity` and provide it above `HermesControlTheme`, so both theme resolution
+and Settings see the same value. No debug override is exposed in the app.
+
 ## Adding a new theme
 
 1. **Create** `presets/<Name>Scheme.kt` as a template fill (see above) —

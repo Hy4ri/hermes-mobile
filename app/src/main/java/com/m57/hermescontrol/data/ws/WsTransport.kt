@@ -253,7 +253,7 @@ internal class WsTransport(
                 }.getOrNull()
             synchronized(outboundLock) {
                 if (isCurrentGeneration(generation) && token != null) {
-                    runCatching { AuthManager.setToken(token) }
+                    runCatching { AuthManager.setRefreshedSocketToken(token) }
                 }
             }
             return true
@@ -263,7 +263,7 @@ internal class WsTransport(
         if (!ticketResult.ticket.isNullOrBlank()) {
             synchronized(outboundLock) {
                 if (!isCurrentGeneration(generation)) return false
-                AuthManager.setToken(ticketResult.ticket)
+                AuthManager.setRefreshedSocketToken(ticketResult.ticket)
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "WS ticket refreshed")
             return true

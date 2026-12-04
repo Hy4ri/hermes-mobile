@@ -935,7 +935,7 @@ class HermesWsClientTest {
             assertFalse(replacementConnect.isAlive)
             assertEquals(currentGeneration, HermesWsClient.connectionGenerationForTest.get())
             assertEquals(ConnectionStatus.CONNECTED, HermesWsClient.connectionStatus.value)
-            verify(exactly = 0) { AuthManager.setToken("stale-token") }
+            verify(exactly = 0) { AuthManager.setRefreshedSocketToken("stale-token") }
         }
 
     @Test
@@ -1492,7 +1492,7 @@ class HermesWsClientTest {
         every { AuthManager.getSessionCookie() } returns null
         // setToken is exercised by the ticket refresh; stub it (AuthManager is
         // a mocked object, so unstubbed calls throw).
-        every { AuthManager.setToken(any()) } returns Unit
+        every { AuthManager.setRefreshedSocketToken(any()) } returns Unit
 
         // Separate server for the ticket endpoint so its queue can't interleave
         // with the WebSocket upgrade on the main mockWebServer.
@@ -1615,7 +1615,7 @@ class HermesWsClientTest {
                     com.m57.hermescontrol.data.config
                         .ServerStoreState(wsAuthParam = "ticket")
             }
-        every { AuthManager.setToken(any()) } returns Unit
+        every { AuthManager.setRefreshedSocketToken(any()) } returns Unit
 
         val ticketServer = MockWebServer()
         ticketServer.start()
@@ -1639,7 +1639,7 @@ class HermesWsClientTest {
 
         HermesWsClient.connect()
 
-        io.mockk.verify(timeout = 5000) { AuthManager.setToken(wireTicket) }
+        io.mockk.verify(timeout = 5000) { AuthManager.setRefreshedSocketToken(wireTicket) }
         ticketServer.shutdown()
     }
 

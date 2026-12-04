@@ -35,9 +35,20 @@ class FullBleedTurnsTest {
                     .copy(toolName = "terminal", isHistoricalCache = true),
             )
         assertEquals(AgentStatus.Typing, deriveAgentStatus(true, StreamingState(), messages))
-        assertEquals(
-            AgentStatus.Tool("terminal"),
+        // Live visible tool row already displays its own spinner; no duplicate tail status.
+        assertNull(
             deriveAgentStatus(true, StreamingState(), messages.map { it.copy(isHistoricalCache = false) }),
+        )
+        // Live hidden tool has no row, so it claims the tail status.
+        val hiddenLive =
+            listOf(
+                msg("user", MessageRole.USER),
+                msg("hidden-tool", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING)
+                    .copy(toolName = "react_to_message", isHistoricalCache = false),
+            )
+        assertEquals(
+            AgentStatus.Tool("react_to_message"),
+            deriveAgentStatus(true, StreamingState(), hiddenLive),
         )
     }
 
@@ -317,12 +328,31 @@ class FullBleedTurnsTest {
     }
 
     @Test
-    fun `reasoning takes precedence over generic typing`() {
+    fun `reasoning without visible card shows thinking status`() {
         assertEquals(
             AgentStatus.Thinking,
             deriveAgentStatus(
                 isAgentTyping = true,
                 streamingState = StreamingState(isReasoning = true),
+                messages = emptyList(),
+            ),
+        )
+    }
+
+    @Test
+    fun `reasoning with visible reasoning card does not duplicate thinking status`() {
+        val streaming =
+            msg("s1", MessageRole.ASSISTANT, content = "", isStreaming = true)
+                .copy(reasoningText = "Analyzing the request...")
+        assertNull(
+            deriveAgentStatus(
+                isAgentTyping = true,
+                streamingState =
+                    StreamingState(
+                        streamingMessage = streaming,
+                        isReasoning = true,
+                        reasoningText = "Analyzing the request...",
+                    ),
                 messages = emptyList(),
             ),
         )
@@ -360,7 +390,7 @@ class FullBleedTurnsTest {
     }
 
     @Test
-    fun `current turn running tool is detected`() {
+    fun `visible running tool in current turn does not duplicate tail status`() {
         val messages =
             listOf(
                 msg("old-user", MessageRole.USER),
@@ -369,8 +399,7 @@ class FullBleedTurnsTest {
                 msg("new-user", MessageRole.USER),
                 msg("current-tool", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING).copy(toolName = "web_search"),
             )
-        assertEquals(
-            AgentStatus.Tool("web_search"),
+        assertNull(
             deriveAgentStatus(
                 isAgentTyping = true,
                 streamingState = StreamingState(),
@@ -380,16 +409,15 @@ class FullBleedTurnsTest {
     }
 
     @Test
-    fun `latest current turn running tool wins`() {
+    fun `hidden running tool in current turn surfaces tail tool status`() {
         val messages =
             listOf(
                 msg("new-user", MessageRole.USER),
-                msg("done-tool", MessageRole.TOOL, toolStatus = ToolStatus.COMPLETED).copy(toolName = "terminal"),
-                msg("first-running", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING).copy(toolName = "read_file"),
-                msg("latest-running", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING).copy(toolName = "web_search"),
+                msg("hidden-tool", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING)
+                    .copy(toolName = "react_to_message"),
             )
         assertEquals(
-            AgentStatus.Tool("web_search"),
+            AgentStatus.Tool("react_to_message"),
             deriveAgentStatus(
                 isAgentTyping = true,
                 streamingState = StreamingState(),
@@ -430,8 +458,7 @@ class FullBleedTurnsTest {
                 marker,
                 msg("current-tool", MessageRole.TOOL, toolStatus = ToolStatus.RUNNING).copy(toolName = "web_search"),
             )
-        assertEquals(
-            AgentStatus.Tool("web_search"),
+        assertNull(
             deriveAgentStatus(
                 isAgentTyping = true,
                 streamingState = StreamingState(),

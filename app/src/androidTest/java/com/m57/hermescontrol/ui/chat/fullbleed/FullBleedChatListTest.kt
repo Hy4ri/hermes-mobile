@@ -370,7 +370,7 @@ class FullBleedChatListTest {
     }
 
     @Test
-    fun reasoningStreaming_showsThinkingStatus_andKeepsReasoningCard() {
+    fun reasoningStreaming_showsReasoningCard_withoutDuplicateThinkingStatus() {
         val streaming =
             msg(
                 "s1",
@@ -389,13 +389,13 @@ class FullBleedChatListTest {
                 ),
             isAgentTyping = true,
         )
-        composeTestRule.onNodeWithTag("agent_status_thinking").assertIsDisplayed()
         composeTestRule.onNodeWithTag("reasoning_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("agent_status_thinking").assertDoesNotExist()
         composeTestRule.onNodeWithTag("typing_indicator").assertDoesNotExist()
     }
 
     @Test
-    fun runningTool_showsToolStatus_insteadOfTypingDots() {
+    fun runningVisibleTool_doesNotDuplicateWithTailStatus() {
         render(
             messages =
                 listOf(
@@ -404,8 +404,8 @@ class FullBleedChatListTest {
                 ),
             isAgentTyping = true,
         )
-        composeTestRule.onNodeWithTag("agent_status_tool").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Searching…").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fullbleed_tool_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("agent_status_tool").assertDoesNotExist()
         composeTestRule.onNodeWithTag("typing_indicator").assertDoesNotExist()
     }
 }

@@ -1,6 +1,11 @@
 package com.m57.hermescontrol.ui.chat.fullbleed
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -96,7 +101,7 @@ internal fun FullBleedAgentMessage(
         if (showReasoning && message.reasoningText.isNotBlank()) {
             ReasoningCard(
                 reasoningText = message.reasoningText,
-                isStreaming = message.isStreaming,
+                isStreaming = message.isStreaming && message.content.isBlank(),
                 searchQuery = reasoningSearchQuery,
                 isCurrentMatch = isCurrentReasoningMatch,
                 searchOffset = reasoningSearchOffset,
@@ -151,7 +156,16 @@ internal fun FullBleedAgentMessage(
             MessageReactionChips(message.reactions, Modifier.padding(top = 2.dp))
         }
 
-        if (!message.isStreaming && message.content.isNotBlank()) {
+        AnimatedVisibility(
+            visible = !message.isStreaming && message.content.isNotBlank(),
+            enter =
+                fadeIn(animationSpec = tween(durationMillis = 180)) +
+                    expandVertically(
+                        animationSpec = tween(durationMillis = 180),
+                        expandFrom = Alignment.Top,
+                    ),
+            exit = fadeOut(animationSpec = tween(durationMillis = 120)),
+        ) {
             val showTokenStat =
                 messageStatsEnabled && showAssistantMessageTokens &&
                     message.tokenCount != null && message.tokenCount > 0

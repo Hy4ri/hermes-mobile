@@ -393,6 +393,9 @@ fun FullBleedChatList(
                                         .firstOrNull { it.message.reasoningText.isNotBlank() }
                                 if (turnReasoning != null) {
                                     val reasoning = turnReasoning.message
+                                    val isReasoningLive =
+                                        reasoning.isStreaming &&
+                                            (streamingState.isReasoning || reasoning.content.isBlank())
                                     item(
                                         key = "reasoning-${reasoning.id}",
                                         contentType = FullBleedContentType.REASONING,
@@ -402,7 +405,7 @@ fun FullBleedChatList(
                                         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) {
                                             ReasoningCard(
                                                 reasoningText = reasoning.reasoningText,
-                                                isStreaming = reasoning.isStreaming,
+                                                isStreaming = isReasoningLive,
                                                 searchQuery =
                                                     if (reasoning.id in
                                                         searchState.matchedIds
@@ -430,6 +433,9 @@ fun FullBleedChatList(
                                             val hoistedReasoning =
                                                 turnReasoning != null &&
                                                     proseMessage.id == turnReasoning.message.id
+                                            val isProseReasoningLive =
+                                                proseMessage.isStreaming &&
+                                                    (streamingState.isReasoning || proseMessage.content.isBlank())
                                             if (!proseMessage.hasVisibleAgentContent() && !hoistedReasoning &&
                                                 proseMessage.reasoningText.isNotBlank()
                                             ) {
@@ -437,27 +443,35 @@ fun FullBleedChatList(
                                                     key = "reasoning-${proseMessage.id}",
                                                     contentType = FullBleedContentType.REASONING,
                                                 ) {
-                                                    ReasoningCard(
-                                                        reasoningText = proseMessage.reasoningText,
-                                                        isStreaming = proseMessage.isStreaming,
-                                                        modifier = Modifier.padding(horizontal = 16.dp),
-                                                        searchQuery =
-                                                            if (proseMessage.id in searchState.matchedIds) {
-                                                                searchState.query
-                                                            } else {
-                                                                ""
-                                                            },
-                                                        isCurrentMatch =
-                                                            searchState.currentMatchId == proseMessage.id &&
-                                                                searchState.matchTargets.getOrNull(
+                                                    Column(
+                                                        modifier =
+                                                            Modifier.padding(
+                                                                start = 16.dp,
+                                                                end = 16.dp,
+                                                                bottom = 6.dp,
+                                                            ),
+                                                    ) {
+                                                        ReasoningCard(
+                                                            reasoningText = proseMessage.reasoningText,
+                                                            isStreaming = isProseReasoningLive,
+                                                            searchQuery =
+                                                                if (proseMessage.id in searchState.matchedIds) {
+                                                                    searchState.query
+                                                                } else {
+                                                                    ""
+                                                                },
+                                                            isCurrentMatch =
+                                                                searchState.currentMatchId == proseMessage.id &&
+                                                                    searchState.matchTargets.getOrNull(
+                                                                        searchState.currentIndex,
+                                                                    ) ==
+                                                                    SearchTarget.REASONING,
+                                                            searchOffset =
+                                                                searchState.matchOffsets.getOrElse(
                                                                     searchState.currentIndex,
-                                                                ) ==
-                                                                SearchTarget.REASONING,
-                                                        searchOffset =
-                                                            searchState.matchOffsets.getOrElse(
-                                                                searchState.currentIndex,
-                                                            ) { 0 },
-                                                    )
+                                                                ) { 0 },
+                                                        )
+                                                    }
                                                 }
                                             }
                                             if (proseMessage.hasVisibleAgentContent()) {

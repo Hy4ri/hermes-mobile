@@ -4,6 +4,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.NotificationCheckpointEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
+import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -91,6 +92,7 @@ class PendingReplyStore(
         epoch: String,
         sessionId: String,
         admissionId: String,
+        terminal: Boolean = false,
     ): Boolean {
         val scopeKey = owner.persistentKey(NOTIFICATION_SCOPE_LOCAL_KEY)
         return lockFor(scopeKey).withLock {
@@ -100,7 +102,25 @@ class PendingReplyStore(
             val filtered = existing.filterNot { it.sessionId == sessionId && it.admissionId == admissionId }
             if (filtered.size == existing.size) return@withLock false
             if (!isEpochValid(owner, epoch)) return@withLock false
-            writeEntries(scopeKey, epoch, filtered, now)
+            val checkpoint = makeCheckpoint(scopeKey, epoch, filtered, now)
+            if (terminal) {
+                val observation =
+                    NotificationEvent(
+                        owner,
+                        epoch,
+                        replyCompletionSourceKey(sessionId, admissionId),
+                        "reply",
+                        sessionId,
+                        now,
+                    )
+                // If live/detached already posted this turn, insert-or-ignore preserves that outcome.
+                dao.recordEventAndCheckpoint(
+                    observation.toLedgerRow().copy(state = NotificationDeliveryState.SUPPRESSED),
+                    checkpoint,
+                )
+            } else {
+                dao.upsertCheckpoint(checkpoint)
+            }
             true
         }
     }
@@ -131,17 +151,14 @@ class PendingReplyStore(
         epoch: String,
         entries: List<PendingReplyEntry>,
         nowMs: Long,
-    ) {
-        dao.upsertCheckpoint(
-            NotificationCheckpointEntity(
-                scopeKey = scopeKey,
-                epoch = epoch,
-                streamKey = STREAM_KEY,
-                cursor = json.encodeToString(entries),
-                updatedAt = nowMs,
-            ),
-        )
-    }
+    ) = dao.upsertCheckpoint(makeCheckpoint(scopeKey, epoch, entries, nowMs))
+
+    private fun makeCheckpoint(
+        scopeKey: String,
+        epoch: String,
+        entries: List<PendingReplyEntry>,
+        nowMs: Long,
+    ) = NotificationCheckpointEntity(scopeKey, epoch, STREAM_KEY, json.encodeToString(entries), nowMs)
 
     companion object {
         const val STREAM_KEY = "pending_replies"

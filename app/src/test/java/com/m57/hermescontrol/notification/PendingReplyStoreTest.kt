@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.NotificationCheckpointEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
+import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -27,6 +28,18 @@ class PendingReplyStoreTest {
         )
 
         private val checkpoints = ConcurrentHashMap<CheckpointKey, NotificationCheckpointEntity>()
+
+        var settledThroughTransaction: List<NotificationDeliveryEntity> = emptyList()
+            private set
+
+        override suspend fun recordEventsAndCheckpoint(
+            events: List<NotificationDeliveryEntity>,
+            checkpoint: NotificationCheckpointEntity,
+        ): List<Long> {
+            settledThroughTransaction = events
+            upsertCheckpoint(checkpoint)
+            return events.map { 1L }
+        }
 
         override suspend fun insertIgnore(event: NotificationDeliveryEntity): Long = 0L
 
@@ -155,6 +168,20 @@ class PendingReplyStoreTest {
             assertEquals(listOf(PendingReplyEntry("s2", "a2", 25_000L)), loaded)
             assertTrue(storeAfterRestart.remove(ownerA, "epoch-1", "s2", "a2"))
             assertTrue(storeAfterRestart.load(ownerA, "epoch-1").isEmpty())
+        }
+
+    @Test
+    fun terminalObservationAndAdmissionRemovalUseTheSameTransaction() =
+        runBlocking {
+            val dao = FakeNotificationDeliveryDao()
+            val store = PendingReplyStore(dao, clock = { 1_000L }, epochProvider = { "epoch-1" })
+            assertTrue(store.upsert(ownerA, "epoch-1", "chat", "turn"))
+            assertTrue(store.remove(ownerA, "epoch-1", "chat", "turn", terminal = true))
+            assertTrue(store.load(ownerA, "epoch-1").isEmpty())
+            val row = dao.settledThroughTransaction.single()
+            assertEquals(replyCompletionSourceKey("chat", "turn"), row.sourceKey)
+            assertEquals(NotificationDeliveryState.SUPPRESSED, row.state)
+            assertEquals("epoch-1", row.epoch)
         }
 
     @Test

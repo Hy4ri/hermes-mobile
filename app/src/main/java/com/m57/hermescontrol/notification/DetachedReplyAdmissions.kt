@@ -124,6 +124,9 @@ internal class DetachedReplyAdmissions(
     }
 
     @Synchronized
+    fun isSettled(key: ReplyAdmissionKey): Boolean = key in settled
+
+    @Synchronized
     fun alreadyAlerted(key: ReplyAdmissionKey): Boolean = settled[key] == true
 
     @Synchronized

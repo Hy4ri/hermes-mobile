@@ -131,8 +131,17 @@ private suspend fun persistPendingReplies(
             val pending = admissions.pending.value
             val currentKeys = pending.mapTo(mutableSetOf()) { it.key }
             for (removed in persisted.keys.toList() - currentKeys) {
-                val epoch = persisted.remove(removed) ?: continue
-                store.remove(removed.owner, epoch, removed.sessionId, removed.admissionId)
+                val epoch = persisted[removed] ?: continue
+                NotificationDeliveryCoordinator.process.recordIfCurrent(removed.owner, epoch, { true }) {
+                    store.remove(
+                        removed.owner,
+                        epoch,
+                        removed.sessionId,
+                        removed.admissionId,
+                        admissions.isSettled(removed),
+                    )
+                }
+                persisted.remove(removed)
             }
             for ((key, expiry) in pending) {
                 if (key in persisted ||

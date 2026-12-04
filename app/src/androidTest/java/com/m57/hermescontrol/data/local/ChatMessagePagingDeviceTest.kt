@@ -68,6 +68,7 @@ class ChatMessagePagingDeviceTest {
                     HermesDatabase.MIGRATION_8_9,
                     HermesDatabase.MIGRATION_9_10,
                     HermesDatabase.MIGRATION_10_11,
+                    HermesDatabase.MIGRATION_11_12,
                 ).build()
         repository = ChatPersistenceRepository(database.chatMessageDao())
     }

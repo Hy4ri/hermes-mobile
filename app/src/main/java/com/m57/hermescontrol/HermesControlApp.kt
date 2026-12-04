@@ -27,12 +27,11 @@ import com.m57.hermescontrol.notification.startDetachedReplyAlerts
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.SHARE_INBOX_DIRECTORY
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
-import com.m57.hermescontrol.ui.analytics.AnalyticsPreloader
 import com.m57.hermescontrol.ui.chat.cleanStalePastedImages
+import com.m57.hermescontrol.widget.AnalyticsWidgetLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class HermesControlApp :
@@ -57,6 +56,7 @@ class HermesControlApp :
         AgentDisplayName.init(this)
         ComposerDraftStore.get(this)
         LauncherShortcuts.initialize(this, appScope)
+        AnalyticsWidgetLifecycle.initialize(this, appScope)
         NetworkMonitor.init(this)
         SessionListCacheStore.init(this)
         // Issue #1642: "finished, not opened yet" marks for History.
@@ -66,13 +66,6 @@ class HermesControlApp :
         // each mobile prompt, consumed by the matching completion).
         TurnCorrelationTracker.attach(this)
         startDetachedReplyAlerts(this, appScope)
-        appScope.launch {
-            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-            // Issue #537 follow-up (A): preload analytics in the background after launch
-            // so the tab renders instantly when opened (the usage endpoint is slow on a
-            // cold backend). Fire-and-forget; never blocks UI startup.
-            AnalyticsPreloader.preload(this@HermesControlApp)
-        }
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

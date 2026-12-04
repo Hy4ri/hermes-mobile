@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.remote
 
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AchievementsResponse
 import com.m57.hermescontrol.data.model.ActionResponse
 import com.m57.hermescontrol.data.model.ActionStatusResponse
@@ -7,6 +8,7 @@ import com.m57.hermescontrol.data.model.ActiveProfileResponse
 import com.m57.hermescontrol.data.model.AddMcpServerRequest
 import com.m57.hermescontrol.data.model.AgentPluginInstallBody
 import com.m57.hermescontrol.data.model.AnalyticsResponse
+import com.m57.hermescontrol.data.model.AnalyticsTotals
 import com.m57.hermescontrol.data.model.AudioTranscriptionRequest
 import com.m57.hermescontrol.data.model.AudioTranscriptionResponse
 import com.m57.hermescontrol.data.model.AuxiliaryModelsResponse
@@ -182,6 +184,7 @@ import retrofit2.http.Part
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Streaming
+import retrofit2.http.Tag
 
 interface HermesApiService : KanbanApiService {
     @GET("api/skills/content")
@@ -353,12 +356,20 @@ interface HermesApiService : KanbanApiService {
     suspend fun getAnalytics(
         @Query("days") days: Int,
         @Query("profile") profile: String? = null,
+        @Tag scope: DataScope? = null,
     ): Response<AnalyticsResponse>
+
+    @GET("api/analytics/usage/lifetime")
+    suspend fun getLifetimeAnalytics(
+        @Query("profile") profile: String? = null,
+        @Tag scope: DataScope? = null,
+    ): Response<AnalyticsTotals>
 
     @GET("api/analytics/models")
     suspend fun getModelsAnalytics(
         @Query("days") days: Int,
         @Query("profile") profile: String? = null,
+        @Tag scope: DataScope? = null,
     ): Response<ModelsAnalyticsResponse>
 
     @GET("api/skills")

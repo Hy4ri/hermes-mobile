@@ -1,0 +1,22 @@
+<resources>
+    <string name="widget_title_tokens">Token usage</string>
+    <string name="widget_title_daily_activity">Daily activity</string>
+    <string name="widget_settings_title">Token usage range</string>
+    <string name="widget_last_24_hours">Last 24 hours</string>
+    <string name="widget_last_7_days">Last 7 days</string>
+    <string name="widget_last_30_days">Last 30 days</string>
+    <string name="widget_last_90_days">Last 90 days</string>
+    <string name="widget_24_hours">24 hours</string>
+    <string name="widget_7_days">7 days</string>
+    <string name="widget_30_days">30 days</string>
+    <string name="widget_90_days">90 days</string>
+    <string name="widget_all_time">All time</string>
+    <string name="widget_loading">Checking Gateway…</string>
+    <string name="widget_no_connection">Connect to Hermes</string>
+    <string name="widget_unavailable">Gateway data unavailable</string>
+    <string name="widget_gateway_upgrade">All time requires a Gateway update</string>
+    <string name="widget_hidden_by_app_lock">Hidden by app lock</string>
+    <string name="widget_updated_at">Updated %1$s</string>
+    <string name="widget_stale_at">Stale · %1$s</string>
+    <string name="widget_save">Save</string>
+</resources>

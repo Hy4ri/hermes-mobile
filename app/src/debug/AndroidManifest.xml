@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Debug-only launcher prototype. Release registration must use the shared Supporter Pack entitlement. -->
+        <receiver
+            android:name=".widget.TokenUsageWidget"
+            android:exported="false"
+            android:label="@string/widget_title_tokens">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/token_usage_widget" />
+        </receiver>
+        <receiver
+            android:name=".widget.DailyActivityWidget"
+            android:exported="false"
+            android:label="@string/widget_title_daily_activity">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_activity_widget" />
+        </receiver>
+        <activity
+            android:name=".widget.TokenWidgetSettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_settings_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

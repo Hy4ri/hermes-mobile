@@ -37,7 +37,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           CODE: ${{ steps.version.outputs.code }}
-        run: ./gradlew :app:assembleRelease -PversionName="$VERSION" -PversionCode="$CODE"
+        run: ./gradlew :app:assembleRelease --no-build-cache -PversionName="$VERSION" -PversionCode="$CODE"
 
       # A combined Gradle graph can compile both variants in the same JVM
       # at once and exhaust the Kotlin daemon heap.

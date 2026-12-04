@@ -1,17 +1,13 @@
 package com.m57.hermescontrol.ui.analytics
 
-import android.app.Application
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -21,512 +17,696 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.SkillsScreen
 import com.m57.hermescontrol.data.model.AnalyticsDailyEntry
+import com.m57.hermescontrol.data.model.AnalyticsResponse
+import com.m57.hermescontrol.data.model.AnalyticsSkillsSummary
+import com.m57.hermescontrol.data.model.AnalyticsTotals
 import com.m57.hermescontrol.data.model.ModelsAnalyticsModelEntry
-import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.data.model.ModelsAnalyticsResponse
+import com.m57.hermescontrol.data.model.calendarSeries
+import com.m57.hermescontrol.data.model.recordedEstimate
+import com.m57.hermescontrol.data.model.summary
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.EmptyState
-import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
-import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
-
-private val DAY_OPTIONS = listOf(7, 30, 90)
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 fun AnalyticsScreen(
     modifier: Modifier = Modifier,
     onOpenDrawer: (() -> Unit)? = null,
 ) {
-    val application = LocalContext.current.applicationContext as Application
-    val viewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel(application) }
+    val viewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(Unit) {
-        if (state.usage == null && state.models == null) viewModel.load()
-    }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_analytics)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.load(forceRefresh = true) },
+        isRefreshing = state.loading && state.hasData,
+        onRefresh = viewModel::refresh,
         modifier = modifier,
     ) {
-        when {
-            state.isLoading && state.usage == null && state.models == null -> {
-                SkeletonListState()
-            }
-
-            state.errorMessage != null && state.usage == null && state.models == null -> {
-                ErrorState(
-                    message = state.errorMessage ?: stringResource(R.string.error_unknown),
-                    onRetry = { viewModel.load() },
-                )
-            }
-
-            state.usage == null && state.models == null -> {
-                EmptyState(
-                    title = stringResource(R.string.analytics_empty_title),
-                    subtitle = stringResource(R.string.analytics_empty_desc),
-                    icon = Icons.Filled.BarChart,
-                    actionLabel = stringResource(R.string.empty_action_explore),
-                    onAction = { NavigationController.navigateTo(SkillsScreen) },
-                )
-            }
-
-            else -> {
-                AnalyticsContent(
-                    state = state,
-                    onDaysSelected = viewModel::setDays,
-                )
-            }
-        }
+        AnalyticsContent(state, viewModel::setDays, viewModel::refresh)
     }
+}
+
+private enum class AnalyticsTab(
+    val label: Int,
+) {
+    OVERVIEW(R.string.analytics_tab_overview),
+    MODELS(R.string.analytics_tab_models),
+    SKILLS(R.string.analytics_tab_skills),
+    TOOLS(R.string.analytics_tab_tools),
 }
 
 @Composable
 private fun AnalyticsContent(
     state: AnalyticsUiState,
     onDaysSelected: (Int) -> Unit,
+    onRetry: () -> Unit,
+    initialTab: AnalyticsTab = AnalyticsTab.OVERVIEW,
 ) {
-    val usage = state.usage
-    val models = state.models
+    var selectedIndex by rememberSaveable { mutableStateOf(initialTab.ordinal) }
+    val selected = AnalyticsTab.entries[selectedIndex]
+    val tabState = rememberSaveableStateHolder()
 
-    var selectedSectionTab by remember { mutableStateOf(0) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        DayRangeSelector(
+            selected = state.days,
+            onSelect = onDaysSelected,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        SecondaryTabRow(selectedTabIndex = selectedIndex) {
+            AnalyticsTab.entries.forEach { tab ->
+                Tab(
+                    selected = tab == selected,
+                    onClick = { selectedIndex = tab.ordinal },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    BreakdownTabLabel(stringResource(tab.label))
+                }
+            }
+        }
+        tabState.SaveableStateProvider(selected.name) {
+            AnalyticsResults(state, selected, onRetry)
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsResults(
+    state: AnalyticsUiState,
+    tab: AnalyticsTab,
+    onRetry: () -> Unit,
+) {
+    val usage = state.usage.data
+    var showDaily by rememberSaveable { mutableStateOf(false) }
+    var showAuxiliary by rememberSaveable { mutableStateOf(false) }
+    val models = state.models.data
+    val usesModelEndpoint = tab == AnalyticsTab.MODELS
+    val loading =
+        if (usesModelEndpoint) {
+            state.models.loading || (models == null && state.usage.loading)
+        } else {
+            state.usage.loading
+        }
+    val hasData = if (usesModelEndpoint) models != null || !usage?.by_model.isNullOrEmpty() else usage != null
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = listContentPadding,
         verticalArrangement = listItemSpacing,
     ) {
-        item {
-            DayRangeSelector(
-                selected = state.days,
-                onSelect = onDaysSelected,
-            )
+        if (!hasData && loading) {
+            item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         }
-
-        // TotalsCard + daily chart come from the slow /usage call. While it
-        // loads (usageLoading) show a slim placeholder instead of blanking the
-        // whole tab — the fast /models half already rendered above.
-        if (usage != null) {
-            item { TotalsCard(usage.totals) }
-            if (usage.daily.isNotEmpty()) {
-                item { SectionTitle(stringResource(R.string.analytics_daily_cost)) }
-                item { DailyCostChart(entries = usage.daily) }
-            }
-        } else if (state.usageLoading) {
+        if (!usesModelEndpoint && state.usage.error != null) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(140.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.analytics_loading_usage),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                RefreshNotice(
+                    message =
+                        stringResource(
+                            if (usage == null) R.string.analytics_usage_unavailable else R.string.analytics_usage_stale,
+                        ),
+                    onRetry = onRetry,
+                )
+            }
+        }
+        when (tab) {
+            AnalyticsTab.OVERVIEW -> {
+                if (usage != null) {
+                    val empty =
+                        usage.totals.total_sessions == 0 && usage.totals.total_api_calls == 0 &&
+                            usage.summary().tokens == 0L && usage.daily.isEmpty() && usage.by_task.isEmpty()
+                    if (empty) {
+                        item {
+                            EmptyState(
+                                title = stringResource(R.string.analytics_empty_title),
+                                subtitle = stringResource(R.string.analytics_empty_desc),
+                                icon = Icons.Filled.BarChart,
+                            )
+                        }
+                    } else {
+                        item { TotalsCard(usage) }
+                        item { UsageTrend(usage, showCost = false) }
+                        item { UsageTrend(usage, showCost = true) }
+                        val daily = usage.daily.sortedByDescending { it.day }
+                        if (daily.isNotEmpty()) {
+                            item(key = "daily-disclosure") {
+                                AnalyticsDisclosure(
+                                    title = stringResource(R.string.analytics_daily_details),
+                                    subtitle = stringResource(R.string.analytics_recorded_dates, daily.size),
+                                    expanded = showDaily,
+                                    onToggle = { showDaily = !showDaily },
+                                )
+                            }
+                            if (showDaily) {
+                                itemsIndexed(daily, key = { index, day -> "daily_" + day.day + "_$index" }) { _, day ->
+                                    DailyUsageCard(day)
+                                }
+                            }
+                        }
+                        val auxiliaryModels = usage.by_model.filter { it.aux_tasks.isNotEmpty() }
+                        if (usage.by_task.isNotEmpty() || auxiliaryModels.isNotEmpty()) {
+                            item(key = "auxiliary-disclosure") {
+                                AnalyticsDisclosure(
+                                    title = stringResource(R.string.analytics_auxiliary_usage),
+                                    subtitle = stringResource(R.string.analytics_auxiliary_note),
+                                    expanded = showAuxiliary,
+                                    onToggle = { showAuxiliary = !showAuxiliary },
+                                )
+                            }
+                            if (showAuxiliary) {
+                                itemsIndexed(usage.by_task, key = {
+                                    index,
+                                    task,
+                                    ->
+                                    "aux_" + task.task + "_$index"
+                                }) { _, task ->
+                                    AuxiliaryTaskCard(task)
+                                }
+                                if (auxiliaryModels.isNotEmpty()) {
+                                    item { BreakdownHeading(stringResource(R.string.analytics_aux_by_model)) }
+                                    itemsIndexed(auxiliaryModels, key = {
+                                        index,
+                                        _,
+                                        ->
+                                        "aux_model_$index"
+                                    }) { _, model ->
+                                        ModelAuxiliaryCard(model.model, model.aux_tasks)
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        item {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.analytics_most_used_components),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.analytics_overview_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            SecondaryTabRow(selectedTabIndex = selectedSectionTab) {
-                Tab(
-                    selected = selectedSectionTab == 0,
-                    onClick = { selectedSectionTab = 0 },
-                    text = { Text("Models") },
-                )
-                Tab(
-                    selected = selectedSectionTab == 1,
-                    onClick = { selectedSectionTab = 1 },
-                    text = { Text("Skills") },
-                )
-                Tab(
-                    selected = selectedSectionTab == 2,
-                    onClick = { selectedSectionTab = 2 },
-                    text = { Text("Tools") },
-                )
-            }
-        }
-
-        if (selectedSectionTab == 0) {
-            if (models != null && models.models.isNotEmpty()) {
-                itemsIndexed(models.models, key = { index, it -> "model_${it.model}_$index" }) { _, model ->
-                    ModelRow(model = model)
+            AnalyticsTab.MODELS -> {
+                if (state.models.error != null) {
+                    item {
+                        RefreshNotice(
+                            message =
+                                stringResource(
+                                    if (models ==
+                                        null
+                                    ) {
+                                        R.string.analytics_models_unavailable
+                                    } else {
+                                        R.string.analytics_models_stale
+                                    },
+                                ),
+                            onRetry = onRetry,
+                        )
+                    }
                 }
-            } else if ((usage?.by_model ?: emptyList()).isNotEmpty()) {
-                itemsIndexed(
-                    usage?.by_model ?: emptyList(),
-                    key = { index, it ->
-                        "usage_${it.model}_$index"
-                    },
-                ) { _, entry ->
-                    ModelEntryRow(entry = entry)
-                }
-            } else {
-                item {
-                    Text(
-                        text = stringResource(R.string.analytics_no_model_data),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                val detailed = models?.models.orEmpty()
+                val fallback = usage?.by_model.orEmpty()
+                when {
+                    detailed.isNotEmpty() -> {
+                        item {
+                            BreakdownHeading(
+                                stringResource(
+                                    R.string.analytics_models_count,
+                                    detailed.map { it.model }.distinct().size,
+                                ),
+                            )
+                        }
+                        itemsIndexed(detailed, key = { index, it -> "model_${it.model}_$index" }) { _, model ->
+                            ModelRow(model)
+                        }
+                    }
+
+                    fallback.isNotEmpty() -> {
+                        item {
+                            BreakdownHeading(
+                                stringResource(
+                                    R.string.analytics_models_count,
+                                    fallback.map { it.model }.distinct().size,
+                                ),
+                            )
+                        }
+                        itemsIndexed(fallback, key = { index, it -> "fallback_${it.model}_$index" }) { _, entry ->
+                            ModelEntryRow(entry)
+                        }
+                    }
+
+                    !loading && state.models.error == null -> {
+                        item { BreakdownHeading(stringResource(R.string.analytics_no_model_data)) }
+                    }
                 }
             }
-        }
 
-        if (selectedSectionTab == 1) {
-            if ((usage?.skills?.top_skills ?: emptyList()).isNotEmpty()) {
-                itemsIndexed(
-                    usage?.skills?.top_skills ?: emptyList(),
-                    key = { index, it ->
-                        "skill_${it.skill}_$index"
-                    },
-                ) { _, skill ->
-                    SkillRow(skill = skill)
-                }
-            } else {
-                item {
-                    Text(
-                        text = stringResource(R.string.analytics_no_skill_data),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            AnalyticsTab.SKILLS -> {
+                if (usage != null) {
+                    val skills = usage.skills.top_skills
+                    if (skills.isEmpty()) {
+                        item { BreakdownHeading(stringResource(R.string.analytics_no_skill_data)) }
+                    } else {
+                        item { SkillTotals(usage.skills.summary) }
+                        itemsIndexed(skills, key = { index, it -> "skill_${it.skill}_$index" }) { _, skill ->
+                            SkillRow(skill)
+                        }
+                    }
                 }
             }
-        }
 
-        if (selectedSectionTab == 2) {
-            if ((usage?.tools ?: emptyList()).isNotEmpty()) {
-                itemsIndexed(usage?.tools ?: emptyList(), key = { index, it -> "tool_${it.tool}_$index" }) { _, tool ->
-                    ToolRow(tool = tool)
-                }
-            } else {
-                item {
-                    Text(
-                        text = stringResource(R.string.analytics_no_tool_data),
-                        modifier = Modifier.padding(16.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            AnalyticsTab.TOOLS -> {
+                if (usage != null) {
+                    val tools = usage.tools
+                    if (tools.isEmpty()) {
+                        item { BreakdownHeading(stringResource(R.string.analytics_no_tool_data)) }
+                    } else {
+                        item {
+                            BreakdownHeading(
+                                stringResource(
+                                    R.string.analytics_tools_count,
+                                    tools.size,
+                                    tools.sumOf { it.count.toLong() },
+                                ),
+                            )
+                        }
+                        itemsIndexed(tools, key = { index, it -> "tool_${it.tool}_$index" }) { _, tool ->
+                            ToolRow(tool)
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BreakdownHeading(text: String) {
+    Text(text, modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+}
+
 @Composable
 private fun DayRangeSelector(
     selected: Int,
     onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        DAY_OPTIONS.forEach { days ->
+        analyticsWindows.forEach { days ->
+            val rangeDescription = stringResource(R.string.analytics_days, days)
             FilterChip(
+                modifier = Modifier.weight(1f).semantics { contentDescription = rangeDescription },
                 selected = days == selected,
                 onClick = { onSelect(days) },
-                label = { Text(stringResource(R.string.analytics_days, days)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.analytics_days_short, days),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                },
             )
         }
     }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun BreakdownTabLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
 @Composable
-private fun TotalsCard(totals: com.m57.hermescontrol.data.model.AnalyticsTotals) {
-    val status = LocalHermesStatusColors.current
+private fun RefreshNotice(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+        }
+    }
+}
+
+@Composable
+private fun TotalsCard(usage: AnalyticsResponse) {
+    val totals = usage.totals
+    val summary = usage.summary()
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = formatCost(totals.total_estimated_cost),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = status.info,
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OverviewMetric(
+                    value = formatTokens(summary.tokens),
+                    label = stringResource(R.string.analytics_recorded_tokens),
+                    modifier = Modifier.weight(1f),
+                    headline = true,
+                )
+                val activeDaysDescription = stringResource(R.string.analytics_active_days, summary.activeDays)
+                OverviewMetric(
+                    value = summary.activeDays.toString(),
+                    label = stringResource(R.string.analytics_active_days_label),
+                    modifier = Modifier.weight(1f).clearAndSetSemantics { contentDescription = activeDaysDescription },
+                    headline = true,
+                )
+            }
+            HorizontalDivider()
+            MetricPair(
+                firstLabel = stringResource(R.string.analytics_sessions),
+                first = totals.total_sessions.toString(),
+                secondLabel = stringResource(R.string.analytics_api_calls),
+                second = totals.total_api_calls.toString(),
             )
+            MetricPair(
+                firstLabel = stringResource(R.string.analytics_input_tokens),
+                first = formatTokens(summary.inputTokens),
+                secondLabel = stringResource(R.string.analytics_output_tokens),
+                second = formatTokens(summary.outputTokens),
+            )
+            val unavailable = stringResource(R.string.analytics_metric_unavailable)
+            MetricPair(
+                firstLabel = stringResource(R.string.analytics_cache_read),
+                first = totals.total_cache_read?.let(::formatTokens) ?: unavailable,
+                secondLabel = stringResource(R.string.analytics_reasoning),
+                second = totals.total_reasoning?.let(::formatTokens) ?: unavailable,
+            )
+            HorizontalDivider()
+            UsageCostLines(totals.total_estimated_cost, totals.total_actual_cost, showMissingEstimate = true)
             Text(
-                text = stringResource(R.string.analytics_estimated_cost),
+                text = stringResource(R.string.analytics_local_estimate_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Metric(stringResource(R.string.analytics_sessions), totals.total_sessions.toString())
-                Metric(stringResource(R.string.analytics_api_calls), totals.total_api_calls.toString())
-                Metric(stringResource(R.string.analytics_input_tokens), formatTokens(totals.total_input))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Metric(stringResource(R.string.analytics_output_tokens), formatTokens(totals.total_output))
-                Metric(stringResource(R.string.analytics_cache_read), formatTokens(totals.total_cache_read))
-                Metric(stringResource(R.string.analytics_reasoning), formatTokens(totals.total_reasoning))
-            }
         }
     }
 }
 
 @Composable
-private fun Metric(
-    label: String,
+private fun OverviewMetric(
     value: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    headline: Boolean = false,
 ) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier) {
         Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            value,
+            style = if (headline) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
+            color = if (headline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-/**
- * Compact bar chart of daily estimated cost. Pure Compose (no chart dependency)
- * — each day is a vertical bar scaled to the max daily cost.
- */
 @Composable
-private fun DailyCostChart(entries: List<AnalyticsDailyEntry>) {
-    val primary = MaterialTheme.colorScheme.primary
-    val surfaceVariant = MaterialTheme.colorScheme.surfaceVariant
-    val maxCost = entries.maxOfOrNull { it.estimated_cost } ?: 0.0
+internal fun MetricPair(
+    firstLabel: String,
+    first: String,
+    secondLabel: String,
+    second: String,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OverviewMetric(first, firstLabel, Modifier.weight(1f))
+        OverviewMetric(second, secondLabel, Modifier.weight(1f))
+    }
+}
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            if (maxCost <= 0.0) {
-                Text(
-                    text = stringResource(R.string.analytics_no_cost_data),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+@Composable
+private fun UsageTrend(
+    usage: AnalyticsResponse,
+    showCost: Boolean,
+) {
+    val daily = remember(usage) { usage.calendarSeries() }
+    val hasValues =
+        if (showCost) {
+            daily.any { recordedEstimate(it.estimated_cost) != null }
+        } else {
+            daily.any {
+                dailyTokens(it) >
+                    0.0
+            }
+        }
+    if (!hasValues) return
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(if (showCost) R.string.analytics_daily_cost else R.string.analytics_daily_tokens),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (showCost) {
+                DailyChart(daily, ::formatCost) { recordedEstimate(it.estimated_cost) ?: 0.0 }
             } else {
-                val barHeight = 96.dp
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(barHeight),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    entries.forEach { entry ->
-                        val fraction = if (maxCost > 0.0) (entry.estimated_cost / maxCost).toFloat() else 0f
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom,
-                        ) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(barHeight * fraction.coerceAtLeast(0.02f))
-                                        .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                        .background(primary),
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = entries.firstOrNull()?.day ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = entries.lastOrNull()?.day ?: "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                DailyChart(daily, { formatTokens(it.toLong()) }, ::dailyTokens)
             }
         }
     }
+}
+
+private fun dailyTokens(entry: AnalyticsDailyEntry): Double =
+    (entry.input_tokens ?: 0).toDouble() + (entry.output_tokens ?: 0)
+
+@Composable
+private fun DailyChart(
+    entries: List<AnalyticsDailyEntry>,
+    format: (Double) -> String,
+    value: (AnalyticsDailyEntry) -> Double,
+) {
+    val peak = entries.maxByOrNull(value) ?: return
+    val maxValue = value(peak)
+    if (maxValue <= 0.0) return
+    val primary = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outlineVariant
+    val locale = LocalConfiguration.current.locales[0]
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("MMM d", locale) }
+
+    fun formatDay(date: String) = dateFormat.format(LocalDate.parse(date))
+
+    Canvas(modifier = Modifier.fillMaxWidth().height(84.dp)) {
+        for (fraction in listOf(0f, 0.5f, 1f)) {
+            val y = 0.5.dp.toPx() + (size.height - 1.dp.toPx()) * fraction
+            drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+        }
+        val slot = size.width / entries.size
+        val bar = minOf(slot * 0.72f, 16.dp.toPx())
+        entries.forEachIndexed { index, entry ->
+            val height = size.height * (value(entry) / maxValue).toFloat().coerceIn(0f, 1f)
+            if (height > 0f) {
+                drawRoundRect(
+                    color = primary,
+                    topLeft = Offset(slot * index + (slot - bar) / 2, size.height - height),
+                    size = Size(bar, height),
+                    cornerRadius = CornerRadius(minOf(2.dp.toPx(), bar / 2, height / 2)),
+                )
+            }
+        }
+    }
+    // Keep chart labels chronological, including on right-to-left devices.
+    CompositionLocalProvider(
+        LocalLayoutDirection provides LayoutDirection.Ltr,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(formatDay(entries.first().day), style = MaterialTheme.typography.labelSmall)
+            if (entries.size > 1) Text(formatDay(entries.last().day), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+    Text(
+        text = stringResource(R.string.analytics_daily_peak, format(maxValue), formatDay(peak.day)),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
 private fun ModelRow(model: ModelsAnalyticsModelEntry) {
-    val status = LocalHermesStatusColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+    ModelCard(
+        name = model.model,
+        provider = model.provider,
+        input = model.input_tokens,
+        output = model.output_tokens,
+        sessions = model.sessions,
+        apiCalls = model.api_calls,
+        estimate = model.estimated_cost,
+        actual = model.actual_cost,
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = model.model,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = formatCost(model.estimated_cost),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = status.info,
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
+        if (model.cache_read_tokens != null || model.reasoning_tokens != null) {
             Text(
                 text =
-                    buildString {
-                        append(model.provider)
-                        append("  •  ")
-                        append(formatTokens(model.input_tokens + model.output_tokens))
-                        append(" tokens  •  ")
-                        append(stringResource(R.string.analytics_sessions).lowercase())
-                        append(" ")
-                        append(model.sessions)
-                        append("  •  ")
-                        append(stringResource(R.string.analytics_api_calls).lowercase())
-                        append(" ")
-                        append(model.api_calls)
-                    },
+                    listOfNotNull(
+                        model.cache_read_tokens?.let {
+                            stringResource(
+                                R.string.analytics_model_cache,
+                                formatTokens(it),
+                            )
+                        },
+                        model.reasoning_tokens?.let {
+                            stringResource(
+                                R.string.analytics_model_reasoning,
+                                formatTokens(it),
+                            )
+                        },
+                    ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        model.tool_calls?.let {
+            ModelDetailLine(stringResource(R.string.analytics_model_tool_calls, it))
+        }
+        model.avg_tokens_per_session?.takeIf { it.isFinite() && it >= 0 }?.let {
+            ModelDetailLine(stringResource(R.string.analytics_model_avg_tokens, "%.1f".format(it)))
+        }
+        formatLastUsed(model.last_used_at)?.let {
+            ModelDetailLine(stringResource(R.string.analytics_last_used, it))
+        }
+        model.capabilities?.let { ModelCapabilityDetails(it) }
     }
 }
 
 @Composable
 private fun ModelEntryRow(entry: com.m57.hermescontrol.data.model.AnalyticsModelEntry) {
-    val status = LocalHermesStatusColors.current
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-    ) {
-        Row(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+    ModelCard(
+        entry.model,
+        "",
+        entry.input_tokens,
+        entry.output_tokens,
+        entry.sessions,
+        entry.api_calls,
+        entry.estimated_cost,
+    )
+}
+
+@Composable
+private fun ModelCard(
+    name: String,
+    provider: String,
+    input: Long?,
+    output: Long?,
+    sessions: Int,
+    apiCalls: Int,
+    estimate: Double?,
+    actual: Double? = null,
+    details: @Composable () -> Unit = {},
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall)
+            val total =
+                if (input != null && output != null) {
+                    stringResource(R.string.analytics_local_tokens_total, formatTokens(input + output))
+                } else {
+                    null
+                }
+            val subtitle = listOfNotNull(provider.takeIf { it.isNotBlank() }, total).joinToString(" · ")
+            if (subtitle.isNotEmpty()) {
                 Text(
-                    text = entry.model,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text =
-                        buildString {
-                            append(formatTokens(entry.input_tokens + entry.output_tokens))
-                            append(" tokens  •  ")
-                            append(entry.sessions)
-                            append(" ")
-                            append(stringResource(R.string.analytics_sessions).lowercase())
-                        },
+                    subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (input != null || output != null) {
+                MetricPair(
+                    stringResource(R.string.analytics_input_tokens),
+                    input?.let(::formatTokens) ?: stringResource(R.string.analytics_metric_unavailable),
+                    stringResource(R.string.analytics_output_tokens),
+                    output?.let(::formatTokens) ?: stringResource(R.string.analytics_metric_unavailable),
+                )
+            }
             Text(
-                text = formatCost(entry.estimated_cost),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = status.info,
+                text = stringResource(R.string.analytics_usage_counts, sessions, apiCalls),
+                style = MaterialTheme.typography.bodySmall,
+            )
+            UsageCostLines(estimate, actual)
+            details()
+        }
+    }
+}
+
+@Composable
+private fun ModelDetailLine(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun SkillTotals(summary: AnalyticsSkillsSummary) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.analytics_skill_totals), style = MaterialTheme.typography.titleSmall)
+            MetricPair(
+                stringResource(R.string.analytics_skills_used),
+                summary.distinct_skills_used.toString(),
+                stringResource(R.string.analytics_skill_actions),
+                summary.total_skill_actions.toString(),
+            )
+            Text(
+                stringResource(
+                    R.string.analytics_skill_views_edits,
+                    summary.total_skill_loads,
+                    summary.total_skill_edits,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -564,6 +744,14 @@ private fun SkillRow(skill: com.m57.hermescontrol.data.model.AnalyticsSkillEntry
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = stringResource(R.string.analytics_skill_views_edits, skill.view_count, skill.manage_count),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                formatLastUsed(skill.last_used_at)?.let {
+                    ModelDetailLine(stringResource(R.string.analytics_last_used, it))
+                }
             }
         }
     }
@@ -607,10 +795,10 @@ private fun ToolRow(tool: com.m57.hermescontrol.data.model.AnalyticsToolUsage) {
 }
 
 private fun formatCost(value: Double): String =
-    if (value >= 100.0) {
-        "$${"%,.0f".format(value)}"
-    } else {
-        "$${"%.2f".format(value)}"
+    when {
+        value < 0.01 -> "<$0.01"
+        value >= 100.0 -> "$${"%,.0f".format(value)}"
+        else -> "$${"%.2f".format(value)}"
     }
 
 private fun formatTokens(value: Long): String =
@@ -621,3 +809,86 @@ private fun formatTokens(value: Long): String =
         value >= 1_000L -> "%.1fK".format(value / 1_000.0)
         else -> value.toString()
     }
+
+@Preview(name = "Analytics sample", widthDp = 360, heightDp = 920)
+@Preview(name = "Analytics narrow large text", widthDp = 320, heightDp = 960, fontScale = 1.5f)
+@Preview(name = "Analytics RTL large text", widthDp = 320, heightDp = 960, fontScale = 1.5f, locale = "ar")
+@Composable
+private fun AnalyticsContentPreview() = AnalyticsSample(AnalyticsTab.OVERVIEW)
+
+@Preview(name = "Analytics models", widthDp = 360, heightDp = 440)
+@Composable
+private fun AnalyticsModelsPreview() = AnalyticsSample(AnalyticsTab.MODELS)
+
+@Composable
+private fun AnalyticsSample(tab: AnalyticsTab) {
+    val usage =
+        AnalyticsResponse(
+            daily =
+                listOf(
+                    AnalyticsDailyEntry(
+                        day = "2026-12-01",
+                        input_tokens = 800,
+                        output_tokens = 200,
+                        estimated_cost = 0.02,
+                        api_calls = 3,
+                    ),
+                    AnalyticsDailyEntry(
+                        day = "2026-12-02",
+                        input_tokens = 2000,
+                        output_tokens = 400,
+                        estimated_cost = 0.04,
+                        api_calls = 6,
+                    ),
+                    AnalyticsDailyEntry(
+                        day = "2026-12-04",
+                        input_tokens = 1300,
+                        output_tokens = 300,
+                        estimated_cost = 0.03,
+                        api_calls = 4,
+                    ),
+                ),
+            totals =
+                AnalyticsTotals(
+                    total_input = 4100,
+                    total_output = 900,
+                    total_cache_read = 700,
+                    total_reasoning = 200,
+                    total_estimated_cost = 0.09,
+                    total_sessions = 4,
+                    total_api_calls = 13,
+                ),
+        )
+    HermesControlTheme {
+        Surface {
+            AnalyticsContent(
+                state =
+                    AnalyticsUiState(
+                        days = 7,
+                        usage = AnalyticsSection(data = usage, loading = false),
+                        models =
+                            AnalyticsSection(
+                                data =
+                                    ModelsAnalyticsResponse(
+                                        models =
+                                            listOf(
+                                                ModelsAnalyticsModelEntry(
+                                                    model = "Example model",
+                                                    provider = "Example provider",
+                                                    input_tokens = 4100,
+                                                    output_tokens = 900,
+                                                    sessions = 4,
+                                                    api_calls = 13,
+                                                ),
+                                            ),
+                                    ),
+                                loading = false,
+                            ),
+                    ),
+                onDaysSelected = {},
+                onRetry = {},
+                initialTab = tab,
+            )
+        }
+    }
+}

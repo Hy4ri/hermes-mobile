@@ -400,17 +400,86 @@ class HermesApiServiceTest {
         }
 
     @Test
-    fun testGetAnalytics_missingTotalsUsesDefaults_notNullable() =
+    fun analyticsParsesDailyActualCostAndAuxiliaryBreakdowns() =
         runTest {
-            // Backend omits `totals` and most daily fields in some responses;
-            // the model uses non-null defaults, so parsing must NOT fail or
-            // produce nulls (counter-check to a review claim that fields are
-            // nullable). Verifies kotlinx.serialization fills defaults.
+            mockWebServer.enqueue(
+                MockResponse().setBody(
+                    """
+                    {
+                      "daily":[{"day":"2026-12-01","cache_read_tokens":1024,"actual_cost":0.0025}],
+                      "totals":{"total_actual_cost":0.0025},
+                      "by_task":[{"task":"compression","models":["example"],"input_tokens":2500,"api_calls":2}],
+                      "by_model":[{"model":"example","aux_tasks":[{"task":"compression","estimated_cost":0.012}]}],
+                      "skills":{"top_skills":[{"skill":"terminal","last_used_at":1796100000.0}]}
+                    }
+                    """.trimIndent(),
+                ),
+            )
+
+            val usage = requireNotNull(apiService.getAnalytics(7, "work").body())
+            assertEquals(1024L, usage.daily.single().cache_read_tokens)
+            assertEquals(0.0025, usage.daily.single().actual_cost)
+            assertEquals(0.0025, usage.totals.total_actual_cost)
+            assertEquals(listOf("example"), usage.by_task.single().models)
+            assertEquals(2, usage.by_task.single().api_calls)
+            assertEquals(
+                0.012,
+                usage.by_model
+                    .single()
+                    .aux_tasks
+                    .single()
+                    .estimated_cost,
+            )
+            assertEquals(
+                1796100000.0,
+                usage.skills.top_skills
+                    .single()
+                    .last_used_at,
+            )
+        }
+
+    @Test
+    fun modelAnalyticsParsesCapabilityFlagsAndDistinguishesUnknownFromUnsupported() =
+        runTest {
+            mockWebServer.enqueue(
+                MockResponse().setBody(
+                    """
+                    {"models":[
+                      {"model":"example","tool_calls":6,"actual_cost":0.0012,
+                       "avg_tokens_per_session":18.5,"last_used_at":1796100000.0,
+                       "capabilities":{"supports_tools":true,"supports_vision":false,"context_window":128000}},
+                      {"model":"unknown","capabilities":{}},
+                      {"model":"legacy"}
+                    ]}
+                    """.trimIndent(),
+                ),
+            )
+
+            val (known, unknown, legacy) = requireNotNull(apiService.getModelsAnalytics(7, "work").body()).models
+            assertEquals(6, known.tool_calls)
+            assertEquals(0.0012, known.actual_cost)
+            assertEquals(18.5, known.avg_tokens_per_session)
+            assertEquals(1796100000.0, known.last_used_at)
+            val capabilities = requireNotNull(known.capabilities)
+            assertEquals(true, capabilities.supports_tools)
+            assertEquals(false, capabilities.supports_vision)
+            assertEquals(128000L, capabilities.context_window)
+            assertNull(capabilities.supports_reasoning)
+            assertEquals(false, unknown.capabilities?.hasMetadata)
+            assertNull(legacy.capabilities)
+            assertNull(legacy.actual_cost)
+            assertNull(legacy.tool_calls)
+        }
+
+    @Test
+    fun testGetAnalytics_missingCountersRemainUnknown() =
+        runTest {
+            // Explicit null sums can come from the backend when no rows match the range.
             mockWebServer.enqueue(
                 MockResponse()
                     .setResponseCode(200)
                     .setBody(
-                        """{"daily":[{"day":"2026-07-01"}],"by_model":[]}""",
+                        """{"daily":[],"by_model":[],"totals":{"total_input":null}}""",
                     ),
             )
 
@@ -418,14 +487,10 @@ class HermesApiServiceTest {
             assertTrue(response.isSuccessful)
             val body = response.body()
             assertNotNull(body)
-            // totals defaults (non-null), not null
             assertNotNull(body?.totals)
-            assertEquals(0, body?.totals?.total_input)
-            assertEquals(0.0, body?.totals?.total_estimated_cost)
-            // daily entry sparse fields default (non-null)
-            assertEquals(1, body?.daily?.size)
-            assertEquals("2026-07-01", body?.daily?.first()?.day)
-            assertEquals(0L, body?.daily?.first()?.input_tokens)
+            assertNull(body?.totals?.total_input)
+            assertNull(body?.totals?.total_estimated_cost)
+            assertTrue(body?.daily.orEmpty().isEmpty())
         }
 
     @Test

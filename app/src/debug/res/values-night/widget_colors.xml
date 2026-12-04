@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_card_surface">#FF1B1922</color>
+    <color name="widget_card_stroke">#29E6E0E9</color>
+    <color name="widget_inner_surface">#FF262330</color>
+    <color name="widget_pill_surface">#FF332E41</color>
+    <color name="widget_text_primary">#FFE6E0E9</color>
+    <color name="widget_text_secondary">#FFCAC4D0</color>
+    <color name="widget_text_muted">#FF938F99</color>
+    <color name="widget_accent">#FFD0BCFF</color>
+    <color name="widget_accent_on">#FF381E72</color>
+
+    <!-- Activity heatmap levels (dark) -->
+    <color name="widget_heat_unavailable">#14E6E0E9</color>
+    <color name="widget_heat_unavailable_stroke">#33E6E0E9</color>
+    <color name="widget_heat_zero">#FF2B2736</color>
+    <color name="widget_heat_l1">#FF4A3778</color>
+    <color name="widget_heat_l2">#FF6A4DA8</color>
+    <color name="widget_heat_l3">#FF9170D6</color>
+    <color name="widget_heat_l4">#FFC3ADFF</color>
+</resources>

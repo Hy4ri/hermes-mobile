@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_tokens_title">Tokens</string>
+    <string name="widget_tokens_edit_range_cd">Change token range</string>
+    <string name="widget_tokens_in_label">In</string>
+    <string name="widget_tokens_out_label">Out</string>
+    <string name="widget_tokens_empty_value">--</string>
+    <string name="widget_tokens_no_data">No token data</string>
+
+    <string name="widget_activity_title">Daily activity</string>
+    <string name="widget_activity_subtitle">%1$dw · API calls</string>
+    <string name="widget_activity_active_days">%1$d active</string>
+    <string name="widget_activity_no_snapshot">No activity snapshot</string>
+    <string name="widget_activity_less">Less</string>
+    <string name="widget_activity_more">More</string>
+    <string name="widget_activity_date_range_cd">%1$s to %2$s, Gateway API calls</string>
+    <string name="widget_activity_grid_cd">%1$d-week gateway activity grid, %2$d active days</string>
+</resources>

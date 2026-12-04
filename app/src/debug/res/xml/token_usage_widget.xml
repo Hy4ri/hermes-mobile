@@ -1,0 +1,13 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="com.m57.hermescontrol.widget.TokenWidgetSettingsActivity"
+    android:initialLayout="@layout/analytics_widget_initial"
+    android:minWidth="110dp"
+    android:minHeight="136dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="136dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional" />

@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:initialLayout="@layout/analytics_widget_initial"
+    android:minWidth="250dp"
+    android:minHeight="128dp"
+    android:minResizeWidth="216dp"
+    android:minResizeHeight="128dp"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

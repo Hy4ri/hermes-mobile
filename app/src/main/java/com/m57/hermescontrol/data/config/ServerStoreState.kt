@@ -68,4 +68,6 @@ data class ServerStoreState(
     val dismissedUpdateTag: String? = null,
     // App version whose post-update "What's new" dialog was already handled.
     val lastSeenVersion: String? = null,
+    // Device-wide preference, not proof of Supporter Pack ownership.
+    val customAccentRgb: Int? = null,
 )

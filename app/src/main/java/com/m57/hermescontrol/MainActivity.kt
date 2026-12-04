@@ -153,12 +153,14 @@ class MainActivity : ComponentActivity() {
             val themePreference by AuthManager.themePreferenceFlow.collectAsState()
             val useDynamicColors by AuthManager.useDynamicColorsFlow.collectAsState()
             val themePreset by AuthManager.themePresetFlow.collectAsState()
+            val customAccentRgb by AuthManager.customAccentRgbFlow.collectAsState()
             val chatFontScale by AuthManager.chatFontScaleFlow.collectAsState()
             HermesControlTheme(
                 themePreference = themePreference,
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
                 chatFontScale = chatFontScale,
+                customAccentRgb = customAccentRgb,
             ) {
                 AppLockHost(appLockController, onExit = { moveTaskToBack(true) }) {
                     Surface(

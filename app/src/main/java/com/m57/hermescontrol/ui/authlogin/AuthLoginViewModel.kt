@@ -17,6 +17,7 @@ import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.AuthPayloads
 import com.m57.hermescontrol.data.remote.CertificateOrigin
 import com.m57.hermescontrol.data.remote.ClientCertificates
+import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
@@ -546,6 +547,7 @@ class AuthLoginViewModel(
                     // automatically by the shared CookieJar during the login
                     // call (issue #470), so we keep it and switch the WS auth
                     // param to the ticket minted above.
+                    NativeSessionStore.clear(AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID)
                     AuthManager.setWsAuthParam("ticket")
                 }
                 ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
@@ -698,7 +700,7 @@ class AuthLoginViewModel(
      * Sign in through the system browser (RFC 8252: loopback redirect + PKCE) against the selected
      * provider. [openBrowser] receives the authorize URL and must show it in a browser; it may throw
      * if none is available. The flow keeps running while the app is in the background and finishes
-     * by installing the same session cookies and WebSocket ticket the password login produces.
+     * by storing the native bearer session alongside the WebSocket ticket.
      */
     fun startBrowserLogin(openBrowser: (String) -> Unit) {
         val state = _uiState.value
@@ -711,6 +713,8 @@ class AuthLoginViewModel(
         val endpoint =
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull() ?: return
 
+        val profileId = AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID
+        val generation = AuthManager.authGenerationFlow.value
         _uiState.update { it.copy(isLoading = true, browserWaiting = true, errorMessage = null) }
         browserJob =
             viewModelScope.launch {
@@ -718,9 +722,13 @@ class AuthLoginViewModel(
                     withContext(Dispatchers.IO) {
                         runNativeBrowserLogin(app, OkHttpProvider.probe, endpoint, provider, openBrowser)
                     }
-                val connected = outcome is BrowserLoginResult.Success
-                if (outcome is BrowserLoginResult.Success) {
+                val sameOwner =
+                    profileId == (AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID) &&
+                        generation == AuthManager.authGenerationFlow.value
+                val connected = outcome is BrowserLoginResult.Success && sameOwner
+                if (outcome is BrowserLoginResult.Success && sameOwner) {
                     AuthManager.setBaseUrl(state.baseUrl)
+                    NativeSessionStore.install(profileId, endpoint.baseUrl, outcome.tokens)
                     AuthManager.setToken(outcome.wsTicket)
                     AuthManager.setWsAuthParam("ticket")
                     ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())

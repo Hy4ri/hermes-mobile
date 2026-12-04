@@ -80,6 +80,7 @@ object ApiClient {
             OkHttpProvider
                 .base
                 .newBuilder()
+                .apply { interceptors().remove(OkHttpProvider.nativeSessionInterceptor) }
                 .addInterceptor(tempAuthInterceptor)
                 .build()
 
@@ -96,7 +97,7 @@ object ApiClient {
 
     /**
      * A flow-owned client whose endpoint, credentials and profile cannot follow a later selection (#1560).
-     * Captured cookies are read-only; a late OAuth response must not write into the newly selected cookie store.
+     * Its cookies are read-only and a captured native session can rotate but cannot become another login.
      */
     fun createScopedService(
         scope: DataScope,
@@ -107,6 +108,13 @@ object ApiClient {
     ): HermesApiService {
         val endpoint = ServerEndpoint.parseForBuild(scope.baseUrl)
         val capturedCookies = cookies.toList()
+        val nativeLineage =
+            NativeSessionStore
+                .getSession(
+                    scope.connectionProfileId,
+                    endpoint.baseUrl,
+                )?.lineage
+                .takeIf { token.isNullOrBlank() }
         val client =
             OkHttpProvider.base
                 .newBuilder()
@@ -115,7 +123,8 @@ object ApiClient {
                         readTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
                         callTimeout(requestTimeoutMs, TimeUnit.MILLISECONDS)
                     }
-                }.cookieJar(
+                }.apply { interceptors().remove(OkHttpProvider.nativeSessionInterceptor) }
+                .cookieJar(
                     object : CookieJar {
                         override fun loadForRequest(url: HttpUrl): List<Cookie> =
                             capturedCookies.filter { it.matches(url) }
@@ -142,9 +151,14 @@ object ApiClient {
                             request.url
                         }
                     val builder = request.newBuilder().url(url).tag(DataScope::class.java, scope)
+                    builder.tag(
+                        NativeRequestOwner::class.java,
+                        NativeRequestOwner(scope, nativeLineage),
+                    )
                     if (!token.isNullOrBlank()) builder.header("Authorization", "Bearer $token")
                     chain.proceed(builder.build())
-                }.authenticator(authenticator)
+                }.addInterceptor(OkHttpProvider.nativeSessionInterceptor)
+                .authenticator(authenticator)
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build()

@@ -3,7 +3,6 @@ package com.m57.hermescontrol.ui.authlogin
 import android.content.Context
 import android.util.Log
 import com.m57.hermescontrol.data.remote.CleartextPolicy
-import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.LoginKeepAliveService
 import com.m57.hermescontrol.data.remote.LoopbackCallbackServer
 import com.m57.hermescontrol.data.remote.NativeCallback
@@ -31,6 +30,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -46,7 +46,7 @@ class GatewayBrowserLoginTest {
 
     @Before
     fun setUp() {
-        mockkObject(LoginKeepAliveService.Companion, LoopbackCallbackServer.Companion, CookieManager)
+        mockkObject(LoginKeepAliveService.Companion, LoopbackCallbackServer.Companion)
         mockkStatic(Log::class)
         every { Log.w(any(), any<String>()) } returns 0
         every { LoopbackCallbackServer.open() } returns listener
@@ -59,7 +59,7 @@ class GatewayBrowserLoginTest {
 
     @After
     fun tearDown() {
-        unmockkObject(LoginKeepAliveService.Companion, LoopbackCallbackServer.Companion, CookieManager)
+        unmockkObject(LoginKeepAliveService.Companion, LoopbackCallbackServer.Companion)
         unmockkStatic(Log::class)
     }
 
@@ -83,7 +83,7 @@ class GatewayBrowserLoginTest {
         }
 
     @Test
-    fun `successful login stops service and closes listener after token redemption`() =
+    fun `successful login mints its first ticket with bearer auth and cleans up`() =
         runTest {
             MockWebServer().use { gateway ->
                 gateway.enqueue(MockResponse().setBody("""{"access_token":"access","provider":"oidc"}"""))
@@ -91,14 +91,18 @@ class GatewayBrowserLoginTest {
                 val localEndpoint =
                     ServerEndpoint.parse(gateway.url("/").toString(), CleartextPolicy.ALLOW_WITH_WARNING)
                 coEvery { listener.awaitCallback(any(), BROWSER_LOGIN_TIMEOUT_MS) } returns NativeCallback.Code("code")
-                every { CookieManager.installNativeSession(any(), localEndpoint) } just Runs
 
                 val result = runNativeBrowserLogin(context, client, localEndpoint, "oidc", openBrowser)
 
-                assertEquals(BrowserLoginResult.Success("ws-ticket"), result)
+                assertTrue(result is BrowserLoginResult.Success)
+                result as BrowserLoginResult.Success
+                assertEquals("ws-ticket", result.wsTicket)
+                assertEquals("access", result.tokens.accessToken)
                 assertEquals("/auth/native/token", gateway.takeRequest().path)
-                assertEquals("/api/auth/ws-ticket", gateway.takeRequest().path)
-                verify(exactly = 1) { CookieManager.installNativeSession(any(), localEndpoint) }
+                val ticketRequest = gateway.takeRequest()
+                assertEquals("/api/auth/ws-ticket", ticketRequest.path)
+                assertEquals("Bearer access", ticketRequest.getHeader("Authorization"))
+                assertNull(ticketRequest.getHeader("Cookie"))
                 verifyCleanup()
             }
         }

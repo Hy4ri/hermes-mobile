@@ -18,6 +18,7 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.ServerHeaders
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
@@ -229,6 +230,7 @@ object AuthManager {
                             )
                         migrateLegacyDefaultIfNeeded(p)
                         ServerHeaders.initialize(p)
+                        NativeSessionStore.initialize(p)
                         // Preserve sign-in UI on a corrupt blob; transport stays fail-closed until repaired.
                         runCatching { SshTunnelStore.initialize(p) }
                         synchronized(this@AuthManager) {
@@ -491,6 +493,7 @@ object AuthManager {
         profileId: String,
         token: String?,
     ) {
+        if (token == null) NativeSessionStore.clear(profileId)
         requirePrefs().edit().putString("token_$profileId", token).apply()
         if (getSelectedProfileId() == profileId || profileId == DEFAULT_PROFILE_ID) {
             if (token == null) ActiveSessionHolder.clear()

@@ -8,6 +8,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.contract.ClientCapabilitiesParams
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.notification.DetachedReplyAdmissions
@@ -460,6 +461,14 @@ object HermesWsClient {
         onSent: ((String) -> Unit)? = null,
         queued: Boolean = false,
     ): String = transport.sendMessage(sessionId, text, onSent, queued)
+
+    fun sendMessageWithImages(
+        sessionId: String,
+        text: String,
+        attachments: List<PromptImageRef>,
+        onSent: ((String) -> Unit)? = null,
+        queued: Boolean = false,
+    ): String = transport.sendMessage(sessionId, text, onSent, queued, attachments)
 
     fun sendRedirect(
         sessionId: String,

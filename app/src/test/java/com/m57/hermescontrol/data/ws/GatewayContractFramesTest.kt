@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.remote.DashboardSessionTokenRefresher
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.buildFakePersistentCookieJar
 import com.m57.hermescontrol.data.remote.mockSystemServerTrust
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -16,6 +17,7 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Response
@@ -222,6 +224,47 @@ class GatewayContractFramesTest {
         assertTrue("session-authority prompt.submit needs a submission_id", !id.isNullOrEmpty())
         assertEquals(id, UUID.fromString(id).toString())
         assertMatchesContract(frame)
+    }
+
+    @Test
+    fun authorityPromptSerializesImageRefsForImageOnlySend() {
+        val image = PromptImageRef("/h/cache/images/upload.webp", "image/webp")
+        val frame =
+            captureFrame(WsMethods.PROMPT_SUBMIT, readyPayload = """{"session_authority":true}""") {
+                HermesWsClient.sendMessageWithImages("s1", "", listOf(image), queued = true)
+            }
+        val params = frame["params"] as JsonObject
+        assertEquals(JsonPrimitive(""), params["text"])
+        assertEquals(JsonPrimitive(true), params["queued"])
+        assertTrue(params.containsKey("submission_id"))
+        assertEquals(
+            JsonArray(
+                listOf(JsonObject(mapOf("path" to JsonPrimitive(image.path), "mime" to JsonPrimitive(image.mime)))),
+            ),
+            params["attachments"],
+        )
+        val problems = GatewayContract.routeParamProblems(WsMethods.PROMPT_SUBMIT, params.keys, true)
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun imageRefsAreOmittedOnLegacyAndWhenEmptyOnAuthority() {
+        val legacy =
+            captureFrame(WsMethods.PROMPT_SUBMIT, readyPayload = "{}") {
+                HermesWsClient.sendMessageWithImages(
+                    "s1",
+                    "legacy",
+                    listOf(PromptImageRef("/h/cache/images/upload.webp", "image/webp")),
+                )
+            }
+        assertFalse((legacy["params"] as JsonObject).containsKey("attachments"))
+
+        HermesWsClient.disconnect(clearPendingMessages = true)
+        val authority =
+            captureFrame(WsMethods.PROMPT_SUBMIT, readyPayload = """{"session_authority":true}""") {
+                HermesWsClient.sendMessageWithImages("s1", "text only", emptyList())
+            }
+        assertFalse((authority["params"] as JsonObject).containsKey("attachments"))
     }
 
     @Test

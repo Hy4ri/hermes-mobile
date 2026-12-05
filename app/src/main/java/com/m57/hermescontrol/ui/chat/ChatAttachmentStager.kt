@@ -27,13 +27,14 @@ import java.util.UUID
 /**
  * An attachment too large for one WebSocket frame, already on the gateway host.
  *
- * [path] is handed to `file.attach` / `image.attach`. [cleanupPath] is the managed-files
- * staging directory to delete once the gateway has taken its own copy; null when the
- * gateway owns the file (`/api/chat/image-upload` writes into the profile's images dir).
+ * [path] is handed to `file.attach`, legacy `image.attach`, or authority `prompt.submit`.
+ * [cleanupPath] is the managed-files staging directory to delete after the gateway copies it,
+ * or null for an image already owned by the gateway. [mimeType] is the HTTP image upload's MIME.
  */
 data class GatewayStagedAttachment(
     val path: String,
     val cleanupPath: String?,
+    val mimeType: String? = null,
 )
 
 sealed interface GatewayStageResult {
@@ -139,7 +140,9 @@ class HttpChatAttachmentStager(
                 if (path.isBlank()) {
                     GatewayStageResult.Failed("Gateway returned no image path")
                 } else {
-                    GatewayStageResult.Staged(GatewayStagedAttachment(path, cleanupPath = null))
+                    GatewayStageResult.Staged(
+                        GatewayStagedAttachment(path, cleanupPath = null, mimeType = upload.data.mimeType),
+                    )
                 }
             }
 

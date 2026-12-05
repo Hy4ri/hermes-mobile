@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.ui.authlogin
 
 import android.app.Application
-import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,18 +24,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -45,26 +43,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.remote.ClientCertificates
+import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.profilelock.LockedLandingContent
 import com.m57.hermescontrol.profilelock.ProfileLock
-import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.CustomHeadersButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -74,9 +75,7 @@ import com.m57.hermescontrol.ui.common.rememberHttpGatewayConfirmation
 import okhttp3.HttpUrl
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
-import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
-import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 fun AuthLoginScreen(
@@ -110,6 +109,7 @@ fun AuthLoginScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val confirmHttp = rememberHttpGatewayConfirmation(state.baseUrl)
     val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val reprobeAfterConnectionOptionsChange = {
         if (addGateway) {
             // Require explicit Continue (and HTTP consent) after changing transport options.
@@ -179,6 +179,7 @@ fun AuthLoginScreen(
             onExistingProfileClick = { profileId -> viewModel.requestExistingProfile(context, profileId) },
             onConnectionOptionsSaved = reprobeAfterConnectionOptionsChange,
             onPrimaryAction = {
+                if (addGateway) keyboard?.hide()
                 confirmHttp {
                     when (state.authMode) {
                         null -> {
@@ -234,7 +235,7 @@ fun AuthLoginScreen(
 }
 
 @Composable
-private fun AddGatewayPage(
+internal fun AddGatewayPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable (Modifier) -> Unit,
@@ -275,28 +276,26 @@ internal fun AuthLoginContent(
         )
     },
 ) {
-    var passwordVisible by remember { mutableStateOf(false) }
-    var showConnectionOptions by remember { mutableStateOf(false) }
+    var tokenVisible by remember(state.baseUrl) { mutableStateOf(false) }
+    var passwordVisible by remember(state.baseUrl, state.selectedProvider) { mutableStateOf(false) }
+    var showConnectionOptions by rememberSaveable { mutableStateOf(false) }
+    val busy = state.isLoading || state.preparing || state.probing || state.lanPermissionNeeded || state.browserWaiting
+    val canSubmit =
+        !busy && (!addGateway || state.canSubmitGatewayForm()) &&
+            (state.authMode != DashboardAuthMode.BROWSER || state.browserSupported)
+    val submitFromKeyboard = { if (canSubmit) onPrimaryAction() }
+    val validUrl = remember(state.baseUrl) { runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.isSuccess }
 
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = if (addGateway) 16.dp else 32.dp),
+                .padding(horizontal = 24.dp, vertical = if (addGateway) 12.dp else 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (addGateway) {
-            Text(
-                text = stringResource(R.string.auth_add_gateway_desc),
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
+        if (!addGateway) {
             Box(
                 modifier = Modifier.size(64.dp),
                 contentAlignment = Alignment.Center,
@@ -357,79 +356,47 @@ internal fun AuthLoginContent(
         OutlinedTextField(
             value = state.baseUrl,
             onValueChange = onBaseUrlChange,
-            label = { Text(stringResource(R.string.auth_login_base_url_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            enabled =
-                if (addGateway) {
-                    !state.probing &&
-                        !state.isLoading &&
-                        !state.preparing &&
-                        !state.browserWaiting &&
-                        !state.lanPermissionNeeded
+            label = {
+                Text(
+                    stringResource(
+                        if (addGateway) R.string.auth_add_gateway_url_label else R.string.auth_login_base_url_label,
+                    ),
+                )
+            },
+            supportingText =
+                if (addGateway && state.authMode == null && state.errorMessage == null) {
+                    { Text(stringResource(R.string.auth_add_gateway_url_hint)) }
                 } else {
-                    state.authMode == null &&
-                        !state.probing &&
-                        !state.isLoading &&
-                        !state.preparing &&
-                        !state.lanPermissionNeeded
+                    null
                 },
+            // Keep a long address legible while the keyboard is dismissed for a connection attempt.
+            singleLine = !addGateway || !busy,
+            readOnly = addGateway && busy,
+            maxLines = if (addGateway && busy) 3 else 1,
+            textStyle =
+                if (addGateway) {
+                    LocalTextStyle.current.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Left)
+                } else {
+                    LocalTextStyle.current
+                },
+            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = if (addGateway && state.authMode == null) ImeAction.Go else ImeAction.Default,
+                ),
+            keyboardActions =
+                if (addGateway) {
+                    KeyboardActions(
+                        onGo = { submitFromKeyboard() },
+                    )
+                } else {
+                    KeyboardActions.Default
+                },
+            enabled = addGateway || (!busy && state.authMode == null),
         )
 
-        if (addGateway) {
-            TextButton(
-                onClick = { showConnectionOptions = !showConnectionOptions },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.auth_add_gateway_connection_options))
-                Spacer(modifier = Modifier.size(4.dp))
-                Icon(
-                    imageVector =
-                        if (showConnectionOptions) {
-                            Icons.Filled.ExpandLess
-                        } else {
-                            Icons.Filled.ExpandMore
-                        },
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            AnimatedVisibility(visible = showConnectionOptions) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (!state.canEditTransportOptions) {
-                        Text(
-                            text = stringResource(R.string.add_gateway_transport_in_use),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    CustomHeadersButton(
-                        baseUrl = state.baseUrl,
-                        enabled =
-                            state.canEditTransportOptions &&
-                                !state.probing &&
-                                !state.isLoading &&
-                                !state.preparing &&
-                                !state.lanPermissionNeeded &&
-                                !state.browserWaiting,
-                        onSaved = onConnectionOptionsSaved,
-                    )
-
-                    sshTunnelButton(
-                        state.canEditTransportOptions &&
-                            !state.probing &&
-                            !state.isLoading &&
-                            !state.preparing &&
-                            !state.lanPermissionNeeded &&
-                            !state.browserWaiting,
-                    )
-                }
-            }
-        } else {
+        if (!addGateway) {
             CustomHeadersButton(
                 baseUrl = state.baseUrl,
                 enabled = !state.probing && !state.isLoading && !state.lanPermissionNeeded,
@@ -463,7 +430,7 @@ internal fun AuthLoginContent(
         }
 
         // Probe / probing indicator
-        if (state.probing) {
+        if (state.probing && !addGateway) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp))
             Text(
                 text = stringResource(R.string.auth_login_probing_dashboard),
@@ -485,18 +452,26 @@ internal fun AuthLoginContent(
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            val choices: @Composable () -> Unit = {
                 state.providers.forEach { option ->
                     FilterChip(
                         selected = option.name == state.selectedProvider,
                         onClick = { onProviderSelected(option.name) },
-                        enabled = !state.isLoading && !state.probing && !state.lanPermissionNeeded,
+                        enabled = !busy,
                         label = { Text(option.displayName) },
                     )
                 }
+            }
+            if (addGateway) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { choices() }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { choices() }
             }
         }
 
@@ -515,26 +490,42 @@ internal fun AuthLoginContent(
                 onValueChange = onTokenChange,
                 label = { Text(stringResource(R.string.auth_login_token_label)) },
                 singleLine = true,
-                enabled = !state.isLoading && !state.probing && !state.lanPermissionNeeded,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = if (addGateway) KeyboardType.Password else KeyboardType.Text,
+                        imeAction =
+                            if (addGateway &&
+                                state.authMode == DashboardAuthMode.TOKEN_ONLY
+                            ) {
+                                ImeAction.Go
+                            } else {
+                                ImeAction.Default
+                            },
+                    ),
+                keyboardActions =
+                    if (addGateway) {
+                        KeyboardActions(
+                            onGo = { submitFromKeyboard() },
+                        )
+                    } else {
+                        KeyboardActions.Default
+                    },
                 visualTransformation =
-                    if (passwordVisible) {
+                    if (tokenVisible) {
                         VisualTransformation.None
                     } else {
                         PasswordVisualTransformation()
                     },
                 trailingIcon = {
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                        Icon(
-                            imageVector =
-                                if (passwordVisible) {
-                                    Icons.Filled.Visibility
-                                } else {
-                                    Icons.Filled.VisibilityOff
-                                },
-                            contentDescription = null,
-                        )
-                    }
+                    GatewaySecretToggle(
+                        visible = tokenVisible,
+                        enabled = !busy,
+                        onToggle = { tokenVisible = !tokenVisible },
+                        showLabel = R.string.content_desc_show_token,
+                        hideLabel = R.string.content_desc_hide_token,
+                    )
                 },
             )
         }
@@ -552,8 +543,16 @@ internal fun AuthLoginContent(
                 onValueChange = onUsernameChange,
                 label = { Text(stringResource(R.string.auth_login_username_label)) },
                 singleLine = true,
-                enabled = !state.isLoading && !state.probing && !state.lanPermissionNeeded,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
+                keyboardOptions =
+                    if (addGateway) {
+                        KeyboardOptions(
+                            imeAction = ImeAction.Next,
+                        )
+                    } else {
+                        KeyboardOptions.Default
+                    },
             )
         }
 
@@ -572,16 +571,43 @@ internal fun AuthLoginContent(
                 onValueChange = onPasswordChange,
                 label = { Text(stringResource(R.string.auth_login_password_label)) },
                 singleLine = true,
-                enabled = !state.isLoading && !state.probing && !state.lanPermissionNeeded,
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                visualTransformation =
+                    if (addGateway && passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions =
+                    KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = if (addGateway) ImeAction.Go else ImeAction.Default,
+                    ),
+                keyboardActions =
+                    if (addGateway) {
+                        KeyboardActions(
+                            onGo = { submitFromKeyboard() },
+                        )
+                    } else {
+                        KeyboardActions.Default
+                    },
+                trailingIcon =
+                    if (addGateway) {
+                        {
+                            GatewaySecretToggle(
+                                visible = passwordVisible,
+                                enabled = !busy,
+                                onToggle = { passwordVisible = !passwordVisible },
+                                showLabel = R.string.auth_add_gateway_show_password,
+                                hideLabel = R.string.auth_add_gateway_hide_password,
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
         }
 
         // Browser sign-in (OIDC, Nous Portal, ...) — the system browser does the credential entry.
         AnimatedVisibility(
-            visible = state.authMode == DashboardAuthMode.BROWSER,
+            visible = state.authMode == DashboardAuthMode.BROWSER && !addGateway,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -620,186 +646,87 @@ internal fun AuthLoginContent(
 
         CertificateSavedNotice(savedCertificateOrigin)
 
-        // Error message
-        AnimatedVisibility(
-            visible = state.errorMessage != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            state.errorMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style =
-                        MaterialTheme.typography.bodySmall.copy(
-                            color = MaterialTheme.colorScheme.error,
-                        ),
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Connect / Probe button
-        Button(
-            onClick = onPrimaryAction,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            enabled =
-                (!addGateway || state.baseUrl.isNotBlank()) &&
-                    !state.isLoading &&
-                    !state.preparing &&
-                    !state.lanPermissionNeeded &&
-                    !state.probing &&
-                    (state.authMode != DashboardAuthMode.BROWSER || state.browserSupported),
-        ) {
-            if (state.isLoading || state.preparing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text(
-                    text =
-                        when (state.authMode) {
-                            null -> {
-                                stringResource(
-                                    if (addGateway) {
-                                        R.string.auth_add_gateway_action_continue
-                                    } else {
-                                        R.string.auth_login_action_probing
-                                    },
-                                )
-                            }
-
-                            DashboardAuthMode.BROWSER -> {
-                                stringResource(
-                                    R.string.auth_login_action_browser,
-                                    state.providers.firstOrNull { it.name == state.selectedProvider }?.displayName
-                                        ?: state.selectedProvider.orEmpty(),
-                                )
-                            }
-
-                            else -> {
-                                stringResource(
-                                    if (addGateway) {
-                                        R.string.auth_add_gateway_action_sign_in
-                                    } else {
-                                        R.string.auth_login_action_connect
-                                    },
-                                )
-                            }
-                        },
-                )
-            }
-        }
-
-        if (state.browserWaiting) {
-            OutlinedButton(
-                onClick = onCancelBrowser,
-                modifier = Modifier.fillMaxWidth(),
+        if (addGateway) {
+            AddGatewayActions(
+                state = state,
+                canSubmit = canSubmit,
+                onPrimaryAction = onPrimaryAction,
+                onCancelBrowser = onCancelBrowser,
+            )
+            GatewayConnectionOptions(
+                expanded = showConnectionOptions,
+                onToggle = { showConnectionOptions = !showConnectionOptions },
+                validUrl = validUrl,
+                canEdit = state.canEditTransportOptions,
+                enabled = !busy,
+                baseUrl = state.baseUrl,
+                onConnectionOptionsSaved = onConnectionOptionsSaved,
+                sshTunnelButton = sshTunnelButton,
+            )
+        } else {
+            // Error message
+            AnimatedVisibility(
+                visible = state.errorMessage != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
             ) {
-                Text(stringResource(R.string.action_cancel))
+                state.errorMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style =
+                            MaterialTheme.typography.bodySmall.copy(
+                                color = MaterialTheme.colorScheme.error,
+                            ),
+                    )
+                }
             }
-        }
-    }
-}
 
-@Preview(widthDp = 360, heightDp = 640, showBackground = true)
-@Composable
-private fun AddGatewayUrlStepPreview() {
-    HermesControlTheme {
-        AddGatewayPage(onBack = {}) { modifier ->
-            AuthLoginContent(
-                state = AuthLoginUiState(baseUrl = ""),
-                savedCertificateOrigin = null,
-                addGateway = true,
-                onBaseUrlChange = {},
-                onTokenChange = {},
-                onUsernameChange = {},
-                onPasswordChange = {},
-                onProviderSelected = {},
-                onExistingProfileClick = {},
-                onConnectionOptionsSaved = {},
-                onPrimaryAction = {},
-                onCancelBrowser = {},
-                modifier = modifier,
-            )
-        }
-    }
-}
+            Spacer(modifier = Modifier.height(8.dp))
 
-@Preview(
-    widthDp = 320,
-    heightDp = 640,
-    fontScale = 1.5f,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
-@Composable
-private fun AddGatewayBasicAuthPreview() {
-    HermesControlTheme {
-        AddGatewayPage(onBack = {}) { modifier ->
-            AuthLoginContent(
-                state =
-                    AuthLoginUiState(
-                        baseUrl = "https://hermes.lan:9119",
-                        authMode = DashboardAuthMode.BASIC_AUTH,
-                        providers =
-                            listOf(
-                                AuthProviderOption(name = "basic", displayName = "Password", supportsPassword = true),
-                            ),
-                        selectedProvider = "basic",
-                        username = "admin",
-                    ),
-                savedCertificateOrigin = null,
-                addGateway = true,
-                onBaseUrlChange = {},
-                onTokenChange = {},
-                onUsernameChange = {},
-                onPasswordChange = {},
-                onProviderSelected = {},
-                onExistingProfileClick = {},
-                onConnectionOptionsSaved = {},
-                onPrimaryAction = {},
-                onCancelBrowser = {},
-                modifier = modifier,
-            )
-        }
-    }
-}
+            // Connect / Probe button
+            Button(
+                onClick = onPrimaryAction,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+                enabled = canSubmit,
+            ) {
+                if (state.isLoading || state.preparing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text(
+                        text =
+                            when (state.authMode) {
+                                null -> {
+                                    stringResource(R.string.auth_login_action_probing)
+                                }
 
-@Preview(widthDp = 360, heightDp = 640, showBackground = true)
-@Composable
-private fun AddGatewayBrowserPreview() {
-    HermesControlTheme {
-        AddGatewayPage(onBack = {}) { modifier ->
-            AuthLoginContent(
-                state =
-                    AuthLoginUiState(
-                        baseUrl = "https://hermes.example.com",
-                        authMode = DashboardAuthMode.BROWSER,
-                        providers =
-                            listOf(
-                                AuthProviderOption(
-                                    name = "oidc",
-                                    displayName = "Nous Portal",
-                                    supportsPassword = false,
-                                ),
-                            ),
-                        selectedProvider = "oidc",
-                    ),
-                savedCertificateOrigin = null,
-                addGateway = true,
-                onBaseUrlChange = {},
-                onTokenChange = {},
-                onUsernameChange = {},
-                onPasswordChange = {},
-                onProviderSelected = {},
-                onExistingProfileClick = {},
-                onConnectionOptionsSaved = {},
-                onPrimaryAction = {},
-                onCancelBrowser = {},
-                modifier = modifier,
-            )
+                                DashboardAuthMode.BROWSER -> {
+                                    stringResource(
+                                        R.string.auth_login_action_browser,
+                                        state.providers.firstOrNull { it.name == state.selectedProvider }?.displayName
+                                            ?: state.selectedProvider.orEmpty(),
+                                    )
+                                }
+
+                                else -> {
+                                    stringResource(R.string.auth_login_action_connect)
+                                }
+                            },
+                    )
+                }
+            }
+
+            if (state.browserWaiting) {
+                OutlinedButton(
+                    onClick = onCancelBrowser,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         }
     }
 }

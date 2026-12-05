@@ -344,6 +344,7 @@
     <string name="chat_tool_exit_code">Exit Code: %1$d</string>
     <string name="chat_tool_output_omitted">%1$d characters omitted from process output</string>
     <string name="chat_tool_fallback">Tool</string>
+    <string name="chat_tool_output_risk">Risky tool output</string>
     <string name="chat_tool_show_raw">Show Raw JSON</string>
     <string name="chat_tool_show_parsed">Show Parsed Output</string>
     <string name="chat_tool_format_json">Format JSON</string>

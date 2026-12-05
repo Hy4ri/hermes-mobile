@@ -90,4 +90,30 @@ class ToolSummaryLinesTest {
 
         assertNull(lines)
     }
+
+    @Test
+    fun `single line merges title and subtitle with a separator`() {
+        val line = composeToolSummaryLine(view("Ran ls", "wiring.tsx"), "terminal")
+
+        assertEquals("Ran ls · wiring.tsx", line)
+    }
+
+    @Test
+    fun `single line keeps the count on the first segment`() {
+        val line = composeToolSummaryLine(view("Searched \"cats\"", "Query: cats", "3 results"), "web_search")
+
+        assertEquals("Searched \"cats\" (3 results) · Query: cats", line)
+    }
+
+    @Test
+    fun `single line falls back to the merged generic title`() {
+        val line = composeToolSummaryLine(view("Fact Store", "Fact added (ID: 5)"), "fact_store")
+
+        assertEquals("Fact added (ID: 5)", line)
+    }
+
+    @Test
+    fun `single line is null when there is nothing to show`() {
+        assertNull(composeToolSummaryLine(view("Fact Store"), "fact_store"))
+    }
 }

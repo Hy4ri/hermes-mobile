@@ -125,7 +125,12 @@ object EventParser {
             }
 
             "message.interim" -> {
-                WsEvent.MessageInterim(sessionId, payload?.let { segmentStampOf(it["turn_id"], it["segment"], null) })
+                WsEvent.MessageInterim(
+                    sessionId = sessionId,
+                    stamp = payload?.let { segmentStampOf(it["turn_id"], it["segment"], null) },
+                    text = payload?.get("text") as? String ?: "",
+                    alreadyStreamed = payload?.get("already_streamed") as? Boolean ?: false,
+                )
             }
 
             "thinking.delta" -> {

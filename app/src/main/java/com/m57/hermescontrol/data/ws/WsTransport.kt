@@ -590,6 +590,7 @@ internal class WsTransport(
         onSent: ((String) -> Unit)? = null,
         queued: Boolean = false,
         attachments: List<PromptImageRef>? = null,
+        submissionId: String? = null,
     ): String =
         synchronized(outboundLock) {
             send(
@@ -601,6 +602,7 @@ internal class WsTransport(
                             text = text,
                             queued = queued.takeIf { it },
                             attachments = attachments,
+                            submissionId = submissionId?.takeIf { it.isNotBlank() },
                             clarifyBatch =
                                 true.takeIf {
                                     rpcChannel.sessionAuthority && rpcChannel.canonicalClarifyBatch

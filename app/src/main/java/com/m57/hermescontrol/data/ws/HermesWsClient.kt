@@ -462,13 +462,22 @@ object HermesWsClient {
         queued: Boolean = false,
     ): String = transport.sendMessage(sessionId, text, onSent, queued)
 
+    fun sendMessage(
+        sessionId: String,
+        text: String,
+        onSent: ((String) -> Unit)?,
+        queued: Boolean,
+        submissionId: String,
+    ): String = transport.sendMessage(sessionId, text, onSent, queued, submissionId = submissionId)
+
     fun sendMessageWithImages(
         sessionId: String,
         text: String,
         attachments: List<PromptImageRef>,
         onSent: ((String) -> Unit)? = null,
         queued: Boolean = false,
-    ): String = transport.sendMessage(sessionId, text, onSent, queued, attachments)
+        submissionId: String? = null,
+    ): String = transport.sendMessage(sessionId, text, onSent, queued, attachments, submissionId)
 
     fun sendRedirect(
         sessionId: String,

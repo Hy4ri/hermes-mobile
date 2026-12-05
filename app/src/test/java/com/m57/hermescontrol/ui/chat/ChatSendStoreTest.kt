@@ -317,4 +317,44 @@ class ChatSendStoreTest {
         assertEquals(PendingSendState.QUEUED, store.all().single().state)
         assertEquals(false, store.all().single().userOrderingReleased)
     }
+
+    @Test
+    fun submissionIdConfirmsAcceptedAndUnknownReceiptsEvenWhenTextWasRewritten() {
+        val imageOnly =
+            pending("send-img-only", "", PendingSendState.ACCEPTED).copy(requiresExactReconciliation = true)
+        val unknownPhoto = pending("send-img-unknown", "Read code", PendingSendState.UNKNOWN)
+        val unrelated = pending("send-other", "Other", PendingSendState.UNKNOWN)
+        val restRows =
+            listOf(
+                ChatMessage(
+                    id = "rest-session-3",
+                    role = MessageRole.USER,
+                    content = "What do you see in this image?\n\n[Image attached at: /srv/a.png]\n[screenshot]",
+                    serverRowId = 3L,
+                    submissionId = "send-img-only",
+                ),
+                ChatMessage(
+                    id = "rest-session-5",
+                    role = MessageRole.USER,
+                    content = "Read code\n\n[Image attached at: /srv/b.png]\n[screenshot]",
+                    serverRowId = 5L,
+                    submissionId = "send-img-unknown",
+                ),
+            )
+
+        assertEquals(
+            setOf("send-img-only", "send-img-unknown"),
+            pendingSendIdsConfirmedBySubmissionIds(
+                restRows.mapNotNull { it.submissionId }.toSet(),
+                listOf(imageOnly, unknownPhoto, unrelated),
+            ),
+        )
+        assertEquals(
+            setOf("send-img-only", "send-img-unknown"),
+            pendingSendIdsConfirmedByDurableAliases(
+                restRows,
+                listOf(imageOnly, unknownPhoto, unrelated),
+            ),
+        )
+    }
 }

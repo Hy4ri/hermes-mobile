@@ -80,6 +80,17 @@ data class SessionMessage(
     val reactions: List<MessageReaction>
         get() = parseMessageReactions(display_metadata)
 
+    /** Client submission id persisted on a user row (`display_metadata.submission_id`). */
+    val submissionId: String?
+        get() {
+            val meta = display_metadata as? JsonObject ?: return null
+            return (meta["submission_id"] as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.content
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+
     val tokenCount: Int?
         get() {
             val prim = token_count as? JsonPrimitive ?: return null

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">Verrouillage de l’application</string>
+    <string name="app_lock_prompt">Vérifiez votre identité pour continuer</string>
+    <string name="app_lock_locked">Hermes est verrouillé. L’écran actuel et le travail non envoyé sont conservés.</string>
+    <string name="app_lock_unlock">Déverrouiller</string>
+    <string name="app_lock_unavailable">Un code, un schéma ou un mot de passe de l’appareil est requis. Rétablissez la sécurité de l’appareil pour déverrouiller Hermes.</string>
+    <string name="app_lock_security_settings">Ouvrir les paramètres de sécurité Android</string>
+    <string name="app_lock_auth_cancelled">L’authentification a été annulée ou a échoué. Réessayez.</string>
+    <string name="app_lock_storage_error">Impossible d’enregistrer les paramètres de verrouillage. Le verrouillage reste activé. Réessayez.</string>
+    <string name="app_lock_description">Verrouiller au démarrage à froid et après le délai en arrière-plan. L’écran s’éteint toujours avec le verrouillage. Les captures d’écran et aperçus des applications récentes sont masqués.</string>
+    <string name="app_lock_notifications">Les aperçus des notifications sont un paramètre de confidentialité distinct. Les réponses rapides sont désactivées quand le verrouillage est activé ; ouvrez et déverrouillez Hermes pour répondre.</string>
+    <string name="app_lock_timeout">Verrouiller après l’arrière-plan : %1$s</string>
+    <string name="app_lock_immediately">Immédiatement</string>
+    <string name="app_lock_30_seconds">30 secondes</string>
+    <string name="app_lock_1_minute">1 minute</string>
+    <string name="app_lock_5_minutes">5 minutes</string>
+</resources>

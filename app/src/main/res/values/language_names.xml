@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="language_chinese_traditional" translatable="false">繁體中文</string>
+    <string name="language_french" translatable="false">Français</string>
+    <string name="language_indonesian" translatable="false">Bahasa Indonesia</string>
+    <string name="language_portuguese_brazil" translatable="false">Português (Brasil)</string>
+</resources>

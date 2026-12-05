@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tls_mtls_title">Configuração  TLS e mTLS</string>
+    <string name="tls_mtls_help">O TLS restringe qual CA pode autenticar um servidor. mTLS seleciona a identidade do seu cliente. Ambos podem ser configurados para o mesmo nome de host e porta HTTPS.</string>
+    <string name="tls_mtls_type">Tipo de configuração</string>
+    <string name="tls_mtls_delete_help">Excluir a configuração %2$s para %1$s? Isso não exclui o certificado Android.</string>
+    <string name="tls_restriction_help">O servidor deve encadear-se à CA selecionada, o que deve ser permitido pela configuração de confiança global ativa. A seleção de uma CA de usuário não permite confiar em CAs instaladas pelo usuário. Sem uma configuração TLS, aplica-se a confiança global. As alterações de configuração aplicam-se imediatamente.</string>
+    <string name="tls_ca_certificate">Restrição de CA do servidor</string>
+    <string name="tls_ca_picker">Selecione Android CA</string>
+    <string name="tls_ca_system">Sistema</string>
+    <string name="tls_ca_user">Usuário</string>
+    <string name="tls_ca_details">Detalhes do certificado CA</string>
+    <string name="tls_ca_source">Fonte: %1$s</string>
+    <string name="tls_ca_subject">Assunto: %1$s</string>
+    <string name="tls_ca_issuer">Emissor : %1$s</string>
+    <string name="tls_ca_validity">Válido de %1$s a %2$s</string>
+    <string name="tls_ca_fingerprint">SHA-256: %1$s</string>
+    <string name="tls_ca_empty">Não há certificados de CA nesta origem.</string>
+    <string name="tls_ca_load_error">Não foi possível ler o armazenamento CA do Android. Abra novamente o seletor e tente novamente.</string>
+    <string name="tls_ca_loading">Lendo loja Android CA…</string>
+    <string name="tls_type_tls">TLS: restrição de CA do servidor</string>
+    <string name="tls_type_mtls">mTLS: identidade do cliente</string>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_delivery_unverified">Pengiriman belum diverifikasi: ini tidak berarti pekerjaan masih berjalan. Periksa pengiriman sebelum mencoba lagi untuk menghindari pesan duplikat.</string>
+    <string name="chat_pending_unknown_released">Belum Diverifikasi · diakui secara lokal</string>
+    <string name="chat_pending_continue_queue">Akui tanpa mengirim ulang</string>
+    <string name="chat_pending_continue_title">Akui pengiriman yang belum diverifikasi ini?</string>
+    <string name="chat_pending_continue_warning">Ini memungkinkan penghapusan opsional entri lokal yang tertunda ini. Itu tidak mengkonfirmasi pengiriman, mengirim ulang pesan ini, atau menghapus percakapan atau lampirannya. Pesan baru sudah dapat dilanjutkan tanpa mengakui entri ini.</string>
+    <string name="chat_pending_continue_confirm">Akui entri</string>
+    <string name="chat_pending_remove">Hapus dari tertunda</string>
+    <string name="chat_pending_remove_title">Hapus pesan tertunda ini?</string>
+    <string name="chat_pending_remove_warning">Ini hanya menghapus entri lokal yang tertunda. Itu tidak mengkonfirmasi pengiriman atau menghapus percakapan atau lampirannya. Pesan ini tidak akan dikirim ulang. Anda tidak dapat lagi mencobanya lagi dari panel ini.</string>
+    <string name="chat_pending_remove_confirm">Hapus</string>
+    <string name="chat_pending_remove_failed">Tidak dapat menghapus entri yang tertunda. Itu telah disimpan; coba lagi.</string>
+    <string name="chat_pending_acknowledge_failed">Tidak dapat menerima entri yang tertunda. Itu telah disimpan; coba lagi.</string>
+</resources>

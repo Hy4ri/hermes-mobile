@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_image_paste_loading">新增貼上影像...</string>
+    <string name="chat_image_paste_failed">無法貼上影像。檢查存取權限並重試。</string>
+    <string name="chat_image_paste_too_large">影像超出 10 MB 附件限制。</string>
+    <string name="chat_image_paste_batch_limit">最多貼上 8 張影像，總大小不超過 20 MB。</string>
+    <string name="chat_image_paste_busy">等待圖片載入完成，然後再次貼上。</string>
+</resources>

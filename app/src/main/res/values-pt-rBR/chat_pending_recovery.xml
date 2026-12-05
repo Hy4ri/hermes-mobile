@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_delivery_unverified">Entrega não verificada: isso não significa que o trabalho ainda esteja em execução. Verifique a entrega antes de tentar novamente para evitar mensagens duplicadas.</string>
+    <string name="chat_pending_unknown_released">Não verificado · reconhecido localmente</string>
+    <string name="chat_pending_continue_queue">Confirmar sem reenviar</string>
+    <string name="chat_pending_continue_title">Reconhece este envio não verificado?</string>
+    <string name="chat_pending_continue_warning">Isto permite a remoção opcional desta entrada local pendente. Ele não confirma a entrega, não reenvia esta mensagem nem exclui a conversa ou seus anexos. Novas mensagens já podem prosseguir sem confirmar esta entrada.</string>
+    <string name="chat_pending_continue_confirm">Reconhecer entrada</string>
+    <string name="chat_pending_remove">Remover do pendente</string>
+    <string name="chat_pending_remove_title">Remover esta mensagem pendente?</string>
+    <string name="chat_pending_remove_warning">Isso remove apenas a entrada pendente local. Não confirma a entrega nem exclui a conversa ou seus anexos. Esta mensagem não será reenviada. Você não poderá mais tentar novamente neste painel.</string>
+    <string name="chat_pending_remove_confirm">Remover</string>
+    <string name="chat_pending_remove_failed">Não foi possível remover a entrada pendente. Foi mantido; tente novamente.</string>
+    <string name="chat_pending_acknowledge_failed">Não foi possível confirmar a entrada pendente. Foi mantido; tente novamente.</string>
+</resources>

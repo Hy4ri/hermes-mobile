@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_image_paste_loading">Menambahkan gambar yang ditempel…</string>
+    <string name="chat_image_paste_failed">Tidak dapat menempelkan gambar. Periksa akses dan coba lagi.</string>
+    <string name="chat_image_paste_too_large">Gambar melebihi batas lampiran 10 MB.</string>
+    <string name="chat_image_paste_batch_limit">Tempelkan hingga 8 gambar dengan total ukuran tidak lebih dari 20 MB.</string>
+    <string name="chat_image_paste_busy">Tunggu hingga gambar selesai dimuat sebelum ditempel lagi.</string>
+</resources>

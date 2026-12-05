@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">Kunci aplikasi</string>
+    <string name="app_lock_prompt">Verifikasi identitas Anda untuk melanjutkan</string>
+    <string name="app_lock_locked">Hermes terkunci. Layar Anda saat ini dan pekerjaan yang belum terkirim disimpan.</string>
+    <string name="app_lock_unlock">Buka kunci</string>
+    <string name="app_lock_unavailable">Diperlukan PIN, pola, atau kata sandi perangkat. Pulihkan keamanan perangkat untuk membuka kunci Hermes.</string>
+    <string name="app_lock_security_settings">Buka pengaturan Keamanan Android</string>
+    <string name="app_lock_auth_cancelled">Autentikasi dibatalkan atau gagal. Coba lagi.</string>
+    <string name="app_lock_storage_error">Tidak dapat menyimpan pengaturan kunci aplikasi. Kuncinya belum dinonaktifkan. Coba lagi.</string>
+    <string name="app_lock_description">Kunci pada awal dingin dan setelah batas waktu latar belakang habis. Layar mati selalu terkunci. Tangkapan layar dan pratinjau aplikasi terbaru disembunyikan.</string>
+    <string name="app_lock_notifications">Pratinjau pemberitahuan adalah pengaturan privasi terpisah. Balasan sebaris dinonaktifkan saat kunci aplikasi diaktifkan; buka dan buka kunci Hermes untuk membalas.</string>
+    <string name="app_lock_timeout">Kunci setelah latar belakang: %1$s</string>
+    <string name="app_lock_immediately">Segera</string>
+    <string name="app_lock_30_seconds">30 detik</string>
+    <string name="app_lock_1_minute">1 menit</string>
+    <string name="app_lock_5_minutes">5 menit</string>
+</resources>

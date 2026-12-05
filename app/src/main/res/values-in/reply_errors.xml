@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_reply_failed_title">Hermes tidak dapat menyelesaikan balasan ini</string>
+    <string name="chat_reply_failed_description">Ada yang tidak beres saat Hermes membalas. Buka detail atau log untuk memahami apa yang terjadi.</string>
+    <string name="chat_reply_failed_details">Detail</string>
+    <string name="chat_reply_failed_details_collapsed">Runtuh</string>
+    <string name="chat_reply_failed_details_expanded">Diperluas</string>
+    <string name="chat_reply_failed_copy">Menyalin detail kesalahan</string>
+    <string name="chat_reply_failed_logs">Buka log</string>
+    <string name="chat_reply_failed_share">Bagikan diagnostik</string>
+    <string name="chat_reply_failed_share_note">Tinjau detail sebelum berbagi. Diagnostik mencakup kesalahan ini dan versi aplikasi, bukan percakapan atau lampiran Anda.</string>
+    <string name="chat_reply_failed_dismiss">Singkirkan kesalahan</string>
+    <string name="chat_reply_failed_copied">Detail kesalahan  disalin</string>
+    <string name="chat_reply_failed_share_unavailable">Tidak ada aplikasi yang tersedia untuk berbagi diagnostik</string>
+</resources>

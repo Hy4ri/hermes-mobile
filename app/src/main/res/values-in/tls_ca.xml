@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tls_mtls_title">Konfigurasi  TLS dan mTLS</string>
+    <string name="tls_mtls_help">TLS membatasi CA mana yang dapat mengautentikasi server. mTLS memilih identitas klien Anda. Keduanya dapat dikonfigurasi untuk nama host dan port HTTPS yang sama.</string>
+    <string name="tls_mtls_type">Tipe konfigurasi</string>
+    <string name="tls_mtls_delete_help">Hapus konfigurasi %2$s untuk %1$s? Ini tidak menghapus sertifikat Android.</string>
+    <string name="tls_restriction_help">Server harus berantai ke CA yang dipilih, yang harus diizinkan oleh pengaturan kepercayaan global yang aktif. Memilih CA Pengguna tidak mengaktifkan Percayai CA yang dipasang pengguna. Tanpa konfigurasi TLS, kepercayaan global berlaku. Perubahan konfigurasi segera diterapkan.</string>
+    <string name="tls_ca_certificate">Pembatasan CA Server</string>
+    <string name="tls_ca_picker">Pilih Android CA</string>
+    <string name="tls_ca_system">Sistem</string>
+    <string name="tls_ca_user">Pengguna</string>
+    <string name="tls_ca_details">Detail sertifikat  CA</string>
+    <string name="tls_ca_source">Sumber: %1$s</string>
+    <string name="tls_ca_subject">Subjek: %1$s</string>
+    <string name="tls_ca_issuer">Penerbit: %1$s</string>
+    <string name="tls_ca_validity">Berlaku dari %1$s hingga %2$s</string>
+    <string name="tls_ca_fingerprint">SHA-256: %1$s</string>
+    <string name="tls_ca_empty">Tidak ada sertifikat CA di sumber ini.</string>
+    <string name="tls_ca_load_error">Tidak dapat membaca toko Android CA. Buka kembali alat pilih dan coba lagi.</string>
+    <string name="tls_ca_loading">Membaca toko Android CA…</string>
+    <string name="tls_type_tls">TLS: pembatasan CA server</string>
+    <string name="tls_type_mtls">mTLS: identitas klien</string>
+</resources>

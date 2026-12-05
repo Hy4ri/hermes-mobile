@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">Bloqueio de aplicativo</string>
+    <string name="app_lock_prompt">Verifique sua identidade para continuar</string>
+    <string name="app_lock_locked">Hermes está bloqueado. Sua tela atual e o trabalho não enviado serão mantidos.</string>
+    <string name="app_lock_unlock">Desbloquear</string>
+    <string name="app_lock_unavailable">É necessário um PIN, padrão ou senha do dispositivo. Restaure a segurança do dispositivo para desbloquear Hermes.</string>
+    <string name="app_lock_security_settings">Abra as configurações de segurança do Android</string>
+    <string name="app_lock_auth_cancelled">A autenticação foi cancelada ou malsucedida. Tente novamente.</string>
+    <string name="app_lock_storage_error">Não foi possível salvar as configurações de bloqueio de aplicativo. O bloqueio não foi desativado. Tente novamente.</string>
+    <string name="app_lock_description">Bloqueio na partida a frio e após o tempo limite de segundo plano. A tela desligada sempre bloqueia. Capturas de tela e visualizações recentes de aplicativos ficam ocultas.</string>
+    <string name="app_lock_notifications">As visualizações de notificação são uma configuração de privacidade separada. As respostas embutidas são desativadas enquanto o bloqueio de aplicativo está ativado; abra e desbloqueie Hermes para responder.</string>
+    <string name="app_lock_timeout">Bloquear após ficar em segundo plano: %1$s</string>
+    <string name="app_lock_immediately">Imediatamente</string>
+    <string name="app_lock_30_seconds">30 segundos</string>
+    <string name="app_lock_1_minute">1 minuto</string>
+    <string name="app_lock_5_minutes">5 minutos</string>
+</resources>

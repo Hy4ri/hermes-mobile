@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tls_mtls_title">Configuration TLS et mTLS</string>
+    <string name="tls_mtls_help">TLS restreint l’autorité de certification pouvant authentifier un serveur. mTLS sélectionne votre identité cliente. Les deux peuvent être configurés pour le même nom d’hôte et le même port HTTPS.</string>
+    <string name="tls_mtls_type">Type de configuration</string>
+    <string name="tls_mtls_delete_help">Supprimer la configuration %2$s pour %1$s ? Cela ne supprime pas le certificat Android.</string>
+    <string name="tls_restriction_help">Le serveur doit présenter une chaîne remontant à l’autorité sélectionnée, qui doit être autorisée par le paramètre global de confiance actif. Sélectionner une autorité utilisateur n’active pas la confiance envers les autorités installées par l’utilisateur. Sans configuration TLS, le paramètre global s’applique. Les changements de configuration sont immédiats.</string>
+    <string name="tls_ca_certificate">Restriction d’autorité du serveur</string>
+    <string name="tls_ca_picker">Sélectionner une autorité Android</string>
+    <string name="tls_ca_system">Système</string>
+    <string name="tls_ca_user">Utilisateur</string>
+    <string name="tls_ca_details">Détails du certificat de l’autorité</string>
+    <string name="tls_ca_source">Source : %1$s</string>
+    <string name="tls_ca_subject">Sujet : %1$s</string>
+    <string name="tls_ca_issuer">Émetteur : %1$s</string>
+    <string name="tls_ca_validity">Valide du %1$s au %2$s</string>
+    <string name="tls_ca_fingerprint">SHA-256 : %1$s</string>
+    <string name="tls_ca_empty">Aucun certificat d’autorité dans cette source.</string>
+    <string name="tls_ca_load_error">Impossible de lire le magasin d’autorités Android. Rouvrez le sélecteur et réessayez.</string>
+    <string name="tls_ca_loading">Lecture du magasin d’autorités Android…</string>
+    <string name="tls_type_tls">TLS : restriction de l’autorité du serveur</string>
+    <string name="tls_type_mtls">mTLS : identité cliente</string>
+</resources>

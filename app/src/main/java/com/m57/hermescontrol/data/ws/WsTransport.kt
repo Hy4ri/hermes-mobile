@@ -7,8 +7,11 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.DashboardSessionTokenRefresher
+import com.m57.hermescontrol.data.remote.NativeRequestOwner
+import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.remote.OkHttpProvider
+import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
@@ -240,7 +243,10 @@ internal class WsTransport(
         if (shouldOpen) openReplacement()
     }
 
-    suspend fun refreshWsTicketIfNeeded(generation: Int): Boolean {
+    suspend fun refreshWsTicketIfNeeded(
+        generation: Int,
+        owner: DataScope?,
+    ): Boolean {
         val isGated =
             try {
                 AuthManager.serverStore.getLatestState().wsAuthParam == "ticket"
@@ -267,10 +273,10 @@ internal class WsTransport(
             return true
         }
 
-        val ticketResult = requestWsTicket()
+        val ticketResult = requestWsTicket(owner)
         if (!ticketResult.ticket.isNullOrBlank()) {
             synchronized(outboundLock) {
-                if (!isCurrentGeneration(generation)) return false
+                if (!isCurrentGeneration(generation) || AuthManager.currentDataScope() != owner) return false
                 AuthManager.setRefreshedSocketToken(ticketResult.ticket)
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "WS ticket refreshed")
@@ -291,6 +297,7 @@ internal class WsTransport(
     }
 
     suspend fun mintWsTicket(): String? {
+        val owner = AuthManager.currentDataScope()
         val isGated =
             try {
                 AuthManager.serverStore.getLatestState().wsAuthParam == "ticket"
@@ -301,7 +308,7 @@ internal class WsTransport(
             DashboardSessionTokenRefresher.refreshAsync()
             return AuthManager.getToken()
         }
-        return requestWsTicket().ticket
+        return requestWsTicket(owner).ticket
     }
 
     private data class TicketRequestResult(
@@ -310,15 +317,14 @@ internal class WsTransport(
         val exception: Boolean = false,
     )
 
-    private suspend fun requestWsTicket(): TicketRequestResult {
+    private suspend fun requestWsTicket(owner: DataScope?): TicketRequestResult {
         try {
+            val endpoint =
+                owner
+                    ?.let { runCatching { ServerEndpoint.parseForBuild(it.baseUrl) }.getOrNull() }
+                    ?: AuthManager.endpointForBuild()
             val client = OkHttpProvider.probe
-            val request =
-                Request
-                    .Builder()
-                    .url(AuthManager.endpointForBuild().resolve("api/auth/ws-ticket").toString())
-                    .post("{}".toRequestBody())
-                    .build()
+            val request = buildWsTicketRequest(owner, endpoint)
 
             val (code, body) =
                 withContext(Dispatchers.IO) {
@@ -631,6 +637,9 @@ internal class WsTransport(
         )
 
     internal fun openSocket() {
+        // Pin the whole handshake (ticket mint, auth, URL) to one scope so a concurrent
+        // profile switch cannot mint a ticket for one gateway and connect to another.
+        val owner = AuthManager.currentDataScope()
         val generation =
             synchronized(outboundLock) {
                 if (intentionalClose.get()) return
@@ -639,14 +648,12 @@ internal class WsTransport(
             }
         val job =
             scope.launch(Dispatchers.IO) {
-                if (!refreshWsTicketIfNeeded(generation)) {
+                if (!refreshWsTicketIfNeeded(generation, owner)) {
                     Log.w(TAG, "Aborting openSocket: WS ticket refresh failed")
                     return@launch
                 }
-                if (!isCurrentGeneration(generation)) return@launch
-                val owner = AuthManager.currentDataScope()
+                if (!isCurrentGeneration(generation) || AuthManager.currentDataScope() != owner) return@launch
                 val url = AuthManager.wsUrl()
-                if (AuthManager.currentDataScope() != owner) return@launch
                 val safeUrl = url.replace(Regex("token=[^&]+"), "token=REDACTED")
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
@@ -1004,4 +1011,31 @@ internal class WsTransport(
         } catch (_: Throwable) {
             "← frame bytes=${text.length}"
         }
+}
+
+/**
+ * Gated-mode WS ticket request pinned to [owner].
+ *
+ * The explicit [NativeRequestOwner] keeps `NativeSessionInterceptor` on the scope this
+ * transport targets instead of the ambient active scope, and carries the stored session
+ * lineage so a 401 can still refresh-and-retry. Building the URL from the same endpoint
+ * also keeps the bearer and the request on one gateway.
+ */
+internal fun buildWsTicketRequest(
+    owner: DataScope?,
+    endpoint: ServerEndpoint,
+): Request {
+    val lineage =
+        owner?.let { scope ->
+            NativeSessionStore.getSession(scope.connectionProfileId, endpoint.baseUrl)?.lineage
+        }
+    return Request
+        .Builder()
+        .url(endpoint.resolve("api/auth/ws-ticket").toString())
+        .apply {
+            if (owner != null) {
+                tag(NativeRequestOwner::class.java, NativeRequestOwner(owner, lineage))
+            }
+        }.post("{}".toRequestBody())
+        .build()
 }

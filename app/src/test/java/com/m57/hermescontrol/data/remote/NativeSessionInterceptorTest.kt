@@ -57,6 +57,40 @@ class NativeSessionInterceptorTest {
     }
 
     @Test
+    fun explicitOwnerUsesItsScopeInsteadOfTheAmbientOne() {
+        NativeSessionStore.install(scope.connectionProfileId, baseUrl, tokens)
+        val session = checkNotNull(NativeSessionStore.getSession(scope.connectionProfileId, baseUrl))
+        // The app is looking at another profile: the ambient fallback resolves elsewhere.
+        val ambientElsewhere = scope.copy(connectionProfileId = "connection-b")
+        val mismatchedClient =
+            OkHttpClient
+                .Builder()
+                .addInterceptor(
+                    NativeSessionInterceptor(
+                        { OkHttpClient().nativeAuthClient() },
+                        { ambientElsewhere },
+                        { 0 },
+                    ),
+                ).addNetworkInterceptor(nativeSessionNetworkInterceptor)
+                .build()
+
+        // Untagged request follows the ambient scope and silently loses the bearer.
+        gateway.enqueue(MockResponse().setBody("{}"))
+        mismatchedClient.newCall(request("api/auth/ws-ticket")).execute().use { assertEquals(200, it.code) }
+        assertNull(gateway.takeRequest().getHeader("Authorization"))
+
+        // An explicit owner wins over the ambient scope and keeps the session lineage.
+        gateway.enqueue(MockResponse().setBody("{}"))
+        val owned =
+            request("api/auth/ws-ticket")
+                .newBuilder()
+                .tag(NativeRequestOwner::class.java, NativeRequestOwner(scope, session.lineage))
+                .build()
+        mismatchedClient.newCall(owned).execute().use { assertEquals(200, it.code) }
+        assertEquals("Bearer access", gateway.takeRequest().getHeader("Authorization"))
+    }
+
+    @Test
     fun expiredAccessRefreshesOnceAndPersistsRotatedTokens() {
         NativeSessionStore.install(scope.connectionProfileId, baseUrl, tokens)
         gateway.enqueue(MockResponse().setResponseCode(401))

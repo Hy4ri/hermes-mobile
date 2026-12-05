@@ -47,7 +47,21 @@ class AuthProvidersTest {
                 AuthProviderOption("basic", "basic", supportsPassword = true),
                 AuthProviderOption("self-hosted", "self-hosted", supportsPassword = false),
             ),
-            providersFromStatusNames(listOf("basic", "drain-secret", "self-hosted")),
+            providersFromStatusNames(listOf("basic", "drain-secret", "session-token", "self-hosted")),
         )
+    }
+
+    @Test
+    fun `non-interactive session-token provider is never offered as an interactive option`() {
+        val json =
+            """{"providers":[
+                {"name":"session-token","display_name":"Deployment Session Token","supports_password":false},
+                {"name":"ldap","display_name":"Corporate LDAP","supports_password":true}
+            ]}"""
+        assertEquals(
+            listOf(AuthProviderOption("ldap", "Corporate LDAP", supportsPassword = true)),
+            parseAuthProviders(json),
+        )
+        assertEquals(emptyList<AuthProviderOption>(), providersFromStatusNames(listOf("session-token")))
     }
 }

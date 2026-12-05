@@ -12,6 +12,7 @@ import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.ServerEndpoint
+import com.m57.hermescontrol.data.remote.isGatewayAuthCookieName
 import com.m57.hermescontrol.data.remote.isSessionCookieName
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
 import com.m57.hermescontrol.data.tunnel.tunnelOriginOf
@@ -171,9 +172,11 @@ private suspend fun credentialsFor(
             if (!CookieManager.isInitialized()) return null
             val url = endpoint.resolve("api/cron/jobs")
             val cookies =
-                CookieManager.cookieJar.snapshotForRequest(profile.id, url).filter { isSessionCookieName(it.name) }
+                CookieManager.cookieJar
+                    .snapshotForRequest(profile.id, url)
+                    .filter { isGatewayAuthCookieName(it.name) }
             cookies
-                .takeIf { it.isNotEmpty() }
+                .takeIf { list -> list.any { isSessionCookieName(it.name) } }
                 ?.let { CronReadCredentials(cookies = it) }
         }
 

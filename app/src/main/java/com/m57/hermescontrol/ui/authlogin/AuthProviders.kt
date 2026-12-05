@@ -19,8 +19,9 @@ data class AuthProviderOption(
     val supportsPassword: Boolean,
 )
 
-/** Non-interactive service credential provider; never a sign-in option. */
-private const val DRAIN_PROVIDER = "drain-secret"
+/** Non-interactive providers; never offered as browser or password sign-in options. */
+internal const val SESSION_TOKEN_PROVIDER = "session-token"
+private val NON_INTERACTIVE_PROVIDERS = setOf("drain-secret", SESSION_TOKEN_PROVIDER)
 
 /**
  * Parse the `GET /api/auth/providers` body. Returns null when the body is not
@@ -45,7 +46,7 @@ private fun providerOrNull(element: kotlinx.serialization.json.JsonElement): Aut
             ?.takeIf { it.isString }
             ?.content
             ?.takeIf { it.isNotBlank() } ?: return null
-    if (name == DRAIN_PROVIDER) return null
+    if (name in NON_INTERACTIVE_PROVIDERS) return null
     val display =
         obj["display_name"]
             ?.jsonPrimitive
@@ -63,7 +64,7 @@ private fun providerOrNull(element: kotlinx.serialization.json.JsonElement): Aut
  */
 internal fun providersFromStatusNames(names: List<String>): List<AuthProviderOption> =
     names
-        .filter { it != DRAIN_PROVIDER }
+        .filter { it !in NON_INTERACTIVE_PROVIDERS }
         .map { AuthProviderOption(name = it, displayName = it, supportsPassword = it == "basic") }
 
 /** Names of the auth flows the gateway advertises in `/api/status` (`auth_flows`). */

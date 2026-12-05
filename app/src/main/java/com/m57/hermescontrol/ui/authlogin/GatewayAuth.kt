@@ -38,18 +38,21 @@ const val BROWSER_LOGIN_TIMEOUT_MS = 10 * 60 * 1000L
 /** How a dashboard wants clients to sign in, from `GET /api/status` (+ `GET /api/auth/providers`). */
 data class GatewayAuthInfo(
     val authRequired: Boolean,
-    /** Interactive sign-in options; empty when the gate is down. */
+    /** Interactive sign-in options; empty when the gate is down or only non-interactive credentials exist. */
     val providers: List<AuthProviderOption>,
     /** False when the gateway predates the native (browser) login flow. */
     val browserSupported: Boolean,
+    /** True when the gated gateway accepts a provisioned deployment session token (`session-token`). */
+    val sessionTokenSupported: Boolean = false,
 )
 
 /**
  * Read the dashboard's sign-in options. Returns null for an unparsable or unsupported status
  * response. When `/api/status` is protected with HTTP 401 (e.g. behind an authenticating reverse
- * proxy), attempts to read `/api/auth/providers` directly: if supported providers are published,
- * returns authentication requirements with password-only options. Network failures propagate so
- * the caller can recognize client-certificate failures.
+ * proxy), attempts to read `/api/auth/providers` directly: if interactive providers are published,
+ * enables browser sign-in when any non-password provider is advertised so OAuth-only gateways behind
+ * a 401-gating proxy remain reachable. Network failures propagate so the caller can recognize
+ * client-certificate failures.
  */
 suspend fun probeGatewayAuth(
     client: OkHttpClient,
@@ -71,7 +74,7 @@ suspend fun probeGatewayAuth(
                 return GatewayAuthInfo(
                     authRequired = true,
                     providers = providers,
-                    browserSupported = false,
+                    browserSupported = providers.any { !it.supportsPassword },
                 )
             }
         }
@@ -105,6 +108,7 @@ suspend fun probeGatewayAuth(
         authRequired = true,
         providers = providers,
         browserSupported = "native_pkce" in authFlows,
+        sessionTokenSupported = SESSION_TOKEN_PROVIDER in providerNames,
     )
 }
 

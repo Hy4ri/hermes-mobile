@@ -3,7 +3,6 @@
     <!-- タスク詳細 -->
 
     <string name="app_name">Hermes Mobile</string>
-
     <!-- Chat -->
     <string name="chat_send_desc">送信</string>
     <string name="chat_mic_listening">音声を認識中…</string>
@@ -29,7 +28,6 @@
     <string name="chat_prev_match_desc">前の検索結果</string>
     <string name="chat_next_match_desc">次の検索結果</string>
     <string name="chat_close_search_desc">検索を閉じる</string>
-
     <!-- Actions -->
     <string name="action_retry">再試行</string>
     <string name="chat_image_load_failed">画像を読み込めませんでした</string>
@@ -44,13 +42,11 @@
     <string name="action_progress_failed">失敗</string>
     <string name="action_progress_failed_exit">失敗（終了コード %1$d）</string>
     <string name="action_delete">削除</string>
-
     <!-- Content Descriptions -->
     <string name="content_desc_back">戻る</string>
     <string name="content_desc_open_drawer">メニューを開く</string>
     <string name="content_desc_refresh">更新</string>
     <string name="common_save">保存</string>
-
     <!-- Empty-state CTAs (issue #618) -->
     <string name="empty_action_browse_hub">スキルハブを参照</string>
     <string name="empty_action_create_job">最初のジョブを作成する</string>
@@ -61,7 +57,6 @@
     <string name="empty_action_clear_search">検索をクリア</string>
     <string name="common_cancel">キャンセル</string>
     <string name="content_desc_clear_search">検索をクリア</string>
-
     <!-- General Errors -->
     <string name="error_unknown">不明なエラー</string>
     <string name="billing_free_plan">無料</string>
@@ -74,7 +69,6 @@
     <string name="billing_credits_remaining">残りクレジット：%1$s</string>
     <string name="billing_plan">プラン</string>
     <string name="billing_topup">チャージ</string>
-
     <!-- Navigation & Drawer -->
     <string name="press_back_again_to_exit">もう一度戻ると終了します</string>
     <string name="nav_drawer_title">Hermes</string>
@@ -83,7 +77,6 @@
     <string name="nav_drawer_section_automate">自動化</string>
     <string name="nav_drawer_section_configure">設定</string>
     <string name="nav_drawer_section_inspect">管理・確認</string>
-
     <!-- Screen Names -->
     <string name="screen_chat">チャット</string>
     <string name="screen_skills">スキル</string>
@@ -186,7 +179,6 @@
     <string name="screen_analytics">分析</string>
     <string name="screen_billing">請求・利用料金</string>
     <string name="screen_files">ファイル</string>
-
     <!-- Notifications -->
     <string name="notif_title">Hermes</string>
     <string name="notif_waiting_replies">Hermesからの返信を待っています</string>
@@ -206,7 +198,6 @@
     <string name="notif_session_complete">セッションが完了しました：%1$s</string>
     <string name="notif_session_failed">セッションが失敗しました：%1$s</string>
     <string name="action_reply">返信</string>
-
     <!-- Chat Screen & Bubble -->
     <string name="chat_action_search">検索</string>
     <string name="chat_action_close_search">検索を閉じる</string>
@@ -286,13 +277,10 @@
     <string name="content_desc_edit">編集</string>
     <string name="chat_msg_tokens">%1$s トークン</string>
     <string name="chat_msg_tps">%1$sトークン/秒</string>
-
     <!-- Attachment / File Picker -->
     <string name="chat_attach_remove_desc">添付ファイルを削除</string>
-
     <!-- Camera -->
     <string name="chat_camera_error">写真を撮影できませんでした</string>
-
     <!-- Settings Screen -->
     <string name="settings_sec_connection">接続</string>
     <string name="account_connectors_title">アカウントコネクタ</string>
@@ -313,7 +301,7 @@
     <string name="settings_keep_connected_in_background_title">バックグラウンドでも接続を維持</string>
     <string name="settings_keep_connected_in_background_desc">他のアプリを使用している間もHermesへの接続を維持します。常時通知が表示され、バッテリー消費が増える場合があります。</string>
     <string name="settings_notify_session_completions_title">セッション完了時に通知</string>
-    <string name="settings_notify_session_completions_desc">アプリがバックグラウンドにある間にHermesのセッションが完了すると通知します。常時接続の通知が表示され、バッテリー消費が増える場合があります。</string>
+    <string name="settings_notify_session_completions_desc">cron ジョブ以外のセッションがバックグラウンドで完了すると通知します。ゲートウェイが受領確認に対応している場合は、再接続時に未受信の応答を取得できることがあります。Android が Hermes を強制停止した後は、リアルタイムで通知や応答を受信できません。</string>
     <string name="settings_sec_behavior">動作</string>
     <string name="settings_item_auto_reconnect">自動再接続</string>
     <string name="settings_desc_auto_reconnect">切断時に自動的に再接続します</string>
@@ -376,7 +364,6 @@
     <string name="settings_support_title">Hermes Mobileの開発を支援</string>
     <string name="settings_support_message">Hermes Mobileの開発を支援できます。</string>
     <string name="settings_support_action">Ko-fiで支援</string>
-
     <!-- Settings list summaries (drill-down) -->
     <string name="settings_summary_profiles">%1$d件保存済み</string>
     <string name="settings_summary_typing_on">文字送り効果：オン</string>
@@ -410,7 +397,6 @@
     <string name="theme_preset_amoled">AMOLED向け黒（ダークモードのみ）</string>
     <string name="theme_preset_nord">Nord</string>
     <string name="theme_preset_garnet">ガーネット</string>
-
     <!-- Language -->
     <string name="settings_item_language">言語</string>
     <string name="language_system">システムの言語</string>
@@ -421,7 +407,6 @@
     <string name="language_korean">한국어</string>
     <string name="language_italian">Italiano</string>
     <string name="language_spanish">Español</string>
-
     <!-- Connect Screen -->
     <string name="connect_selected_profile">プロフィール：%1$s</string>
     <string name="connect_action_select_profile">保存済みの接続先を選択</string>
@@ -429,17 +414,15 @@
     <string name="connect_health_body">Hermes %1$s・%2$s</string>
     <string name="connect_health_auth_gated">OAuth認証で保護</string>
     <string name="connect_health_auth_token">トークン</string>
-
     <!-- Connect Error Messages -->
     <string name="connect_error_token_required">トークンが必要</string>
     <string name="connect_error_401">トークンが正しくありません（401）</string>
     <string name="connect_error_403">アクセスが拒否されました（403）</string>
     <string name="connect_error_http_code">サーバーからHTTP %1$dが返されました</string>
     <string name="connect_error_timeout">接続がタイムアウトしました</string>
-    <string name="connect_error_refused">接続が拒否されました。Hermesが起動しているか確認してください。</string>
+    <string name="connect_error_refused">接続が拒否されました。Hermes が起動しているか確認してください。</string>
     <string name="connect_error_resolve">サーバーのアドレスを確認できませんでした</string>
     <string name="connect_error_connection_failed">接続に失敗しました：%1$s</string>
-
     <string name="connect_save_profile">接続プロファイルを保存</string>
     <string name="connect_profile_name">プロフィール名</string>
     <string name="connect_placeholder_profile_name">例：自宅のHermes、リモートサーバー</string>
@@ -451,7 +434,6 @@
     <string name="connect_error_url_invalid">有効なサーバー URL を入力してください (https:// または http://)</string>
     <string name="connect_error_lan_permission_denied">ローカルネットワークへのアクセスが許可されていません。設定でアクセスを許可するか、リモートゲートウェイのURLを指定してください。</string>
     <string name="action_connect">接続</string>
-
     <!-- Kanban Screen -->
     <string name="kanban_board_title">カンバンボード</string>
     <string name="kanban_no_boards">ボードがありません</string>
@@ -668,12 +650,10 @@
     <string name="skills_mode_hub">スキルハブを参照</string>
     <string name="skills_source_all">すべてのソース</string>
     <string name="action_discard">破棄</string>
-
     <string name="content_desc_edit_skill">スキルファイルを編集する</string>
     <string name="content_desc_uninstall_skill">スキルをアンインストールする</string>
     <string name="content_desc_update_skills_hub">ハブからスキルを更新する</string>
     <string name="content_desc_save_changes">変更を保存</string>
-
     <!-- Logs Screen -->
     <string name="logs_empty_title">ログなし</string>
     <string name="logs_empty_desc">Hermesのログがここに表示されます。</string>
@@ -692,11 +672,9 @@
     <string name="logs_filter_tools">ツール</string>
     <string name="logs_filter_cli">CLI</string>
     <string name="logs_filter_cron">Cron</string>
-
     <!-- System Screen -->
     <string name="system_empty_title">システム情報を取得できません</string>
     <string name="system_empty_desc">更新するとシステムの診断情報を読み込みます。</string>
-
     <!-- Host section -->
     <string name="system_sec_host">ホスト</string>
     <string name="system_label_os">OS</string>
@@ -720,7 +698,6 @@
     <string name="system_update_confirm_title">Hermesを更新しますか?</string>
     <string name="system_update_confirm_desc">Hermesを更新し、ゲートウェイを再起動します。</string>
     <string name="system_update_progress_title">ソフトウェア更新</string>
-
     <!-- Portal section -->
     <string name="system_sec_portal">Nous Portal</string>
     <string name="system_status_logged_in">ログイン済み</string>
@@ -729,7 +706,6 @@
     <string name="system_portal_manage_subscription">サブスクリプションの管理</string>
     <string name="system_portal_feature_routing">ツールゲートウェイの接続先</string>
     <string name="system_portal_login_hint">Hermes Portalでログインしてください。</string>
-
     <!-- Curator section -->
     <string name="system_sec_curator">スキルの自動管理</string>
     <!-- Self-Improvement & Learning Activity -->
@@ -745,7 +721,6 @@
     <string name="system_curator_resume">再開</string>
     <string name="system_curator_pause">一時停止</string>
     <string name="system_curator_run_now">今すぐ実行</string>
-
     <!-- Gateway section -->
     <string name="system_sec_gateway">ゲートウェイ</string>
     <string name="system_status_running">実行中</string>
@@ -767,7 +742,6 @@
     <string name="system_migration_confirm_title">ゲートウェイを統合しますか？</string>
     <string name="system_migration_confirm_description">各プロフィール専用のゲートウェイを停止し、標準ゲートウェイを共通接続用に再起動します。処理はバックグラウンドで行われます。</string>
     <string name="system_migration_progress_title">ゲートウェイを統合中</string>
-
     <!-- Memory section -->
     <string name="memory_active">アクティブ: %1$s</string>
     <string name="memory_builtin">アプリ内メモリ</string>
@@ -781,7 +755,6 @@
     <string name="memory_empty_desc">メモリの状態を取得できませんでした。</string>
     <string name="memory_providers_heading">プロバイダー</string>
     <string name="memory_provider_active">有効</string>
-
     <!-- Credential pool section -->
     <string name="system_sec_credentials">認証情報プール</string>
     <string name="system_credentials_provider">プロバイダー</string>
@@ -791,7 +764,6 @@
     <string name="system_credentials_empty">共有するAPIキーはありません。キーを追加すると自動切替が利用できます。</string>
     <string name="system_credentials_remove_confirm_title">認証情報を削除</string>
     <string name="system_credentials_remove_confirm_desc">この共有APIキーを削除しますか？ 削除後はエージェントのキー切替に使用されません。</string>
-
     <!-- Operations section -->
     <string name="system_sec_operations">操作・メンテナンス</string>
     <string name="system_op_doctor">診断を実行</string>
@@ -808,7 +780,6 @@
     <string name="system_op_restore_pick">バックアップファイルを選択</string>
     <string name="system_op_import_confirm_title">Hermesのバックアップをすべて復元しますか？</string>
     <string name="system_op_import_confirm_desc">現在のHermesの設定・スキル・セッション・データが上書きされます。この操作は元に戻せません。</string>
-
     <!-- Debug share section -->
     <string name="system_sec_debug_share">診断情報の共有</string>
     <string name="system_debug_share_description">システム情報とログを公開のテキスト共有サービスへアップロードし、Hermesチームへ送るためのリンクを作成します。共有した内容は6時間後に自動削除されます。</string>
@@ -821,14 +792,12 @@
     <string name="system_debug_share_auto_delete">%1$d時間後に自動削除</string>
     <string name="system_debug_share_copy_all">すべてコピー</string>
     <string name="system_debug_share_failed">アップロード失敗</string>
-
     <!-- Checkpoints section -->
     <string name="system_sec_checkpoints">復元ポイント</string>
     <string name="system_checkpoints_summary">%1$dセッション・%2$s</string>
     <string name="system_checkpoints_prune">古い復元ポイントを削除</string>
     <string name="system_checkpoints_prune_confirm_title">復元ポイントを削除しますか？</string>
     <string name="system_checkpoints_prune_confirm_desc">復元ポイントの保存領域を削除しますか？ 既存の/rollbackによる復元ができなくなります。</string>
-
     <!-- Shell hooks section -->
     <string name="system_sec_hooks">シェルフック</string>
     <string name="system_hooks_new">シェルフックを追加</string>
@@ -845,19 +814,16 @@
     <string name="system_hooks_field_approve">今すぐ許可する（許可すると実行が有効になります。許可しない場合は無効のまま保存されます）</string>
     <string name="system_hooks_warning">シェルフックはこのホストで任意のコマンドを実行できます。信頼できるスクリプトのみ登録してください。変更はゲートウェイまたはセッションの再起動後に反映されます。</string>
     <string name="system_hooks_create">フックを作成</string>
-
     <!-- Action log viewer -->
     <string name="system_action_log_title">アクションログ</string>
     <string name="system_action_log_running">実行中</string>
     <string name="system_action_log_done">完了</string>
     <string name="system_action_log_exit">終了コード %1$d</string>
     <string name="system_action_log_starting">開始中…</string>
-
     <!-- Confirmation dialog -->
     <string name="system_confirm_cancel">キャンセル</string>
     <string name="system_confirm_restore">復元</string>
     <string name="system_confirm_update_now">今すぐ更新</string>
-
     <!-- Model Screen -->
     <string name="model_empty_title">モデルプロバイダーが見つかりません</string>
     <string name="model_empty_desc">設定を確認するか、再試行してください</string>
@@ -875,7 +841,6 @@
         <item quantity="one">%1$dモデル</item>
         <item quantity="other">%1$dモデル</item>
     </plurals>
-
     <!-- Sessions (History) Screen -->
     <string name="history_empty_title">履歴がありません</string>
     <string name="history_empty_desc">過去のHermesのチャットがここに表示されます。</string>
@@ -905,7 +870,6 @@
     </plurals>
     <string name="session_age_date_desc">最終使用：%1$s</string>
     <string name="history_load_more">さらにセッションを読み込む…</string>
-
     <!-- Sessions Stats -->
     <string name="sessions_search_placeholder">セッションを検索…</string>
     <string name="sessions_search_empty_title">結果がありません</string>
@@ -969,11 +933,9 @@
     <string name="sessions_live_status_waiting_desc">ユーザーの入力を待っています</string>
     <string name="sessions_rename_title">セッション名を変更</string>
     <string name="sessions_rename_hint">セッション名</string>
-
     <!-- Toolsets Screen -->
     <string name="toolsets_empty_title">ツールセットがありません</string>
     <string name="toolsets_empty_desc">設定を確認するか、再試行してください</string>
-
     <!-- Toolset Detail Screen (issue #782) -->
     <string name="toolset_detail_no_backends">このツールセットには設定可能なバックエンドがありません</string>
     <string name="toolset_status_ready">利用可能</string>
@@ -1004,7 +966,6 @@
     <string name="toolset_post_setup_done_fail">セットアップ失敗（終了コード %1$d）</string>
     <string name="toolset_web_search_active">検索：%1$s</string>
     <string name="toolset_web_extract_active">抽出：%1$s</string>
-
     <!-- Webhooks Screen -->
     <string name="webhooks_sec_status">Webhookの稼働状況</string>
     <string name="webhooks_sec_subscriptions">通知の設定</string>
@@ -1028,13 +989,11 @@
     <string name="webhooks_hint_secret">空欄の場合は自動生成</string>
     <string name="webhooks_no_matching">一致するWebhookがありません</string>
     <string name="webhooks_no_matching_desc">別の検索語でお試しください。</string>
-
     <!-- Config Screen -->
     <string name="config_screen_title">設定内容</string>
     <string name="config_action_reset">リセット</string>
     <string name="config_action_save">保存</string>
     <string name="config_action_save_yaml">YAMLを保存</string>
-
     <!-- Profiles Screen -->
     <string name="profiles_empty_title">プロフィールがありません</string>
     <string name="profiles_empty_desc">Hermesに登録された接続プロフィールがここに表示されます。</string>
@@ -1124,7 +1083,6 @@
     <string name="profiles_builder_review_mcp_none">MCPサーバーは登録されていません</string>
     <string name="profiles_builder_mcp_none">MCPサーバーはまだ登録されていません</string>
     <string name="profiles_builder_action_add">追加</string>
-
     <!-- Plugins Screen -->
     <string name="plugins_empty_title">プラグインが見つかりません</string>
     <string name="plugins_empty_desc">設定を確認するか、再試行してください</string>
@@ -1178,7 +1136,6 @@
     <string name="plugins_catalog_maintainer">作成者：%1$s</string>
     <string name="plugins_catalog_tier_official">公式</string>
     <string name="plugins_catalog_tier_community">コミュニティ</string>
-
     <!-- Shared detail dialog (issue #500) -->
     <string name="detail_dialog_category">カテゴリー</string>
     <string name="detail_dialog_source">ソース</string>
@@ -1208,7 +1165,6 @@
     <string name="detail_dialog_requires_hermes">ヘルメスが必要</string>
     <string name="detail_dialog_docs">ドキュメント</string>
     <string name="detail_dialog_capabilities">利用可能な機能</string>
-
     <!-- McpServers Screen -->
     <string name="mcp_servers_label_transport">通信方式：%1$s</string>
     <string name="mcp_servers_from_plugin">プラグインから %1$s · 読み取り専用</string>
@@ -1261,8 +1217,7 @@
     <string name="mcp_servers_oauth_dialog_error">エラー：%1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">ブラウザで認証ページを開きました。ログインを完了してから、この画面に戻ってください。</string>
     <string name="mcp_servers_oauth_dialog_open_browser">ブラウザを開く</string>
-
-     <!-- Gateway Screen -->
+    <!-- Gateway Screen -->
     <string name="gateway_status_running">ゲートウェイ稼働中</string>
     <string name="gateway_status_stopped">ゲートウェイ停止中</string>
     <string name="gateway_label_version">バージョン: %1$s</string>
@@ -1271,7 +1226,6 @@
     <string name="gateway_action_stop">停止</string>
     <string name="gateway_action_restart">再起動</string>
     <string name="gateway_sec_active_platforms">利用中の連携先</string>
-
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">エージェントのディスク残量がほとんどありません。新しいメッセージ・メモリ・設定を保存できなくなる可能性があります。</string>
     <string name="pressure_banner_disk_elevated">エージェントのディスク残量が少なくなっています。古いセッションの整理や保存容量の拡張を検討してください。</string>
@@ -1279,7 +1233,6 @@
     <string name="pressure_banner_memory_critical">エージェントのメモリ残量がほとんどありません。再起動する可能性があります。</string>
     <string name="pressure_banner_memory_oom">エージェントが予期せず再起動しました。メモリ不足が原因の可能性があります。</string>
     <string name="pressure_banner_memory_elevated">エージェントのメモリ残量が少なくなっています。</string>
-
     <!-- CronJobs Screen -->
     <string name="cron_empty_title">定期実行ジョブがありません</string>
     <string name="cron_empty_desc">Hermesで設定した定期実行ジョブがここに表示されます。</string>
@@ -1333,7 +1286,6 @@
     <string name="cron_discard_message">保存されていない変更があります。破棄しますか？</string>
     <string name="cron_delete_title">ジョブを削除しますか？</string>
     <string name="cron_delete_message">「%1$s」を削除しますか？ この操作は元に戻せません。</string>
-
     <!-- Achievements Screen -->
     <string name="achievements_empty_title">実績はまだありません</string>
     <string name="achievements_empty_desc">タスクを完了すると実績が解除されます。</string>
@@ -1363,7 +1315,6 @@
     <string name="achievements_action_reset">実績の記録をリセット</string>
     <string name="achievements_reset_title">実績をリセットしますか？</string>
     <string name="achievements_reset_desc">実績の解除・発見記録をすべて削除します。次回のスキャンで最初から確認し直します。この操作は元に戻せません。</string>
-
     <!-- Keys Screen -->
     <string name="keys_empty_title">環境変数がありません</string>
     <string name="keys_empty_desc">Hermesの環境変数がここに表示されます。</string>
@@ -1392,7 +1343,6 @@
     <string name="keys_add_value_placeholder">例：sk-...</string>
     <string name="keys_action_open_url">プロバイダのドキュメントを開く</string>
     <string name="keys_filter_all">すべて</string>
-
     <!-- Files Screen -->
     <string name="files_root_label">管理対象ファイルのルート</string>
     <string name="files_empty_title">このフォルダにはファイルがありません</string>
@@ -1407,7 +1357,6 @@
     <string name="files_new_folder_placeholder">マイフォルダ</string>
     <string name="files_dialog_delete_title">削除しますか？</string>
     <string name="files_dialog_delete_message">「%1$s」を削除しますか？ この操作は元に戻せません。</string>
-
     <!-- Channels Screen -->
     <string name="channels_empty_title">チャンネルが登録されていません</string>
     <string name="channels_empty_desc">Hermesでメッセージングサービスを設定すると、ここに表示されます。</string>
@@ -1426,7 +1375,6 @@
     <string name="channels_state_needs_setup">設定が必要</string>
     <string name="channels_ingress_url">受信URL</string>
     <string name="channels_copy_ingress_url">受信URLをコピー</string>
-
     <!-- Pairing Screen -->
     <string name="pairing_sec_pending">承認待ち</string>
     <string name="pairing_sec_approved">承認済みユーザー</string>
@@ -1439,11 +1387,9 @@
     <string name="pairing_label_unknown_user">不明なユーザー</string>
     <string name="pairing_label_request_age_m">%1$d分前</string>
     <string name="pairing_label_request_age_hm">%1$d時間%2$d分前</string>
-
     <!-- Settings -->
     <string name="settings_saved_profiles">保存されたプロフィール(%1$d)</string>
     <string name="settings_logout">ログアウト</string>
-
     <!-- Auth Login Screen -->
     <string name="auth_login_title">ログイン</string>
     <string name="auth_login_desc">Hermesダッシュボードに接続します</string>
@@ -1468,15 +1414,12 @@
     <string name="auth_login_error_browser_bad_response">ダッシュボードから予期しないログイン応答が返されました。</string>
     <string name="auth_login_existing_profiles_title">ログイン済みの接続先を使用：</string>
     <string name="auth_login_use_profile">%1$sで接続</string>
-
     <!-- Landing Screen -->
     <string name="landing_title">エルメスモバイル</string>
     <string name="landing_subtitle">ヘルメスエージェントのコントロールパネル</string>
     <string name="landing_action_auth_login">ログイン</string>
-
     <!-- Loading / Startup State (issue #1171) -->
     <string name="auth_init_failed">アプリの設定を初期化できませんでした</string>
-
     <!-- Providers Screen (issue #534) -->
     <string name="providers_empty_title">OAuthプロバイダなし</string>
     <string name="providers_empty_desc">設定済みのOAuthプロバイダーがここに表示されます。アプリから利用するにはアカウントを接続してください。</string>
@@ -1497,7 +1440,6 @@
     <string name="action_done">完了</string>
     <string name="action_close">閉じる</string>
     <string name="action_remove">削除</string>
-
     <!-- Update notice banner (issue #890) -->
     <string name="update_notice_banner_text">Hermes Mobileの新しいバージョン（%1$s）があります</string>
     <string name="update_notice_banner_action">更新</string>
@@ -1506,11 +1448,9 @@
     <string name="update_dialog_action_install">ダウンロードしてインストール</string>
     <string name="update_dialog_action_later">後で通知</string>
     <string name="update_dialog_action_skip">このバージョンをスキップ</string>
-
     <!-- Processes Screen (issue #532) -->
     <string name="processes_kill_title">プロセスを強制終了しますか？</string>
     <string name="processes_kill_desc">「%1$s」を強制終了しますか？ この操作は元に戻せません。</string>
-
     <!-- Analytics Screen (issue #537) -->
     <string name="analytics_empty_title">まだ利用データがありません</string>
     <string name="analytics_empty_desc">エージェントの利用履歴が増えると、ここに統計が表示されます。</string>
@@ -1532,7 +1472,6 @@
     <string name="analytics_tool_uses">%1$d回実行・全体の%2$d%%</string>
     <string name="processes_kill_confirm">強制終了</string>
     <string name="processes_kill_cd">プロセスを強制終了</string>
-
     <!-- Image viewer (issue #723) -->
     <string name="image_viewer_content_desc">チャットの画像</string>
     <string name="image_viewer_close">閉じる</string>
@@ -1598,7 +1537,6 @@
     <string name="memory_memories_facts">記憶と事実</string>
     <string name="memory_recent_events">最近の自己改善履歴</string>
     <string name="message_reasoning_steps">推論：%1$sステップ</string>
-
     <!-- Timeline markers (issue #904) -->
     <string name="timeline_marker_model_switch">モデルを切り替え</string>
     <string name="plugin_card_from">プラグイン · %1$s</string>
@@ -1743,7 +1681,6 @@
     <string name="group_chat_action_settings">設定</string>
     <string name="group_chat_stopped_by_user">会話を停止しました</string>
     <string name="group_chat_action_stop">生成を停止</string>
-
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">認証情報の保管庫</string>
     <string name="settings_summary_vault">パスワード管理と認証情報</string>
@@ -1775,7 +1712,6 @@
     <string name="vault_code_label">認証コード</string>
     <string name="vault_code_action">送信</string>
     <string name="vault_code_dismiss">スキップ</string>
-
     <!-- Session Integrations (issue #1091) -->
     <string name="session_integrations_title">連携サービス</string>
     <string name="session_integrations_subtitle">現在のセッション：%1$s</string>
@@ -1807,7 +1743,6 @@
     <string name="session_integrations_retry">再試行</string>
     <string name="session_integrations_close">閉じる</string>
     <string name="session_integrations_menu_item">セッションの連携サービス</string>
-
     <!-- Media Player -->
     <string name="media_player_play">再生</string>
     <string name="media_player_pause">一時停止</string>
@@ -1858,7 +1793,6 @@
     <string name="connection_catalog_retry">再試行</string>
     <string name="connection_catalog_installing">インストール中…</string>
     <string name="connection_catalog_skill_ready">利用可能なスキル：%1$s</string>
-
     <!-- Kanban task detail -->
     <string name="kanban_specify_task">タスクを指定する</string>
     <string name="kanban_add_parent">親を追加</string>
@@ -1978,4 +1912,197 @@
     <string name="approval_deny_reason_label">理由（任意）</string>
     <string name="approval_deny_confirm">拒否</string>
     <string name="chat_reply_continuing">続行中…</string>
+    <string name="clarify_dictate">音声で回答を入力</string>
+    <string name="common_close">閉じる</string>
+    <string name="nav_drawer_support">プロジェクトを支援する</string>
+    <string name="whats_new_title">%1$s の新機能</string>
+    <string name="connectors_tab_hosted">ホストしているアプリ</string>
+    <string name="connectors_tab_mcp">MCPサーバー</string>
+    <string name="screen_local_models">ローカルモデル</string>
+    <string name="local_models_unavailable_title">ローカルモデルを利用できません</string>
+    <string name="local_models_unavailable_desc">このゲートウェイではローカルモデルを管理する API を利用できません。Hermes Agent を v0.22 以降に更新してください。</string>
+    <string name="local_models_section_engine">エンジン</string>
+    <string name="local_models_section_hardware">ハードウェア</string>
+    <string name="local_models_section_downloads">ダウンロード</string>
+    <string name="local_models_section_models">ホスト上のモデル</string>
+    <string name="local_models_section_recent">最近のジョブ</string>
+    <string name="local_models_no_downloads">ダウンロード中のものはない。</string>
+    <string name="local_models_no_models">GGUFモデルがダウンロードされていない。</string>
+    <string name="local_models_engine_llamacpp">llama.cpp</string>
+    <string name="local_models_engine_running">実行中</string>
+    <string name="local_models_engine_stopped">停止中</string>
+    <string name="local_models_engine_not_installed">未インストール</string>
+    <string name="local_models_backend">バックエンド</string>
+    <string name="local_models_version">バージョン</string>
+    <string name="local_models_active_model">既定のモデル</string>
+    <string name="local_models_update_available">アップデートがあります</string>
+    <string name="local_models_gpu">GPU</string>
+    <string name="local_models_vram">VRAM</string>
+    <string name="local_models_unified_memory">統合メモリ</string>
+    <string name="local_models_vram_usable">モデルに活用できる</string>
+    <string name="local_models_gpu_util">GPUの負荷</string>
+    <string name="local_models_ram">空きRAM/合計</string>
+    <string name="local_models_badge_default">既定</string>
+    <string name="local_models_badge_loaded">読込済</string>
+    <string name="local_models_badge_loading">読み込み中</string>
+    <string name="local_models_job_running">実行中</string>
+    <string name="local_models_job_paused">一時停止中</string>
+    <string name="local_models_job_done">完了</string>
+    <string name="local_models_job_failed">失敗</string>
+    <string name="local_models_action_pause">ダウンロードを一時停止</string>
+    <string name="local_models_action_resume">ダウンロードを再開</string>
+    <string name="projects_action_browse_folder">フォルダを参照</string>
+    <string name="projects_picker_title">フォルダを選択</string>
+    <string name="projects_picker_select_folder">このフォルダを選択</string>
+    <string name="projects_picker_up_desc">親フォルダに戻る</string>
+    <string name="projects_picker_empty">サブフォルダがない</string>
+    <string name="projects_picker_loading_path">読込中…</string>
+    <string name="projects_picker_path_unavailable">パスが公開されていない</string>
+    <string name="notif_action_approve_once">一度だけ承認</string>
+    <string name="notif_action_deny">拒否</string>
+    <string name="notif_approval_sent_once">一度だけ承認がHermesに送信された</string>
+    <string name="notif_approval_sent_deny">拒否がHermesに送信された</string>
+    <string name="notif_approval_open_app">ここからは回答できない。Hermesを開いて回答してください。</string>
+    <string name="kanban_alert_title">Hermes看板</string>
+    <string name="kanban_alert_completed">完了済</string>
+    <string name="kanban_alert_needs_attention">注意が必要</string>
+    <string name="notif_cron_completed">cronが終了</string>
+    <string name="notif_cron_failed">cronが失敗</string>
+    <string name="notif_cron_delivery_failed">cronは完了したが、配信が失敗</string>
+    <string name="chat_action_export">チャットをエクスポート</string>
+    <string name="chat_action_archive">チャットをアーカイブ</string>
+    <string name="chat_archived">チャットをアーカイブしました</string>
+    <string name="chat_archive_failed">チャットをアーカイブできなかった: %1$s</string>
+    <string name="chat_export_title">チャット履歴をエクスポート</string>
+    <string name="chat_export_failed">チャットをエクスポートできなかった: %1$s</string>
+    <string name="chat_export_share_chooser">チャット履歴を共有</string>
+    <string name="chat_pending_sheet_hint">この端末で送信待ちです。今すぐ送信するか、送信待ちから取り除いてください。</string>
+    <string name="chat_pending_offline_hint">送信するために再接続</string>
+    <string name="chat_pending_owner_unconfirmed">別のウィンドウから送信の確認が取れませんでした。すでに送信されている可能性があるため、再送する前にチャットを確認してください。</string>
+    <string name="settings_notify_cron_completions_title">cronが完了したときに通知</string>
+    <string name="settings_notify_cron_completions_desc">各ジョブの最新の実行に関するアラート。チェック間の実行は見逃される可能性があります。Hermesをバックグラウンドで接続し続けます。</string>
+    <string name="settings_notify_cron_across_connections_title">他のゲートウェイを含める</string>
+    <string name="settings_notify_cron_across_connections_desc">Hermes Mobile がバックグラウンドにあるときに、サインインしている他のゲートウェイのデフォルト エージェントを確認します。</string>
+    <string name="settings_notification_android_blocked">AndroidがHermesMobileの通知をブロックしています。</string>
+    <string name="settings_notification_channel_blocked">Hermesの通知チャンネルがAndroidの設定で無効になっています。</string>
+    <string name="settings_notification_open_android">Androidの通知設定を開く</string>
+    <string name="settings_notification_kanban_needs_connection">バックグラウンド看板アラートには、バックグラウンドで接続を維持するか、接続を開いたままにする別のアラートが必要です。</string>
+    <string name="settings_notification_gateway_disconnected">ゲートウェイが切断されました。ライブ接続を必要とするアラートは、Hermesが再接続するまで受信されない場合があります。</string>
+    <string name="settings_notify_kanban_alerts_title">看板のアラート</string>
+    <string name="settings_notify_kanban_alerts_desc">タスクが終了したとき、または最大 %1$d のアクティブなボードで注意が必要なときにアラートを送信します。キャッチアップには、ボード イベント カーソルを報告するゲートウェイが必要です。</string>
+    <string name="settings_item_chat_pinch_zoom">ピンチで文字サイズを変更</string>
+    <string name="settings_desc_chat_pinch_zoom">チャット画面を2本指でピンチすると、文字サイズを段階的に変更できます</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="language_german">Deutsch</string>
+    <string name="language_russian">Русский</string>
+    <string name="connect_http_confirm_title">暗号化されていないHTTPを使う？</string>
+    <string name="connect_http_confirm_body">%1$s は暗号化されていません。この接続を監視できる人には、ログイン情報やメッセージを読み取られるおそれがあります。信頼できないネットワークでは、HTTPS または SSH トンネルを使用してください。</string>
+    <string name="connect_http_confirm_action">このゲートウェイにはHTTPを使う</string>
+    <string name="skills_lock_title">エージェントがスキルを変更できないようにする</string>
+    <string name="skills_lock_hint">エージェントがこのスキルを変更または削除できないようにします。独自の編集は引き続き許可されます。</string>
+    <string name="skills_lock_failed">ロックの更新に失敗しました: %1$s</string>
+    <string name="skills_detail_locked">エージェントの編集に対してロックされています</string>
+    <string name="skills_detail_unlocked">ロック解除</string>
+    <string name="content_desc_pin_model">モデルをピン留め</string>
+    <string name="model_provider_limited">レート制限中</string>
+    <string name="model_provider_limited_until">%1$s までレート制限中</string>
+    <string name="model_provider_quota_left">残り%1$d%%</string>
+    <string name="model_provider_quota_left_resets">残り%1$d%% · リセット %2$s</string>
+    <string name="sessions_tab_archived">アーカイブ済み</string>
+    <string name="sessions_prune_include_archived">アーカイブ済みのセッションを含める</string>
+    <string name="sessions_prune_include_archived_help">アーカイブされたチャットはリストには表示されませんが、保存されたままになります。</string>
+    <string name="sessions_prune_preview">%1$d セッションが削除されます</string>
+    <string name="sessions_prune_preview_none">これらのフィルターに一致するセッションはありません</string>
+    <string name="sessions_prune_preview_loading">一致を数えています…</string>
+    <string name="sessions_prune_progress">%2$d中%1$dを削除しています…</string>
+    <string name="chat_project_move_title">チャットをプロジェクトに移動する</string>
+    <string name="chat_project_move_action_label">プロジェクトの変更</string>
+    <string name="chat_project_move_failed">チャットを移動できませんでした: %1$s</string>
+    <string name="chat_project_move_busy">このチャットを移動する前に、現在のターンが終了するまで待ってください。</string>
+    <string name="sessions_live_status_approval">承認が必要</string>
+    <string name="sessions_live_status_approval_desc">セッションにはコマンドの承認が必要です</string>
+    <string name="sessions_live_status_clarify">回答が必要です</string>
+    <string name="sessions_live_status_clarify_desc">セッションが質問しました</string>
+    <string name="sessions_live_status_done">完了</string>
+    <string name="sessions_live_status_done_desc">セッションが終了しました。まだ開いていません</string>
+    <string name="sessions_live_status_failed">失敗しました</string>
+    <string name="sessions_live_status_failed_desc">セッションがエラーで終了しました。まだ開いていません</string>
+    <string name="detail_dialog_lock_status">エージェントロック</string>
+    <string name="cron_status_running">実行中</string>
+    <string name="cron_action_stop">停止</string>
+    <string name="cron_edit_field_timezone">時間帯</string>
+    <string name="cron_edit_hint_timezone">例えばAmerica/New_York または UTC (継承する場合は空白)</string>
+    <string name="cron_edit_field_grace_minutes">猶予期間 (分)</string>
+    <string name="cron_edit_hint_grace_minutes">例: 30（0 = 未実行分を補完しない、空欄 = デフォルト）</string>
+    <string name="cron_edit_field_catch_up">未実行時の扱い</string>
+    <string name="cron_catch_up_default">デフォルト (システムに従う)</string>
+    <string name="cron_catch_up_run">未実行分をまとめて1回実行</string>
+    <string name="cron_catch_up_skip">未実行分をスキップ</string>
+    <string name="cron_stop_nothing_to_stop">このジョブは実行中ではありません</string>
+    <string name="cron_stop_requested">実行中のジョブに対して停止が要求されました</string>
+    <string name="cron_stop_failed">ジョブを停止できませんでした: %1$s</string>
+    <string name="cron_detail_live_run">現在の実行状況</string>
+    <string name="cron_detail_timezone">時間帯</string>
+    <string name="cron_detail_grace">猶予</string>
+    <string name="cron_detail_grace_value">%1$d 分</string>
+    <string name="cron_detail_catch_up">未実行時の扱い</string>
+    <string name="cron_edit_error_grace_minutes">猶予期間は 0 ～ 1440 分の整数でなければなりません</string>
+    <string name="channels_relay_via">チームゲートウェイ経由</string>
+    <string name="channels_relay_managed">チームゲートウェイによって管理される</string>
+    <string name="channels_relay_shared_bot">チームゲートウェイ</string>
+    <string name="channels_relay_managed_note">この構成ではチームゲートウェイがメッセージを中継するため、ゲートウェイは起動するたびに %1$s への直接接続を無効にします。中継と直接接続を併用するには、ゲートウェイの環境変数に GATEWAY_RELAY_ALLOW_DIRECT_PLATFORMS=true を設定してください（直接接続が有効だとインスタンス数をゼロにできず、メッセージが重複して届くことがあります）。</string>
+    <string name="login_keepalive_channel">サインイン</string>
+    <string name="login_keepalive_title">サインイン…</string>
+    <string name="login_keepalive_text">ブラウザでのサインインを完了し、Hermes Mobile に戻ります。</string>
+    <string name="auth_login_setup_guide_title">Hermes ダッシュボードの設定方法</string>
+    <string name="auth_login_setup_step_start">Hermes を実行しているコンピューターで、次のコマンドを実行します。初回は「ユーザー名とパスワード」を選び、任意のユーザー名とパスワードを設定します。</string>
+    <string name="auth_login_setup_step_connect_play">可能な場合は、HTTPS または SSH トンネルを使用してください。信頼されたネットワークで HTTP を使用するには、完全な http:// ダッシュボード URL を入力し、接続する前に確認します。</string>
+    <string name="auth_login_setup_step_connect">このアプリに戻り、[サーバー URL] フィールドにコンピューターの IP アドレスとポート 9119 (例: %1$s) を入力します。次に、ステップ 1 のユーザー名とパスワードを入力してサインインします。</string>
+    <string name="auth_login_setup_full_guide">完全なセットアップガイド</string>
+    <string name="play_testing_notice_text">Google PlayでHermes Mobileのテストにご協力ください</string>
+    <string name="play_testing_notice_action">参加</string>
+    <string name="analytics_days_short">%1$d日</string>
+    <string name="analytics_daily_details">日別の内訳</string>
+    <string name="analytics_recorded_dates">記録のある日数: %1$d 日</string>
+    <string name="analytics_details_expanded">展開済み</string>
+    <string name="analytics_details_collapsed">折りたたみ済み</string>
+    <string name="analytics_auxiliary_usage">バックグラウンドタスクの利用状況</string>
+    <string name="analytics_auxiliary_note">圧縮、タイトル付け、その他の付帯作業</string>
+    <string name="analytics_aux_by_model">モデル別のバックグラウンド タスク (すべてのプロバイダー)</string>
+    <string name="analytics_aux_models">モデル: %1$s</string>
+    <string name="analytics_aux_unknown">名前のないタスク</string>
+    <string name="analytics_calls_count">API 呼び出し: %1$d</string>
+    <string name="analytics_last_used">最後に使用した時間: %1$s</string>
+    <string name="analytics_model_tool_calls">ツール呼び出し: %1$d</string>
+    <string name="analytics_model_avg_tokens">セッションあたりの平均トークン数: %1$s</string>
+    <string name="analytics_recorded_actual_cost">記録された実際のコスト: %1$s</string>
+    <string name="analytics_model_capabilities">モデルの機能</string>
+    <string name="analytics_model_family">モデルファミリー: %1$s</string>
+    <string name="analytics_context_window">コンテキストウィンドウ</string>
+    <string name="analytics_max_output">最大出力トークン</string>
+    <string name="analytics_model_vision">画像入力</string>
+    <string name="analytics_capability_supported">%1$s: サポートされています</string>
+    <string name="analytics_capability_unsupported">%1$s: サポートされていません</string>
+    <string name="analytics_tab_overview">概要</string>
+    <string name="analytics_metric_unavailable">記録されていない</string>
+    <string name="analytics_models_count">記録されたモデル: %1$d</string>
+    <string name="analytics_tools_count">ツール: %1$d · リストされた呼び出し: %2$d</string>
+    <string name="analytics_model_cache">%1$s キャッシュ読み取りトークン</string>
+    <string name="analytics_model_reasoning">%1$s 推論トークン</string>
+    <string name="analytics_skill_totals">スキルアクティビティ</string>
+    <string name="analytics_skills_used">使用したスキルの種類</string>
+    <string name="analytics_skill_actions">アクション</string>
+    <string name="analytics_skill_views_edits">ビュー: %1$d · アクションの管理: %2$d</string>
+    <string name="analytics_tab_models">モデル</string>
+    <string name="analytics_tab_skills">スキル</string>
+    <string name="analytics_tab_tools">ツール</string>
+    <string name="analytics_recorded_tokens">トークン</string>
+    <string name="analytics_active_days_label">利用日数</string>
+    <string name="analytics_usage_counts">%1$d セッション · %2$d API 呼び出し</string>
+    <string name="analytics_daily_tokens">毎日のトークンの使用量</string>
+    <string name="analytics_daily_peak">ピーク: %2$s の %1$s</string>
+    <string name="analytics_active_days">利用日数: %1$d 日（API 呼び出しが1回以上記録された日）</string>
+    <string name="analytics_local_tokens_total">%1$s トークン</string>
+    <string name="analytics_local_estimate_note">ローカル推計には一部のAPI呼び出しが含まれない場合があります。請求額ではありません。</string>
+    <string name="analytics_recorded_cost">推定コスト: %1$s</string>
 </resources>

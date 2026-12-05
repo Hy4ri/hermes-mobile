@@ -65,6 +65,7 @@ import com.m57.hermescontrol.data.ws.contract.ImageAttachBytesParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
 import com.m57.hermescontrol.data.ws.contract.PromptBtwParams
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionBranchParams
@@ -3907,9 +3908,9 @@ class ChatViewModel(
      *    queue the prompt into [pendingInitialPrompt] to be dispatched as soon as
      *    SESSION_CREATE resolves (issue #969).
      * 4. Persist user message to DB
-     * 5. For each image → await `image.attach_bytes` (requires session_id)
+     * 5. Upload images; legacy queues them, session authority returns refs for this turn
      * 6. For each file → await `file.attach` (requires session_id), collect @file: refs
-     * 7. Send `prompt.submit` with text + @file: refs — images auto-picked up by backend
+     * 7. Send `prompt.submit` with text + @file: refs and any authority image refs
      */
     fun sendMessage(
         text: String,
@@ -4368,6 +4369,9 @@ class ChatViewModel(
         // PR #1254: callers draining FIFO work retain ownership until preparation/enqueue ends.
         return viewModelScope.launch(ioDispatcher) {
             val fileRefs = mutableListOf<String>()
+            val imageRefs = mutableListOf<PromptImageRef>()
+            val hasImages = attachments.any { it.isImage }
+            val authorityImages = hasImages && wsClient.sessionAuthority
             val preparedAttachments = mutableListOf<PreparedAttachment>()
             val keptStagingPaths = mutableSetOf<String>()
             var receiptCommitted = outboundAlreadyStarted
@@ -4501,6 +4505,10 @@ class ChatViewModel(
                     try {
                         val staged = prepared.staged
                         if (staged != null && attachment.isImage) {
+                            if (authorityImages) {
+                                imageRefs += requireImageRef(staged.path, staged.mimeType)
+                                continue
+                            }
                             val deferred =
                                 enqueueOwned {
                                     wsClient.requestTyped(
@@ -4557,9 +4565,11 @@ class ChatViewModel(
                             val response = deferred.await()
                             val result = if (response is JsonElement) response.toAny() else response
 
-                            @Suppress("UNCHECKED_CAST")
-                            val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
-                            if (ok != true) error("Image attachment was not accepted")
+                            val reply = result as? Map<*, *> ?: error("Invalid image attachment response")
+                            if (reply["attached"] != true) error("Image attachment was not accepted")
+                            if (authorityImages) {
+                                imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
+                            }
                         } else {
                             val deferred =
                                 enqueueOwned {
@@ -4646,23 +4656,39 @@ class ChatViewModel(
                     if (!queued) prepareTurnCorrelation(owner.storageSessionId)
                     val sent =
                         enqueueOwned {
-                            wsClient.sendMessage(
-                                owner.agentSessionId,
-                                fullText,
-                                onSent = { id ->
-                                    submitted = true
-                                    trackOutgoingRequest(
-                                        id,
-                                        msgToPersist.id,
-                                        WsMethods.PROMPT_SUBMIT,
-                                        dispatchGeneration,
-                                        owner.storageSessionId,
-                                    )
-                                },
-                                queued = queued,
-                            )
+                            if (hasImages && authorityImages != wsClient.sessionAuthority) {
+                                // Don't submit a text-only turn if the socket changed routes after staging.
+                                failOutgoingBeforeSubmit(
+                                    msgToPersist.id,
+                                    getApplication<Application>().getString(R.string.chat_pending_rejected),
+                                    dispatchGeneration,
+                                )
+                                return@enqueueOwned false
+                            }
+                            val onSent: (String) -> Unit = { id ->
+                                submitted = true
+                                trackOutgoingRequest(
+                                    id,
+                                    msgToPersist.id,
+                                    WsMethods.PROMPT_SUBMIT,
+                                    dispatchGeneration,
+                                    owner.storageSessionId,
+                                )
+                            }
+                            if (imageRefs.isEmpty()) {
+                                wsClient.sendMessage(owner.agentSessionId, fullText, onSent, queued)
+                            } else {
+                                wsClient.sendMessageWithImages(
+                                    owner.agentSessionId,
+                                    fullText,
+                                    imageRefs,
+                                    onSent,
+                                    queued,
+                                )
+                            }
+                            true
                         }
-                    if (sent == null) return@launch
+                    if (sent != true) return@launch
                 }
                 if (onSubmitted != null) {
                     withCurrentSendOwner(owner) {
@@ -4728,6 +4754,14 @@ class ChatViewModel(
                 )
             }
         }
+    }
+
+    private fun requireImageRef(
+        path: String?,
+        mime: String?,
+    ): PromptImageRef {
+        require(!path.isNullOrBlank() && !mime.isNullOrBlank()) { "Gateway returned no image path or MIME type" }
+        return PromptImageRef(path, mime)
     }
 
     /**

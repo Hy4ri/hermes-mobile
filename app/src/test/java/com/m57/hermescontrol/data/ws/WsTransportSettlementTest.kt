@@ -4,6 +4,7 @@ import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
 import io.mockk.every
 import io.mockk.mockk
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import okhttp3.Response
 import okhttp3.WebSocket
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -362,6 +364,48 @@ class WsTransportSettlementTest {
             advanceTimeBy(10_000L)
             runCurrent()
             assertFalse(fixture.rpcChannel.hasPendingCalls())
+        }
+
+    @Test
+    fun rejectedImagePromptReplaysTheExactAuthorityFrame() =
+        runTest {
+            val fixture = Fixture(backgroundScope, testJson)
+            val original = mockk<WebSocket>(relaxed = true)
+            val replacement = mockk<WebSocket>(relaxed = true)
+            val attempted = mutableListOf<String>()
+            val replayed = mutableListOf<String>()
+            every { original.send(capture(attempted)) } returns false
+            every { original.queueSize() } returns 0L
+            every { replacement.send(capture(replayed)) } returns true
+            fixture.transport.connectedForTest.set(true)
+            fixture.transport.webSocketForTest = original
+            fixture.rpcChannel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                fixture.replayTracker,
+            ) {}
+
+            try {
+                fixture.transport.sendMessage(
+                    sessionId = "s1",
+                    text = "",
+                    attachments = listOf(PromptImageRef("/h/cache/images/upload.webp", "image/webp")),
+                )
+                val frame = attempted.single()
+                assertTrue(frame.contains("submission_id"))
+                assertTrue(frame.contains("/h/cache/images/upload.webp"))
+                assertEquals(frame, fixture.transport.messageQueueForTest.single())
+
+                fixture.transport.intentionalCloseForTest.set(false)
+                fixture.transport
+                    .createListenerForTest(
+                        fixture.transport.currentGeneration,
+                    ).onOpen(replacement, mockk<Response>())
+
+                assertEquals(listOf(frame), replayed)
+                assertTrue(fixture.transport.messageQueueForTest.isEmpty())
+            } finally {
+                fixture.transport.disconnect(clearPendingMessages = true)
+            }
         }
 
     @Test

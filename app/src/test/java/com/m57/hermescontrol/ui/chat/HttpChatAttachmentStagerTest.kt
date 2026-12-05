@@ -132,12 +132,16 @@ class HttpChatAttachmentStagerTest {
         runTest {
             val body = slot<RequestBody>()
             coEvery { api.uploadChatImage("work", capture(body)) } returns
-                Response.success(ChatImageUploadResponse(ok = true, path = "/h/images/dashboard_x.jpg"))
+                Response.success(
+                    ChatImageUploadResponse(ok = true, path = "/h/images/dashboard_x.jpg", mimeType = "image/jpeg"),
+                )
 
             val result = stager.stage(Attachment("content://x", "pic \"1\".jpg", "image/jpeg")) { bytes.inputStream() }
 
             assertEquals(
-                GatewayStageResult.Staged(GatewayStagedAttachment("/h/images/dashboard_x.jpg", cleanupPath = null)),
+                GatewayStageResult.Staged(
+                    GatewayStagedAttachment("/h/images/dashboard_x.jpg", cleanupPath = null, mimeType = "image/jpeg"),
+                ),
                 result,
             )
             val json = Json.parseToJsonElement(body.captured.utf8()).jsonObject

@@ -42,6 +42,7 @@ import com.m57.hermescontrol.data.ws.contract.ClarifyLockResult
 import com.m57.hermescontrol.data.ws.contract.ConfigSetParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopResult
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptResult
@@ -4277,6 +4278,94 @@ class ChatViewModelTest {
             verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
             verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "What is this?", any(), any()) }
             assertTrue(fakeStager.discarded.isEmpty())
+        }
+
+    @Test
+    fun sendMessage_authorityLargeImageSubmitsTheHttpUploadRefWithoutLegacyAttach() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            val uri = "content://large/authority-photo"
+            val path = "/srv/hermes/cache/images/dashboard_photo.webp"
+            stubOversizedStream(uri)
+            fakeStager.result = {
+                GatewayStageResult.Staged(GatewayStagedAttachment(path, cleanupPath = null, mimeType = "image/webp"))
+            }
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) } returns "prompt-image"
+
+            viewModel.addAttachment(uri, "photo.webp", "image/webp", MAX_CHAT_ATTACHMENT_BYTES + 1)
+            assertTrue(viewModel.sendMessage("What is this?"))
+            advanceUntilIdle()
+
+            assertEquals(listOf("photo.webp"), fakeStager.staged)
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH, any(), any()) }
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 1) {
+                HermesWsClient.sendMessageWithImages(
+                    sessionId,
+                    "What is this?",
+                    listOf(PromptImageRef(path, "image/webp")),
+                    any(),
+                    false,
+                )
+            }
+            assertTrue(fakeStager.discarded.isEmpty())
+            assertNull(viewModel.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun sendMessage_authorityInlineImageWaitsForRefBeforeSubmittingImageOnlyTurn() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            val uri = "content://inline/authority-photo"
+            val path = "/srv/hermes/cache/images/upload_photo.png"
+            stubContentStream(uri) { "photo".byteInputStream() }
+            val staged = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns staged
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) } returns "prompt-image"
+
+            // The server MIME, not the MIME declared by the picker, is the canonical ref.
+            viewModel.addAttachment(uri, "photo.webp", "image/webp", 5)
+            assertTrue(viewModel.sendMessage(""))
+            advanceUntilIdle()
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) }
+
+            staged.complete(mapOf("attached" to true, "path" to path, "mime" to "image/png"))
+            advanceUntilIdle()
+
+            verify(exactly = 1) {
+                HermesWsClient.sendMessageWithImages(
+                    sessionId,
+                    "",
+                    listOf(PromptImageRef(path, "image/png")),
+                    any(),
+                    false,
+                )
+            }
+            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            assertNull(viewModel.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun sendMessage_authorityInlineImageWithoutRefDoesNotSendTextOnly() =
+        runTest {
+            val (viewModel, _) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            val uri = "content://inline/missing-ref"
+            stubContentStream(uri) { "photo".byteInputStream() }
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true))
+
+            viewModel.addAttachment(uri, "photo.webp", "image/webp", 5)
+            assertTrue(viewModel.sendMessage("Read this"))
+            advanceUntilIdle()
+
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            assertEquals("Upload failed: photo.webp", viewModel.uiState.value.errorMessage)
         }
 
     @Test

@@ -346,16 +346,24 @@ internal class RpcChannel(
         method: String,
         params: JsonObject,
     ): JsonObject {
+        if (method == WsMethods.PROMPT_SUBMIT) {
+            // Legacy prompts consume queued images instead; the authority rejects an empty list.
+            val submit =
+                if ("attachments" in params &&
+                    (!sessionAuthority || (params["attachments"] as? JsonArray).isNullOrEmpty())
+                ) {
+                    JsonObject(params - "attachments")
+                } else {
+                    params
+                }
+            return if (!sessionAuthority || "submission_id" in submit || "input_id" in submit) {
+                submit
+            } else {
+                JsonObject(submit + ("submission_id" to JsonPrimitive(UUID.randomUUID().toString())))
+            }
+        }
         if (!sessionAuthority) return params
         return when (method) {
-            WsMethods.PROMPT_SUBMIT -> {
-                if ("submission_id" in params || "input_id" in params) {
-                    params
-                } else {
-                    JsonObject(params + ("submission_id" to JsonPrimitive(UUID.randomUUID().toString())))
-                }
-            }
-
             WsMethods.SESSION_TITLE,
             WsMethods.SESSION_ARCHIVE,
             WsMethods.SESSION_DELETE,

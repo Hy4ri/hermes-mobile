@@ -11,6 +11,7 @@ import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.await
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
+import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.PromptSubmitParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionCorrectionParams
@@ -588,6 +589,7 @@ internal class WsTransport(
         text: String,
         onSent: ((String) -> Unit)? = null,
         queued: Boolean = false,
+        attachments: List<PromptImageRef>? = null,
     ): String =
         synchronized(outboundLock) {
             send(
@@ -598,6 +600,7 @@ internal class WsTransport(
                             sessionId = sessionId,
                             text = text,
                             queued = queued.takeIf { it },
+                            attachments = attachments,
                             clarifyBatch =
                                 true.takeIf {
                                     rpcChannel.sessionAuthority && rpcChannel.canonicalClarifyBatch

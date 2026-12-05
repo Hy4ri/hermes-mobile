@@ -53,6 +53,14 @@ data class PromptSubmitParams(
     @SerialName("text") val text: String,
     @SerialName("queued") val queued: Boolean? = null,
     @SerialName("clarify_batch") val clarifyBatch: Boolean? = null,
+    val attachments: List<PromptImageRef>? = null,
+)
+
+/** A staged gateway image, bound to this turn only on the session-authority route. */
+@Serializable
+data class PromptImageRef(
+    val path: String,
+    val mime: String,
 )
 
 // tolerant readers: all nullable with null defaults, only fields callers read

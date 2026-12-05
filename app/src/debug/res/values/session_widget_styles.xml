@@ -1,0 +1,19 @@
+<resources>
+    <style name="SessionWidgetOutcomeValue">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:contentDescription">@string/widget_sessions_unknown_cd</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:text">@string/widget_sessions_unknown</item>
+        <item name="android:textColor">@color/widget_text_primary</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+    <style name="SessionWidgetOutcomeLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">@color/widget_text_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+</resources>

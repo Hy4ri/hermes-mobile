@@ -16,12 +16,14 @@
     <string name="widget_activity_date_range_cd">%1$s to %2$s, Gateway API calls</string>
     <string name="widget_activity_grid_cd">%1$d-week gateway activity grid, %2$d active days</string>
     <string name="widget_sessions_title">Session activity</string>
+    <string name="widget_sessions_heading">Sessions</string>
     <string name="widget_sessions_running">Running now</string>
-    <string name="widget_sessions_finished">Finished today</string>
-    <string name="widget_sessions_failed">Failed today</string>
+    <string name="widget_sessions_today">Today</string>
+    <string name="widget_sessions_finished">Finished</string>
+    <string name="widget_sessions_failed">Failed</string>
     <string name="widget_sessions_unknown">–</string>
     <string name="widget_sessions_unknown_cd">Unavailable</string>
-    <string name="widget_sessions_visible">Visible sessions only</string>
+    <string name="widget_sessions_visible">Visible sessions</string>
     <string name="widget_sessions_choose_profile">Choose a Hermes profile</string>
     <string name="widget_sessions_edit_profile">Change Hermes profile</string>
     <string name="widget_sessions_profile">Profile</string>

@@ -243,7 +243,7 @@ object MarkdownInlineStyler {
                         val end = src.indexOf("</kbd>", i)
                         if (end != -1) {
                             val raw = src.substring(i + 5, end)
-                            val toAppend = if (isRtr(isRtl)) BidiUtils.wrapLtrIsolate(raw) else raw
+                            val toAppend = if (isRtl) BidiUtils.wrapLtrIsolate(raw) else raw
                             withStyle(
                                 SpanStyle(
                                     fontFamily = FontFamily.Monospace,
@@ -380,8 +380,6 @@ object MarkdownInlineStyler {
             }
         }
     }
-
-    private fun isRtr(isRtl: Boolean): Boolean = isRtl
 
     /** Append [text], highlighting every [query] hit so styled spans (inline code, sub/sup, ...) stay searchable. */
     private fun AnnotatedString.Builder.appendSearchable(

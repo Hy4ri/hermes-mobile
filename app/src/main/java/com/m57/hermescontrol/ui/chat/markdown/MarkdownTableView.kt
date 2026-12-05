@@ -49,21 +49,29 @@ fun MarkdownTable(
     val headerBg = textColor.copy(alpha = 0.08f)
     val alignments = block.alignments
     val cellStyle = MaterialTheme.typography.bodySmall
+    // Header cells render bold, so their intrinsic width must be measured with
+    // the same weight; measuring everything as body text under-sizes headers.
+    val headerStyle = cellStyle.copy(fontWeight = FontWeight.Bold)
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val intrinsicWidths =
-        remember(block, cellStyle, density, textMeasurer) {
+        remember(block, cellStyle, headerStyle, density, textMeasurer) {
             val padding = with(density) { MarkdownTableLayout.CELL_PADDING.roundToPx() }
             val minimum = with(density) { MarkdownTableLayout.MIN_CELL_WIDTH.roundToPx() }
             val maximum = with(density) { MarkdownTableLayout.MAX_CELL_WIDTH.roundToPx() }
             val columnCount = maxOf(block.header.size, block.rows.maxOfOrNull { it.size } ?: 0)
             List(columnCount) { column ->
-                val cells =
-                    listOfNotNull(block.header.getOrNull(column)) + block.rows.mapNotNull { it.getOrNull(column) }
-                val contentWidth =
-                    cells.maxOfOrNull { cell ->
-                        textMeasurer.measure(text = cell.take(128), style = cellStyle, maxLines = 1).size.width
+                val headerWidth =
+                    block.header.getOrNull(column)?.let { cell ->
+                        textMeasurer.measure(text = cell.take(128), style = headerStyle, maxLines = 1).size.width
                     } ?: 0
+                val bodyWidth =
+                    block.rows
+                        .mapNotNull { it.getOrNull(column) }
+                        .maxOfOrNull { cell ->
+                            textMeasurer.measure(text = cell.take(128), style = cellStyle, maxLines = 1).size.width
+                        } ?: 0
+                val contentWidth = maxOf(headerWidth, bodyWidth)
                 with(density) { (contentWidth + padding).coerceIn(minimum, maximum).toDp() }
             }
         }

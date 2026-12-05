@@ -32,9 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.chat.ClarifyUi
+import com.m57.hermescontrol.util.BidiUtils
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
@@ -84,6 +86,10 @@ fun ClarifyBubble(
         ) {
             questions.forEachIndexed { index, q ->
                 val lockedAnswer = clarifyRequest.lockedAnswers[q.qid]
+                // User-authored prompts can be Arabic/Persian even in an LTR app locale:
+                // let the text itself pick the paragraph direction.
+                val questionTextDirection =
+                    if (BidiUtils.isRtlText(q.question)) TextDirection.Rtl else TextDirection.ContentOrLtr
                 if (index > 0) {
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
@@ -94,7 +100,7 @@ fun ClarifyBubble(
                 if (isBatch) {
                     Text(
                         text = "${index + 1}. ${q.question}",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = questionTextDirection),
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
@@ -102,7 +108,7 @@ fun ClarifyBubble(
                 } else {
                     Text(
                         text = q.question,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = questionTextDirection),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -127,7 +133,15 @@ fun ClarifyBubble(
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "Answered: $lockedAnswer",
-                                style = MaterialTheme.typography.bodySmall,
+                                style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        textDirection =
+                                            if (BidiUtils.isRtlText(lockedAnswer)) {
+                                                TextDirection.Rtl
+                                            } else {
+                                                TextDirection.ContentOrLtr
+                                            },
+                                    ),
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                         }

@@ -10,10 +10,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m57.hermescontrol.R
@@ -82,20 +85,24 @@ fun CodeBlockCard(
                 null
             },
     ) {
-        Text(
-            text =
-                remember(highlighted, searchQuery, isCurrentMatch, highlights) {
-                    highlighted.withSearchHighlights(searchQuery, isCurrentMatch, highlights)
-                },
-            fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
-            color = CodeTerminalText,
-            softWrap = false,
-            modifier =
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+        // Code is inherently LTR: force it so RTL layouts neither reorder the
+        // text nor start the horizontal scroll at the right edge.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(
+                text =
+                    remember(highlighted, searchQuery, isCurrentMatch, highlights) {
+                        highlighted.withSearchHighlights(searchQuery, isCurrentMatch, highlights)
+                    },
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                color = CodeTerminalText,
+                softWrap = false,
+                modifier =
+                    Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
     }
 }
 

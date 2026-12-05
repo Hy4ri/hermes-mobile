@@ -1534,6 +1534,7 @@ class ChatViewModel(
         // finalized/orphan message carries the latest reasoning text.
         when (effectiveEvent) {
             is WsEvent.MessageStart,
+            is WsEvent.MessageInterim,
             is WsEvent.MessageComplete,
             is WsEvent.MessageDone,
             is WsEvent.ToolStart,
@@ -1653,6 +1654,11 @@ class ChatViewModel(
                     refreshSendReceipts()
                 }
                 streamingController.resetStreaming()
+            }
+
+            is WsEvent.MessageInterim -> {
+                if (isCurrentSession(event.sessionId)) mainTurnBusy = true
+                streamingController.clearStreamingBuffers()
             }
 
             is WsEvent.ToolStart -> {

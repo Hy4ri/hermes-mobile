@@ -89,6 +89,113 @@ private fun tryParseDisplayMath(
 }
 
 /**
+ * Result of splitting a streaming Markdown document into an immutable settled
+ * prefix (completed top-level blocks) and a live tail that is still receiving
+ * tokens.
+ */
+internal data class StreamingMarkdownSplit(
+    val settled: String,
+    val tail: String,
+)
+
+/**
+ * Splits [src] at the last safe top-level block boundary so streaming renders
+ * can memoize completed blocks above the active tail without changing the
+ * parsed block list.
+ *
+ * A blank line is only treated as a safe boundary when:
+ * - No fenced code block or display math block is open.
+ * - No footnote definition has appeared (footnotes hoist to the end).
+ * - The next non-blank line exists and does not continue a list, indented
+ *   block, definition list, or footnote definition.
+ */
+internal fun splitStreamingMarkdown(src: String): StreamingMarkdownSplit {
+    if (src.isEmpty()) return StreamingMarkdownSplit("", "")
+    val lines = src.lines()
+    var openFence: CodeFenceInfo? = null
+    var openMathDelimiter: String? = null
+    var settledEndLineIndex = 0
+    var tailStartLineIndex = 0
+    var i = 0
+
+    while (i < lines.size) {
+        val line = lines[i]
+        val trimmed = line.trim()
+
+        if (openFence != null) {
+            if (isCodeFenceEnd(line, openFence)) {
+                openFence = null
+            }
+            i++
+            continue
+        }
+
+        if (openMathDelimiter != null) {
+            if (trimmed == openMathDelimiter) {
+                openMathDelimiter = null
+            }
+            i++
+            continue
+        }
+
+        val fenceStart = parseCodeFenceStart(line)
+        if (fenceStart != null) {
+            openFence = fenceStart
+            i++
+            continue
+        }
+
+        if (trimmed == "$$") {
+            openMathDelimiter = "$$"
+            i++
+            continue
+        }
+        if (trimmed == "\\[") {
+            openMathDelimiter = "\\]"
+            i++
+            continue
+        }
+
+        if (FN_DEF_RE.matchAt(line, 0) != null) {
+            // Footnote definitions hoist to the end of parseBlocks(); keep unsplit.
+            return StreamingMarkdownSplit("", src)
+        }
+
+        if (line.isBlank()) {
+            var nextIdx = i + 1
+            while (nextIdx < lines.size && lines[nextIdx].isBlank()) {
+                nextIdx++
+            }
+            if (nextIdx < lines.size) {
+                val nextLine = lines[nextIdx]
+                val nextIndent = computeIndent(nextLine.takeWhile { it == ' ' || it == '\t' })
+                val continuesPrevious =
+                    LIST_ITEM_LINE_RE.matches(nextLine) ||
+                        nextIndent >= 2 ||
+                        nextLine.trim().startsWith(":") ||
+                        FN_DEF_RE.matchAt(nextLine, 0) != null
+                if (!continuesPrevious) {
+                    settledEndLineIndex = i
+                    tailStartLineIndex = nextIdx
+                }
+            }
+            i = nextIdx
+            continue
+        }
+
+        i++
+    }
+
+    if (tailStartLineIndex <= 0) {
+        return StreamingMarkdownSplit("", src)
+    }
+    return StreamingMarkdownSplit(
+        settled = lines.subList(0, settledEndLineIndex).joinToString("\n"),
+        tail = lines.subList(tailStartLineIndex, lines.size).joinToString("\n"),
+    )
+}
+
+/**
  * Splits source text into Markdown blocks. Fenced code blocks (```...```) are extracted first;
  * everything else is grouped into headings, lists, tables, rules, footnotes, or paragraphs.
  */

@@ -38,9 +38,17 @@ internal sealed interface AgentStatus {
 /**
  * Derives the one status that should occupy the agent turn's live tail.
  *
- * Tool execution wins over generic states, and visible streaming prose wins
- * over waiting/reasoning states. This keeps one indicator on screen at a time
- * without introducing a second generation state store.
+ * Keeps strictly one live signal on screen at a time without duplicating an
+ * already-visible running tool row, an already-streaming reasoning card, or
+ * visible streaming prose:
+ * - A running *hidden* tool (no visible ToolRow) surfaces [AgentStatus.Tool].
+ * - A running *visible* tool row already renders its own live indicator -> null.
+ * - Visible streaming prose already shows live output -> null.
+ * - Streaming reasoning with a visible [ReasoningCard] already pulses on the
+ *   card itself -> null.
+ * - Thinking/reasoning before any card text arrives -> [AgentStatus.Thinking].
+ * - Any remaining live gap (post-send or between tool completion and next token)
+ *   -> [AgentStatus.Typing].
  */
 internal fun deriveAgentStatus(
     isAgentTyping: Boolean,
@@ -64,10 +72,12 @@ internal fun deriveAgentStatus(
                     it.isToolRunning
             }
     val hasVisibleStreamingContent = streamingState.streamingMessage?.content?.isNotBlank() == true
+    val hasVisibleReasoningCard = streamingState.streamingMessage?.reasoningText?.isNotBlank() == true
 
     return when {
-        activeTool != null -> AgentStatus.Tool(activeTool.toolName)
+        activeTool != null -> if (activeTool.isHiddenTool()) AgentStatus.Tool(activeTool.toolName) else null
         hasVisibleStreamingContent -> null
+        (streamingState.isThinking || streamingState.isReasoning) && hasVisibleReasoningCard -> null
         streamingState.isThinking || streamingState.isReasoning -> AgentStatus.Thinking
         isAgentTyping -> AgentStatus.Typing
         else -> null

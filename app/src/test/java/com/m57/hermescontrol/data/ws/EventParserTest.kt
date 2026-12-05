@@ -884,7 +884,29 @@ class EventParserTest {
                     "payload" to mapOf("text" to "x", "already_streamed" to true, "turn_id" to "t1", "segment" to 0),
                 ),
             )
-        assertEquals(WsEvent.MessageInterim("s", SegmentStamp("t1", 0)), interim)
+        assertEquals(
+            WsEvent.MessageInterim("s", SegmentStamp("t1", 0), text = "x", alreadyStreamed = true),
+            interim,
+        )
+
+        val unstreamedInterim =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "message.interim",
+                    "session_id" to "s",
+                    "payload" to
+                        mapOf(
+                            "text" to "Running step 2",
+                            "already_streamed" to false,
+                            "turn_id" to "t1",
+                            "segment" to 1,
+                        ),
+                ),
+            )
+        assertEquals(
+            WsEvent.MessageInterim("s", SegmentStamp("t1", 1), text = "Running step 2", alreadyStreamed = false),
+            unstreamedInterim,
+        )
     }
 
     @Test
@@ -914,7 +936,7 @@ class EventParserTest {
             )
         }
         assertEquals(
-            WsEvent.MessageInterim("s", null),
+            WsEvent.MessageInterim("s", null, text = "x", alreadyStreamed = false),
             EventParser.parseParams(
                 mapOf(
                     "type" to "message.interim",

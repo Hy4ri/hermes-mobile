@@ -35,12 +35,16 @@ sealed class WsEvent {
     ) : WsEvent()
 
     /**
-     * `message.interim`: the agent sealed one reply segment. The chat seals
-     * interim text at tool.start, so only [StreamSegmentGate] reads this event.
+     * `message.interim`: the agent sealed one reply segment before a tool call.
+     * When `alreadyStreamed` is false (the model emitted interim narration without
+     * streaming `message.delta` tokens first), `text` carries the full narration
+     * that must be sealed into the live transcript immediately.
      */
     data class MessageInterim(
         val sessionId: String?,
         val stamp: SegmentStamp?,
+        val text: String = "",
+        val alreadyStreamed: Boolean = false,
     ) : WsEvent()
 
     data class ThinkingDelta(

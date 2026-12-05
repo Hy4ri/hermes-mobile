@@ -4,6 +4,7 @@ import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.AttachmentSource
 import com.m57.hermescontrol.data.model.MessageReaction
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
+import com.m57.hermescontrol.data.ws.SegmentStamp
 import com.m57.hermescontrol.data.ws.WsEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1151,6 +1152,103 @@ class ChatWsEventReducerTest {
         // The echo must NOT overwrite the real reasoning trace.
         assertEquals(realReasoning, result.streamingState.reasoningText)
         assertEquals(realReasoning, result.streamingState.streamingMessage?.reasoningText)
+    }
+
+    @Test
+    fun testMessageInterim_unstreamed_sealsImmediatelyAndSkipsEchoReasoning() {
+        val state = ChatUiState(currentSessionId = "session-1")
+        val start = ChatWsEventReducer.reduce(state, StreamingState(), WsEvent.MessageStart("session-1"), "session-1")
+        val narration = "Step 1 printed step1; running step 2 next."
+
+        val interim =
+            ChatWsEventReducer.reduce(
+                start.state,
+                start.streamingState,
+                WsEvent.MessageInterim(
+                    sessionId = "session-1",
+                    stamp = SegmentStamp("t1", 0),
+                    text = narration,
+                    alreadyStreamed = false,
+                ),
+                "session-1",
+            )
+
+        assertEquals(1, interim.state.messages.size)
+        assertEquals(narration, interim.state.messages[0].content)
+        assertFalse(interim.state.messages[0].isStreaming)
+        assertTrue(interim.state.isAgentTyping)
+        assertNull(interim.streamingState.streamingMessage)
+        assertEquals(listOf(interim.state.messages[0].id), interim.streamingState.sealedOrphanIds)
+
+        // Gateway immediately echoes the same narration as reasoning.available — must be ignored.
+        val echo =
+            ChatWsEventReducer.reduce(
+                interim.state,
+                interim.streamingState,
+                WsEvent.ReasoningAvailable("session-1", narration),
+                "session-1",
+            )
+        assertNull(echo.streamingState.streamingMessage)
+        assertEquals("", echo.streamingState.reasoningText)
+        assertFalse(echo.streamingState.isReasoning)
+
+        // Tool runs and completes, then message.complete carries the same narration in `reasoning`.
+        val toolStart =
+            ChatWsEventReducer.reduce(
+                echo.state,
+                echo.streamingState,
+                WsEvent.ToolStart("terminal", mapOf("tool_id" to "c2"), "session-1"),
+                "session-1",
+            )
+        val complete =
+            ChatWsEventReducer.reduce(
+                toolStart.state,
+                toolStart.streamingState,
+                WsEvent.MessageComplete("All done.", "session-1", reasoning = narration),
+                "session-1",
+            )
+        val finalMsg = complete.state.messages.last()
+        assertEquals("All done.", finalMsg.content)
+        assertEquals("", finalMsg.reasoningText)
+    }
+
+    @Test
+    fun testReasoningAvailable_afterSealedTool_createsLiveStreamingReasoningMessage() {
+        val state = ChatUiState(currentSessionId = "session-1")
+        val res =
+            ChatWsEventReducer.reduce(
+                state,
+                StreamingState(streamingMessage = null),
+                WsEvent.ReasoningAvailable("session-1", "Analyzing tool output"),
+                "session-1",
+            )
+        assertTrue(res.streamingState.isReasoning)
+        assertEquals("Analyzing tool output", res.streamingState.reasoningText)
+        assertEquals("Analyzing tool output", res.streamingState.streamingMessage?.reasoningText)
+        assertEquals(true, res.streamingState.streamingMessage?.isStreaming)
+    }
+
+    @Test
+    fun testThinkingDelta_emptyToken_clearsIsThinking() {
+        val state = ChatUiState(currentSessionId = "session-1")
+        val started =
+            ChatWsEventReducer.reduce(
+                state,
+                StreamingState(),
+                WsEvent.ThinkingDelta("brainstorming...", "session-1"),
+                "session-1",
+            )
+        assertTrue(started.streamingState.isThinking)
+
+        val stopped =
+            ChatWsEventReducer.reduce(
+                started.state,
+                started.streamingState,
+                WsEvent.ThinkingDelta("", "session-1"),
+                "session-1",
+            )
+        assertFalse(stopped.streamingState.isThinking)
+        assertEquals("", stopped.streamingState.thinkingText)
     }
 
     @Test

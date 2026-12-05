@@ -136,6 +136,11 @@ class ChatStreamingController(
     fun handleThinkingDelta(event: WsEvent.ThinkingDelta) {
         if (!isCurrentSession(event.sessionId)) return
 
+        if (event.token.isEmpty()) {
+            thinking.clear()
+            streamingState.update { it.copy(isThinking = false, thinkingText = "") }
+            return
+        }
         thinking.append(event.token, isTestEnvironment())
     }
 

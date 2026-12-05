@@ -33,15 +33,15 @@ internal fun sessionActivityViews(
         if (configure != null) setOnClickPendingIntent(R.id.widget_session_config, configure)
     }
 
-@Preview(name = "Unavailable", widthDp = 240, heightDp = 190)
+@Preview(name = "Unavailable", widthDp = 240, heightDp = 216)
 @Preview(
     name = "Dark large text",
     widthDp = 220,
-    heightDp = 190,
+    heightDp = 216,
     fontScale = 1.5f,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
-@Preview(name = "RTL", widthDp = 220, heightDp = 190, locale = "ar")
+@Preview(name = "RTL", widthDp = 220, heightDp = 216, locale = "ar")
 @Composable
 private fun SessionActivityWidgetPreview() {
     AndroidView(

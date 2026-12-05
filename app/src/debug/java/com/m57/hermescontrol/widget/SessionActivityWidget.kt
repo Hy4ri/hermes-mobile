@@ -248,9 +248,7 @@ internal object SessionActivityWidgets {
                                     snapshots.remove(profile)
                                 }
 
-                                Refresh.Offline -> {
-                                    Unit
-                                } // Retain a same-owner snapshot, already marked stale.
+                                Refresh.Offline -> {} // Keep the same-owner snapshot, marked stale.
                             }
                         }
                     }
@@ -315,7 +313,7 @@ internal object SessionActivityWidgets {
         ids(context).forEach { id ->
             val choice = SessionActivityWidgetSettings.get(context, id)
             val scoped = current != null && choice?.matches(current, hidden) == true
-            val snapshot = if (scoped && current == owner) snapshots[choice?.profile] else null
+            val snapshot = if (scoped && current == owner) snapshots[choice.profile] else null
             val status =
                 when {
                     privateOnLauncher(context) -> {
@@ -335,7 +333,7 @@ internal object SessionActivityWidgets {
                     }
 
                     else -> {
-                        snapshotStatus(context, snapshot, choice?.profile in refreshFailed)
+                        snapshotStatus(context, snapshot, choice.profile in refreshFailed)
                     }
                 }
             val config =

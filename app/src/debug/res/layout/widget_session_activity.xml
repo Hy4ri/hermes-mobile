@@ -4,6 +4,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_bg"
     android:gravity="center_vertical"
+    android:layoutDirection="locale"
     android:orientation="vertical"
     android:paddingStart="16dp"
     android:paddingEnd="16dp"

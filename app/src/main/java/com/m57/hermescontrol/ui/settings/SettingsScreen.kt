@@ -58,10 +58,10 @@ import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.chat.label
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
+import com.m57.hermescontrol.ui.common.languageLabel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 import com.m57.hermescontrol.ui.settings.components.label
-import com.m57.hermescontrol.ui.settings.components.languageLabel
 import kotlin.math.roundToInt
 
 @Composable

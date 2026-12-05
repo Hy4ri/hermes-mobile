@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_reply_failed_title">Hermes 無法完成此回复</string>
+    <string name="chat_reply_failed_description">Hermes 回覆時出現問題。打開詳細資訊或日誌以了解發生了什麼。</string>
+    <string name="chat_reply_failed_details">詳細資料</string>
+    <string name="chat_reply_failed_details_collapsed">折疊</string>
+    <string name="chat_reply_failed_details_expanded">展開</string>
+    <string name="chat_reply_failed_copy">複製錯誤詳細訊息</string>
+    <string name="chat_reply_failed_logs">開啟日誌</string>
+    <string name="chat_reply_failed_share">共享診斷</string>
+    <string name="chat_reply_failed_share_note">在分享之前查看詳細資訊。診斷包括此錯誤和應用程式版本，而不是您的對話或附件。</string>
+    <string name="chat_reply_failed_dismiss">消除錯誤</string>
+    <string name="chat_reply_failed_copied">已複製錯誤詳細訊息</string>
+    <string name="chat_reply_failed_share_unavailable">沒有可用於共享診斷的應用程式</string>
+</resources>

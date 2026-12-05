@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_delivery_unverified">Envoi non vérifié : cela ne signifie pas que le traitement est toujours en cours. Vérifiez l’envoi avant de réessayer pour éviter les doublons.</string>
+    <string name="chat_pending_unknown_released">Non vérifié · confirmé localement</string>
+    <string name="chat_pending_continue_queue">Confirmer sans renvoyer</string>
+    <string name="chat_pending_continue_title">Confirmer cet envoi non vérifié ?</string>
+    <string name="chat_pending_continue_warning">Cela permet éventuellement de supprimer cette entrée locale en attente. Cela ne confirme pas l’envoi, ne renvoie pas le message et ne supprime ni la conversation ni ses pièces jointes. Les nouveaux messages peuvent déjà être envoyés sans confirmer cette entrée.</string>
+    <string name="chat_pending_continue_confirm">Confirmer l’entrée</string>
+    <string name="chat_pending_remove">Retirer des éléments en attente</string>
+    <string name="chat_pending_remove_title">Retirer ce message en attente ?</string>
+    <string name="chat_pending_remove_warning">Seule l’entrée locale en attente sera retirée. Cela ne confirme pas l’envoi et ne supprime ni la conversation ni ses pièces jointes. Ce message ne sera pas renvoyé. Vous ne pourrez plus le réessayer depuis ce panneau.</string>
+    <string name="chat_pending_remove_confirm">Retirer</string>
+    <string name="chat_pending_remove_failed">Impossible de retirer l’entrée en attente. Elle a été conservée ; réessayez.</string>
+    <string name="chat_pending_acknowledge_failed">Impossible de confirmer l’entrée en attente. Elle a été conservée ; réessayez.</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_image_paste_loading">Ajout des images collées…</string>
+    <string name="chat_image_paste_failed">Impossible de coller l’image. Vérifiez l’accès et réessayez.</string>
+    <string name="chat_image_paste_too_large">L’image dépasse la limite de pièce jointe de 10 Mo.</string>
+    <string name="chat_image_paste_batch_limit">Collez jusqu’à 8 images, pour un total maximal de 20 Mo.</string>
+    <string name="chat_image_paste_busy">Attendez la fin du chargement des images avant d’en coller d’autres.</string>
+</resources>

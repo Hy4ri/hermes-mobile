@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">應用鎖</string>
+    <string name="app_lock_prompt">驗證您的身分以繼續</string>
+    <string name="app_lock_locked">Hermes 已鎖定。您目前的螢幕和未發送的工作將被保留。</string>
+    <string name="app_lock_unlock">解鎖</string>
+    <string name="app_lock_unavailable">需要設備 PIN、圖案或密碼。恢復設備安全以解鎖 Hermes。</string>
+    <string name="app_lock_security_settings">開啟 Android 安全設定</string>
+    <string name="app_lock_auth_cancelled">驗證已取消或失敗。再試一次。</string>
+    <string name="app_lock_storage_error">無法儲存應用程式鎖定設定。鎖尚未被禁用。再試一次。</string>
+    <string name="app_lock_description">冷啟動和後台逾時後鎖定。螢幕關閉總是鎖定。螢幕截圖和最近使用的應用程式預覽被隱藏。</string>
+    <string name="app_lock_notifications">通知預覽是單獨的隱私設定。啟用應用程式鎖定時，內嵌回覆將會停用；開啟並解鎖Hermes即可回覆。</string>
+    <string name="app_lock_timeout">後台鎖定：%1$s</string>
+    <string name="app_lock_immediately">立即</string>
+    <string name="app_lock_30_seconds">30秒</string>
+    <string name="app_lock_1_minute">1分鐘</string>
+    <string name="app_lock_5_minutes">5分鐘</string>
+</resources>

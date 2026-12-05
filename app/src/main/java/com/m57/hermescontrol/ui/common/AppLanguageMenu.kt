@@ -17,7 +17,7 @@ import com.m57.hermescontrol.util.LocaleContextWrapper
 
 /**
  * Supported languages as (code, display label) pairs. Add a new language
- * here (plus its label in strings.xml) and both the picker and the summary
+ * here (plus its label in the string resources) and both the picker and the summary
  * adapt automatically.
  */
 @Composable
@@ -27,12 +27,16 @@ private fun supportedLanguages(): List<Pair<String, String>> =
         "en" to stringResource(R.string.language_english),
         "ar" to stringResource(R.string.language_arabic),
         "zh" to stringResource(R.string.language_chinese),
+        "zh-Hant" to stringResource(R.string.language_chinese_traditional),
         "ja" to stringResource(R.string.language_japanese),
         "ko" to stringResource(R.string.language_korean),
         "it" to stringResource(R.string.language_italian),
         "es" to stringResource(R.string.language_spanish),
         "de" to stringResource(R.string.language_german),
         "ru" to stringResource(R.string.language_russian),
+        "pt-BR" to stringResource(R.string.language_portuguese_brazil),
+        "fr" to stringResource(R.string.language_french),
+        "id" to stringResource(R.string.language_indonesian),
     )
 
 /** Display label for a language code, falling back to English for unknown codes. */

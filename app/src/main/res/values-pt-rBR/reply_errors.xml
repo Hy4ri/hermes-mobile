@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_reply_failed_title">Hermes não conseguiu terminar esta resposta</string>
+    <string name="chat_reply_failed_description">Algo deu errado enquanto Hermes respondia. Abra os detalhes ou registros para entender o que aconteceu.</string>
+    <string name="chat_reply_failed_details">Detalhes</string>
+    <string name="chat_reply_failed_details_collapsed">recolhido</string>
+    <string name="chat_reply_failed_details_expanded">Expandido</string>
+    <string name="chat_reply_failed_copy">Detalhes do erro de cópia</string>
+    <string name="chat_reply_failed_logs">Registros abertos</string>
+    <string name="chat_reply_failed_share">Compartilhar diagnóstico</string>
+    <string name="chat_reply_failed_share_note">Revise os detalhes antes de compartilhar. O diagnóstico inclui esse erro e a versão do aplicativo, não sua conversa ou anexos.</string>
+    <string name="chat_reply_failed_dismiss">Erro de dispensa</string>
+    <string name="chat_reply_failed_copied">Detalhes do erro  copiados</string>
+    <string name="chat_reply_failed_share_unavailable">Nenhum aplicativo disponível para compartilhar diagnósticos</string>
+</resources>

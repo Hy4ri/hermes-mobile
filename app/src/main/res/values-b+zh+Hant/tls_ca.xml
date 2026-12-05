@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tls_mtls_title">TLS 和 mTLS 配置</string>
+    <string name="tls_mtls_help">TLS 限制哪個 CA 可以對伺服器進行身份驗證。 mTLS 選擇您的客戶端身分。兩者都可以配置為相同的主機名稱和 HTTPS 連接埠。</string>
+    <string name="tls_mtls_type">配置型</string>
+    <string name="tls_mtls_delete_help">刪除 %1$s 的 %2$s 設定嗎？這不會刪除 Android 憑證。</string>
+    <string name="tls_restriction_help">伺服器必須連結到選定的 CA，這必須得到活動全域信任設定的允許。選擇使用者 CA 不會啟用信任使用者安裝的 CA。如果沒有 TLS 配置，則套用全域信任。配置變更會立即套用。</string>
+    <string name="tls_ca_certificate">伺服器 CA 限制</string>
+    <string name="tls_ca_picker">選擇Android CA</string>
+    <string name="tls_ca_system">系統</string>
+    <string name="tls_ca_user">用戶</string>
+    <string name="tls_ca_details">CA證書詳細信息</string>
+    <string name="tls_ca_source">資料來源：%1$s</string>
+    <string name="tls_ca_subject">主題：%1$s</string>
+    <string name="tls_ca_issuer">發行人：%1$s</string>
+    <string name="tls_ca_validity">從 %1$s 到 %2$s 有效</string>
+    <string name="tls_ca_fingerprint">SHA-256：%1$s</string>
+    <string name="tls_ca_empty">此來源中沒有 CA 憑證。</string>
+    <string name="tls_ca_load_error">無法讀取 Android CA 儲存。重新開啟選擇器並重試。</string>
+    <string name="tls_ca_loading">正在讀取 Android CA 商店...</string>
+    <string name="tls_type_tls">TLS：伺服器 CA 限制</string>
+    <string name="tls_type_mtls">mTLS：客戶端身份</string>
+</resources>

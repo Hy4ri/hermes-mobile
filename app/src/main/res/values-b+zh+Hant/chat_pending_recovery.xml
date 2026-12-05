@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_delivery_unverified">交付未驗證：這並不意味著工作仍在進行中。在重試之前檢查遞送以避免重複訊息。</string>
+    <string name="chat_pending_unknown_released">未驗證 · 本地認可</string>
+    <string name="chat_pending_continue_queue">確認而不重新發送</string>
+    <string name="chat_pending_continue_title">確認此未經驗證的發送嗎？</string>
+    <string name="chat_pending_continue_warning">這允許選擇性地刪除該本地掛起條目。它不會確認送達、重新發送此訊息或刪除對話或其附件。無需確認此條目即可繼續發送新訊息。</string>
+    <string name="chat_pending_continue_confirm">確認輸入</string>
+    <string name="chat_pending_remove">從待處理中刪除</string>
+    <string name="chat_pending_remove_title">刪除此待處理訊息嗎？</string>
+    <string name="chat_pending_remove_warning">這只刪除本地待處理條目。它不會確認傳送或刪除對話或其附件。此訊息不會被重新發送。您將無法再從此面板重試。</string>
+    <string name="chat_pending_remove_confirm">刪除</string>
+    <string name="chat_pending_remove_failed">無法刪除掛起的條目。已被保留；再試一次。</string>
+    <string name="chat_pending_acknowledge_failed">無法確認待處理條目。已被保留；再試一次。</string>
+</resources>

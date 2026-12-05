@@ -72,6 +72,14 @@ class LocaleContextWrapperTest {
     }
 
     @Test
+    fun newPickerLocalesKeepTheirLanguageTags() {
+        for (tag in listOf("fr", "id", "pt-BR", "zh-Hant")) {
+            assertEquals(tag, LocaleContextWrapper.localeForCode(tag).toLanguageTag())
+        }
+        assertEquals("Hant", LocaleContextWrapper.localeForCode("zh-Hant").script)
+    }
+
+    @Test
     fun regionSeparator_underscore() {
         val locale = LocaleContextWrapper.localeForCode("en_US")
         assertEquals("en", locale.language)

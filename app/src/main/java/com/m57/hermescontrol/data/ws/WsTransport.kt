@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.DashboardSessionTokenRefresher
 import com.m57.hermescontrol.data.remote.NetworkMonitor
@@ -71,6 +72,12 @@ internal class WsTransport(
     private val backgroundConnectionLease = AtomicBoolean(false)
     private val messageQueue = ConcurrentLinkedQueue<String>()
     private val queuedMessagesById = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var boundSocketOwner: DataScope? = null
+
+    internal fun scopeMatchesBoundSocket(): Boolean =
+        boundSocketOwner?.let { it == AuthManager.currentDataScope() } ?: true
 
     @Volatile
     private var webSocket: WebSocket? = null
@@ -253,7 +260,7 @@ internal class WsTransport(
                 }.getOrNull()
             synchronized(outboundLock) {
                 if (isCurrentGeneration(generation) && token != null) {
-                    runCatching { AuthManager.setToken(token) }
+                    runCatching { AuthManager.setRefreshedSocketToken(token) }
                 }
             }
             return true
@@ -263,7 +270,7 @@ internal class WsTransport(
         if (!ticketResult.ticket.isNullOrBlank()) {
             synchronized(outboundLock) {
                 if (!isCurrentGeneration(generation)) return false
-                AuthManager.setToken(ticketResult.ticket)
+                AuthManager.setRefreshedSocketToken(ticketResult.ticket)
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "WS ticket refreshed")
             return true
@@ -405,6 +412,37 @@ internal class WsTransport(
             val ws = webSocket
             if (ws == null || !connected.get()) false else ws.send(frameJson)
         }
+
+    fun sendOnConnectedSocket(
+        request: JsonRpcRequest,
+        expectedGeneration: Int,
+        onSent: ((String) -> Unit)? = null,
+    ): String {
+        val id = request.id
+        val method = request.method
+        val json = rpcChannel.encodeRequest(request)
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, formatSafeOutgoingFrameLog(id, method, request.params.keys, json.length, queued = false))
+        }
+        synchronized(outboundLock) {
+            if (connectionGeneration.get() != expectedGeneration || !scopeMatchesBoundSocket()) {
+                throw HermesWsClient.HermesRpcException("Socket generation changed")
+            }
+            val ws = webSocket
+            if (ws == null || !connected.get()) {
+                throw HermesWsClient.HermesRpcException("Socket is not connected")
+            }
+            if (!ws.send(json)) {
+                throw HermesWsClient.HermesRpcException("Socket rejected outgoing request")
+            }
+            if (method == WsMethods.PROMPT_SUBMIT) {
+                pendingPromptSubmits.add(id)
+                pendingReply = true
+            }
+            onSent?.invoke(id)
+        }
+        return id
+    }
 
     fun send(
         request: JsonRpcRequest,
@@ -601,14 +639,17 @@ internal class WsTransport(
                     return@launch
                 }
                 if (!isCurrentGeneration(generation)) return@launch
+                val owner = AuthManager.currentDataScope()
                 val url = AuthManager.wsUrl()
+                if (AuthManager.currentDataScope() != owner) return@launch
                 val safeUrl = url.replace(Regex("token=[^&]+"), "token=REDACTED")
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
                 val request = Request.Builder().url(url).build()
-                val newSocket = OkHttpProvider.websocket.newWebSocket(request, WsListenerImpl(generation))
+                val newSocket = OkHttpProvider.websocket.newWebSocket(request, WsListenerImpl(generation, owner))
                 synchronized(outboundLock) {
-                    if (connectionGeneration.get() == generation && !intentionalClose.get()) {
+                    if (isCurrentGeneration(generation) && AuthManager.currentDataScope() == owner) {
+                        boundSocketOwner = owner
                         webSocket = newSocket
                     } else {
                         newSocket.cancel()
@@ -674,6 +715,7 @@ internal class WsTransport(
 
     private inner class WsListenerImpl(
         private val generation: Int,
+        private val sourceOwner: DataScope? = null,
     ) : WebSocketListener() {
         private fun isCurrent(): Boolean = isCurrentGeneration(generation)
 
@@ -682,10 +724,11 @@ internal class WsTransport(
             response: Response,
         ) {
             synchronized(outboundLock) {
-                if (!isCurrent()) {
+                if (!isCurrent() || (sourceOwner != null && AuthManager.currentDataScope() != sourceOwner)) {
                     webSocket.close(1000, "Superseded")
                     return
                 }
+                boundSocketOwner = sourceOwner
                 this@WsTransport.webSocket = webSocket
                 closingSocket = null
                 outboundDrainJob?.cancel()
@@ -723,6 +766,7 @@ internal class WsTransport(
         ) {
             synchronized(outboundLock) {
                 if (!isCurrent() || this@WsTransport.webSocket !== webSocket) return
+                if (sourceOwner != null && AuthManager.currentDataScope() != sourceOwner) return
                 if (BuildConfig.DEBUG) Log.d(TAG, formatSafeIncomingFrameLog(text))
                 connectionHealth.onInboundFrame()
                 onRawMessage(text)
@@ -895,7 +939,10 @@ internal class WsTransport(
     }
 
     @VisibleForTesting
-    internal fun createListenerForTest(generation: Int): WebSocketListener = WsListenerImpl(generation)
+    internal fun createListenerForTest(
+        generation: Int,
+        owner: DataScope? = null,
+    ): WebSocketListener = WsListenerImpl(generation, owner)
 
     @VisibleForTesting
     internal fun setConnectionStatusForTest(status: ConnectionStatus) {

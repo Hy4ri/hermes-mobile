@@ -50,6 +50,33 @@ class ReplyNotificationTrackerTest {
     }
 
     @Test
+    fun `reading an older chat does not dismiss a newer chat notification`() {
+        val first = ReplyNotificationTracker.registerPendingReply("owner", "chat-a", "turn-a", "First")
+        assertTrue(ReplyNotificationTracker.postReplyNotification(mockContext, mockk(), first))
+        val second = ReplyNotificationTracker.registerPendingReply("owner", "chat-b", "turn-b", "Second")
+        assertTrue(ReplyNotificationTracker.postReplyNotification(mockContext, mockk(), second))
+
+        verify {
+            mockNotificationManager.notify(
+                "chat-reply:5:owner:chat-a",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                any(),
+            )
+        }
+        verify {
+            mockNotificationManager.notify(
+                "chat-reply:5:owner:chat-b",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+                any(),
+            )
+        }
+        assertTrue(ReplyNotificationTracker.onMessageVisible(mockContext, "owner", "chat-a", "turn-a"))
+        assertEquals("chat-b", ReplyNotificationTracker.getActiveTarget()?.sessionId)
+        assertFalse(ReplyNotificationTracker.onMessageVisible(mockContext, "owner", "chat-a", "turn-a"))
+        assertTrue(ReplyNotificationTracker.onMessageVisible(mockContext, "owner", "chat-b", "turn-b"))
+    }
+
+    @Test
     fun `matches verifies scope, session and completionId`() {
         val target =
             ReplyNotificationTarget(
@@ -150,7 +177,12 @@ class ReplyNotificationTrackerTest {
             )
 
         assertTrue(cancelled)
-        verify { mockNotificationManager.cancel(ChatNotificationService.PENDING_NOTIFICATION_ID) }
+        verify {
+            mockNotificationManager.cancel(
+                "chat-reply:6:prof-1:sess-123",
+                ChatNotificationService.PENDING_NOTIFICATION_ID,
+            )
+        }
         assertNull(ReplyNotificationTracker.getActiveTarget())
     }
 

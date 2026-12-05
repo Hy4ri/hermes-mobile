@@ -35,7 +35,7 @@ class KanbanSyncCoordinatorTest {
     fun setUp() {
         // K1557: without an explicit cursor the coordinator samples the board snapshot cursor first.
         coEvery { mockRepository.getBoard("dev", any(), any(), any(), any()) } returns
-            NetworkResult.Success(KanbanBoardResponse(latestEventId = 7L))
+            NetworkResult.Success(KanbanBoardResponse(authorizedLatestEventId = 7L))
         coordinator =
             KanbanSyncCoordinator(
                 repository = mockRepository,

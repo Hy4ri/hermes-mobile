@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.contract.ClientCapabilitiesParams
@@ -71,8 +72,9 @@ object HermesWsClient {
             ) {
                 val owner = AuthManager.currentDataScope()
                 if (owner != null) {
-                    val key = ReplyAdmissionKey(owner, event.sessionId, event.admissionId)
-                    DetachedReplyAdmissions.process.primarySettled(key)
+                    val sessionId = event.storedSessionId ?: event.sessionId
+                    val key = ReplyAdmissionKey(owner, sessionId, event.admissionId)
+                    DetachedReplyAdmissions.process.recordLiveCompletion(key, event.completionId)
                     event.copy(admissionOwner = owner)
                 } else {
                     event
@@ -340,6 +342,59 @@ object HermesWsClient {
         suppressErrorEvent: Boolean = false,
     ): R = rpcChannel.awaitResult(method, requestTyped(method, params, timeoutMs, suppressErrorEvent))
 
+    internal suspend fun <P, R> callOnSocket(
+        method: RpcMethod<P, R>,
+        params: P,
+        expectedOwner: DataScope,
+        expectedGeneration: Int,
+        timeoutMs: Long = REQUEST_TIMEOUT_MS,
+        suppressErrorEvent: Boolean = false,
+    ): R =
+        rpcChannel.awaitResult(
+            method,
+            requestTypedOnSocket(
+                method = method,
+                params = params,
+                expectedOwner = expectedOwner,
+                expectedGeneration = expectedGeneration,
+                timeoutMs = timeoutMs,
+                suppressErrorEvent = suppressErrorEvent,
+            ),
+        )
+
+    private fun <P, R> requestTypedOnSocket(
+        method: RpcMethod<P, R>,
+        params: P,
+        expectedOwner: DataScope,
+        expectedGeneration: Int,
+        timeoutMs: Long = REQUEST_TIMEOUT_MS,
+        suppressErrorEvent: Boolean = false,
+    ): CompletableDeferred<Any?> {
+        val encodedParams = rpcChannel.encodeParams(method, params)
+        return rpcChannel.requestOnSocket(
+            method = method.name,
+            params = encodedParams,
+            timeoutMs = timeoutMs,
+            suppressErrorEvent = suppressErrorEvent,
+        ) { rpcMethod, rpcParams, onSent ->
+            if (AuthManager.currentDataScope() != expectedOwner) {
+                throw HermesRpcException("Socket owner changed")
+            }
+            if (!ProfileLock.allowsRpc(rpcMethod, rpcParams)) throw HermesRpcException(PROFILE_LOCKED_MESSAGE)
+            val request = rpcChannel.createRequest(rpcMethod, rpcParams)
+            try {
+                transport.sendOnConnectedSocket(
+                    request = request,
+                    expectedGeneration = expectedGeneration,
+                    onSent = onSent,
+                )
+            } catch (t: Throwable) {
+                rpcChannel.forgetDetachedAdmission(request.id)
+                throw t
+            }
+        }
+    }
+
     fun rejectAllPending(
         error: HermesRpcException =
             HermesRpcException("Connection lost — request cancelled"),
@@ -349,6 +404,22 @@ object HermesWsClient {
         id: String,
         result: JsonElement,
     ): Boolean = rpcChannel.respondToServerRequest(id, result)
+
+    internal fun respondToServerRequestOnSocket(
+        id: String,
+        result: JsonElement,
+        owner: DataScope,
+        generation: Int,
+    ): Boolean =
+        synchronized(outboundLock) {
+            if (AuthManager.currentDataScope() != owner ||
+                transport.currentGeneration != generation ||
+                !transport.scopeMatchesBoundSocket()
+            ) {
+                return@synchronized false
+            }
+            rpcChannel.respondToServerRequest(id, result)
+        }
 
     fun respondToServerRequestError(
         id: String,

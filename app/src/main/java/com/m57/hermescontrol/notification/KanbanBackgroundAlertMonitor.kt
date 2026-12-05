@@ -1,29 +1,41 @@
 package com.m57.hermescontrol.notification
 
-import android.Manifest
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
+import android.net.Uri
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
+import com.m57.hermescontrol.KanbanScreen
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.local.HermesDatabase
+import com.m57.hermescontrol.data.local.NotificationCheckpointEntity
+import com.m57.hermescontrol.data.local.NotificationDeliveryDao
+import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
+import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.repository.KanbanRepository
 import com.m57.hermescontrol.data.repository.KanbanRepositoryImpl
 import com.m57.hermescontrol.data.ws.KanbanEventsClient
+import com.m57.hermescontrol.data.ws.KanbanEventsEnvelope
+import com.m57.hermescontrol.data.ws.KanbanLiveStatus
+import com.m57.hermescontrol.profilelock.ProfileLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.util.concurrent.CopyOnWriteArrayList
 
-private const val MAX_MONITORED_BOARDS = 12
+internal const val MAX_MONITORED_BOARDS = 12
+private const val KANBAN_PENDING_TTL_MS = 24 * 60 * 60 * 1000L
+private const val KANBAN_NOTIFICATION_KIND = "kanban"
 
 internal val KANBAN_BOARD_SLUG_PATTERN = Regex("[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}")
 internal val KANBAN_TASK_ID_PATTERN = Regex("t_[a-zA-Z0-9_-]{4,64}")
@@ -38,11 +50,22 @@ internal fun kanbanEventAlertKind(kind: String): KanbanAlertKind? =
         else -> null
     }
 
-/** Collision-free notification tag across boards. */
+/** Collision-free notification tag across scopes, boards, tasks, and events. */
 internal fun kanbanNotificationTag(
+    scopeKey: String,
     board: String,
     taskId: String,
-): String = "kanban:$board:$taskId"
+    eventId: Long,
+): String = "kanban:$scopeKey:$board:$taskId:$eventId"
+
+/** Durable stream key for Room checkpoints. */
+internal fun kanbanStreamKey(board: String): String = "kanban:$board"
+
+/** Durable source key for Room delivery ledger. */
+internal fun kanbanSourceKey(
+    board: String,
+    eventId: Long,
+): String = "kanban:${board.length}:$board:$eventId"
 
 /** Preserve Kanban alert events only when the user has opted in. */
 internal fun shouldNotifyKanbanEvent(
@@ -71,93 +94,307 @@ internal suspend fun loadKanbanAlertBoards(repository: KanbanRepository): List<S
  * stream per board. Lives inside [ChatNotificationService], so it only runs
  * when the user's existing background-connection opt-in holds that service.
  *
- * Per server/board event cursors are persisted so reconnects never replay;
- * the very first connection to a board ignores historical events.
+ * Per (DataScope, enrollment, board) event cursors and pending deliveries are
+ * persisted in Room so reconnects never replay and pending events survive
+ * reattach without repeating after a protected crash.
  */
 internal class KanbanBackgroundAlertMonitor(
     private val context: Context,
     private val repository: KanbanRepository = KanbanRepositoryImpl(),
+    private val daoProvider: suspend (Context) -> NotificationDeliveryDao = {
+        HermesDatabase.get(it).notificationDeliveryDao()
+    },
+    private val coordinator: NotificationDeliveryCoordinator = NotificationDeliveryCoordinator.process,
 ) {
-    private val clients = CopyOnWriteArrayList<KanbanEventsClient>()
-    private val prefs = context.getSharedPreferences("hermes_kanban_alert_cursors", Context.MODE_PRIVATE)
-    private val startupEpochSeconds = System.currentTimeMillis() / 1000
+    private var monitorJob: Job? = null
 
     fun start(scope: CoroutineScope) {
+        stop()
         // Keep consuming while muted so enabling works immediately and cannot replay old alerts (#1657).
-        scope.launch(Dispatchers.IO) {
-            try {
-                val boards = loadKanbanAlertBoards(repository)
-                val endpoint = AuthManager.endpointForBuild().baseUrl.toString()
-                boards.forEach { board ->
-                    if (!scope.isActive) return@launch
-                    connectBoard(scope, endpoint, board)
+        monitorJob =
+            scope.launch(Dispatchers.IO) {
+                AuthManager.dataScopeFlow.collectLatest { owner ->
+                    owner ?: return@collectLatest
+                    try {
+                        val enrollment = AuthManager.notificationEnrollment(owner) ?: return@collectLatest
+                        val dao = daoProvider(context)
+                        val scopeKey = owner.persistentKey("notifications")
+                        emitPendingDeliveries(dao, owner, scopeKey, enrollment)
+                        val boards = loadKanbanAlertBoards(repository)
+                        coroutineScope {
+                            for (board in boards) {
+                                launch { watchBoard(dao, owner, scopeKey, enrollment, board) }
+                            }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Kanban background alerts unavailable: " + e.javaClass.simpleName)
+                    }
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "Kanban background alerts unavailable: " + e.javaClass.simpleName)
             }
-        }
     }
 
     fun stop() {
-        clients.forEach { it.disconnect() }
-        clients.clear()
+        monitorJob?.cancel()
+        monitorJob = null
     }
 
-    private fun connectBoard(
-        scope: CoroutineScope,
-        endpoint: String,
+    private suspend fun watchBoard(
+        dao: NotificationDeliveryDao,
+        owner: DataScope,
+        scopeKey: String,
+        enrollment: String,
         board: String,
     ) {
-        val key = "events_$endpoint|$board"
-        var cursor = prefs.getLong(key, 0L)
-        val firstConnection = !prefs.contains(key)
-        val client = KanbanEventsClient()
-        clients.add(client)
-        client.connect(
-            scope = scope,
-            board = board,
-            since = cursor,
-            onEvents = { envelope ->
-                envelope.events.sortedBy { it.id }.forEach { event ->
-                    if (event.id <= cursor) return@forEach
-                    cursor = event.id
-                    prefs.edit().putLong(key, cursor).apply()
-                    val kind =
-                        event.kind
-                            .takeIf { shouldNotifyKanbanEvent(AuthManager.isNotifyKanbanAlerts(), it) }
-                            ?.let(::kanbanEventAlertKind) ?: return@forEach
-                    val taskId = event.taskId?.takeIf { KANBAN_TASK_ID_PATTERN.matches(it) } ?: return@forEach
-                    if (firstConnection && (event.createdAt ?: 0) < startupEpochSeconds - 2) return@forEach
-                    notifyTask(board, taskId, kind)
-                }
-            },
-            onStatus = { status ->
-                if (com.m57.hermescontrol.BuildConfig.DEBUG) Log.d(TAG, "Kanban $board alert stream: $status")
-            },
-        )
+        var retryDelay = 2_000L
+        while (isAuthorizedScope(owner, enrollment)) {
+            try {
+                if (!consumeBoard(dao, owner, scopeKey, enrollment, board)) return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Never process a later batch past a failed Room write.
+                Log.w(TAG, "Kanban board retry: " + e.javaClass.simpleName)
+            }
+            delay(retryDelay)
+            retryDelay = (retryDelay * 2).coerceAtMost(60_000)
+        }
     }
+
+    private fun isAuthorizedScope(
+        owner: DataScope,
+        enrollment: String,
+    ): Boolean =
+        AuthManager.currentDataScope() == owner &&
+            AuthManager.notificationEnrollment(owner) == enrollment
+
+    private suspend fun emitPendingDeliveries(
+        dao: NotificationDeliveryDao,
+        owner: DataScope,
+        scopeKey: String,
+        enrollment: String,
+    ) {
+        if (!isAuthorizedScope(owner, enrollment)) return
+        val pending = dao.getDeliveriesByState(scopeKey, enrollment, NotificationDeliveryState.PENDING)
+        pending.forEach { entity ->
+            if (entity.kind != KANBAN_NOTIFICATION_KIND || !isAuthorizedScope(owner, enrollment)) return@forEach
+            if (!AuthManager.isNotifyKanbanAlerts() ||
+                System.currentTimeMillis() - entity.observedAt > KANBAN_PENDING_TTL_MS
+            ) {
+                dao.transitionState(
+                    scopeKey,
+                    enrollment,
+                    entity.sourceKey,
+                    NotificationDeliveryState.PENDING,
+                    NotificationDeliveryState.SUPPRESSED,
+                )
+                return@forEach
+            }
+            val parts = entity.destinationKey.split("/", limit = 4)
+            if (parts.size < 4) return@forEach
+            val board = parts[0]
+            val taskId = parts[1]
+            val kind = runCatching { KanbanAlertKind.valueOf(parts[2]) }.getOrNull() ?: return@forEach
+            val eventId = parts[3].toLongOrNull() ?: return@forEach
+            val event =
+                NotificationEvent(
+                    owner = owner,
+                    enrollment = enrollment,
+                    sourceKey = entity.sourceKey,
+                    kind = entity.kind,
+                    destinationKey = entity.destinationKey,
+                    observedAt = entity.observedAt,
+                )
+            coordinator.deliver(
+                context = context,
+                event = event,
+                isEligible = {
+                    AuthManager.isNotifyKanbanAlerts() &&
+                        isAuthorizedScope(owner, enrollment)
+                },
+                post = {
+                    if (!isAuthorizedScope(owner, enrollment)) {
+                        false
+                    } else {
+                        notifyTask(owner, scopeKey, board, taskId, eventId, kind)
+                    }
+                },
+            )
+        }
+    }
+
+    /** True requests a retry from the durable Room cursor after a local problem. */
+    private suspend fun consumeBoard(
+        dao: NotificationDeliveryDao,
+        owner: DataScope,
+        scopeKey: String,
+        enrollment: String,
+        board: String,
+    ): Boolean =
+        coroutineScope {
+            val streamKey = kanbanStreamKey(board)
+            if (!isAuthorizedScope(owner, enrollment)) return@coroutineScope false
+            val existing =
+                dao
+                    .getCheckpoint(
+                        scopeKey,
+                        enrollment,
+                        streamKey,
+                    )?.cursor
+                    ?.toLongOrNull()
+                    ?.takeIf { it >= 0 }
+            var cursor =
+                existing ?: when (val result = repository.getBoard(board = board)) {
+                    is NetworkResult.Success -> {
+                        result.data.authorizedLatestEventId?.takeIf { it >= 0 }
+                            ?: return@coroutineScope false
+                    }
+
+                    is NetworkResult.Failure -> {
+                        return@coroutineScope false
+                    }
+                }
+            if (!isAuthorizedScope(owner, enrollment)) return@coroutineScope false
+            if (existing == null) {
+                val recorded =
+                    coordinator.recordIfCurrent(owner, enrollment, { isAuthorizedScope(owner, enrollment) }) {
+                        dao.upsertCheckpoint(
+                            NotificationCheckpointEntity(
+                                scopeKey,
+                                enrollment,
+                                streamKey,
+                                cursor.toString(),
+                                System.currentTimeMillis(),
+                            ),
+                        )
+                    }
+                if (!recorded) return@coroutineScope false
+            }
+
+            val channel = Channel<KanbanEventsEnvelope>(capacity = 64)
+            val client = KanbanEventsClient()
+            val retry =
+                java.util.concurrent.atomic
+                    .AtomicBoolean(false)
+            try {
+                client.connect(
+                    this,
+                    board,
+                    since = cursor,
+                    onEvents = { batch ->
+                        val offered = channel.trySend(batch)
+                        if (offered.isFailure && !offered.isClosed) {
+                            retry.set(true)
+                            channel.close()
+                        }
+                    },
+                    onStatus = { status ->
+                        if (status == KanbanLiveStatus.AUTH_FAILED || status == KanbanLiveStatus.BOARD_UNAVAILABLE) {
+                            channel.close()
+                        }
+                    },
+                    autoAdvanceCursor = false,
+                )
+                for (batch in channel) {
+                    for (event in batch.events.sortedBy { it.id }) {
+                        if (!isAuthorizedScope(owner, enrollment)) return@coroutineScope false
+                        if (event.id <= cursor) continue
+                        val checkpoint =
+                            NotificationCheckpointEntity(
+                                scopeKey,
+                                enrollment,
+                                streamKey,
+                                event.id.toString(),
+                                System.currentTimeMillis(),
+                            )
+                        val kind =
+                            event.kind
+                                .takeIf { shouldNotifyKanbanEvent(AuthManager.isNotifyKanbanAlerts(), it) }
+                                ?.let(::kanbanEventAlertKind)
+                        val taskId = event.taskId?.takeIf(KANBAN_TASK_ID_PATTERN::matches)
+                        val source =
+                            if (kind == null || taskId == null) {
+                                null
+                            } else {
+                                NotificationEvent(
+                                    owner,
+                                    enrollment,
+                                    kanbanSourceKey(board, event.id),
+                                    KANBAN_NOTIFICATION_KIND,
+                                    "$board/$taskId/${kind.name}/${event.id}",
+                                    checkpoint.updatedAt,
+                                )
+                            }
+                        val recorded =
+                            coordinator.recordIfCurrent(owner, enrollment, { isAuthorizedScope(owner, enrollment) }) {
+                                if (source == null) {
+                                    dao.upsertCheckpoint(checkpoint)
+                                } else {
+                                    dao.recordEventAndCheckpoint(source.toLedgerRow(), checkpoint)
+                                }
+                            }
+                        if (!recorded) return@coroutineScope false
+                        if (source != null && kind != null && taskId != null) {
+                            coordinator.deliver(
+                                context,
+                                source,
+                                isEligible = {
+                                    isAuthorizedScope(owner, enrollment) &&
+                                        AuthManager.isNotifyKanbanAlerts()
+                                },
+                                post = { notifyTask(owner, scopeKey, board, taskId, event.id, kind) },
+                            )
+                        }
+                        cursor = event.id
+                        client.acknowledgeCursor(cursor)
+                    }
+                }
+                retry.get()
+            } finally {
+                channel.cancel()
+                client.disconnect()
+            }
+        }
 
     private fun notifyTask(
+        owner: DataScope,
+        scopeKey: String,
         board: String,
         taskId: String,
+        eventId: Long,
         kind: KanbanAlertKind,
-    ) {
-        if (!AuthManager.isNotifyKanbanAlerts()) return
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
+    ): Boolean {
+        if (!AuthManager.isNotifyKanbanAlerts() || !ProfileLock.allows(KanbanScreen)) return false
+        val epoch = AuthManager.notificationEnrollment(owner) ?: return false
+        val cardScope = "$scopeKey:$epoch"
+        if (!LiveNotificationPostingBoundary.isChannelEnabled(
+                context,
+                ChatNotificationService.CHAT_CHANNEL_ID,
+            )
         ) {
-            return
+            return false
         }
         val intent =
             Intent(context, MainActivity::class.java).apply {
                 action = MainActivity.ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION
+                data =
+                    Uri
+                        .Builder()
+                        .scheme("hermes")
+                        .authority("kanban")
+                        .appendPath(cardScope)
+                        .appendPath(board)
+                        .appendPath(taskId)
+                        .appendPath(eventId.toString())
+                        .build()
                 setPackage(context.packageName)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID, replyNotificationScopeId(owner))
                 putExtra(MainActivity.EXTRA_KANBAN_BOARD, board)
                 putExtra(MainActivity.EXTRA_KANBAN_TASK, taskId)
             }
-        val tag = kanbanNotificationTag(board, taskId)
+        val tag = kanbanNotificationTag(cardScope, board, taskId, eventId)
         val pendingIntent =
             PendingIntent.getActivity(
                 context,
@@ -181,12 +418,12 @@ internal class KanbanBackgroundAlertMonitor(
                 .setContentText(text)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .markNotificationEnrollment(epoch)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(tag, 0, notification)
+        return AndroidNotificationSink.post(context, tag, 0, notification)
     }
 
     private companion object {

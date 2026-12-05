@@ -13,6 +13,14 @@ class KanbanSerializationTest {
     private val json = OkHttpProvider.json
 
     @Test
+    fun explicitZeroHeadDiffersFromLegacyMissingHead() {
+        val zero = json.decodeFromString<KanbanBoardResponse>("""{"latest_event_id":0}""")
+        val missing = json.decodeFromString<KanbanBoardResponse>("{}")
+        assertEquals(0L, zero.authorizedLatestEventId)
+        assertEquals(null, missing.authorizedLatestEventId)
+    }
+
+    @Test
     fun testBoardResponseSerialization() {
         val raw =
             """

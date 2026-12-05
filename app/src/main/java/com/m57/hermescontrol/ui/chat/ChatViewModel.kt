@@ -88,6 +88,7 @@ import com.m57.hermescontrol.notification.ReplyNotificationTracker
 import com.m57.hermescontrol.notification.RequestNoticeCoordinator
 import com.m57.hermescontrol.notification.captureTurnBoundary
 import com.m57.hermescontrol.notification.correlationScopeId
+import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.IncomingShare
 import com.m57.hermescontrol.share.describeFailedShares
@@ -5723,7 +5724,12 @@ class ChatViewModel(
                         offset = 0,
                         latestPaging = latestPaging,
                         liveMessages = emptyList(),
-                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
+                        activeReplyTarget =
+                            ReplyNotificationTracker.getTarget(
+                                getApplication(),
+                                replyNotificationScopeId(),
+                                sessionId,
+                            ),
                         mediaUrl = ::gatewayMediaUrl,
                     )
                 }
@@ -6654,7 +6660,12 @@ class ChatViewModel(
                                         liveMessages = _uiState.value.messages,
                                         isPagingOlder = true,
                                         stableRowIds = true,
-                                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
+                                        activeReplyTarget =
+                                            ReplyNotificationTracker.getTarget(
+                                                getApplication(),
+                                                replyNotificationScopeId(),
+                                                sessionId,
+                                            ),
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 }
@@ -7073,7 +7084,12 @@ class ChatViewModel(
                                         serverOffset,
                                         useLatest,
                                         current,
-                                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
+                                        activeReplyTarget =
+                                            ReplyNotificationTracker.getTarget(
+                                                getApplication(),
+                                                replyNotificationScopeId(),
+                                                sessionId,
+                                            ),
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
@@ -7756,7 +7772,12 @@ class ChatViewModel(
                                         useLatest,
                                         current,
                                         isPagingOlder = true,
-                                        activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
+                                        activeReplyTarget =
+                                            ReplyNotificationTracker.getTarget(
+                                                getApplication(),
+                                                replyNotificationScopeId(),
+                                                sessionId,
+                                            ),
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
@@ -7881,7 +7902,12 @@ class ChatViewModel(
                                     current,
                                     // Sync fetches recent replies, so confirm live completion identities.
                                     isPagingOlder = false,
-                                    activeReplyTarget = ReplyNotificationTracker.getActiveTarget(getApplication()),
+                                    activeReplyTarget =
+                                        ReplyNotificationTracker.getTarget(
+                                            getApplication(),
+                                            replyNotificationScopeId(),
+                                            sessionId,
+                                        ),
                                     mediaUrl = ::gatewayMediaUrl,
                                 )
                             } ?: return@launch

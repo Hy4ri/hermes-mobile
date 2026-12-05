@@ -34,9 +34,12 @@ data class KanbanBoardResponse(
     val columns: List<KanbanColumn> = emptyList(),
     val assignees: List<String>? = null,
     val tenants: List<String>? = null,
-    val latestEventId: Long = 0L,
+    @SerialName("latest_event_id")
+    val authorizedLatestEventId: Long? = null,
     val now: Long = 0L,
-)
+) {
+    val latestEventId: Long get() = authorizedLatestEventId ?: 0L
+}
 
 @Serializable
 data class KanbanBoardsResponse(

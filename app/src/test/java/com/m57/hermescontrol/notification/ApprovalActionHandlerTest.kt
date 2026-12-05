@@ -2,6 +2,8 @@ package com.m57.hermescontrol.notification
 
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.contract.ApprovalRespondParams
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -111,6 +113,64 @@ class ApprovalActionHandlerTest {
         assertNull(notices.closeServerRequest("a"))
         assertFalse(notices.register(requestNoticeFor(approval("a"), "default")!!, 1))
     }
+
+    @Test
+    fun withdrawalBeforePostIsScopedToTheOriginalRequestOwner() {
+        val notices = PendingRequestNotices()
+        val old = requestNoticeFor(approval("same-id"), "gateway-a")!!
+        val other = requestNoticeFor(approval("same-id"), "gateway-b")!!
+        assertTrue(notices.register(old, 1))
+        assertTrue(notices.register(other, 2))
+        assertEquals(old, notices.closeServerRequest("same-id", "gateway-a"))
+        assertFalse(notices.postIfOpen(old.key, 1) { error("withdrawn request must not post") })
+        assertTrue(notices.postIfOpen(other.key, 2) { true })
+    }
+
+    @Test
+    fun waitingForLegacyResponseDoesNotDelayAnotherApproval() =
+        runBlocking {
+            val legacy =
+                RequestNotice(
+                    RequestNoticeKind.APPROVAL,
+                    null,
+                    "legacy-id",
+                    "runtime",
+                    "default",
+                    null,
+                    canApproveOnce = true,
+                    canDeny = true,
+                )
+            val (notices, key) = setup(legacy)
+            val ready = CompletableDeferred<Unit>()
+            val reply = CompletableDeferred<Int>()
+            val transport =
+                object : ApprovalTransport {
+                    override val isConnected = true
+                    override val generation = 1
+
+                    override fun respondServerRequest(
+                        id: String,
+                        result: JsonElement,
+                    ): Boolean = error("wrong route")
+
+                    override suspend fun respondLegacy(params: ApprovalRespondParams): Int {
+                        ready.complete(Unit)
+                        return reply.await()
+                    }
+                }
+            val first = async { ApprovalActionHandler.handle(key, "once", "default", false, transport, notices) }
+            ready.await()
+            val modern = requestNoticeFor(approval("modern"), "default")!!
+            assertTrue(notices.register(modern, 1))
+            val second =
+                kotlinx.coroutines.withTimeout(1_000) {
+                    ApprovalActionHandler.handle(modern.key, "once", "default", false, FakeTransport(), notices)
+                }
+            assertEquals(ApprovalActionOutcome.SENT, second)
+            notices.close(key)
+            reply.complete(1)
+            assertEquals(ApprovalActionOutcome.STALE, first.await())
+        }
 
     @Test
     fun approveOnceSendsExactRequestAndNeverAll() {

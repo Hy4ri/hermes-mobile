@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Cookie
 
 private const val POLL_INTERVAL_MS = 60_000L
+private const val MAX_BACKOFF_MS = 15 * 60_000L
 private const val CALL_TIMEOUT_MS = 10_000L
 
 internal fun otherCronProfiles(state: ServerStoreState): List<ConnectionProfile> =
@@ -92,43 +93,57 @@ private suspend fun watchOtherGateway(
             NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
     var rejected: CronReadCredentials? = null
-    watchCronCompletions(
-        refreshes =
-            flow {
-                while (true) {
-                    emit(Unit)
-                    delay(POLL_INTERVAL_MS)
-                }
-            },
-        canMonitor = canMonitor,
-        isConnected = { true }, // No dependency on the selected gateway's socket state.
-        loadJobs = {
-            permits.withPermit {
-                if (!canMonitor()) return@withPermit null
-                try {
-                    withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                        val credentials = credentialsFor(profile, endpoint) ?: return@withTimeoutOrNull null
-                        if (credentials == rejected || !canMonitor()) return@withTimeoutOrNull null
-                        val response =
-                            ApiClient
-                                .createScopedService(owner, credentials.token, credentials.cookies, CALL_TIMEOUT_MS)
-                                .getCronJobs(profile = owner.activeProfileId)
-                        if (response.code() == 401 || response.code() == 403) rejected = credentials
-                        if (!response.isSuccessful || credentials != credentialsFor(profile, endpoint)) {
-                            return@withTimeoutOrNull null
+    var consecutiveFailures = 0
+    while (true) {
+        if (!canMonitor()) {
+            delay(POLL_INTERVAL_MS)
+            continue
+        }
+        val succeeded =
+            CronSnapshotDelivery.process.refreshAndDeliver(
+                context = context,
+                owner = owner,
+                isEligible = canMonitor,
+                loadJobs = {
+                    permits.withPermit {
+                        if (!canMonitor()) return@withPermit null
+                        try {
+                            withTimeoutOrNull(CALL_TIMEOUT_MS) {
+                                val credentials = credentialsFor(profile, endpoint) ?: return@withTimeoutOrNull null
+                                if (credentials == rejected || !canMonitor()) return@withTimeoutOrNull null
+                                val response =
+                                    ApiClient
+                                        .createScopedService(
+                                            owner,
+                                            credentials.token,
+                                            credentials.cookies,
+                                            CALL_TIMEOUT_MS,
+                                        ).getCronJobs(profile = owner.activeProfileId)
+                                if (response.code() == 401 || response.code() == 403) rejected = credentials
+                                if (!response.isSuccessful || credentials != credentialsFor(profile, endpoint)) {
+                                    return@withTimeoutOrNull null
+                                }
+                                response.body()
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            // A failed background read must not trigger selected-profile auth recovery or log credentials.
+                            null
                         }
-                        response.body()
                     }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    // A failed background read must not trigger selected-profile auth recovery or log credentials.
-                    null
-                }
+                },
+                postAlert = { alert -> postCronAlert(context, owner, alert, profile.name) },
+            )
+        consecutiveFailures = if (succeeded) 0 else (consecutiveFailures + 1).coerceAtMost(4)
+        val backoffMs =
+            if (consecutiveFailures == 0) {
+                POLL_INTERVAL_MS
+            } else {
+                minOf(POLL_INTERVAL_MS shl consecutiveFailures, MAX_BACKOFF_MS)
             }
-        },
-        notify = { postCronAlert(context, owner, it, profile.name) },
-    )
+        delay(backoffMs + kotlin.random.Random.nextLong(500L, 5_001L))
+    }
 }
 
 private data class CronReadCredentials(

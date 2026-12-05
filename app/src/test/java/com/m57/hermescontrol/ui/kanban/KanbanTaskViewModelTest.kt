@@ -70,7 +70,7 @@ class KanbanTaskViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         coEvery { mockRepository.getBoard(any(), any(), any(), any(), any()) } returns
-            NetworkResult.Success(KanbanBoardResponse(latestEventId = 42L))
+            NetworkResult.Success(KanbanBoardResponse(authorizedLatestEventId = 42L))
     }
 
     @After
@@ -786,7 +786,7 @@ class KanbanTaskViewModelTest {
 
             coEvery { mockRepository.getBoard("dev", any(), any(), any(), any()) } coAnswers {
                 callOrder.add("getBoard")
-                NetworkResult.Success(KanbanBoardResponse(latestEventId = 777L))
+                NetworkResult.Success(KanbanBoardResponse(authorizedLatestEventId = 777L))
             }
             coEvery { mockRepository.getTask("t_1", "dev") } coAnswers {
                 callOrder.add("getTask")

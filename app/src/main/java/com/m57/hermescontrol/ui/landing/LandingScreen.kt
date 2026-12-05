@@ -8,11 +8,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,12 +32,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.profilelock.ProfileLockCard
+import com.m57.hermescontrol.theme.LocalSpacing
+import com.m57.hermescontrol.ui.common.AppLanguageMenu
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 fun LandingScreen(
     onAuthLogin: () -> Unit,
+    appLanguage: String,
+    onAppLanguageChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     onConnections: () -> Unit = {},
     locked: Boolean = false,
@@ -40,17 +51,29 @@ fun LandingScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.background)
+                .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (!locked) {
+                AppLanguageMenu(appLanguage = appLanguage, onAppLanguageChange = onAppLanguageChange) { openMenu ->
+                    TextButton(onClick = openMenu) {
+                        Icon(Icons.Filled.Language, contentDescription = null)
+                        Spacer(Modifier.width(LocalSpacing.current.sm))
+                        Text(stringResource(R.string.settings_item_language))
+                    }
+                }
+            }
+
             Box(
                 modifier =
                     Modifier
@@ -107,7 +130,7 @@ fun LandingScreen(
             }
             Button(
                 onClick = onAuthLogin,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             ) {
                 Text(
                     text = stringResource(R.string.landing_action_auth_login),

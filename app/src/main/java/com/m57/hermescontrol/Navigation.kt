@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -105,7 +106,14 @@ private fun appEntryProvider(
 ) = entryProvider {
     entry<LandingScreen> {
         // B7 (Jun 30 2026, kanban t_424): route landing screen buttons through navigateTo to prevent duplicate screens
+        val activity = LocalActivity.current
         LandingScreenContent(
+            appLanguage = AuthManager.getAppLanguage(),
+            onAppLanguageChange = { code ->
+                AuthManager.setAppLanguage(code)
+                // MainActivity applies the stored locale when it attaches its base context.
+                activity?.recreate()
+            },
             locked =
                 ProfileLock.state
                     .collectAsState()

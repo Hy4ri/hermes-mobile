@@ -12,13 +12,14 @@ import com.m57.hermescontrol.ui.chat.SystemBubble
 import com.m57.hermescontrol.ui.chat.ToolBubble
 
 /**
- * Tool-row treatment inside the full-bleed renderer (issue #866).
+ * Tool-row treatment inside the full-bleed renderer (issues #866, #1082).
  *
- * ToolBubble is ALREADY a compact dimmed card (surfaceContainerHigh, 8dp
- * radius, collapsed summary with expand/copy/raw-json/risk-chip) — distinct
- * from agent prose by design. In full-bleed mode we reuse it verbatim so the
- * verified tool-rendering logic is never duplicated, adding only a 16dp
- * start indent so tool rows align with the full-bleed prose margin.
+ * ToolBubble renders a flat one-line summary (execution state icon, tool
+ * name, merged summary) that expands into the full card (structured payload,
+ * raw JSON toggle, risk chip, timestamp) on tap, distinct from agent prose by
+ * design. In full-bleed mode we reuse it verbatim so the verified
+ * tool-rendering logic is never duplicated, adding only a 16dp start indent
+ * so tool rows align with the full-bleed prose margin.
  */
 @Composable
 internal fun FullBleedToolRow(

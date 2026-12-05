@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pending_delivery_unverified">Pristatymas nepatvirtintas. Tai nereiškia, kad darbas vis dar vyksta. Prieš siųsdami dar kartą patikrinkite, ar žinutė pristatyta, kad jos nedubliuotumėte.</string>
+    <string name="chat_pending_unknown_released">Pristatymas nepatvirtintas · įrašas peržiūrėtas šiame įrenginyje</string>
+    <string name="chat_pending_continue_queue">Pažymėti kaip peržiūrėtą nesiunčiant dar kartą</string>
+    <string name="chat_pending_continue_title">Pažymėti šią žinutę kaip peržiūrėtą, nors jos pristatymas nepatvirtintas?</string>
+    <string name="chat_pending_continue_warning">Po to galėsite pašalinti šį vietinį įrašą iš laukiančių žinučių sąrašo. Tai nepatvirtins pristatymo, neišsiųs žinutės dar kartą ir neištrins pokalbio ar jo priedų. Naujas žinutes galite siųsti ir nepažymėję šio įrašo kaip peržiūrėto.</string>
+    <string name="chat_pending_continue_confirm">Pažymėti įrašą kaip peržiūrėtą</string>
+    <string name="chat_pending_remove">Pašalinti iš laukiančių</string>
+    <string name="chat_pending_remove_title">Pašalinti šią žinutę iš laukiančių?</string>
+    <string name="chat_pending_remove_warning">Bus pašalintas tik vietinis laukiančios žinutės įrašas. Tai nepatvirtins pristatymo ir neištrins pokalbio ar jo priedų. Žinutė nebus siunčiama dar kartą. Iš šio skydelio jos pakartotinai išsiųsti nebegalėsite.</string>
+    <string name="chat_pending_remove_confirm">Pašalinti</string>
+    <string name="chat_pending_remove_failed">Nepavyko pašalinti laukiančios žinutės įrašo. Jis išsaugotas. Bandykite dar kartą.</string>
+    <string name="chat_pending_acknowledge_failed">Nepavyko pažymėti laukiančios žinutės įrašo kaip peržiūrėto. Jis išsaugotas. Bandykite dar kartą.</string>
+</resources>

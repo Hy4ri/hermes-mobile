@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_lock_title">Programėlės užraktas</string>
+    <string name="app_lock_prompt">Patvirtinkite savo tapatybę, kad galėtumėte tęsti</string>
+    <string name="app_lock_locked">„Hermes“ užrakintas. Atvertas ekranas ir neišsiųstas turinys išsaugomi.</string>
+    <string name="app_lock_unlock">Atrakinti</string>
+    <string name="app_lock_unavailable">Reikalingas įrenginio PIN kodas, atrakinimo šablonas arba slaptažodis. Norėdami atrakinti „Hermes“, vėl įjunkite įrenginio apsaugą.</string>
+    <string name="app_lock_security_settings">Atverti „Android“ saugos nustatymus</string>
+    <string name="app_lock_auth_cancelled">Tapatybės patvirtinimas atšauktas arba nepavyko. Bandykite dar kartą.</string>
+    <string name="app_lock_storage_error">Nepavyko išsaugoti programėlės užrakto nustatymų. Užraktas neišjungtas. Bandykite dar kartą.</string>
+    <string name="app_lock_description">Programėlė užrakinama paleidus ją iš naujo arba praėjus nustatytam laikui fone. Išjungus ekraną ji visada užrakinama. Ekrano kopijos ir peržiūros naujausių programėlių sąraše paslėptos.</string>
+    <string name="app_lock_notifications">Pranešimų peržiūros valdomos atskiru privatumo nustatymu. Kai programėlės užraktas įjungtas, atsakyti tiesiai iš pranešimo negalima. Norėdami atsakyti, atverkite ir atrakinkite „Hermes“.</string>
+    <string name="app_lock_timeout">Užrakinimo delsa fone: %1$s</string>
+    <string name="app_lock_immediately">Iškart</string>
+    <string name="app_lock_30_seconds">30 sek.</string>
+    <string name="app_lock_1_minute">1 min.</string>
+    <string name="app_lock_5_minutes">5 min.</string>
+</resources>

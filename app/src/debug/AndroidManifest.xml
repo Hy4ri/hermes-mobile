@@ -20,6 +20,24 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_activity_widget" />
         </receiver>
+        <receiver
+            android:name=".widget.SessionActivityWidget"
+            android:exported="false"
+            android:label="@string/widget_sessions_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/session_activity_widget" />
+        </receiver>
+        <activity
+            android:name=".widget.SessionActivityWidgetSettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_sessions_choose_profile">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".widget.TokenWidgetSettingsActivity"
             android:exported="true"

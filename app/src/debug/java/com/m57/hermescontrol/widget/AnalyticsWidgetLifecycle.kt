@@ -109,6 +109,7 @@ internal object AnalyticsWidgetLifecycle {
         scope: CoroutineScope,
     ) {
         appScope = scope
+        SessionActivityWidgets.initialize(context, scope)
         scope.launch(Dispatchers.Main.immediate) {
             combine(
                 AuthManager.initializationState,

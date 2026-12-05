@@ -18,6 +18,7 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.ServerHeaders
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
@@ -230,6 +231,7 @@ object AuthManager {
                                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
                             )
                         migrateLegacyDefaultIfNeeded(p)
+                        NativeSessionStore.initialize(p)
                         ServerHeaders.initialize(p)
                         // Preserve sign-in UI on a corrupt blob; transport stays fail-closed until repaired.
                         runCatching { SshTunnelStore.initialize(p) }
@@ -394,6 +396,11 @@ object AuthManager {
         }
     }
 
+    /** Append without replacing other connections that may have been edited concurrently. */
+    internal fun appendConnectionProfile(profile: ConnectionProfile) {
+        serverStore.update { it.copy(connectionProfiles = it.connectionProfiles + profile) }
+    }
+
     /**
      * Guarantees the selected profile is never null (issue #478).
      *
@@ -506,6 +513,7 @@ object AuthManager {
         token: String?,
         preserveNotificationEnrollment: Boolean,
     ) {
+        if (token.isNullOrBlank()) NativeSessionStore.clear(profileId)
         val replaced =
             synchronized(notificationEnrollmentLock) {
                 val prefs = requirePrefs()

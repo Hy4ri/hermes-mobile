@@ -139,6 +139,15 @@ private fun appEntryProvider(
         DisableDrawerGestures()
     }
 
+    entry<AddGatewayScreen> {
+        AuthLoginScreenContent(
+            onConnected = { NavigationController.resetTo(ChatScreen) },
+            onBack = { NavigationController.goBack() },
+            addGateway = true,
+        )
+        DisableDrawerGestures()
+    }
+
     ScreenRegistry.ALL_SCREENS.forEach { screen ->
         addEntryProvider(clazz = screen.key::class) {
             screen.content(sessionId, openDrawer)

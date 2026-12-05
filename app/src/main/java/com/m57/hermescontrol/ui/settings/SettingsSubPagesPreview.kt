@@ -96,7 +96,7 @@ private fun SettingsConnectionSubPagePreview() {
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.settings_action_add_profile))
+                            Text(stringResource(R.string.add_gateway_title))
                         }
                     }
                     TestConnectionButton(isTesting = false, onTest = {})

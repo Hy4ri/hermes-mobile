@@ -22,8 +22,16 @@ data class SshTunnelRoute(
     val localPort: Int,
 )
 
+private fun canonicalHost(host: String): String =
+    okhttp3.HttpUrl
+        .Builder()
+        .scheme("http")
+        .host(host.removeSurrounding("[", "]"))
+        .build()
+        .host
+
 /** Routing policy exists even while SSH is connecting: an enabled tunnel must never dial direct. */
-object SshTunnelRouting {
+internal open class SshTunnelRoutingInstance {
     private data class Destination(
         val host: String,
         val port: Int,
@@ -34,17 +42,21 @@ object SshTunnelRouting {
         ): Boolean = this.port == port && canonicalHost(this.host) == canonicalHost(host)
     }
 
-    private fun canonicalHost(host: String): String =
-        okhttp3.HttpUrl
-            .Builder()
-            .scheme("http")
-            .host(host.removeSurrounding("[", "]"))
-            .build()
-            .host
-
     private var route: SshTunnelRoute? = null
     private var desired: Destination? = null
     private val sockets = java.util.WeakHashMap<Socket, Destination>()
+
+    val dns: Dns by lazy { SshTunnelDnsImpl(this) }
+    val interceptor: okhttp3.Interceptor by lazy { SshTunnelInterceptorImpl(this) }
+    val proxySelector: java.net.ProxySelector by lazy { SshTunnelProxySelectorImpl(this) }
+    val socketFactory: SocketFactory by lazy { SshTunnelSocketFactoryImpl(this) }
+
+    fun configureOkHttp(builder: okhttp3.OkHttpClient.Builder): okhttp3.OkHttpClient.Builder =
+        builder
+            .dns(dns)
+            .socketFactory(socketFactory)
+            .proxySelector(proxySelector)
+            .addInterceptor(interceptor)
 
     @Synchronized
     fun configure(
@@ -151,34 +163,46 @@ object SshTunnelRouting {
     }
 }
 
-/** Keeps the hostname on the synthetic address so socket routing cannot hijack other loopback origins. */
-object SshTunnelDns : Dns {
-    internal val SYNTHETIC_ADDRESS = byteArrayOf(127, 0, 0, 2)
+internal object SshTunnelRouting : SshTunnelRoutingInstance()
 
+/** Keeps the hostname on the synthetic address so socket routing cannot hijack other loopback origins. */
+internal open class SshTunnelDnsImpl(
+    private val routing: SshTunnelRoutingInstance,
+) : Dns {
     override fun lookup(hostname: String): List<InetAddress> =
-        if (SshTunnelRouting.usesHost(hostname)) {
-            listOf(InetAddress.getByAddress(hostname, SYNTHETIC_ADDRESS))
+        if (routing.usesHost(hostname)) {
+            listOf(InetAddress.getByAddress(hostname, SshTunnelDns.SYNTHETIC_ADDRESS))
         } else {
             Dns.SYSTEM.lookup(hostname)
         }
 }
 
+object SshTunnelDns : Dns by SshTunnelRouting.dns {
+    internal val SYNTHETIC_ADDRESS = byteArrayOf(127, 0, 0, 2)
+}
+
 /** Fail closed on every request, including requests that could reuse a pooled connection. */
-object SshTunnelInterceptor : okhttp3.Interceptor {
+internal open class SshTunnelInterceptorImpl(
+    private val routing: SshTunnelRoutingInstance,
+) : okhttp3.Interceptor {
     override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
         val url = chain.request().url
-        SshTunnelRouting.requireReady(url.host, url.port)
+        routing.requireReady(url.host, url.port)
         return chain.proceed(chain.request())
     }
 }
 
+object SshTunnelInterceptor : okhttp3.Interceptor by SshTunnelRouting.interceptor
+
 /** Do not let a system HTTP/SOCKS proxy bypass the tunnel socket factory. */
-object SshTunnelProxySelector : java.net.ProxySelector() {
+internal open class SshTunnelProxySelectorImpl(
+    private val routing: SshTunnelRoutingInstance,
+) : java.net.ProxySelector() {
     private val system = getDefault()
 
     override fun select(uri: java.net.URI): List<java.net.Proxy> {
         val url = uri.toString().toHttpUrlOrNull()
-        if (url != null && SshTunnelRouting.covers(url.host, url.port)) {
+        if (url != null && routing.covers(url.host, url.port)) {
             return listOf(java.net.Proxy.NO_PROXY)
         }
         return system?.select(uri) ?: listOf(java.net.Proxy.NO_PROXY)
@@ -193,19 +217,33 @@ object SshTunnelProxySelector : java.net.ProxySelector() {
     }
 }
 
+object SshTunnelProxySelector : java.net.ProxySelector() {
+    override fun select(uri: java.net.URI): List<java.net.Proxy> = SshTunnelRouting.proxySelector.select(uri)
+
+    override fun connectFailed(
+        uri: java.net.URI,
+        sa: SocketAddress,
+        ioe: java.io.IOException,
+    ) {
+        SshTunnelRouting.proxySelector.connectFailed(uri, sa, ioe)
+    }
+}
+
 /**
  * OkHttp creates the raw TCP socket through this factory (also for HTTPS, where
  * the TLS layer is wrapped over it afterwards), so overriding [SshTunnelSocket]
  * is enough to move the payload into the tunnel while SNI and certificate
  * verification keep using the URL's real host.
  */
-object SshTunnelSocketFactory : SocketFactory() {
-    override fun createSocket(): Socket = SshTunnelSocket()
+internal open class SshTunnelSocketFactoryImpl(
+    private val routing: SshTunnelRoutingInstance,
+) : SocketFactory() {
+    override fun createSocket(): Socket = SshTunnelSocket(routing)
 
     override fun createSocket(
         host: String,
         port: Int,
-    ): Socket = SshTunnelSocket().apply { connect(InetSocketAddress(host, port)) }
+    ): Socket = SshTunnelSocket(routing).apply { connect(InetSocketAddress(host, port)) }
 
     override fun createSocket(
         host: String,
@@ -213,7 +251,7 @@ object SshTunnelSocketFactory : SocketFactory() {
         localHost: InetAddress?,
         localPort: Int,
     ): Socket =
-        SshTunnelSocket().apply {
+        SshTunnelSocket(routing).apply {
             if (localHost != null) bind(InetSocketAddress(localHost, localPort))
             connect(InetSocketAddress(host, port))
         }
@@ -221,7 +259,7 @@ object SshTunnelSocketFactory : SocketFactory() {
     override fun createSocket(
         host: InetAddress,
         port: Int,
-    ): Socket = SshTunnelSocket().apply { connect(InetSocketAddress(host, port)) }
+    ): Socket = SshTunnelSocket(routing).apply { connect(InetSocketAddress(host, port)) }
 
     override fun createSocket(
         address: InetAddress,
@@ -229,16 +267,46 @@ object SshTunnelSocketFactory : SocketFactory() {
         localAddress: InetAddress?,
         localPort: Int,
     ): Socket =
-        SshTunnelSocket().apply {
+        SshTunnelSocket(routing).apply {
             if (localAddress != null) bind(InetSocketAddress(localAddress, localPort))
             connect(InetSocketAddress(address, port))
         }
 }
 
-/** A plain TCP socket whose destination is rewritten by [SshTunnelRouting]. */
-private class SshTunnelSocket : Socket() {
+object SshTunnelSocketFactory : SocketFactory() {
+    override fun createSocket(): Socket = SshTunnelRouting.socketFactory.createSocket()
+
+    override fun createSocket(
+        host: String,
+        port: Int,
+    ): Socket = SshTunnelRouting.socketFactory.createSocket(host, port)
+
+    override fun createSocket(
+        host: String,
+        port: Int,
+        localHost: InetAddress?,
+        localPort: Int,
+    ): Socket = SshTunnelRouting.socketFactory.createSocket(host, port, localHost, localPort)
+
+    override fun createSocket(
+        host: InetAddress,
+        port: Int,
+    ): Socket = SshTunnelRouting.socketFactory.createSocket(host, port)
+
+    override fun createSocket(
+        address: InetAddress,
+        port: Int,
+        localAddress: InetAddress?,
+        localPort: Int,
+    ): Socket = SshTunnelRouting.socketFactory.createSocket(address, port, localAddress, localPort)
+}
+
+/** A plain TCP socket whose destination is rewritten by [SshTunnelRoutingInstance]. */
+private class SshTunnelSocket(
+    private val routing: SshTunnelRoutingInstance,
+) : Socket() {
     override fun close() {
-        SshTunnelRouting.unregister(this)
+        routing.unregister(this)
         super.close()
     }
 
@@ -247,7 +315,7 @@ private class SshTunnelSocket : Socket() {
         timeout: Int,
     ) {
         try {
-            super.connect(SshTunnelRouting.register(this, endpoint), timeout)
+            super.connect(routing.register(this, endpoint), timeout)
         } catch (e: Exception) {
             close()
             throw e

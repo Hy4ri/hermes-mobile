@@ -22,9 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -32,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.AddGatewayScreen
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ClientCertificatesScreen
 import com.m57.hermescontrol.NavigationController
@@ -68,8 +67,6 @@ internal fun SettingsConnectionPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var passwordVisible by remember { mutableStateOf(false) }
-
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_connection)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) } ?: NavIcon.Back(onBack),
@@ -92,8 +89,7 @@ internal fun SettingsConnectionPage(
                 ConnectionSection(
                     state = state,
                     viewModel = viewModel,
-                    passwordVisible = passwordVisible,
-                    onPasswordVisibilityToggle = { passwordVisible = !passwordVisible },
+                    onAddGateway = { NavigationController.navigateTo(AddGatewayScreen) },
                 )
                 TestResultCard(testResult = state.testResult)
                 TestConnectionButton(

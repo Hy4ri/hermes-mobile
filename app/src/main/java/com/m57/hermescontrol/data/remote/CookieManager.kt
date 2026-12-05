@@ -140,51 +140,7 @@ object CookieManager {
         j.replaceCookies(url, listOf(cookie), SESSION_COOKIE_NAMES.toSet())
     }
 
-    /**
-     * Install the bearer tokens from the dashboard's native (browser) login as the same session
-     * cookies a password login would have set. On HTTPS, Hermes strictly requires the prefix
-     * matching the request shape (`__Host-` at root `/`, `__Secure-` behind a path prefix) and
-     * rejects bare names; over plain HTTP it accepts bare names. The server rotates them itself
-     * through `Set-Cookie` when the access token expires.
-     */
-    fun installNativeSession(
-        tokens: NativeTokens,
-        endpoint: ServerEndpoint,
-    ) {
-        val j = jar ?: return
-        val url = endpoint.baseUrl
-        val now = System.currentTimeMillis()
-
-        val cookies =
-            buildList {
-                // Lifetime of the access token is owned server-side, as for password login.
-                add(buildSessionCookie(url, SESSION_COOKIE_NAME, tokens.accessToken, now + SESSION_COOKIE_LIFETIME_MS))
-                if (tokens.refreshToken.isNotBlank()) {
-                    add(
-                        buildSessionCookie(
-                            url,
-                            SESSION_RT_COOKIE_NAME,
-                            tokens.refreshToken,
-                            now + REFRESH_COOKIE_LIFETIME_MS,
-                        ),
-                    )
-                }
-                if (tokens.provider.isNotBlank()) {
-                    add(
-                        buildSessionCookie(
-                            url,
-                            SESSION_PROVIDER_COOKIE_NAME,
-                            tokens.provider,
-                            now + REFRESH_COOKIE_LIFETIME_MS,
-                        ),
-                    )
-                }
-            }
-        j.replaceCookies(url, cookies, SESSION_FAMILY_COOKIE_NAMES)
-    }
-
     private const val SESSION_COOKIE_LIFETIME_MS = 10L * 365 * 24 * 60 * 60 * 1000
-    private const val REFRESH_COOKIE_LIFETIME_MS = 30L * 24 * 60 * 60 * 1000
 
     /** Evict expired (non-session) cookies for the active scope. */
     fun pruneServerCache() {

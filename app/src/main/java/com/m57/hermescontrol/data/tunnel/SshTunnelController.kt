@@ -13,11 +13,29 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * connection-profile switch, sign-in URL, logout) calls [applyForBaseUrl]; a
  * matching, healthy tunnel is left alone, so this is cheap to call often.
  */
-object SshTunnelController {
+internal interface SshTunnelHost {
+    val state: StateFlow<SshTunnelState>
+    val activeOrigin: StateFlow<String?>
+
+    fun applyForBaseUrl(baseUrl: String?)
+
+    fun acceptPendingHostKey(
+        host: String,
+        keyType: String,
+        fingerprint: String,
+    )
+
+    fun forgetHostKey(
+        host: String,
+        port: Int,
+    )
+}
+
+internal object SshTunnelController : SshTunnelHost {
     private const val SETTLE_TIMEOUT_MS = 20_000L
 
-    val state: StateFlow<SshTunnelState> get() = SshTunnelManager.state
-    val activeOrigin: StateFlow<String?> get() = SshTunnelManager.activeOrigin
+    override val state: StateFlow<SshTunnelState> get() = SshTunnelManager.state
+    override val activeOrigin: StateFlow<String?> get() = SshTunnelManager.activeOrigin
 
     fun initialize(context: Context) {
         SshTunnelManager.initialize(context)
@@ -31,7 +49,7 @@ object SshTunnelController {
     }
 
     /** Starts, restarts or stops the tunnel so it matches [baseUrl]. */
-    fun applyForBaseUrl(baseUrl: String?) {
+    override fun applyForBaseUrl(baseUrl: String?) {
         val parsed = baseUrl?.trim()?.toHttpUrlOrNull()
         if (parsed == null) {
             SshTunnelManager.apply(null)
@@ -44,7 +62,7 @@ object SshTunnelController {
             return
         }
 
-        SshTunnelManager.apply(SshTunnelManager.Target(origin, parsed.host, parsed.port, config))
+        SshTunnelManager.apply(SshTunnelManagerInstance.Target(origin, parsed.host, parsed.port, config))
     }
 
     /**
@@ -68,7 +86,7 @@ object SshTunnelController {
         SshTunnelManager.apply(null)
     }
 
-    fun acceptPendingHostKey(
+    override fun acceptPendingHostKey(
         host: String,
         keyType: String,
         fingerprint: String,
@@ -76,7 +94,7 @@ object SshTunnelController {
         SshTunnelManager.acceptPendingHostKey(host, keyType, fingerprint)
     }
 
-    fun forgetHostKey(
+    override fun forgetHostKey(
         host: String,
         port: Int,
     ) {

@@ -88,6 +88,27 @@ class PersistentCookieJarTest {
         }
 
     @Test
+    fun stageNewProfileDoesNotBorrowOrReplaceActiveCookies() =
+        runTest {
+            val store = FakeEncryptedCookieStore()
+            val jar = PersistentCookieJar(store, backgroundScope)
+            val url = "http://dashboard.local/".toHttpUrl()
+            jar.useStore("active")
+            jar.saveFromResponse(url, listOf(sessionCookie(url.host, "active-cookie")))
+
+            jar.stageNewProfile("new", url, listOf(sessionCookie(url.host, "new-cookie")))
+            assertEquals("active", jar.currentServer())
+            assertEquals(listOf("active-cookie"), jar.loadForRequest(url).map { it.value })
+            assertEquals(listOf("new-cookie"), jar.snapshotForRequest("new", url).map { it.value })
+
+            jar.useStore("new")
+            assertEquals(listOf("new-cookie"), jar.loadForRequest(url).map { it.value })
+            val reloaded = PersistentCookieJar(store, backgroundScope)
+            reloaded.useStore("new")
+            assertEquals(listOf("new-cookie"), reloaded.loadForRequest(url).map { it.value })
+        }
+
+    @Test
     fun saveFromResponse_thenLoadForRequest_attachesCookie() =
         runTest {
             val jar = makeJar()

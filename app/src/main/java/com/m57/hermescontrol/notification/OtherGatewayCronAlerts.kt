@@ -9,6 +9,8 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.NativeSessionStore
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.isSessionCookieName
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
@@ -149,6 +151,7 @@ private suspend fun watchOtherGateway(
 private data class CronReadCredentials(
     val token: String? = null,
     val cookies: List<Cookie> = emptyList(),
+    val native: NativeTokens? = null,
 ) {
     override fun toString(): String = "CronReadCredentials(redacted)"
 }
@@ -164,6 +167,7 @@ private suspend fun credentialsFor(
     val storedCredential = AuthManager.getProfileToken(profile.id)?.takeIf(String::isNotBlank) ?: return null
     return when (profile.wsAuthParam) {
         "ticket" -> {
+            NativeSessionStore.get(profile.id, endpoint.baseUrl)?.let { return CronReadCredentials(native = it) }
             if (!CookieManager.isInitialized()) return null
             val url = endpoint.resolve("api/cron/jobs")
             val cookies =

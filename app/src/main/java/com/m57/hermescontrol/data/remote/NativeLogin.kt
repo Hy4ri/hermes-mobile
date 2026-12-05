@@ -1,10 +1,10 @@
 package com.m57.hermescontrol.data.remote
 
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -203,6 +203,7 @@ class LoopbackCallbackServer private constructor(
 }
 
 /** Bearer tokens issued by `POST /auth/native/token`. */
+@Serializable
 class NativeTokens(
     val accessToken: String,
     val refreshToken: String,
@@ -251,11 +252,11 @@ internal fun parseNativeTokens(json: String): NativeTokenResult {
 
     fun field(name: String) =
         node[name]
-            ?.jsonPrimitive
+            ?.let { it as? JsonPrimitive }
             ?.takeIf { it.isString }
             ?.content
             .orEmpty()
     val access = field("access_token")
-    if (access.isBlank()) return NativeTokenResult.Malformed
+    if (access.isBlank() || access.any { it !in '!'..'~' }) return NativeTokenResult.Malformed
     return NativeTokenResult.Success(NativeTokens(access, field("refresh_token"), field("provider")))
 }

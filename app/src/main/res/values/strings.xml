@@ -1592,6 +1592,26 @@
 
     <!-- Auth Login Screen -->
     <string name="auth_login_title">Auth Login</string>
+    <string name="add_gateway_title">Add Gateway</string>
+    <string name="auth_add_gateway_url_label">Dashboard URL</string>
+    <string name="auth_add_gateway_url_hint">Include https:// or http://.</string>
+    <string name="auth_add_gateway_checking">Checking gateway…</string>
+    <string name="auth_add_gateway_preparing">Preparing connection…</string>
+    <string name="auth_add_gateway_signing_in">Signing in…</string>
+    <string name="auth_add_gateway_browser_handoff">Use your browser to sign in, then return here.</string>
+    <string name="auth_add_gateway_browser_waiting">Waiting for browser sign-in…</string>
+    <string name="auth_add_gateway_cancel_sign_in">Cancel sign-in</string>
+    <string name="auth_add_gateway_options_summary">Custom headers and SSH tunnel</string>
+    <string name="auth_add_gateway_options_url_required">Enter a dashboard URL to configure these options.</string>
+    <string name="auth_add_gateway_options_expanded">Expanded</string>
+    <string name="auth_add_gateway_options_collapsed">Collapsed</string>
+    <string name="auth_add_gateway_show_password">Show password</string>
+    <string name="auth_add_gateway_hide_password">Hide password</string>
+    <string name="auth_add_gateway_connection_options">Connection options</string>
+    <string name="auth_add_gateway_action_continue">Check gateway</string>
+    <string name="auth_add_gateway_action_sign_in">Sign in</string>
+    <string name="add_gateway_selection_changed">The active gateway changed or sign-in was locked. Go back and try again.</string>
+    <string name="add_gateway_transport_in_use">These connection options are shared with the active gateway. Change them in Connections.</string>
     <string name="auth_login_desc">Connect to your Hermes dashboard</string>
     <string name="auth_login_base_url_label">Server URL</string>
     <string name="auth_login_token_label">Session Token</string>

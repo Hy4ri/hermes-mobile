@@ -23,8 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.config.resolveBaseUrl
 import com.m57.hermescontrol.ui.common.HermesTooltip
@@ -47,8 +44,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButto
 internal fun ConnectionSection(
     state: SettingsUiState,
     viewModel: SettingsViewModel,
-    passwordVisible: Boolean,
-    onPasswordVisibilityToggle: () -> Unit,
+    onAddGateway: () -> Unit,
 ) {
     SectionCard {
         // ── Saved profiles list ──────────────────────────────────
@@ -74,7 +70,7 @@ internal fun ConnectionSection(
 
         // ── Add profile button ───────────────────────────────────────
         OutlinedButton(
-            onClick = viewModel::openAddProfile,
+            onClick = onAddGateway,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
@@ -83,7 +79,7 @@ internal fun ConnectionSection(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.size(4.dp))
-            Text(stringResource(R.string.settings_action_add_profile))
+            Text(stringResource(R.string.add_gateway_title))
         }
     }
 
@@ -91,7 +87,6 @@ internal fun ConnectionSection(
 
     if (state.showProfileDialog) {
         ProfileEditorDialog(
-            isEditing = state.editingProfileId != null,
             name = state.dialogProfileName,
             baseUrl = state.dialogProfileBaseUrl,
             token = state.dialogProfileToken,

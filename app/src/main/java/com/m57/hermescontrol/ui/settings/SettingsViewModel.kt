@@ -73,7 +73,6 @@ data class SettingsUiState(
     val showDeleteConfirm: Boolean = false,
     val profileToDeleteId: String? = null,
     val profileToDeleteName: String = "",
-    val navigateToLogin: Boolean = false,
 )
 
 class SettingsViewModel(
@@ -195,20 +194,7 @@ class SettingsViewModel(
         }
     }
 
-    // ── Profile add/edit dialog ──────────────────────────────────────────
-
-    fun openAddProfile() {
-        _uiState.update {
-            it.copy(
-                showProfileDialog = true,
-                editingProfileId = null,
-                dialogProfileName = "",
-                dialogProfileBaseUrl = ServerEndpoint.DEFAULT_BASE_URL,
-                dialogProfileToken = "",
-                dialogProfileError = null,
-            )
-        }
-    }
+    // ── Profile edit dialog ──────────────────────────────────────────
 
     fun openEditProfile(profileId: String) {
         val profile = AuthManager.getConnectionProfiles().firstOrNull { it.id == profileId } ?: return
@@ -258,43 +244,23 @@ class SettingsViewModel(
             }.getOrNull() ?: return
         val token = state.dialogProfileToken
 
+        val editingId = state.editingProfileId ?: return
         val profiles = AuthManager.getConnectionProfiles().toMutableList()
-        val editingId = state.editingProfileId
+        val index = profiles.indexOfFirst { it.id == editingId }
+        if (index == -1) return
         val activeEndpointChanged =
-            editingId != null &&
-                editingId == AuthManager.getSelectedProfileId() &&
-                profiles.firstOrNull { it.id == editingId }?.resolveBaseUrl(AuthManager.getBaseUrl()) != normalized
+            editingId == AuthManager.getSelectedProfileId() &&
+                profiles[index].resolveBaseUrl(AuthManager.getBaseUrl()) != normalized
 
-        if (editingId != null) {
-            // Update existing profile
-            val index = profiles.indexOfFirst { it.id == editingId }
-            if (index == -1) return
-            val oldToken = AuthManager.getProfileToken(editingId)
-            profiles[index] = profiles[index].copy(name = name, baseUrl = normalized)
-            AuthManager.saveConnectionProfiles(profiles)
-            if (token != oldToken) {
-                AuthManager.setProfileToken(editingId, token)
-            }
-        } else {
-            // Add new profile
-            val newProfile =
-                ConnectionProfile(
-                    name = name,
-                    baseUrl = normalized,
-                    wsAuthParam = "token",
-                )
-            profiles.add(newProfile)
-            AuthManager.saveConnectionProfiles(profiles)
-            AuthManager.setProfileToken(newProfile.id, "")
-            _uiState.update { it.copy(navigateToLogin = true) }
-        }
+        val oldToken = AuthManager.getProfileToken(editingId)
+        profiles[index] = profiles[index].copy(name = name, baseUrl = normalized)
+        AuthManager.saveConnectionProfiles(profiles)
+        if (token != oldToken) AuthManager.setProfileToken(editingId, token)
 
         closeProfileDialog()
         viewModelScope.launch(ioDispatcher) {
             withContext(NonCancellable) {
-                if (editingId == null) {
-                    ProfileSwitchCoordinator.prepareConnectionProfile(profiles.last().id)
-                } else if (editingId == AuthManager.getSelectedProfileId()) {
+                if (editingId == AuthManager.getSelectedProfileId()) {
                     if (activeEndpointChanged) AuthManager.setActiveProfileId(null)
                     // Endpoint/auth changes on the active connection must move the socket too.
                     ProfileSwitchCoordinator.switchConnectionProfile(editingId)

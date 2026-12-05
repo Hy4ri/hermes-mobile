@@ -25,7 +25,6 @@ import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 internal fun ProfileEditorDialog(
-    isEditing: Boolean,
     name: String,
     baseUrl: String,
     token: String,
@@ -38,16 +37,9 @@ internal fun ProfileEditorDialog(
     onHeadersSaved: () -> Unit,
 ) {
     val confirmHttp = rememberHttpGatewayConfirmation(baseUrl)
-    val title =
-        if (isEditing) {
-            stringResource(R.string.settings_title_edit_profile)
-        } else {
-            stringResource(R.string.settings_title_add_profile)
-        }
-
     com.m57.hermescontrol.applock.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(stringResource(R.string.settings_title_edit_profile)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
@@ -75,23 +67,21 @@ internal fun ProfileEditorDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                if (isEditing) {
-                    // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
-                    @Suppress("DEPRECATION")
-                    OutlinedTextField(
-                        value = token,
-                        onValueChange = onTokenChange,
-                        label = { Text(stringResource(R.string.settings_field_token)) },
-                        singleLine = true,
-                        visualTransformation =
-                            if (token.isNotEmpty()) {
-                                PasswordVisualTransformation()
-                            } else {
-                                VisualTransformation.None
-                            },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                // Masked/value-based TextField compatibility boundary; keep VisualTransformation.
+                @Suppress("DEPRECATION")
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = onTokenChange,
+                    label = { Text(stringResource(R.string.settings_field_token)) },
+                    singleLine = true,
+                    visualTransformation =
+                        if (token.isNotEmpty()) {
+                            PasswordVisualTransformation()
+                        } else {
+                            VisualTransformation.None
+                        },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {

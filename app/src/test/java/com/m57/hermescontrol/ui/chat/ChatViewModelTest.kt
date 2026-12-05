@@ -4291,12 +4291,17 @@ class ChatViewModelTest {
             fakeStager.result = {
                 GatewayStageResult.Staged(GatewayStagedAttachment(path, cleanupPath = null, mimeType = "image/webp"))
             }
-            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) } returns "prompt-image"
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } returns
+                "prompt-image"
 
             viewModel.addAttachment(uri, "photo.webp", "image/webp", MAX_CHAT_ATTACHMENT_BYTES + 1)
             assertTrue(viewModel.sendMessage("What is this?"))
             advanceUntilIdle()
 
+            val expectedSubmissionId =
+                viewModel.uiState.value.messages
+                    .last { it.role == MessageRole.USER }
+                    .id
             assertEquals(listOf("photo.webp"), fakeStager.staged)
             verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH, any(), any()) }
             verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
@@ -4307,6 +4312,7 @@ class ChatViewModelTest {
                     listOf(PromptImageRef(path, "image/webp")),
                     any(),
                     false,
+                    expectedSubmissionId,
                 )
             }
             assertTrue(fakeStager.discarded.isEmpty())
@@ -4323,18 +4329,23 @@ class ChatViewModelTest {
             stubContentStream(uri) { "photo".byteInputStream() }
             val staged = CompletableDeferred<Any?>()
             every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns staged
-            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) } returns "prompt-image"
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } returns
+                "prompt-image"
 
             // The server MIME, not the MIME declared by the picker, is the canonical ref.
             viewModel.addAttachment(uri, "photo.webp", "image/webp", 5)
             assertTrue(viewModel.sendMessage(""))
             advanceUntilIdle()
             verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) }
 
             staged.complete(mapOf("attached" to true, "path" to path, "mime" to "image/png"))
             advanceUntilIdle()
 
+            val expectedSubmissionId =
+                viewModel.uiState.value.messages
+                    .last { it.role == MessageRole.USER }
+                    .id
             verify(exactly = 1) {
                 HermesWsClient.sendMessageWithImages(
                     sessionId,
@@ -4342,6 +4353,7 @@ class ChatViewModelTest {
                     listOf(PromptImageRef(path, "image/png")),
                     any(),
                     false,
+                    expectedSubmissionId,
                 )
             }
             verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
@@ -4363,9 +4375,93 @@ class ChatViewModelTest {
             advanceUntilIdle()
 
             verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
-            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) }
             verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
             assertEquals("Upload failed: photo.webp", viewModel.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun sendMessage_authorityImageOnlyTurnReconcilesReceiptAndHidesPersistedSuffixOnSync() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            every { AuthManager.isGatedMode() } returns false
+            val uri = "content://inline/reconcile-photo"
+            val path = "/srv/hermes/cache/documents/native-inputs/abc/upload_photo.png"
+            stubContentStream(uri) { "photo".byteInputStream() }
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "path" to path, "mime" to "image/png"))
+            var submittedId: String? = null
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } answers {
+                submittedId = arg(5)
+                val onSent = arg<((String) -> Unit)?>(3)
+                onSent?.invoke("req-img-reconcile")
+                "req-img-reconcile"
+            }
+
+            viewModel.addAttachment(uri, "photo.png", "image/png", 5)
+            assertTrue(viewModel.sendMessage(""))
+            advanceUntilIdle()
+
+            val submissionId = requireNotNull(submittedId)
+            // Session-authority prompt.submit returns an admission receipt without user_row_id.
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    id = "req-img-reconcile",
+                    result = mapOf("status" to "queued", "admission_id" to "adm-1"),
+                ),
+            )
+            advanceUntilIdle()
+
+            coEvery {
+                ApiClient.hermesApi.getSessionMessages(sessionId, any(), any(), any(), any())
+            } returns
+                Response.success(
+                    SessionMessagesResponse(
+                        messages =
+                            listOf(
+                                SessionMessage(
+                                    id = 3,
+                                    role = "user",
+                                    content =
+                                        JsonPrimitive(
+                                            "What do you see in this image?\n\n[Image attached at: $path]\n[screenshot]",
+                                        ),
+                                    display_metadata =
+                                        buildJsonObject {
+                                            put("submission_id", submissionId)
+                                        },
+                                ),
+                                SessionMessage(
+                                    id = 4,
+                                    role = "assistant",
+                                    content = JsonPrimitive("OCR read from the photo: KESTREL"),
+                                ),
+                            ),
+                        pagination = PaginationInfo(limit = 50, offset = 0, order = "latest", returned = 2),
+                    ),
+                )
+
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            mockEventsFlow.emit(WsEvent.MessageComplete("OCR read from the photo: KESTREL", sessionId))
+            advanceUntilIdle()
+
+            // Receipt must be retired cleanly, never demoted to UNKNOWN.
+            assertEquals(
+                "error=${viewModel.uiState.value.errorMessage}",
+                emptyList<PendingSend>(),
+                viewModel.uiState.value.pendingSends,
+            )
+            val userMessages =
+                viewModel.uiState.value.messages
+                    .filter { it.role == MessageRole.USER }
+            assertEquals(1, userMessages.size)
+            val userMessage = userMessages.single()
+            assertEquals(submissionId, userMessage.id)
+            assertEquals("upload_photo.png", userMessage.attachments?.singleOrNull()?.name)
+            assertEquals("", hideImageRefLines(userMessage.content))
+            assertFalse(userMessage.content.contains("[Image attached at:"))
+            assertFalse(userMessage.content.contains("[screenshot]"))
         }
 
     @Test

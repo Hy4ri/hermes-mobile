@@ -29,20 +29,15 @@ internal fun reconcileUserImages(
     }
     // A partial confirmed set never drops a local image.
     if (confirmedImages.size < localList.count { it.isImage }) return ReconciledImages(local, localContent)
-    val knownRefs = imageRefLines(localContent).toSet()
-    val missing = imageRefLines(confirmedContent).filterNot { it in knownRefs }
-    val content = if (missing.isEmpty()) localContent else localContent.trimEnd() + "\n" + missing.joinToString("\n")
+    val knownPaths = extractUserImagePaths(localContent).toSet()
+    val missing = extractUserImagePaths(confirmedContent).filterNot { it in knownPaths }.map { "@image:$it" }
+    val content =
+        when {
+            missing.isEmpty() -> localContent
+            localContent.isBlank() -> missing.joinToString("\n")
+            else -> localContent.trimEnd() + "\n" + missing.joinToString("\n")
+        }
     // No local attachments at all: a caption-only alias adopts the confirmed set (all kinds) and its refs.
     val attachments = if (localList.isEmpty()) confirmed else confirmedImages + localList.filterNot { it.isImage }
     return ReconciledImages(attachments, content)
 }
-
-private fun imageRefLines(content: String): List<String> =
-    if (!content.contains("@image:")) {
-        emptyList()
-    } else {
-        content
-            .lines()
-            .map { it.trim() }
-            .filter { it.startsWith("@image:") && it.removePrefix("@image:").trim().startsWith("/") }
-    }

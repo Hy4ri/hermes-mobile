@@ -4676,7 +4676,17 @@ class ChatViewModel(
                                 )
                             }
                             if (imageRefs.isEmpty()) {
-                                wsClient.sendMessage(owner.agentSessionId, fullText, onSent, queued)
+                                if (wsClient.sessionAuthority) {
+                                    wsClient.sendMessage(
+                                        owner.agentSessionId,
+                                        fullText,
+                                        onSent,
+                                        queued,
+                                        msgToPersist.id,
+                                    )
+                                } else {
+                                    wsClient.sendMessage(owner.agentSessionId, fullText, onSent, queued)
+                                }
                             } else {
                                 wsClient.sendMessageWithImages(
                                     owner.agentSessionId,
@@ -4684,6 +4694,7 @@ class ChatViewModel(
                                     imageRefs,
                                     onSent,
                                     queued,
+                                    msgToPersist.id,
                                 )
                             }
                             true
@@ -7194,10 +7205,12 @@ class ChatViewModel(
         val scopedPending =
             sendStore.all().filter { it.scope == scope && it.sessionId == sessionId }
         val pageRowIds = page.mapNotNull { it.serverRowId }.toSet()
-        // Canonical rows can prove restored receipts by exact row identity.
+        val pageSubmissionIds = page.mapNotNull { it.submissionId }.toSet()
+        // Canonical rows can prove restored receipts by exact row or submission identity.
         (
             pendingSendIdsConfirmedByDurableAliases(aliases + page, scopedPending) +
-                pendingSendIdsConfirmedByRowIds(pageRowIds, scopedPending)
+                pendingSendIdsConfirmedByRowIds(pageRowIds, scopedPending) +
+                pendingSendIdsConfirmedBySubmissionIds(pageSubmissionIds, scopedPending)
         ).forEach(::removePendingSend)
         publishPendingSends()
         drainPendingQueue()

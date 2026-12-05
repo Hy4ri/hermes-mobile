@@ -140,6 +140,11 @@ data class ChatMessage(
      * Transient: history rehydrates it from the REST row. Not a timeline marker.
      */
     val pluginCard: PluginCardMeta? = null,
+    /**
+     * Client `submission_id` persisted by session-authority gateways under
+     * `display_metadata.submission_id`; transient.
+     */
+    val submissionId: String? = null,
 )
 
 /** Identity of a plugin-posted display card. [directiveAttrs] is display-only metadata. */

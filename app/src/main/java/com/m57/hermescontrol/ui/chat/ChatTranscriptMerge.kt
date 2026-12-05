@@ -233,13 +233,33 @@ internal fun matchTranscriptMessages(
             .mapNotNull { (index, message) ->
                 message.serverRowId?.let { (message.role to it) to index }
             }.toMap()
+    val byUserSubmissionId =
+        existing
+            .withIndex()
+            .mapNotNull { (index, message) ->
+                if (message.role == MessageRole.USER) message.submissionId?.let { it to index } else null
+            }.toMap()
+    val byUserId =
+        existing
+            .withIndex()
+            .mapNotNull { (index, message) ->
+                if (message.role == MessageRole.USER) message.id to index else null
+            }.toMap()
     val used = BooleanArray(existing.size)
     val matches = arrayOfNulls<ChatMessage>(incoming.size)
     incoming.forEachIndexed { index, message ->
+        val submissionMatch =
+            if (message.role == MessageRole.USER) {
+                message.submissionId?.let { byUserSubmissionId[it] ?: byUserId[it] }
+                    ?: byUserSubmissionId[message.id]
+            } else {
+                null
+            }
         (
             byId[message.id]
                 ?: message.canonicalRestId?.let { byRestId[it] }
                 ?: message.serverRowId?.let { byRowId[message.role to it] }
+                ?: submissionMatch
         )?.let { match ->
             if (!used[match]) {
                 used[match] = true
@@ -469,6 +489,7 @@ private fun reissuedDuplicates(
  */
 internal fun stripAttachmentRefLines(content: String): String =
     stripGatewayAttachedContext(stripGatewaySteerWrapper(content))
+        .let { parsePersistedImageSuffix(it)?.bodyWithoutSuffix ?: it }
         .lines()
         .map { it.trim() }
         .filterNot { line ->
@@ -529,6 +550,7 @@ internal fun dedupeCachedMessages(
                 content = images?.content ?: message.content,
                 restId = it.canonicalRestId,
                 serverRowId = message.serverRowId ?: it.serverRowId,
+                submissionId = message.submissionId ?: it.submissionId,
                 reactions = it.reactions.ifEmpty { message.reactions },
                 completionId = message.completionId ?: it.completionId,
                 displayKind = message.displayKind ?: it.displayKind,
@@ -627,6 +649,7 @@ internal fun mergeCachedTranscriptPage(
                         content = userImages?.content ?: preservedContent ?: rich.content,
                         restId = match.canonicalRestId ?: message.canonicalRestId,
                         serverRowId = match.serverRowId ?: message.serverRowId,
+                        submissionId = match.submissionId ?: message.submissionId,
                         reactions = message.reactions.ifEmpty { match.reactions },
                         completionId = match.completionId ?: message.completionId,
                         displayKind = match.displayKind ?: message.displayKind,
@@ -690,6 +713,7 @@ internal fun mergeTranscriptWithLive(
                         content = images.content,
                         restId = (message.canonicalRestId ?: match.canonicalRestId).takeUnless { it == match.id },
                         serverRowId = message.serverRowId ?: match.serverRowId,
+                        submissionId = message.submissionId ?: match.submissionId,
                         reactions = message.reactions.ifEmpty { match.reactions },
                         displayKind = message.displayKind ?: match.displayKind,
                         isHistoricalCache = false,

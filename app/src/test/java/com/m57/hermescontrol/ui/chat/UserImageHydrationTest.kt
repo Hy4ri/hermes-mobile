@@ -487,4 +487,87 @@ class UserImageHydrationTest {
         assertEquals("caption\nmore text @image:/inline.png", hideImageRefLines(content))
         assertEquals("plain", hideImageRefLines("plain"))
     }
+
+    @Test
+    fun sessionAuthorityPersistedImageSuffixHydratesMergesBySubmissionIdAndHidesScaffolding() {
+        val path = "/srv/hermes/cache/documents/native-inputs/abc123/upload_1m6c8vab.png"
+        val row =
+            SessionMessage(
+                id = 5,
+                role = "user",
+                content = JsonPrimitive("What do you see in this image?\n\n[Image attached at: $path]\n[screenshot]"),
+                display_metadata =
+                    buildJsonObject {
+                        put("submission_id", "local-photo-send-1")
+                    },
+            )
+        val remote =
+            mapServerMessages(
+                sessionId = "session-auth",
+                messages = listOf(row),
+                offset = 0,
+                latestPaging = true,
+                liveMessages = emptyList(),
+                mediaUrl = { "https://gateway.test/api/files/download?path=$it" },
+            ).single()
+
+        assertEquals("local-photo-send-1", remote.submissionId)
+        assertEquals(1, remote.attachments?.size)
+        assertEquals("upload_1m6c8vab.png", remote.attachments!!.single().name)
+        assertEquals("What do you see in this image?", hideImageRefLines(remote.content))
+
+        // Optimistic image-only bubble had empty text, yet reconciles by exact submission_id.
+        val local =
+            ChatMessage(
+                id = "local-photo-send-1",
+                role = MessageRole.USER,
+                content = "",
+                attachments = listOf(localImage("local.png")),
+            )
+        val merged = mergeTranscriptWithLive(listOf(remote), listOf(local)).single()
+        assertEquals("local-photo-send-1", merged.id)
+        assertEquals(remote.canonicalRestId, merged.restId)
+        assertEquals("local-photo-send-1", merged.submissionId)
+        assertEquals(remote.attachments, merged.attachments)
+        assertEquals("@image:$path", merged.content)
+        assertEquals("", hideImageRefLines(merged.content))
+        assertFalse(merged.content.contains("[screenshot]"))
+        assertFalse(merged.content.contains("[Image attached at:"))
+
+        // Room cache roundtrip re-derives the gateway attachment cleanly and stays idempotent.
+        val cached = merged.toEntity("session-auth").toUiModel()
+        val restored =
+            cached.copy(
+                isHistoricalCache = true,
+                attachments =
+                    userImageAttachments(
+                        cached.content,
+                    ) { "https://gateway.test/api/files/download?path=$it" },
+            )
+        assertEquals(1, restored.attachments?.size)
+        assertEquals(AttachmentSource.GATEWAY, restored.attachments!!.single().source)
+        assertEquals(merged, mergeTranscriptWithLive(listOf(remote), listOf(merged)).single())
+    }
+
+    @Test
+    fun persistedImageSuffixPreservesLiteralProseAndMismatchedCounts() {
+        val prose = "Explain [Image attached at: /not/an/attachment.png] in this sentence."
+        assertEquals(prose, hideImageRefLines(prose))
+        assertTrue(userImageAttachments(prose) { "https://gateway.test/download?path=$it" }.isEmpty())
+
+        val withoutScreenshot = "$prose\n\n[Image attached at: /literal.png]"
+        assertEquals(withoutScreenshot, hideImageRefLines(withoutScreenshot))
+        assertTrue(userImageAttachments(withoutScreenshot) { "https://gateway.test/download?path=$it" }.isEmpty())
+
+        val mismatched = "caption\n\n[Image attached at: /a.png]\n[Image attached at: /b.png]\n[screenshot]"
+        assertEquals(mismatched, hideImageRefLines(mismatched))
+        assertTrue(userImageAttachments(mismatched) { "https://gateway.test/download?path=$it" }.isEmpty())
+
+        val proseWithRealSuffix = "$prose\n\n[Image attached at: /real/a.png]\n[screenshot]"
+        assertEquals(prose, hideImageRefLines(proseWithRealSuffix))
+        assertEquals(
+            listOf("a.png"),
+            userImageAttachments(proseWithRealSuffix) { "https://gateway.test/download?path=$it" }.map { it.name },
+        )
+    }
 }

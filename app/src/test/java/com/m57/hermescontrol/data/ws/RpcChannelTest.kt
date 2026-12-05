@@ -793,9 +793,20 @@ class RpcChannelTest {
             val second = encode(bare)["submission_id"]?.jsonPrimitive?.content
             assertTrue(!first.isNullOrEmpty() && !second.isNullOrEmpty())
             assertTrue("each send gets its own id", first != second)
+            val explicit = PromptSubmitParams(sessionId = "s1", text = "hi", submissionId = "caller-send-42")
+            assertEquals("caller-send-42", encode(explicit)["submission_id"]?.jsonPrimitive?.content)
             // Other methods never gain the key.
             val other = gateway.channel.encodeParams(sampleMethod, SampleRequestParams("m"))
             assertFalse(other.containsKey("submission_id"))
+        }
+
+    @Test
+    fun legacyPromptSubmitStripsExplicitSubmissionId() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val explicit = PromptSubmitParams(sessionId = "s1", text = "hi", submissionId = "caller-send-42")
+            val encoded = gateway.channel.encodeParams(RpcMethods.PROMPT_SUBMIT, explicit)
+            assertFalse(encoded.containsKey("submission_id"))
         }
 
     @Test

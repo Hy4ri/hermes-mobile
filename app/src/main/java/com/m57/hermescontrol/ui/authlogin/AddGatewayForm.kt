@@ -36,9 +36,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.common.CustomHeadersButton
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
-import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 
 internal fun AuthLoginUiState.canSubmitGatewayForm(): Boolean =
@@ -272,10 +272,10 @@ internal fun GatewaySecretToggle(
     @StringRes showLabel: Int,
     @StringRes hideLabel: Int,
 ) {
-    IconButton(onClick = onToggle, enabled = enabled) {
-        Icon(
-            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-            contentDescription = stringResource(if (visible) hideLabel else showLabel),
-        )
-    }
+    HermesIconButton(
+        imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+        label = stringResource(if (visible) hideLabel else showLabel),
+        onClick = onToggle,
+        enabled = enabled,
+    )
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -137,6 +138,9 @@ fun SearchBarRow(
                 text = countText,
                 style =
                     MaterialTheme.typography.bodySmall.copy(
+                        // Match counters like "3/12" are numeric runs: keep them LTR
+                        // so an RTL layout cannot flip the digits around the slash.
+                        textDirection = TextDirection.Ltr,
                         color =
                             if (isError) {
                                 MaterialTheme.colorScheme.error

@@ -52,11 +52,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.chat.MarkdownText
 import com.m57.hermescontrol.ui.chat.buildHighlightedString
+import com.m57.hermescontrol.util.BidiUtils
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 private val PARAGRAPH_BREAK_RE = Regex("""\n\s*\n""")
@@ -116,6 +118,10 @@ fun ReasoningCard(
         }
     }
     val stepCount = remember(reasoningText) { countReasoningSteps(reasoningText) }
+    val streamingTextDirection =
+        remember(reasoningText) {
+            if (BidiUtils.isRtlText(reasoningText)) TextDirection.Rtl else TextDirection.ContentOrLtr
+        }
     val capHeight = with(LocalConfiguration.current) { (screenHeightDp * 0.4f).dp }
 
     val shape = RoundedCornerShape(8.dp)
@@ -209,7 +215,11 @@ fun ReasoningCard(
                             val statusColors = LocalHermesStatusColors.current
                             Text(
                                 text = buildHighlightedString(reasoningText, searchQuery, isCurrentMatch, statusColors),
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                style =
+                                    MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        textDirection = streamingTextDirection,
+                                    ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = contentModifier,
                             )

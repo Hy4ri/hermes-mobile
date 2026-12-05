@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_reply_failed_title">„Hermes“ nepavyko užbaigti šio atsakymo</string>
+    <string name="chat_reply_failed_description">„Hermes“ atsakant įvyko klaida. Atverkite išsamią informaciją arba žurnalus, kad sužinotumėte, kas nutiko.</string>
+    <string name="chat_reply_failed_details">Išsami informacija</string>
+    <string name="chat_reply_failed_details_collapsed">Suskleista</string>
+    <string name="chat_reply_failed_details_expanded">Išskleista</string>
+    <string name="chat_reply_failed_copy">Kopijuoti klaidos informaciją</string>
+    <string name="chat_reply_failed_logs">Atverti žurnalus</string>
+    <string name="chat_reply_failed_share">Bendrinti diagnostikos duomenis</string>
+    <string name="chat_reply_failed_share_note">Prieš bendrindami peržiūrėkite išsamią informaciją. Diagnostikos duomenyse pateikiama ši klaida ir programėlės versija, bet ne pokalbis ar priedai.</string>
+    <string name="chat_reply_failed_dismiss">Paslėpti klaidą</string>
+
+    <string name="chat_reply_failed_copied">Klaidos informacija nukopijuota</string>
+    <string name="chat_reply_failed_share_unavailable">Nėra programėlės, kuri galėtų bendrinti diagnostikos duomenis</string>
+</resources>

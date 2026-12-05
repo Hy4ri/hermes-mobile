@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_image_paste_loading">Pridedami įklijuoti vaizdai…</string>
+    <string name="chat_image_paste_failed">Nepavyko įklijuoti vaizdo. Patikrinkite prieigą ir bandykite dar kartą.</string>
+    <string name="chat_image_paste_too_large">Vaizdas viršija 10 MB priedo dydžio ribą.</string>
+    <string name="chat_image_paste_batch_limit">Galite įklijuoti iki 8 vaizdų, kurių bendras dydis neviršija 20 MB.</string>
+    <string name="chat_image_paste_busy">Prieš įklijuodami dar kartą, palaukite, kol vaizdai bus įkelti.</string>
+</resources>

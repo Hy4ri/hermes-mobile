@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tls_mtls_title">TLS ir mTLS konfigūracija</string>
+    <string name="tls_mtls_help">TLS apriboja, kuri sertifikavimo institucija (CA) gali patvirtinti serverio tapatybę. mTLS leidžia pasirinkti kliento tapatybę. Abu galima sukonfigūruoti tam pačiam pagrindinio kompiuterio vardui ir HTTPS prievadui.</string>
+    <string name="tls_mtls_type">Konfigūracijos tipas</string>
+    <string name="tls_mtls_delete_help">Ištrinti konfigūraciją „%2$s“, skirtą %1$s? „Android“ sertifikatas nebus ištrintas.</string>
+    <string name="tls_restriction_help">Serverio sertifikatų grandinė turi vesti iki pasirinkto CA, kuris turi būti leidžiamas pagal galiojantį bendrąjį pasitikėjimo nustatymą. Pasirinkus naudotojo CA, pasitikėjimas naudotojo įdiegtais CA neįjungiamas. Nesant TLS konfigūracijos, taikomas bendrasis pasitikėjimo nustatymas. Konfigūracijos pakeitimai įsigalioja iš karto.</string>
+    <string name="tls_ca_certificate">Leidžiama serverio sertifikavimo institucija</string>
+    <string name="tls_ca_picker">Pasirinkti „Android“ sertifikavimo instituciją</string>
+    <string name="tls_ca_system">Sistemos</string>
+    <string name="tls_ca_user">Naudotojo</string>
+    <string name="tls_ca_details">CA sertifikato informacija</string>
+    <string name="tls_ca_source">Šaltinis: %1$s</string>
+    <string name="tls_ca_subject">Subjektas: %1$s</string>
+    <string name="tls_ca_issuer">Išdavėjas: %1$s</string>
+    <string name="tls_ca_validity">Galioja nuo %1$s iki %2$s</string>
+    <string name="tls_ca_fingerprint">SHA-256: %1$s</string>
+    <string name="tls_ca_empty">Šiame šaltinyje nėra CA sertifikatų.</string>
+    <string name="tls_ca_load_error">Nepavyko nuskaityti „Android“ CA saugyklos. Vėl atverkite pasirinkimo langą ir bandykite dar kartą.</string>
+    <string name="tls_ca_loading">Nuskaitoma „Android“ CA saugykla…</string>
+    <string name="tls_type_tls">TLS: serverio CA apribojimas</string>
+    <string name="tls_type_mtls">mTLS: kliento tapatybė</string>
+</resources>

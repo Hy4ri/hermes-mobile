@@ -50,64 +50,59 @@
         </FrameLayout>
     </LinearLayout>
 
+    <TextView
+        style="@style/SessionWidgetSectionLabel"
+        android:layout_marginTop="0dp"
+        android:text="@string/widget_sessions_now" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@drawable/widget_inner_bg"
-        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp">
-
-        <TextView
-            android:id="@+id/widget_session_running_value"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="36dp"
-            android:layout_marginEnd="8dp"
-            android:contentDescription="@string/widget_sessions_unknown_cd"
-            android:gravity="center"
-            android:includeFontPadding="false"
-            android:text="@string/widget_sessions_unknown"
-            android:textColor="@color/widget_accent"
-            android:textSize="32sp"
-            android:textStyle="bold" />
+        android:baselineAligned="false">
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/widget_inner_bg"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp">
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/widget_sessions_running"
-                android:textColor="@color/widget_text_primary"
-                android:includeFontPadding="false"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:id="@+id/widget_session_running_value"
+                style="@style/SessionWidgetOutcomeValue"
+                android:textColor="@color/widget_accent" />
 
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:includeFontPadding="false"
-                android:text="@string/widget_sessions_visible"
-                android:textColor="@color/widget_text_secondary"
-                android:textSize="10sp" />
+                style="@style/SessionWidgetOutcomeLabel"
+                android:text="@string/widget_sessions_running" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@drawable/widget_inner_bg"
+            android:orientation="vertical"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp">
+
+            <TextView
+                android:id="@+id/widget_session_waiting_value"
+                style="@style/SessionWidgetOutcomeValue" />
+
+            <TextView
+                style="@style/SessionWidgetOutcomeLabel"
+                android:text="@string/widget_sessions_waiting" />
         </LinearLayout>
     </LinearLayout>
 
     <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="4dp"
-        android:includeFontPadding="false"
-        android:text="@string/widget_sessions_today"
-        android:textColor="@color/widget_text_secondary"
-        android:textSize="11sp"
-        android:textStyle="bold" />
+        style="@style/SessionWidgetSectionLabel"
+        android:text="@string/widget_sessions_today" />
 
     <LinearLayout
         android:layout_width="match_parent"

@@ -42,8 +42,9 @@ private fun RemoteViews.setCount(
 @Composable
 private fun SessionActivityPopulatedPreview() {
     SessionActivityPreviewFrame { context ->
-        // Preview fixture only. Runtime must never infer terminal counts.
+        // Preview fixture only. Runtime must not infer waiting or terminal counts.
         sessionActivityViews(context, running = 3, status = "Demo data · Updated 11:09").apply {
+            setCount(context, R.id.widget_session_waiting_value, 1)
             setCount(context, R.id.widget_session_finished_value, 12)
             setCount(context, R.id.widget_session_failed_value, 2)
         }

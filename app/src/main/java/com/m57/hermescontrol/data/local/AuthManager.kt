@@ -394,6 +394,11 @@ object AuthManager {
         }
     }
 
+    /** Append without replacing other connections that may have been edited concurrently. */
+    internal fun appendConnectionProfile(profile: ConnectionProfile) {
+        serverStore.update { it.copy(connectionProfiles = it.connectionProfiles + profile) }
+    }
+
     /**
      * Guarantees the selected profile is never null (issue #478).
      *

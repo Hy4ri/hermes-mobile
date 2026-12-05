@@ -29,7 +29,13 @@ class SshTunnelManagerTest {
     private lateinit var hostsFile: File
     private val key = byteArrayOf(0, 0, 0, 11) + "ssh-ed25519".toByteArray() + byteArrayOf(1, 2, 3, 4)
     private val config = SshTunnelConfig(host = "ssh.example", username = "user", password = "secret")
-    private val target = SshTunnelManager.Target("http://gateway.internal:9119", "gateway.internal", 9119, config)
+    private val target =
+        SshTunnelManagerInstance.Target(
+            "http://gateway.internal:9119",
+            "gateway.internal",
+            9119,
+            config,
+        )
 
     @BeforeEach
     fun setUp() {

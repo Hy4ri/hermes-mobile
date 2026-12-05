@@ -1592,6 +1592,13 @@
 
     <!-- Auth Login Screen -->
     <string name="auth_login_title">Auth Login</string>
+    <string name="add_gateway_title">Add Gateway</string>
+    <string name="auth_add_gateway_desc">Enter your Hermes dashboard URL to connect.</string>
+    <string name="auth_add_gateway_connection_options">Connection options</string>
+    <string name="auth_add_gateway_action_continue">Continue</string>
+    <string name="auth_add_gateway_action_sign_in">Sign in</string>
+    <string name="add_gateway_selection_changed">The active gateway changed or sign-in was locked. Go back and try again.</string>
+    <string name="add_gateway_transport_in_use">These connection options are shared with the active gateway. Change them in Connections.</string>
     <string name="auth_login_desc">Connect to your Hermes dashboard</string>
     <string name="auth_login_base_url_label">Server URL</string>
     <string name="auth_login_token_label">Session Token</string>

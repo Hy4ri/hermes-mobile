@@ -79,15 +79,21 @@ internal data class PresentedHostKey(
  * [SshTunnelState.AwaitingHostKey] until [acceptPendingHostKey] persists it, and
  * a *changed* key is a hard failure that only [forgetHostKey] clears.
  */
-object SshTunnelManager {
-    private const val CONNECT_TIMEOUT_MS = 15_000
-    private const val SERVER_ALIVE_INTERVAL_MS = 15_000
-    private const val SERVER_ALIVE_COUNT_MAX = 3
-    private const val MIN_BACKOFF_MS = 2_000L
-    private const val MAX_BACKOFF_MS = 60_000L
-    private const val KNOWN_HOSTS_FILE = "ssh_known_hosts"
-    private const val LOCAL_HOST = "127.0.0.1"
-    private const val PORT_ATTEMPTS = 3
+internal open class SshTunnelManagerInstance(
+    private val routing: SshTunnelRoutingInstance,
+    private val sharedKnownHosts: (() -> KnownHostsFile?)? = null,
+    context: Context? = null,
+) {
+    private companion object {
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val SERVER_ALIVE_INTERVAL_MS = 15_000
+        private const val SERVER_ALIVE_COUNT_MAX = 3
+        private const val MIN_BACKOFF_MS = 2_000L
+        private const val MAX_BACKOFF_MS = 60_000L
+        private const val KNOWN_HOSTS_FILE = "ssh_known_hosts"
+        private const val LOCAL_HOST = "127.0.0.1"
+        private const val PORT_ATTEMPTS = 3
+    }
 
     /** One dashboard origin plus the settings that reach it. */
     data class Target(
@@ -108,7 +114,7 @@ object SshTunnelManager {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
-    private var appContext: Context? = null
+    private var appContext: Context? = context?.applicationContext
 
     @Volatile
     private var knownHosts: KnownHostsFile? = null
@@ -121,6 +127,8 @@ object SshTunnelManager {
     private var target: Target? = null
     private var activeSession: Session? = null
     private var pendingHostKey: PresentedHostKey? = null
+
+    internal fun currentKnownHosts(): KnownHostsFile? = knownHosts ?: sharedKnownHosts?.invoke()
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -156,7 +164,7 @@ object SshTunnelManager {
         _state.value = SshTunnelState.Connecting
 
         // Configure parent routing synchronously before launching connect
-        SshTunnelRouting.configure(target.host, target.port)
+        routing.configure(target.host, target.port)
 
         job = scope.launch { supervise(target, generation) }
     }
@@ -184,7 +192,7 @@ object SshTunnelManager {
             return
         }
         val current = target ?: return
-        val file = knownHosts ?: return
+        val file = currentKnownHosts() ?: return
 
         val captureGen = ++currentGen
         val oldSession = activeSession
@@ -202,7 +210,7 @@ object SshTunnelManager {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    synchronized(SshTunnelManager) {
+                    synchronized(this@SshTunnelManagerInstance) {
                         if (captureGen == currentGen) {
                             _state.value = SshTunnelState.Failed(SshTunnelFailure.UNKNOWN)
                         }
@@ -210,7 +218,7 @@ object SshTunnelManager {
                     return@launch
                 }
 
-                synchronized(SshTunnelManager) {
+                synchronized(this@SshTunnelManagerInstance) {
                     if (captureGen != currentGen) return@launch
                 }
                 supervise(current, captureGen)
@@ -226,7 +234,7 @@ object SshTunnelManager {
         host: String,
         port: Int,
     ) {
-        val file = knownHosts ?: return
+        val file = currentKnownHosts() ?: return
         val identity = KnownHosts.identity(host, port)
 
         val current = target
@@ -240,7 +248,7 @@ object SshTunnelManager {
             activeSession = null
             pendingHostKey = null
             job?.cancel()
-            SshTunnelRouting.activate(null)
+            routing.activate(null)
             runCatching { oldSession?.disconnect() }
             _state.value = SshTunnelState.Connecting
         }
@@ -251,14 +259,14 @@ object SshTunnelManager {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: IOException) {
-                    synchronized(SshTunnelManager) {
+                    synchronized(this@SshTunnelManagerInstance) {
                         if (matchesTarget && captureGen == currentGen) {
                             _state.value = SshTunnelState.Failed(SshTunnelFailure.UNKNOWN)
                         }
                     }
                     return@launch
                 }
-                synchronized(SshTunnelManager) {
+                synchronized(this@SshTunnelManagerInstance) {
                     if (captureGen != currentGen) return@launch
                 }
                 if (matchesTarget) supervise(current, captureGen)
@@ -277,8 +285,8 @@ object SshTunnelManager {
         _activeOrigin.value = null
 
         // Parent routing contract: configure(null) plus activate(null)
-        SshTunnelRouting.configure(null, 0)
-        SshTunnelRouting.activate(null)
+        routing.configure(null, 0)
+        routing.activate(null)
 
         runCatching { session?.disconnect() }
         _state.value = SshTunnelState.Disabled
@@ -337,7 +345,7 @@ object SshTunnelManager {
                         runCatching { running.session.disconnect() }
                         return
                     }
-                    SshTunnelRouting.activate(SshTunnelRoute(target.host, target.port, running.localPort))
+                    routing.activate(SshTunnelRoute(target.host, target.port, running.localPort))
                     _state.value = SshTunnelState.Connected(running.localPort)
                 }
 
@@ -348,7 +356,7 @@ object SshTunnelManager {
             } finally {
                 synchronized(this) {
                     if (generation == currentGen) {
-                        SshTunnelRouting.activate(null)
+                        routing.activate(null)
                         if (activeSession === running.session) {
                             activeSession = null
                         }
@@ -371,7 +379,7 @@ object SshTunnelManager {
         target: Target,
         generation: Long,
     ): Running {
-        val file = knownHosts ?: error("SshTunnelManager is not initialized")
+        val file = currentKnownHosts() ?: error("SshTunnelManager is not initialized")
         val config = target.config
         // Every dial, including automatic reconnects, checks permission on the IO thread.
         val context = appContext
@@ -572,6 +580,8 @@ internal class KnownHostsFile(
         }
     }
 }
+
+internal object SshTunnelManager : SshTunnelManagerInstance(SshTunnelRouting)
 
 /**
  * Compares a presented host key with the stored entries. The first contact is

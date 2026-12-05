@@ -59,6 +59,12 @@ object ApiClient {
     fun createTempService(
         baseUrl: String,
         token: String,
+    ): HermesApiService = createTempService(baseUrl, token, OkHttpProvider.base)
+
+    internal fun createTempService(
+        baseUrl: String,
+        token: String,
+        client: OkHttpClient,
     ): HermesApiService {
         val endpoint = ServerEndpoint.parseForBuild(baseUrl)
         val tempAuthInterceptor =
@@ -77,8 +83,7 @@ object ApiClient {
             }
 
         val tempOkHttp =
-            OkHttpProvider
-                .base
+            client
                 .newBuilder()
                 .addInterceptor(tempAuthInterceptor)
                 .build()

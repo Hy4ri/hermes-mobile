@@ -1,19 +1,24 @@
 package com.m57.hermescontrol.data.session
 
+import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.profilelock.ProfileLock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.HttpUrl
 
 /**
  * The single flow that performs a profile switch — the mobile equivalent of
@@ -102,6 +107,29 @@ object ProfileSwitchCoordinator {
             }
         }
     }
+
+    /** Promote an authenticated draft, never exposing it as the active profile without credentials. */
+    internal suspend fun addConnectionProfile(
+        profile: ConnectionProfile,
+        expectedSelection: String?,
+        url: HttpUrl,
+        token: String,
+        cookies: List<Cookie>,
+    ): Boolean =
+        switchMutex.withLock {
+            if (!ProfileLock.allowsConnection(profile.id) || AuthManager.getSelectedProfileId() != expectedSelection) {
+                return@withLock false
+            }
+            withContext(NonCancellable) {
+                if (cookies.isNotEmpty()) CookieManager.cookieJar.stageNewProfile(profile.id, url, cookies)
+                AuthManager.setProfileToken(profile.id, token)
+                AuthManager.appendConnectionProfile(profile)
+                HermesWsClient.disconnect(clearPendingMessages = true)
+                prepareConnectionProfileUnlocked(profile.id)
+                withContext(ioDispatcher) { HermesWsClient.connect() }
+            }
+            true
+        }
 
     /** Re-home REST/auth state without opening a socket (used by the login flow). */
     suspend fun prepareConnectionProfile(profileId: String?) {

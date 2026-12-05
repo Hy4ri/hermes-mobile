@@ -24,11 +24,14 @@ import com.m57.hermescontrol.data.remote.isClientCertificateAuthenticationFailur
 import com.m57.hermescontrol.data.remote.requiresLocalNetworkPermission
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
+import com.m57.hermescontrol.data.tunnel.AddGatewayTunnel
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.tunnel.SshTunnelState
 import com.m57.hermescontrol.ui.common.sshTunnelFailureMessage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,8 @@ data class AuthLoginUiState(
     val password: String = "",
     val isLoading: Boolean = false,
     val probing: Boolean = false,
+    val preparing: Boolean = false,
+    val canEditTransportOptions: Boolean = true,
     val lanPermissionNeeded: Boolean = false,
     val authMode: DashboardAuthMode? = null,
     /** Interactive sign-in options the dashboard advertises; empty until a gated probe succeeds. */
@@ -85,16 +90,59 @@ data class AuthLoginUiState(
 
 class AuthLoginViewModel(
     private val app: Application,
+    private val addGateway: Boolean = false,
 ) : ViewModel() {
     private val _uiState =
         MutableStateFlow(
             AuthLoginUiState(
-                baseUrl = AuthManager.getBaseUrl(),
+                baseUrl = if (addGateway) "" else AuthManager.getBaseUrl(),
             ),
         )
     val uiState: StateFlow<AuthLoginUiState> = _uiState.asStateFlow()
 
+    internal val addGatewayTunnel = if (addGateway) AddGatewayTunnel(app) else null
+    private var draftSelection: String? = null
+    private var activeTransport: ServerEndpoint? = null
+    private var draftAttempt: DraftAttempt? = null
+    private var probeJob: Job? = null
+    private var connectJob: Job? = null
+    private var permissionJob: Job? = null
     private var browserJob: Job? = null
+
+    private data class DraftAttempt(
+        val endpoint: ServerEndpoint,
+        val cookies: AddGatewayCookies,
+        val client: OkHttpClient,
+    )
+
+    private fun candidateFor(endpoint: ServerEndpoint): DraftAttempt? {
+        val tunnel = addGatewayTunnel ?: return null
+        draftAttempt?.takeIf { it.endpoint == endpoint }?.let { return it }
+        val cookies = AddGatewayCookies(endpoint.baseUrl)
+        val client =
+            OkHttpProvider.probe
+                .newBuilder()
+                .cookieJar(cookies)
+                .let(tunnel::configure)
+                .build()
+        return DraftAttempt(endpoint, cookies, client).also { draftAttempt = it }
+    }
+
+    private suspend fun promote(
+        attempt: DraftAttempt,
+        token: String,
+        authParam: String,
+    ): Boolean {
+        val url = attempt.endpoint.baseUrl
+        return ProfileSwitchCoordinator.addConnectionProfile(
+            profile = ConnectionProfile(name = url.host, baseUrl = url.toString(), wsAuthParam = authParam),
+            expectedSelection = draftSelection,
+            url = url,
+            token = token,
+            cookies = if (authParam == "ticket") attempt.cookies.snapshot() else emptyList(),
+        )
+    }
+
     private var refreshedConnectionId: String? = null
     private var refreshedBaseUrl: String? = null
     internal var sdkVersion: Int = Build.VERSION.SDK_INT
@@ -104,12 +152,22 @@ class AuthLoginViewModel(
     private var pendingLanProfileId: String? = null
 
     init {
-        loadLoggedInProfiles()
+        if (!addGateway) loadLoggedInProfiles()
     }
 
     /** Refresh cached login state when the selected local connection changes. */
     fun refreshForSelectedConnection() {
         val selectedConnectionId = AuthManager.getSelectedProfileId()
+        if (addGateway) {
+            draftSelection = selectedConnectionId
+            activeTransport =
+                if (AuthManager.getToken().isNullOrBlank()) {
+                    null
+                } else {
+                    runCatching { AuthManager.endpointForBuild() }.getOrNull()
+                }
+            return
+        }
         val currentBaseUrl = AuthManager.getBaseUrl()
         if (selectedConnectionId == refreshedConnectionId && currentBaseUrl == refreshedBaseUrl) {
             loadLoggedInProfiles()
@@ -153,6 +211,7 @@ class AuthLoginViewModel(
     internal val certificatePrompt = CertificatePromptController()
 
     internal fun saveCertificate() {
+        if (!_uiState.value.canEditTransportOptions) return
         val expected = ClientCertificates.state.value
         certificatePrompt.save(viewModelScope, ClientCertificates::verifyCandidate) { url, alias ->
             val previous = url.takeIf { CertificateOrigin.from(it)!!.storageKey in expected }
@@ -165,29 +224,58 @@ class AuthLoginViewModel(
         cancelLanPermissionRequest()
         certificatePrompt.reset()
         browserJob?.cancel()
+        if (addGateway) {
+            probeJob?.cancel()
+            connectJob?.cancel()
+            draftAttempt = null
+            addGatewayTunnel?.close()
+        }
         val trimmed = value.trim()
-        val warning =
-            runCatching {
-                ServerEndpoint.parseForBuild(trimmed).securityWarning
-            }.getOrNull()
+        val endpoint = runCatching { ServerEndpoint.parseForBuild(trimmed) }.getOrNull()
+        val sharesTransport =
+            endpoint != null &&
+                activeTransport?.baseUrl?.let { active ->
+                    // The SSH router matches host + port, independent of paths and scheme.
+                    active.host == endpoint.baseUrl.host && active.port == endpoint.baseUrl.port
+                } == true
         _uiState.update {
             it.copy(
                 baseUrl = trimmed,
-                transportWarning = warning,
+                transportWarning = endpoint?.securityWarning,
+                canEditTransportOptions = !addGateway || !sharesTransport,
                 errorMessage = null,
                 authMode = null,
                 providers = emptyList(),
                 selectedProvider = null,
+                token = if (addGateway) "" else it.token,
+                username = if (addGateway) "" else it.username,
+                password = if (addGateway) "" else it.password,
+                probing = !addGateway && it.probing,
                 browserWaiting = false,
                 isLoading = false,
             )
         }
     }
 
+    internal fun resetGatewayDiscovery() {
+        if (!addGateway) return
+        // A tunnel edit can change the server behind the same URL. Discard discovered credentials.
+        onBaseUrlChange(_uiState.value.baseUrl)
+    }
+
     /** Reset ephemeral connection state (called when screen leaves composition). */
     fun clearConnectionState() {
         cancelLanPermissionRequest()
         certificatePrompt.reset()
+        if (addGateway) {
+            probeJob?.cancel()
+            connectJob?.cancel()
+            browserJob?.cancel()
+            draftAttempt = null
+            addGatewayTunnel?.close()
+            _uiState.value = AuthLoginUiState(baseUrl = "")
+            return
+        }
         // A browser sign-in keeps running (and keeps its spinner) while the user is away in the browser.
         _uiState.update {
             it.copy(connectionSuccess = false, errorMessage = null, isLoading = it.browserWaiting)
@@ -222,60 +310,77 @@ class AuthLoginViewModel(
         profileId: String? = null,
         action: () -> Unit,
     ) {
+        if (addGateway &&
+            _uiState.value.let { it.preparing || it.probing || it.isLoading || it.lanPermissionNeeded }
+        ) {
+            return
+        }
         val attempt = ++permissionAttempt
         pendingLanAction = null
         pendingLanUrl = null
         pendingLanProfileId = null
-        _uiState.update { it.copy(lanPermissionNeeded = false) }
-        viewModelScope.launch {
-            // LAN permission check MUST precede SSH connect/dial.
-            // When an SSH tunnel is configured, its host decides the network gate.
-            val tunnelHost = withContext(Dispatchers.IO) { SshTunnelController.configFor(url)?.host }
-            val required = withContext(Dispatchers.IO) { requiresLocalNetworkPermission(sdkVersion, url, tunnelHost) }
-            if (attempt != permissionAttempt || !isCurrentLanTarget(url, profileId)) return@launch
-            if (required &&
-                ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
-                PackageManager.PERMISSION_GRANTED
-            ) {
-                pendingLanUrl = url
-                pendingLanProfileId = profileId
-                // Re-enter requestWithLanPermission after grant so prepare is never bypassed.
-                pendingLanAction = { requestWithLanPermission(context, url, profileId, action) }
-                _uiState.update { it.copy(lanPermissionNeeded = true, errorMessage = null) }
-                return@launch
-            }
-
-            // An SSH tunnel has to be dialed before the first dashboard request, and it
-            // replaces the URL host as the address the platform actually connects to.
-            val tunnel = withContext(Dispatchers.IO) { SshTunnelController.prepareForBaseUrl(url) }
-            if (attempt != permissionAttempt || !isCurrentLanTarget(url, profileId)) return@launch
-            val tunnelFailure =
-                when (tunnel) {
-                    is SshTunnelState.Failed -> {
-                        app.getString(sshTunnelFailureMessage(tunnel.reason))
-                    }
-
-                    is SshTunnelState.AwaitingHostKey -> {
-                        app.getString(R.string.ssh_tunnel_error_host_key_unconfirmed, tunnel.fingerprint)
-                    }
-
-                    is SshTunnelState.Connecting -> {
-                        app.getString(R.string.ssh_tunnel_status_connecting)
-                    }
-
-                    is SshTunnelState.Connected, SshTunnelState.Disabled -> {
-                        null
-                    }
-                }
-            if (tunnelFailure != null) {
-                if (isCurrentLanTarget(url, profileId)) {
-                    _uiState.update { it.copy(errorMessage = tunnelFailure) }
-                }
-                return@launch
-            }
-
-            action()
+        _uiState.update {
+            it.copy(
+                lanPermissionNeeded = false,
+                preparing = addGateway,
+                errorMessage = if (addGateway) null else it.errorMessage,
+            )
         }
+        permissionJob =
+            viewModelScope.launch {
+                // LAN permission check MUST precede SSH connect/dial.
+                // When an SSH tunnel is configured, its host decides the network gate.
+                val tunnelHost = withContext(Dispatchers.IO) { SshTunnelController.configFor(url)?.host }
+                val required =
+                    withContext(Dispatchers.IO) { requiresLocalNetworkPermission(sdkVersion, url, tunnelHost) }
+                if (attempt != permissionAttempt || !isCurrentLanTarget(url, profileId)) return@launch
+                if (required &&
+                    ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    pendingLanUrl = url
+                    pendingLanProfileId = profileId
+                    // Re-enter requestWithLanPermission after grant so prepare is never bypassed.
+                    pendingLanAction = { requestWithLanPermission(context, url, profileId, action) }
+                    _uiState.update { it.copy(lanPermissionNeeded = true, preparing = false, errorMessage = null) }
+                    return@launch
+                }
+
+                // An SSH tunnel has to be dialed before the first dashboard request, and it
+                // replaces the URL host as the address the platform actually connects to.
+                val tunnel =
+                    withContext(Dispatchers.IO) {
+                        addGatewayTunnel?.prepareForBaseUrl(url) ?: SshTunnelController.prepareForBaseUrl(url)
+                    }
+                if (attempt != permissionAttempt || !isCurrentLanTarget(url, profileId)) return@launch
+                val tunnelFailure =
+                    when (tunnel) {
+                        is SshTunnelState.Failed -> {
+                            app.getString(sshTunnelFailureMessage(tunnel.reason))
+                        }
+
+                        is SshTunnelState.AwaitingHostKey -> {
+                            app.getString(R.string.ssh_tunnel_error_host_key_unconfirmed, tunnel.fingerprint)
+                        }
+
+                        is SshTunnelState.Connecting -> {
+                            app.getString(R.string.ssh_tunnel_status_connecting)
+                        }
+
+                        is SshTunnelState.Connected, SshTunnelState.Disabled -> {
+                            null
+                        }
+                    }
+                _uiState.update { it.copy(preparing = false) }
+                if (tunnelFailure != null) {
+                    if (isCurrentLanTarget(url, profileId)) {
+                        _uiState.update { it.copy(errorMessage = tunnelFailure) }
+                    }
+                    return@launch
+                }
+
+                action()
+            }
     }
 
     private fun isCurrentLanTarget(
@@ -294,10 +399,11 @@ class AuthLoginViewModel(
 
     private fun cancelLanPermissionRequest() {
         permissionAttempt++
+        if (addGateway) permissionJob?.cancel()
         pendingLanAction = null
         pendingLanUrl = null
         pendingLanProfileId = null
-        _uiState.update { it.copy(lanPermissionNeeded = false) }
+        _uiState.update { it.copy(lanPermissionNeeded = false, preparing = false) }
     }
 
     fun onLanPermissionResult(granted: Boolean) {
@@ -359,39 +465,56 @@ class AuthLoginViewModel(
             return
         }
 
+        val draft = candidateFor(endpoint)
         _uiState.update { it.copy(probing = true, errorMessage = null, authMode = null) }
 
-        viewModelScope.launch {
-            var certificateFailure = false
-            val result =
-                withContext(Dispatchers.IO) {
-                    probeDashboardInternal(endpoint) { certificateFailure = true }
+        probeJob =
+            viewModelScope.launch {
+                var certificateFailure = false
+                val result =
+                    withContext(Dispatchers.IO) {
+                        probeDashboardInternal(endpoint, draft?.client ?: probeClient) { certificateFailure = true }
+                    }
+                _uiState.update {
+                    it.copy(
+                        probing = false,
+                        authMode = result?.authMode,
+                        providers = result?.providers.orEmpty(),
+                        selectedProvider = result?.selectedProvider,
+                        browserSupported = result?.browserSupported ?: true,
+                        token = result?.extractedToken ?: it.token,
+                        errorMessage =
+                            if (result == null) {
+                                app.getString(
+                                    when {
+                                        certificateFailure && !state.canEditTransportOptions -> {
+                                            R.string.add_gateway_transport_in_use
+                                        }
+
+                                        certificateFailure -> {
+                                            R.string.mtls_prompt_connection_error
+                                        }
+
+                                        else -> {
+                                            R.string.auth_login_error_unreachable
+                                        }
+                                    },
+                                )
+                            } else {
+                                null
+                            },
+                    )
                 }
-            _uiState.update {
-                it.copy(
-                    probing = false,
-                    authMode = result?.authMode,
-                    providers = result?.providers.orEmpty(),
-                    selectedProvider = result?.selectedProvider,
-                    browserSupported = result?.browserSupported ?: true,
-                    token = result?.extractedToken ?: it.token,
-                    errorMessage =
-                        if (result == null) {
-                            app.getString(
-                                if (certificateFailure) {
-                                    R.string.mtls_prompt_connection_error
-                                } else {
-                                    R.string.auth_login_error_unreachable
-                                },
-                            )
-                        } else {
-                            null
-                        },
-                )
+                // Publish the failed probe state before offering the dialog so a fast save cannot be overwritten by it.
+                if (certificateFailure && state.canEditTransportOptions) {
+                    certificatePrompt.offer(certificateAttempt, endpoint.baseUrl)
+                }
+                if (addGateway && result?.authMode == DashboardAuthMode.TOKEN_ONLY &&
+                    !result.extractedToken.isNullOrBlank()
+                ) {
+                    connect()
+                }
             }
-            // Publish the failed probe state before offering the dialog so a fast save cannot be overwritten by it.
-            if (certificateFailure) certificatePrompt.offer(certificateAttempt, endpoint.baseUrl)
-        }
     }
 
     /**
@@ -440,12 +563,15 @@ class AuthLoginViewModel(
      */
     private suspend fun probeDashboardInternal(
         endpoint: ServerEndpoint,
+        client: OkHttpClient,
         onCertificateFailure: () -> Unit,
     ): ProbeResult? {
         // Step 1: reachability + sign-in options from the public status endpoint.
         val info =
             try {
-                probeGatewayAuth(probeClient, endpoint)
+                probeGatewayAuth(client, endpoint)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (isClientCertificateAuthenticationFailure(endpoint.baseUrl, e)) {
                     onCertificateFailure()
@@ -464,10 +590,11 @@ class AuthLoginViewModel(
                         .url(endpoint.baseUrl)
                         .get()
                         .build()
-                val spaResp = probeClient.newCall(spaReq).await()
-                val body = spaResp.body.string()
+                val body = client.newCall(spaReq).await().use { it.body.string() }
                 val tokenMatch = Regex("""__HERMES_SESSION_TOKEN__\s*=\s*"([^"]+)"""").find(body)
                 extractedToken = tokenMatch?.groupValues?.getOrNull(1)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "SPA token extraction failed: ${e.message}")
             }
@@ -502,56 +629,90 @@ class AuthLoginViewModel(
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull()
                 ?: return
 
+        val draft = candidateFor(endpoint)
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
-        viewModelScope.launch {
-            val result =
-                withContext(Dispatchers.IO) {
-                    when (state.authMode) {
-                        DashboardAuthMode.TOKEN_ONLY -> {
-                            val token = connectTokenOnly(endpoint, state.token)
-                            if (token != null) ConnectResult(wsCredential = token) else null
-                        }
+        connectJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(Dispatchers.IO) {
+                        when (state.authMode) {
+                            DashboardAuthMode.TOKEN_ONLY -> {
+                                val token = connectTokenOnly(endpoint, state.token, draft?.client)
+                                if (token != null) ConnectResult(wsCredential = token) else null
+                            }
 
-                        DashboardAuthMode.BASIC_AUTH -> {
-                            connectBasicAuth(endpoint, state.username, state.password, state.selectedProvider)
-                        }
+                            DashboardAuthMode.BASIC_AUTH -> {
+                                connectBasicAuth(
+                                    endpoint,
+                                    state.username,
+                                    state.password,
+                                    state.selectedProvider,
+                                    draft?.client,
+                                )
+                            }
 
-                        DashboardAuthMode.ALL -> {
-                            connectBasicAuth(endpoint, state.username, state.password, state.selectedProvider)
-                        }
+                            DashboardAuthMode.ALL -> {
+                                connectBasicAuth(
+                                    endpoint,
+                                    state.username,
+                                    state.password,
+                                    state.selectedProvider,
+                                    draft?.client,
+                                )
+                            }
 
-                        DashboardAuthMode.BROWSER -> {
-                            // Started through startBrowserLogin(), which needs an Activity to open the browser.
-                            _uiState.update { it.copy(isLoading = false) }
-                            null
-                        }
+                            DashboardAuthMode.BROWSER -> {
+                                // Started through startBrowserLogin(), which needs an Activity to open the browser.
+                                _uiState.update { it.copy(isLoading = false) }
+                                null
+                            }
 
-                        null -> {
-                            null
+                            null -> {
+                                null
+                            }
                         }
                     }
-                }
 
-            if (result != null) {
-                AuthManager.setBaseUrl(state.baseUrl)
-                AuthManager.setToken(result.wsCredential)
-                if (state.authMode == DashboardAuthMode.TOKEN_ONLY) {
-                    // Loopback mode — no session cookie; ensure any stale one
-                    // is cleared so the jar only sends the Bearer token.
-                    AuthManager.setSessionCookie(null)
-                    AuthManager.setWsAuthParam("token")
-                } else {
-                    // Gated (BASIC_AUTH / ALL): the session cookie was captured
-                    // automatically by the shared CookieJar during the login
-                    // call (issue #470), so we keep it and switch the WS auth
-                    // param to the ticket minted above.
-                    AuthManager.setWsAuthParam("ticket")
+                if (result != null) {
+                    ensureActive()
+                    if (draft != null) {
+                        val authParam = if (state.authMode == DashboardAuthMode.TOKEN_ONLY) "token" else "ticket"
+                        val connected = promote(draft, result.wsCredential, authParam)
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                connectionSuccess = connected,
+                                errorMessage =
+                                    if (connected) {
+                                        null
+                                    } else {
+                                        app.getString(
+                                            R.string.add_gateway_selection_changed,
+                                        )
+                                    },
+                            )
+                        }
+                        return@launch
+                    }
+                    AuthManager.setBaseUrl(state.baseUrl)
+                    AuthManager.setToken(result.wsCredential)
+                    if (state.authMode == DashboardAuthMode.TOKEN_ONLY) {
+                        // Loopback mode — no session cookie; ensure any stale one
+                        // is cleared so the jar only sends the Bearer token.
+                        AuthManager.setSessionCookie(null)
+                        AuthManager.setWsAuthParam("token")
+                    } else {
+                        // Gated (BASIC_AUTH / ALL): the session cookie was captured
+                        // automatically by the shared CookieJar during the login
+                        // call (issue #470), so we keep it and switch the WS auth
+                        // param to the ticket minted above.
+                        AuthManager.setWsAuthParam("ticket")
+                    }
+                    ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
+                    _uiState.update { it.copy(isLoading = false, connectionSuccess = true) }
                 }
-                ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
-                _uiState.update { it.copy(isLoading = false, connectionSuccess = true) }
             }
-        }
     }
 
     /**
@@ -560,6 +721,7 @@ class AuthLoginViewModel(
     private suspend fun connectTokenOnly(
         endpoint: ServerEndpoint,
         token: String,
+        candidateClient: OkHttpClient?,
     ): String? {
         if (token.isBlank()) {
             _uiState.update {
@@ -568,7 +730,12 @@ class AuthLoginViewModel(
             return null
         }
 
-        val tempApi = ApiClient.createTempService(endpoint.baseUrl.toString(), token)
+        val tempApi =
+            if (candidateClient == null) {
+                ApiClient.createTempService(endpoint.baseUrl.toString(), token)
+            } else {
+                ApiClient.createTempService(endpoint.baseUrl.toString(), token, candidateClient)
+            }
         val result = safeApiCall { tempApi.getSessions() }
 
         return when (result) {
@@ -614,6 +781,7 @@ class AuthLoginViewModel(
         username: String,
         password: String,
         provider: String?,
+        candidateClient: OkHttpClient?,
     ): ConnectResult? {
         if (username.isBlank()) {
             _uiState.update {
@@ -631,11 +799,9 @@ class AuthLoginViewModel(
         val jsonBody = AuthPayloads.passwordLogin(username, password, provider ?: "basic")
 
         try {
-            // Step 1: Authenticate via the password login endpoint to get a session cookie.
-            // IMPORTANT: use the SHARED OkHttpProvider.probe client (it carries the
-            // persistent CookieManager.cookieJar). Do NOT build a fresh client here —
-            // a separate client would not share the jar, so the Set-Cookie from this
-            // login would never reach the ws-ticket request below and auth would fail.
+            // Both requests must use the same jar: the existing profile uses the live jar;
+            // Add Gateway keeps both requests in its attempt-local jar until promotion.
+            val client = candidateClient ?: OkHttpProvider.probe
             val loginReq =
                 Request
                     .Builder()
@@ -643,23 +809,21 @@ class AuthLoginViewModel(
                     .header("Content-Type", "application/json")
                     .post(jsonBody.toRequestBody())
                     .build()
-            val loginResp = OkHttpProvider.probe.newCall(loginReq).await()
+            val failure = client.newCall(loginReq).await().use { if (it.isSuccessful) null else it.code }
 
-            if (!loginResp.isSuccessful) {
+            if (failure != null) {
                 val msg =
-                    when (loginResp.code) {
+                    when (failure) {
                         401 -> app.getString(R.string.connect_error_401)
                         403 -> app.getString(R.string.connect_error_403)
-                        else -> app.getString(R.string.connect_error_http_code, loginResp.code)
+                        else -> app.getString(R.string.connect_error_http_code, failure)
                     }
                 _uiState.update { it.copy(isLoading = false, errorMessage = msg) }
                 return null
             }
-            // The session cookie is now captured in the shared CookieManager.cookieJar
-            // (issue #470). The ws-ticket request below uses the same jar, so the
-            // authenticated session carries over automatically.
-
-            return mintTicket(endpoint)
+            return mintTicket(client, endpoint)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             _uiState.update {
                 it.copy(
@@ -671,9 +835,11 @@ class AuthLoginViewModel(
         }
     }
 
-    /** Mint a WebSocket ticket from the session cookie already in the shared jar. */
-    private suspend fun mintTicket(endpoint: ServerEndpoint): ConnectResult? =
-        when (val result = mintWsTicket(OkHttpProvider.probe, endpoint)) {
+    private suspend fun mintTicket(
+        client: OkHttpClient,
+        endpoint: ServerEndpoint,
+    ): ConnectResult? =
+        when (val result = mintWsTicket(client, endpoint)) {
             is WsTicketResult.Success -> {
                 ConnectResult(wsCredential = result.ticket)
             }
@@ -711,26 +877,52 @@ class AuthLoginViewModel(
         val endpoint =
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull() ?: return
 
+        val draft = candidateFor(endpoint)
         _uiState.update { it.copy(isLoading = true, browserWaiting = true, errorMessage = null) }
         browserJob =
             viewModelScope.launch {
                 val outcome =
                     withContext(Dispatchers.IO) {
-                        runNativeBrowserLogin(app, OkHttpProvider.probe, endpoint, provider, openBrowser)
+                        if (draft == null) {
+                            runNativeBrowserLogin(app, OkHttpProvider.probe, endpoint, provider, openBrowser)
+                        } else {
+                            runNativeBrowserLogin(
+                                app,
+                                draft.client,
+                                endpoint,
+                                provider,
+                                openBrowser,
+                                installSession = draft.cookies::installNativeSession,
+                                clearSession = { draft.cookies.clear() },
+                            )
+                        }
                     }
-                val connected = outcome is BrowserLoginResult.Success
-                if (outcome is BrowserLoginResult.Success) {
-                    AuthManager.setBaseUrl(state.baseUrl)
-                    AuthManager.setToken(outcome.wsTicket)
-                    AuthManager.setWsAuthParam("ticket")
-                    ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
-                }
+                val connected =
+                    if (outcome is BrowserLoginResult.Success) {
+                        ensureActive()
+                        if (draft != null) {
+                            promote(draft, outcome.wsTicket, "ticket")
+                        } else {
+                            AuthManager.setBaseUrl(state.baseUrl)
+                            AuthManager.setToken(outcome.wsTicket)
+                            AuthManager.setWsAuthParam("ticket")
+                            ProfileSwitchCoordinator.switchConnectionProfile(AuthManager.getSelectedProfileId())
+                            true
+                        }
+                    } else {
+                        false
+                    }
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         browserWaiting = false,
                         connectionSuccess = connected,
-                        errorMessage = browserLoginErrorText(app, outcome) ?: it.errorMessage,
+                        errorMessage =
+                            if (outcome is BrowserLoginResult.Success && !connected) {
+                                app.getString(R.string.add_gateway_selection_changed)
+                            } else {
+                                browserLoginErrorText(app, outcome) ?: it.errorMessage
+                            },
                     )
                 }
             }
@@ -746,7 +938,8 @@ class AuthLoginViewModel(
 
 class AuthLoginViewModelFactory(
     private val app: Application,
+    private val addGateway: Boolean = false,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
-    override fun <T : ViewModel> create(modelClass: Class<T>): T = AuthLoginViewModel(app) as T
+    override fun <T : ViewModel> create(modelClass: Class<T>): T = AuthLoginViewModel(app, addGateway) as T
 }

@@ -1219,6 +1219,13 @@
 <string name="settings_saved_profiles">الملفات المحفوظة (%1$d)</string>
 <string name="settings_logout">تسجيل الخروج</string>
 <string name="auth_login_title">تسجيل الدخول والمصادقة</string>
+<string name="add_gateway_title">إضافة بوابة</string>
+<string name="auth_add_gateway_desc">أدخل رابط لوحة تحكم Hermes للاتصال بها.</string>
+<string name="auth_add_gateway_connection_options">خيارات الاتصال</string>
+<string name="auth_add_gateway_action_continue">متابعة</string>
+<string name="auth_add_gateway_action_sign_in">تسجيل الدخول</string>
+<string name="add_gateway_selection_changed">تغيّرت البوابة النشطة أو تم قفل تسجيل الدخول. ارجع وحاول مرة أخرى.</string>
+<string name="add_gateway_transport_in_use">خيارات الاتصال هذه مشتركة مع البوابة النشطة. غيّرها من صفحة الاتصالات.</string>
 <string name="auth_login_desc">الاتصال بلوحة تحكم Hermes</string>
 <string name="auth_login_base_url_label">رابط الخادم (URL)</string>
 <string name="auth_login_token_label">رمز الجلسة (Session Token)</string>

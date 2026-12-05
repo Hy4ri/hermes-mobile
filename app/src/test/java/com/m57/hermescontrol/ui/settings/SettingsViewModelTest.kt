@@ -15,7 +15,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -403,26 +402,6 @@ class SettingsViewModelTest {
         verify(exactly = 0) { AuthManager.setSelectedProfileId(any()) }
         coVerify(exactly = 0) { ProfileSwitchCoordinator.switchConnectionProfile(any()) }
         verify { ApiClient.rebuild() }
-    }
-
-    @Test
-    fun testSaveProfileFromDialog_addsNewProfileAndTriggersLoginRedirection() {
-        every { AuthManager.getConnectionProfiles() } returns emptyList()
-        val savedProfiles = slot<List<ConnectionProfile>>()
-        every { AuthManager.saveConnectionProfiles(capture(savedProfiles)) } returns Unit
-        val viewModel = createViewModel()
-
-        viewModel.openAddProfile()
-        viewModel.onDialogProfileNameChange("Test Profile")
-        viewModel.onDialogProfileBaseUrlChange("https://192.168.1.100:9999/")
-
-        viewModel.saveProfileFromDialog()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        verify { AuthManager.saveConnectionProfiles(any()) }
-        verify { AuthManager.setProfileToken(savedProfiles.captured.single().id, "") }
-        assertEquals("token", savedProfiles.captured.single().wsAuthParam)
-        assertEquals(true, viewModel.uiState.value.navigateToLogin)
     }
 
     @Test

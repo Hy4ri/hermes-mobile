@@ -97,8 +97,27 @@ class PersistentCookieJar(
         url: HttpUrl,
         cookies: List<Cookie>,
     ) {
+        saveToScope(currentServerId.get(), url, cookies, url.host in trustedHosts())
+    }
+
+    /** Seed a freshly generated profile ID before switching the live cookie scope. */
+    internal fun stageNewProfile(
+        profileId: String,
+        url: HttpUrl,
+        cookies: List<Cookie>,
+    ) {
         if (cookies.isEmpty()) return
-        val serverId = currentServerId.get()
+        saveToScope(profileId, url, cookies, trustedHost = true)
+        loadedScopes.add(profileId)
+    }
+
+    private fun saveToScope(
+        serverId: String,
+        url: HttpUrl,
+        cookies: List<Cookie>,
+        trustedHost: Boolean,
+    ) {
+        if (cookies.isEmpty()) return
         val hostKey = url.host
         val bucket =
             cache
@@ -120,7 +139,7 @@ class PersistentCookieJar(
         // though the WebSocket (dialed on the current host) keeps working.
         // GHSA-2h88-cr8p-qm6g: only a configured server host may feed the wildcard bucket.
         // A third-party host (image CDN, ...) can name a cookie like the session cookie.
-        val sessionCookies = if (hostKey in trustedHosts()) cookies.filter { isSessionCookie(it) } else emptyList()
+        val sessionCookies = if (trustedHost) cookies.filter { isSessionCookie(it) } else emptyList()
         if (sessionCookies.isNotEmpty()) {
             val wildcard =
                 cache

@@ -153,34 +153,38 @@ object CookieManager {
     ) {
         val j = jar ?: return
         val url = endpoint.baseUrl
-        val now = System.currentTimeMillis()
+        j.replaceCookies(url, nativeSessionCookies(tokens, url), SESSION_FAMILY_COOKIE_NAMES)
+    }
 
-        val cookies =
-            buildList {
-                // Lifetime of the access token is owned server-side, as for password login.
-                add(buildSessionCookie(url, SESSION_COOKIE_NAME, tokens.accessToken, now + SESSION_COOKIE_LIFETIME_MS))
-                if (tokens.refreshToken.isNotBlank()) {
-                    add(
-                        buildSessionCookie(
-                            url,
-                            SESSION_RT_COOKIE_NAME,
-                            tokens.refreshToken,
-                            now + REFRESH_COOKIE_LIFETIME_MS,
-                        ),
-                    )
-                }
-                if (tokens.provider.isNotBlank()) {
-                    add(
-                        buildSessionCookie(
-                            url,
-                            SESSION_PROVIDER_COOKIE_NAME,
-                            tokens.provider,
-                            now + REFRESH_COOKIE_LIFETIME_MS,
-                        ),
-                    )
-                }
+    internal fun nativeSessionCookies(
+        tokens: NativeTokens,
+        url: HttpUrl,
+    ): List<Cookie> {
+        val now = System.currentTimeMillis()
+        return buildList {
+            // Lifetime of the access token is owned server-side, as for password login.
+            add(buildSessionCookie(url, SESSION_COOKIE_NAME, tokens.accessToken, now + SESSION_COOKIE_LIFETIME_MS))
+            if (tokens.refreshToken.isNotBlank()) {
+                add(
+                    buildSessionCookie(
+                        url,
+                        SESSION_RT_COOKIE_NAME,
+                        tokens.refreshToken,
+                        now + REFRESH_COOKIE_LIFETIME_MS,
+                    ),
+                )
             }
-        j.replaceCookies(url, cookies, SESSION_FAMILY_COOKIE_NAMES)
+            if (tokens.provider.isNotBlank()) {
+                add(
+                    buildSessionCookie(
+                        url,
+                        SESSION_PROVIDER_COOKIE_NAME,
+                        tokens.provider,
+                        now + REFRESH_COOKIE_LIFETIME_MS,
+                    ),
+                )
+            }
+        }
     }
 
     private const val SESSION_COOKIE_LIFETIME_MS = 10L * 365 * 24 * 60 * 60 * 1000

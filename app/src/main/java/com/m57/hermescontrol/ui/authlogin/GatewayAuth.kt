@@ -9,6 +9,7 @@ import com.m57.hermescontrol.data.remote.LoopbackCallbackServer
 import com.m57.hermescontrol.data.remote.NativeCallback
 import com.m57.hermescontrol.data.remote.NativePkce
 import com.m57.hermescontrol.data.remote.NativeTokenResult
+import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
@@ -208,6 +209,8 @@ suspend fun runNativeBrowserLogin(
     provider: String,
     openBrowser: (String) -> Unit,
     timeoutMs: Long = BROWSER_LOGIN_TIMEOUT_MS,
+    installSession: (NativeTokens, ServerEndpoint) -> Unit = CookieManager::installNativeSession,
+    clearSession: (ServerEndpoint) -> Unit = { CookieManager.setSessionCookie(null, it) },
 ): BrowserLoginResult {
     val verifier = NativePkce.randomUrlSafe()
     val clientState = NativePkce.randomUrlSafe()
@@ -245,10 +248,28 @@ suspend fun runNativeBrowserLogin(
                 return@use BrowserLoginResult.NoBrowser
             }
             when (val callback = server.awaitCallback(clientState, timeoutMs)) {
-                is NativeCallback.Code -> redeemBrowserCode(client, endpoint, callback.code, verifier)
-                is NativeCallback.Denied -> BrowserLoginResult.Denied(callback.error)
-                NativeCallback.TimedOut -> BrowserLoginResult.TimedOut
-                NativeCallback.Closed -> BrowserLoginResult.Cancelled
+                is NativeCallback.Code -> {
+                    redeemBrowserCode(
+                        client,
+                        endpoint,
+                        callback.code,
+                        verifier,
+                        installSession,
+                        clearSession,
+                    )
+                }
+
+                is NativeCallback.Denied -> {
+                    BrowserLoginResult.Denied(callback.error)
+                }
+
+                NativeCallback.TimedOut -> {
+                    BrowserLoginResult.TimedOut
+                }
+
+                NativeCallback.Closed -> {
+                    BrowserLoginResult.Cancelled
+                }
             }
         } finally {
             try {
@@ -266,6 +287,8 @@ private suspend fun redeemBrowserCode(
     endpoint: ServerEndpoint,
     code: String,
     verifier: String,
+    installSession: (NativeTokens, ServerEndpoint) -> Unit,
+    clearSession: (ServerEndpoint) -> Unit,
 ): BrowserLoginResult {
     val result =
         try {
@@ -275,12 +298,12 @@ private suspend fun redeemBrowserCode(
         }
     return when (result) {
         is NativeTokenResult.Success -> {
-            CookieManager.installNativeSession(result.tokens, endpoint)
+            installSession(result.tokens, endpoint)
             val ticket =
                 try {
                     mintWsTicket(client, endpoint)
                 } catch (e: IOException) {
-                    CookieManager.setSessionCookie(null, endpoint)
+                    clearSession(endpoint)
                     return BrowserLoginResult.ConnectionFailed(e.message.orEmpty())
                 }
             when (ticket) {
@@ -289,12 +312,12 @@ private suspend fun redeemBrowserCode(
                 }
 
                 is WsTicketResult.HttpError -> {
-                    CookieManager.setSessionCookie(null, endpoint)
+                    clearSession(endpoint)
                     BrowserLoginResult.HttpError(ticket.code)
                 }
 
                 WsTicketResult.Missing -> {
-                    CookieManager.setSessionCookie(null, endpoint)
+                    clearSession(endpoint)
                     BrowserLoginResult.TicketMissing
                 }
             }

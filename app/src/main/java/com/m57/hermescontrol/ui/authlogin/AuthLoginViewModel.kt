@@ -543,19 +543,23 @@ class AuthLoginViewModel(
      *
      * - Gate down (loopback / `--insecure`): session token, extracted from the SPA
      *   when available or entered manually.
-     * - Gate up: the first advertised provider decides (password form vs system browser); the user
-     *   can switch when several are offered. No providers at all keeps the legacy password form.
+     * - Gate up with interactive providers: the first advertised provider decides (password form vs
+     *   system browser); the user can switch when several are offered.
+     * - Gate up with only the non-interactive `session-token` provider: manual session token entry.
+     * - Gate up with no advertised providers at all: keeps the legacy password form.
      *
      * Internal + pure so it is unit-testable without a live server.
      */
     internal fun deriveAuthMode(
         authRequired: Boolean,
         providers: List<AuthProviderOption>,
+        sessionTokenSupported: Boolean = false,
     ): DashboardAuthMode =
-        if (!authRequired) {
-            DashboardAuthMode.TOKEN_ONLY
-        } else {
-            providers.firstOrNull()?.let(::modeForProvider) ?: DashboardAuthMode.BASIC_AUTH
+        when {
+            !authRequired -> DashboardAuthMode.TOKEN_ONLY
+            providers.isNotEmpty() -> modeForProvider(providers.first())
+            sessionTokenSupported -> DashboardAuthMode.TOKEN_ONLY
+            else -> DashboardAuthMode.BASIC_AUTH
         }
 
     /** A provider that takes a password gets the form; every other provider signs in via the browser. */
@@ -614,7 +618,7 @@ class AuthLoginViewModel(
         // Gate engaged (non-loopback bind): each advertised provider maps to a sign-in mode.
         val selected = info.providers.firstOrNull()
         return ProbeResult(
-            authMode = deriveAuthMode(true, info.providers),
+            authMode = deriveAuthMode(true, info.providers, info.sessionTokenSupported),
             providers = info.providers,
             selectedProvider = selected?.name,
             browserSupported = info.browserSupported,

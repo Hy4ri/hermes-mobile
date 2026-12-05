@@ -85,13 +85,47 @@ class PersistentCookieJar(
     }
 
     /**
+     * Find the highest-priority cookie matching [rankOf] (lowest non-null rank wins:
+     * `0` = `__Host-`, `1` = `__Secure-`, `2` = bare) in the active server scope.
+     */
+    internal fun findCookieByPriority(rankOf: (String) -> Int?): Cookie? {
+        val serverId = currentServerId.get()
+        if (!loadedScopes.contains(serverId)) {
+            loadLatches[serverId]?.await(5, TimeUnit.SECONDS)
+        }
+        val hosts = cache[serverId] ?: return null
+        var best: Cookie? = null
+        var bestRank = Int.MAX_VALUE
+        for (bucket in hosts.values) {
+            synchronized(bucket) {
+                for (cookie in bucket) {
+                    val rank = rankOf(cookie.name) ?: continue
+                    if (rank < bestRank) {
+                        best = cookie
+                        bestRank = rank
+                        if (rank == 0) return best
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    /**
      * Convenience: value of the dashboard session cookie.
      *
-     * Iterates [SESSION_COOKIE_NAMES] (strictest `__Host-` / `__Secure-`
-     * prefix first) and returns the first match. Over HTTPS the server may
-     * store the cookie under a prefixed name the bare-name lookup would miss.
+     * Prefers the strictest `__Host-` / `__Secure-` prefix first and recognizes both bare
+     * (`hermes_session_at`) and Gateway Webapp suffixed (`hermes_session_at_<16hex>`) names.
      */
-    fun getSessionCookieValue(): String? = SESSION_COOKIE_NAMES.firstNotNullOfOrNull { name -> getCookie(name)?.value }
+    fun getSessionCookieValue(): String? = findCookieByPriority { cookiePrefixRank(it, SESSION_COOKIE_NAME) }?.value
+
+    /**
+     * Convenience: value of the dashboard session provider hint cookie, recognizing both bare
+     * (`hermes_session_provider`) and Gateway Webapp suffixed (`hermes_session_provider_<16hex>`)
+     * names.
+     */
+    fun getSessionProviderValue(): String? =
+        findCookieByPriority { cookiePrefixRank(it, SESSION_PROVIDER_COOKIE_NAME) }?.value
 
     override fun saveFromResponse(
         url: HttpUrl,
@@ -139,7 +173,7 @@ class PersistentCookieJar(
         // though the WebSocket (dialed on the current host) keeps working.
         // GHSA-2h88-cr8p-qm6g: only a configured server host may feed the wildcard bucket.
         // A third-party host (image CDN, ...) can name a cookie like the session cookie.
-        val sessionCookies = if (trustedHost) cookies.filter { isSessionCookie(it) } else emptyList()
+        val sessionCookies = if (trustedHost) cookies.filter { isGatewayAuthCookie(it) } else emptyList()
         if (sessionCookies.isNotEmpty()) {
             val wildcard =
                 cache
@@ -185,7 +219,7 @@ class PersistentCookieJar(
             }
         val now = System.currentTimeMillis()
         return snapshot.filter {
-            it.domain == url.host && (it.expiresAt > now || isSessionCookie(it)) && it.matches(url)
+            it.domain == url.host && (it.expiresAt > now || isGatewayAuthCookie(it)) && it.matches(url)
         }
     }
 
@@ -213,7 +247,7 @@ class PersistentCookieJar(
             return buckets.flatMap { bucket ->
                 synchronized(bucket) {
                     bucket.filter { cookie ->
-                        val alive = cookie.expiresAt > now || isSessionCookie(cookie)
+                        val alive = cookie.expiresAt > now || isGatewayAuthCookie(cookie)
                         val schemeOk = !cookie.secure || url.isHttps
                         val pathOk =
                             url.encodedPath == cookie.path ||
@@ -221,7 +255,8 @@ class PersistentCookieJar(
                                     url.encodedPath.startsWith(cookie.path) &&
                                         (cookie.path.endsWith("/") || url.encodedPath[cookie.path.length] == '/')
                                 )
-                        val usable = (trusted && isSessionCookie(cookie) && schemeOk && pathOk) || cookie.matches(url)
+                        val usable =
+                            (trusted && isGatewayAuthCookie(cookie) && schemeOk && pathOk) || cookie.matches(url)
                         val key = cookie.name to cookie.path
                         alive && usable && seen.add(key)
                     }
@@ -280,7 +315,7 @@ class PersistentCookieJar(
             val hosts = cache[scope] ?: continue
             for ((host, bucket) in hosts) {
                 synchronized(bucket) {
-                    bucket.removeAll { it.expiresAt <= now && !isSessionCookie(it) }
+                    bucket.removeAll { it.expiresAt <= now && !isGatewayAuthCookie(it) }
                 }
                 if (bucket.isEmpty()) hosts.remove(host)
             }

@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
+import com.m57.hermescontrol.data.remote.isGatewayAuthCookieName
 import com.m57.hermescontrol.data.remote.isSessionCookieName
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
 import com.m57.hermescontrol.data.tunnel.tunnelOriginOf
@@ -105,9 +106,10 @@ internal suspend fun readDetachedReceipt(
                     val cookies =
                         CookieManager.cookieJar
                             .snapshotForRequest(profile.id, mintUrl)
-                            .filter { isSessionCookieName(it.name) }
+                            .filter { isGatewayAuthCookieName(it.name) }
+                    val hasSessionCookie = cookies.any { isSessionCookieName(it.name) }
                     val native = NativeSessionStore.get(profile.id, endpoint.baseUrl)
-                    if ((cookies.isEmpty() && native == null) || !hasSameCredentials()) return null
+                    if ((!hasSessionCookie && native == null) || !hasSameCredentials()) return null
                     val response =
                         ApiClient
                             .createScopedService(

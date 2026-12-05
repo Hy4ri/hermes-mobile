@@ -457,6 +457,51 @@ class PersistentCookieJarTest {
         }
 
     @Test
+    fun webappSuffixedSessionAndSigninCookies_surviveHostSwitchAndPrune() =
+        runTest {
+            val suffix = "a1b2c3d4e5f60789"
+            val jar =
+                PersistentCookieJar(
+                    store = FakeEncryptedCookieStore(),
+                    storeScope = CoroutineScope(Dispatchers.Unconfined),
+                    trustedHosts = { setOf("100.64.0.5", "192.168.1.10") },
+                )
+            jar.useStore("webapp-server")
+            val expired = System.currentTimeMillis() - 60_000L
+            jar.saveFromResponse(
+                "http://100.64.0.5/".toHttpUrl(),
+                listOf(
+                    Cookie
+                        .Builder()
+                        .name("hermes_session_at_$suffix")
+                        .value("at-val")
+                        .expiresAt(expired)
+                        .hostOnlyDomain("100.64.0.5")
+                        .path("/")
+                        .httpOnly()
+                        .build(),
+                    Cookie
+                        .Builder()
+                        .name("hermes_webapp_signin_$suffix")
+                        .value("signin-val")
+                        .expiresAt(expired)
+                        .hostOnlyDomain("100.64.0.5")
+                        .path("/")
+                        .httpOnly()
+                        .build(),
+                ),
+            )
+
+            jar.pruneServerCache()
+            val onLan = jar.loadForRequest("http://192.168.1.10/api/status".toHttpUrl())
+            assertEquals(
+                setOf("hermes_session_at_$suffix", "hermes_webapp_signin_$suffix"),
+                onLan.map { it.name }.toSet(),
+            )
+            assertEquals("at-val", jar.getSessionCookieValue())
+        }
+
+    @Test
     fun loadForRequest_awaitsAsyncScopeHydration() =
         runTest {
             val fakeStore = FakeEncryptedCookieStore()

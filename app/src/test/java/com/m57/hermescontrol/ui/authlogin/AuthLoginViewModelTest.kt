@@ -559,6 +559,38 @@ class AuthLoginViewModelTest {
     }
 
     @Test
+    fun `deriveAuthMode gate up with session-token only returns TOKEN_ONLY`() {
+        assertEquals(
+            DashboardAuthMode.TOKEN_ONLY,
+            viewModel.deriveAuthMode(
+                authRequired = true,
+                providers = emptyList(),
+                sessionTokenSupported = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `deriveAuthMode prefers interactive provider when both interactive and session-token are registered`() {
+        assertEquals(
+            DashboardAuthMode.BASIC_AUTH,
+            viewModel.deriveAuthMode(
+                authRequired = true,
+                providers = listOf(basic),
+                sessionTokenSupported = true,
+            ),
+        )
+        assertEquals(
+            DashboardAuthMode.BROWSER,
+            viewModel.deriveAuthMode(
+                authRequired = true,
+                providers = listOf(oidc),
+                sessionTokenSupported = true,
+            ),
+        )
+    }
+
+    @Test
     fun `modeForProvider follows supports_password`() {
         assertEquals(DashboardAuthMode.BASIC_AUTH, viewModel.modeForProvider(basic))
         assertEquals(DashboardAuthMode.BROWSER, viewModel.modeForProvider(oidc))

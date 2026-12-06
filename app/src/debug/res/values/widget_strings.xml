@@ -17,10 +17,11 @@
     <string name="widget_activity_grid_cd">%1$d-week gateway activity grid, %2$d active days</string>
     <string name="widget_sessions_title">Session activity</string>
     <string name="widget_sessions_heading">Sessions</string>
-    <string name="widget_sessions_now">Now · Visible sessions</string>
+    <string name="widget_sessions_now">Now</string>
     <string name="widget_sessions_running">Running</string>
     <string name="widget_sessions_waiting">Waiting</string>
-    <string name="widget_sessions_today">Today</string>
+    <string name="widget_sessions_today">Today (UTC)</string>
+    <string name="widget_sessions_day">%1$s (UTC)</string>
     <string name="widget_sessions_finished">Finished</string>
     <string name="widget_sessions_failed">Failed</string>
     <string name="widget_sessions_unknown">–</string>
@@ -28,8 +29,8 @@
     <string name="widget_sessions_choose_profile">Choose a Hermes profile</string>
     <string name="widget_sessions_edit_profile">Change Hermes profile</string>
     <string name="widget_sessions_profile">Profile</string>
-    <string name="widget_sessions_no_snapshot">Live count unavailable</string>
+    <string name="widget_sessions_no_snapshot">Activity unavailable</string>
     <string name="widget_sessions_no_profiles">No visible profiles</string>
     <string name="widget_sessions_locked">Hidden by privacy lock</string>
-    <string name="widget_sessions_profile_privacy">Only counts appear on your home screen. Open Hermes to refresh when the Gateway is disconnected. The Gateway does not report a waiting count or complete daily outcomes.</string>
+    <string name="widget_sessions_profile_privacy">Only counts appear on your home screen. Activity is refreshed when the app updates the widget.</string>
 </resources>

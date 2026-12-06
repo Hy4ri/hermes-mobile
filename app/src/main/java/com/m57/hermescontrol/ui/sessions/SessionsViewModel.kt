@@ -111,6 +111,8 @@ data class SessionsUiState(
     val isSelecting: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
     val renamingSessionId: String? = null,
+    val isRenaming: Boolean = false,
+    val renameError: String? = null,
     val renameDraft: String = "",
     val deletingSessionIds: Set<String> = emptySet(),
     val showPruneDialog: Boolean = false,
@@ -252,6 +254,7 @@ class SessionsViewModel(
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
     private val currentActionScope: () -> DataScope? = { AuthManager.currentDataScope() },
     private val actionServiceFactory: (DataScope) -> HermesApiService = ::createHistoryActionService,
+    private val actionsOnly: Boolean = false,
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(SessionsUiState())
@@ -293,12 +296,6 @@ class SessionsViewModel(
     private val sessionsPageCache = SwrCache<String, SessionListResponse>()
 
     init {
-        viewModelScope.launch { SessionAttentionStore.marks.collect { refreshAttention() } }
-        viewModelScope.launch {
-            SessionReadMarker.shared.localReads.collect { reads ->
-                _uiState.update { if (it.localReads == reads) it else it.copy(localReads = reads) }
-            }
-        }
         // Scope transitions are driven by ProfileSwitchCoordinator (profile switch and
         // connection switch). An additional AuthManager.dataScopeFlow collector would
         // double-fire on the same transition and reset/refetch History twice.
@@ -313,6 +310,16 @@ class SessionsViewModel(
             }
         }
 
+        if (!actionsOnly) observeHistory()
+    }
+
+    private fun observeHistory() {
+        viewModelScope.launch { SessionAttentionStore.marks.collect { refreshAttention() } }
+        viewModelScope.launch {
+            SessionReadMarker.shared.localReads.collect { reads ->
+                _uiState.update { if (it.localReads == reads) it else it.copy(localReads = reads) }
+            }
+        }
         // Issue #784: gateway broadcasts sessions.changed — refresh the list
         // silently (no spinner, no selection reset) instead of blind polling.
         refreshOnChange(
@@ -395,10 +402,16 @@ class SessionsViewModel(
     }
 
     private fun onDataScopeChanged(newScope: DataScope? = AuthManager.currentDataScope()) {
-        refreshAttention()
+        closeRenameDialog()
+        cancelDeleteSession()
         clearHistoryFeedback()
         historyMutationJob?.cancel()
         historyMutationJob = null
+        if (actionsOnly) {
+            _uiState.value = SessionsUiState()
+            return
+        }
+        refreshAttention()
         generation++
         searchGeneration++
         trackingGeneration++
@@ -944,14 +957,27 @@ class SessionsViewModel(
     private var renameEdit: RenameEdit? = null
     private var renameJob: Job? = null
 
+    internal suspend fun readActionTarget(
+        sessionId: String,
+        owner: DataScope,
+    ): SessionInfo? {
+        if (currentActionScope() != owner) return null
+        val result = safeApiRead { actionServiceFactory(owner).getSessionInfo(sessionId, owner.activeProfileId) }
+        return (result as? NetworkResult.Success)?.data?.takeIf {
+            it.id == sessionId && currentActionScope() == owner
+        }
+    }
+
     // ── Rename ───────────────────────────────────────────────────────────
 
     fun openRenameDialog(
         sessionId: String,
         currentTitle: String,
+        expectedOwner: DataScope? = null,
     ) {
         closeRenameDialog()
         val owner = runCatching { currentActionScope() }.getOrNull() ?: return
+        if (expectedOwner != null && owner != expectedOwner) return
         val api =
             runCatching { actionServiceFactory(owner) }.getOrElse { error ->
                 _uiState.update { it.copy(toastMessage = "Rename failed: ${error.message}") }
@@ -985,7 +1011,7 @@ class SessionsViewModel(
     }
 
     fun updateRenameDraft(value: String) {
-        _uiState.update { it.copy(renameDraft = value) }
+        _uiState.update { it.copy(renameDraft = value, renameError = null) }
     }
 
     fun closeRenameDialog() {
@@ -993,12 +1019,13 @@ class SessionsViewModel(
         renameJob = null
         renameEdit?.baseline?.cancel()
         renameEdit = null
-        _uiState.update { it.copy(renamingSessionId = null, renameDraft = "") }
+        _uiState.update { it.copy(renamingSessionId = null, renameDraft = "", isRenaming = false, renameError = null) }
     }
 
     fun renameSession(
         sessionId: String,
         newTitle: String,
+        onRenamed: () -> Unit = {},
     ) {
         if (renameJob?.isActive == true) return
         if (newTitle.isBlank()) {
@@ -1013,6 +1040,7 @@ class SessionsViewModel(
             return
         }
         val edit = renameEdit
+        _uiState.update { it.copy(isRenaming = true, renameError = null) }
         renameJob =
             viewModelScope.launch {
                 val result =
@@ -1051,6 +1079,7 @@ class SessionsViewModel(
                             it.copy(
                                 renamingSessionId = null,
                                 renameDraft = "",
+                                isRenaming = false,
                                 sessions =
                                     it.sessions.map { s ->
                                         if (s.id == sessionId) s.copy(title = newTitle) else s
@@ -1062,7 +1091,9 @@ class SessionsViewModel(
                                 toastMessage = "Session renamed",
                             )
                         }
+                        edit?.let { invalidateHistoryCaches(it.owner) }
                         ShortcutRefreshEvents.refresh()
+                        onRenamed()
                     }
 
                     is NetworkResult.Failure -> {
@@ -1070,7 +1101,9 @@ class SessionsViewModel(
                             it.copy(
                                 renamingSessionId = if (edit != null) it.renamingSessionId else null,
                                 renameDraft = if (edit != null) it.renameDraft else "",
-                                toastMessage = "Rename failed: ${result.error.message}",
+                                isRenaming = false,
+                                renameError = result.error.message.takeIf { edit != null },
+                                toastMessage = "Rename failed: ${result.error.message}".takeIf { edit == null },
                             )
                         }
                     }
@@ -1117,14 +1150,29 @@ class SessionsViewModel(
 
     fun toggleArchive(sessionId: String) = changeHistoryFlag(sessionId, HistoryFlag.ARCHIVE)
 
+    internal fun togglePin(
+        session: SessionInfo,
+        owner: DataScope,
+    ) = changeHistoryFlag(session.id, HistoryFlag.PIN, session, owner)
+
+    internal fun toggleArchive(
+        session: SessionInfo,
+        owner: DataScope,
+        onArchived: () -> Unit,
+    ) = changeHistoryFlag(session.id, HistoryFlag.ARCHIVE, session, owner, onArchived)
+
     private fun changeHistoryFlag(
         sessionId: String,
         flag: HistoryFlag,
+        target: SessionInfo? = null,
+        expectedOwner: DataScope? = null,
+        onArchived: () -> Unit = {},
     ) {
         if (historyMutationJob?.isActive == true) return
-        val observed = _uiState.value.sessions.find { it.id == sessionId } ?: return
+        val observed = target ?: _uiState.value.sessions.find { it.id == sessionId } ?: return
         val owningList = listKey(_uiState.value.section)
         val owner = runCatching { currentActionScope() }.getOrNull() ?: return
+        if (expectedOwner != null && expectedOwner != owner) return
         clearHistoryFeedback()
         val id = historySequence
         launchHistoryMutation {
@@ -1191,36 +1239,38 @@ class SessionsViewModel(
                     invalidateHistoryCaches(owner)
                     if (currentActionScope() != owner) return@launchHistoryMutation
                     ShortcutRefreshEvents.refresh()
-                    val sameList = listKey(_uiState.value.section) == owningList
-                    val reload = !sameList || _uiState.value.isLoading || _uiState.value.isLoadingMore
-                    fenceHistoryReads()
-                    loadEmptyCount()
-                    if (sameList) {
-                        _uiState.update { state ->
-                            val leavesList = flag == HistoryFlag.ARCHIVE && state.showArchived != undo.expected
-                            state.copy(
-                                sessions =
-                                    if (leavesList) {
-                                        state.sessions.filterNot { it.id == sessionId }
-                                    } else {
-                                        state.sessions.map { row ->
-                                            if (row.id != sessionId) {
-                                                row
-                                            } else if (flag == HistoryFlag.PIN) {
-                                                row.copy(
-                                                    pinned = undo.expected,
-                                                    hidden = if (undo.expected) false else row.hidden,
-                                                )
-                                            } else {
-                                                row.copy(archived = undo.expected)
+                    if (!actionsOnly) {
+                        val sameList = listKey(_uiState.value.section) == owningList
+                        val reload = !sameList || _uiState.value.isLoading || _uiState.value.isLoadingMore
+                        fenceHistoryReads()
+                        loadEmptyCount()
+                        if (sameList) {
+                            _uiState.update { state ->
+                                val leavesList = flag == HistoryFlag.ARCHIVE && state.showArchived != undo.expected
+                                state.copy(
+                                    sessions =
+                                        if (leavesList) {
+                                            state.sessions.filterNot { it.id == sessionId }
+                                        } else {
+                                            state.sessions.map { row ->
+                                                if (row.id != sessionId) {
+                                                    row
+                                                } else if (flag == HistoryFlag.PIN) {
+                                                    row.copy(
+                                                        pinned = undo.expected,
+                                                        hidden = if (undo.expected) false else row.hidden,
+                                                    )
+                                                } else {
+                                                    row.copy(archived = undo.expected)
+                                                }
                                             }
-                                        }
-                                    },
-                                total = if (leavesList) (state.total - 1).coerceAtLeast(0) else state.total,
-                            )
+                                        },
+                                    total = if (leavesList) (state.total - 1).coerceAtLeast(0) else state.total,
+                                )
+                            }
                         }
+                        if (reload) loadSessions(forceRefresh = true)
                     }
-                    if (reload) loadSessions(forceRefresh = true)
                     if (historySequence == id) {
                         historyUndo = undo
                         val message =
@@ -1243,6 +1293,7 @@ class SessionsViewModel(
                             )
                         }
                     }
+                    if (flag == HistoryFlag.ARCHIVE && undo.expected) onArchived()
                 }
 
                 is NetworkResult.Failure -> {
@@ -1250,8 +1301,10 @@ class SessionsViewModel(
                         val label = if (flag == HistoryFlag.PIN) "Pin" else "Archive"
                         _uiState.update { it.copy(toastMessage = "$label failed: ${result.error.message}") }
                         invalidateHistoryCaches(owner)
-                        fenceHistoryReads()
-                        loadSessions(forceRefresh = true)
+                        if (!actionsOnly) {
+                            fenceHistoryReads()
+                            loadSessions(forceRefresh = true)
+                        }
                     }
                 }
             }
@@ -1300,8 +1353,10 @@ class SessionsViewModel(
             }
             ShortcutRefreshEvents.refresh()
             // Reconcile list placement, totals, empty count, and caches from server truth, even after failure.
-            fenceHistoryReads()
-            loadSessions(forceRefresh = true)
+            if (!actionsOnly) {
+                fenceHistoryReads()
+                loadSessions(forceRefresh = true)
+            }
         }
     }
 
@@ -1367,17 +1422,31 @@ class SessionsViewModel(
 
     // ── Delete (single) ──────────────────────────────────────────────────
 
-    fun requestDeleteSession(sessionId: String) {
+    private var deleteOwner: DataScope? = null
+
+    fun requestDeleteSession(
+        sessionId: String,
+        expectedOwner: DataScope? = null,
+    ) {
+        if (expectedOwner != null && expectedOwner != currentActionScope()) return
+        deleteOwner = expectedOwner
         _uiState.update { it.copy(sessionToDeleteConfirm = sessionId) }
     }
 
     fun cancelDeleteSession() {
+        deleteOwner = null
         _uiState.update { it.copy(sessionToDeleteConfirm = null) }
     }
 
     fun confirmDeleteSession() {
         val sessionId = _uiState.value.sessionToDeleteConfirm ?: return
-        val draftScope = AuthManager.currentDataScope()
+        val owner = deleteOwner
+        deleteOwner = null
+        if (owner != null && currentActionScope() != owner) {
+            cancelDeleteSession()
+            return
+        }
+        val draftScope = owner ?: AuthManager.currentDataScope()
         _uiState.update {
             it.copy(
                 sessionToDeleteConfirm = null,
@@ -1385,7 +1454,24 @@ class SessionsViewModel(
             )
         }
         viewModelScope.launch {
-            val result = deleteSessionFenced(sessionId)
+            val result =
+                if (owner == null) {
+                    deleteSessionFenced(sessionId)
+                } else {
+                    safeApiCall {
+                        val api = actionServiceFactory(owner)
+                        val fence = mutationFence(api, sessionId)
+                        check(currentActionScope() == owner) { "Session action owner changed" }
+                        api.deleteSession(
+                            sessionId = sessionId,
+                            requestId = fence?.let { UUID.randomUUID().toString() },
+                            expectedRevision = fence?.revision,
+                            expectedGeneration = fence?.generation,
+                        )
+                    }
+                }
+            if (result is NetworkResult.Success) draftScope?.let(::invalidateHistoryCaches)
+            if (owner != null && currentActionScope() != owner) return@launch
             when (result) {
                 is NetworkResult.Success -> {
                     draftScope?.let { ComposerDraftStore.initialized()?.remove(ComposerDraftKey(it, sessionId)) }

@@ -45,7 +45,6 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -101,12 +100,10 @@ import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
-import com.m57.hermescontrol.data.ws.contract.SessionArchiveParams
 import com.m57.hermescontrol.data.ws.contract.SessionExportParams
 import com.m57.hermescontrol.launchExternalActivityWithLease
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.ShareInbox
-import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
 import com.m57.hermescontrol.theme.LocalChatFontScale
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.chatFontScaleForIndex
@@ -122,6 +119,7 @@ import com.m57.hermescontrol.ui.chat.components.ChatLoadingOverlay
 import com.m57.hermescontrol.ui.chat.components.ChatOverflowMenuContent
 import com.m57.hermescontrol.ui.chat.components.ChatResumeErrorOverlay
 import com.m57.hermescontrol.ui.chat.components.ChatScrollToBottomFab
+import com.m57.hermescontrol.ui.chat.components.ChatSessionActions
 import com.m57.hermescontrol.ui.chat.components.ChatTimelineSheet
 import com.m57.hermescontrol.ui.chat.components.ConnectionQuickSwitcherSheet
 import com.m57.hermescontrol.ui.chat.components.ConnectionSetupSheet
@@ -169,7 +167,6 @@ import com.m57.hermescontrol.ui.common.ReadableContentMaxWidth
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.util.ConnectorUrlValidator
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -574,6 +571,13 @@ fun ChatScreen(
         onClearDraft = { inputState.replaceComposerDraft("") },
     )
 
+    val savedSessionId =
+        state.currentSessionId?.takeIf {
+            dataScope != null && state.isConnected && !state.isDraftSession && state.hasConversation
+        }
+    var showTitleActions by remember(dataScope, savedSessionId) { mutableStateOf(false) }
+    val canCloseSession = !state.isMainTurnBusy && !state.isAgentTyping && !state.isSending
+
     HermesScaffold(
         showConnectionBanner = false,
         modifier = modifier,
@@ -582,14 +586,25 @@ fun ChatScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // #1747: an untitled chat shows the active profile's agent name.
                 val agentName by AgentDisplayName.current.collectAsStateWithLifecycle()
-                AutoScrollingTitleText(
-                    text = state.chatTitle.ifBlank { agentName },
-                    modifier = Modifier.weight(1f),
-                    style =
-                        MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                )
+                Box(modifier = Modifier.weight(1f)) {
+                    AutoScrollingTitleText(
+                        text = state.chatTitle.ifBlank { agentName },
+                        modifier = Modifier.testTag("chat_session_title"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        onLongClickLabel = stringResource(R.string.chat_session_actions_open),
+                        onLongClick = if (savedSessionId == null) null else ({ showTitleActions = true }),
+                    )
+                    ChatSessionActions(
+                        owner = dataScope,
+                        sessionId = savedSessionId,
+                        expanded = showTitleActions,
+                        onDismiss = { showTitleActions = false },
+                        canCloseSession = canCloseSession,
+                        snackbar = snackbarHostState,
+                        onRenamed = viewModel::onChatTitleRenamed,
+                        onArchived = viewModel::onChatArchived,
+                    )
+                }
                 // Connection status dot — red when offline, hidden when connected
                 if (!state.isConnected) {
                     Spacer(modifier = Modifier.width(8.dp))
@@ -670,10 +685,6 @@ fun ChatScreen(
                         connectionDisplayName(activeConnection, settingsState.baseUrl)
                     val exportShareTitle = stringResource(R.string.chat_export_share_chooser)
                     val exportFailedMessage = stringResource(R.string.chat_export_failed)
-                    val archivedMessage = stringResource(R.string.chat_archived)
-                    val archiveFailedMessage = stringResource(R.string.chat_archive_failed)
-                    val archiveUndoLabel = stringResource(R.string.sessions_undo_action)
-                    val archiveUndoFailedMessage = stringResource(R.string.sessions_undo_failed)
 
                     ChatOverflowMenuContent(
                         activeConnectionName = activeConnectionName,
@@ -681,12 +692,7 @@ fun ChatScreen(
                         hasCurrentSession = state.currentSessionId != null,
                         isSearchActive = searchState.isActive,
                         isHistoricalTimeline = timelineState.isHistorical,
-                        // Not while a reply is being generated: archiving does not stop the run.
-                        canArchive =
-                            state.currentSessionId != null &&
-                                state.hasConversation &&
-                                !state.isAgentTyping &&
-                                !state.isMainTurnBusy,
+                        canManageSession = savedSessionId != null,
                         keepScreenAwake = settingsState.keepScreenAwake,
                         keepConnectedInBackground = settingsState.keepConnectedInBackground,
                         onOpenConnectionSwitcher = {
@@ -742,53 +748,9 @@ fun ChatScreen(
                                 }
                             }
                         },
-                        onArchiveChat = {
+                        onManageSession = {
                             showSessionMenu = false
-                            val sessionId = state.currentSessionId
-                            if (sessionId != null) {
-                                scrollScope.launch {
-                                    val result =
-                                        try {
-                                            HermesWsClient.call(
-                                                RpcMethods.SESSION_ARCHIVE,
-                                                SessionArchiveParams(sessionId = sessionId),
-                                            )
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            snackbarHostState.showSnackbar(
-                                                String.format(archiveFailedMessage, e.message ?: "Unknown error"),
-                                            )
-                                            return@launch
-                                        }
-                                    viewModel.createNewSession()
-                                    ShortcutRefreshEvents.refresh()
-                                    val outcome =
-                                        snackbarHostState.showSnackbar(
-                                            SuccessSnackbarVisuals(
-                                                message = archivedMessage,
-                                                actionLabel = archiveUndoLabel,
-                                                withDismissAction = true,
-                                            ),
-                                        )
-                                    if (outcome == SnackbarResult.ActionPerformed) {
-                                        try {
-                                            HermesWsClient.call(
-                                                RpcMethods.SESSION_ARCHIVE,
-                                                SessionArchiveParams(
-                                                    sessionId = result.sessionKey ?: sessionId,
-                                                    archived = false,
-                                                ),
-                                            )
-                                            ShortcutRefreshEvents.refresh()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            snackbarHostState.showSnackbar(archiveUndoFailedMessage)
-                                        }
-                                    }
-                                }
-                            }
+                            showTitleActions = true
                         },
                         onKeepScreenAwakeChange = settingsViewModel::onKeepScreenAwakeChange,
                         onKeepConnectedInBackgroundChange = settingsViewModel::onKeepConnectedInBackgroundChange,
@@ -1472,7 +1434,7 @@ internal fun ChatBackgroundConnectionMenuItem(
 }
 
 /** Marks a snackbar as a confirmation, so the host picks the success colours without guessing from its action. */
-private class SuccessSnackbarVisuals(
+internal class SuccessSnackbarVisuals(
     override val message: String,
     override val actionLabel: String? = null,
     override val withDismissAction: Boolean = false,

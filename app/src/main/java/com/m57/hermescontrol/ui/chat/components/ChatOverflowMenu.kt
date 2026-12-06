@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -51,7 +51,7 @@ internal fun ChatOverflowMenuContent(
     hasCurrentSession: Boolean,
     isSearchActive: Boolean,
     isHistoricalTimeline: Boolean,
-    canArchive: Boolean,
+    canManageSession: Boolean,
     keepScreenAwake: Boolean,
     keepConnectedInBackground: Boolean,
     onOpenConnectionSwitcher: () -> Unit,
@@ -59,7 +59,7 @@ internal fun ChatOverflowMenuContent(
     onToggleSearch: () -> Unit,
     onOpenIntegrations: () -> Unit,
     onExportChat: () -> Unit,
-    onArchiveChat: () -> Unit,
+    onManageSession: () -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onKeepConnectedInBackgroundChange: (Boolean) -> Unit,
 ) {
@@ -171,16 +171,16 @@ internal fun ChatOverflowMenuContent(
     )
 
     DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_action_archive)) },
+        text = { Text(stringResource(R.string.chat_session_actions_open)) },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Filled.Archive,
+                imageVector = Icons.Filled.Settings,
                 contentDescription = null,
             )
         },
-        enabled = canArchive,
-        onClick = onArchiveChat,
-        modifier = Modifier.testTag("chat_menu_archive"),
+        enabled = canManageSession,
+        onClick = onManageSession,
+        modifier = Modifier.testTag("chat_menu_session_actions"),
     )
 
     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -215,7 +215,7 @@ private fun ChatOverflowMenuPreview() {
                         hasCurrentSession = true,
                         isSearchActive = false,
                         isHistoricalTimeline = false,
-                        canArchive = true,
+                        canManageSession = true,
                         keepScreenAwake = true,
                         keepConnectedInBackground = false,
                         onOpenConnectionSwitcher = {},
@@ -223,7 +223,7 @@ private fun ChatOverflowMenuPreview() {
                         onToggleSearch = {},
                         onOpenIntegrations = {},
                         onExportChat = {},
-                        onArchiveChat = {},
+                        onManageSession = {},
                         onKeepScreenAwakeChange = {},
                         onKeepConnectedInBackgroundChange = {},
                     )

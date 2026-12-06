@@ -200,23 +200,16 @@ fun SearchResultCard(
             }
 
             // Per-session action menu (hold the card to open)
-            SessionActionMenu(
-                expanded = menuExpanded,
-                onDismiss = { menuExpanded = false },
-                isDeleting = isDeleting,
-                onSelect = {
-                    menuExpanded = false
-                    onSelect()
-                },
-                onRename = {
-                    menuExpanded = false
-                    onRename()
-                },
-                onDelete = {
-                    menuExpanded = false
-                    onDelete()
-                },
-            )
+            SessionActionMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
+                SessionActionItems(
+                    title = session.title.orEmpty(),
+                    onDismiss = { menuExpanded = false },
+                    isDeleting = isDeleting,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    onSelect = onSelect,
+                )
+            }
         }
     }
 }

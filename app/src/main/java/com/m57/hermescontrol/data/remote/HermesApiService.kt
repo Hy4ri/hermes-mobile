@@ -207,6 +207,11 @@ interface HermesApiService : KanbanApiService {
     @GET("api/health")
     suspend fun getHealth(): Response<HealthStatus>
 
+    @GET("api/sessions/activity")
+    suspend fun getSessionActivity(
+        @Query("profile") profile: String,
+    ): Response<JsonElement>
+
     @GET("api/sessions")
     suspend fun getSessions(
         @Query("limit") limit: Int = 20,

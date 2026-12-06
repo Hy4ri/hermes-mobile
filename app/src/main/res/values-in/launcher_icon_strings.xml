@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_launcher_icon_title">Ikon aplikasi</string>
+    <string name="settings_launcher_icon_description">Pratinjau ikon, lalu terapkan ke peluncur. Peluncur mungkin perlu waktu untuk memperbaruinya.</string>
+    <string name="settings_launcher_icon_default">Bawaan</string>
+    <string name="settings_launcher_icon_glacier">Gletser</string>
+    <string name="settings_launcher_icon_dusk">Senja</string>
+    <string name="settings_launcher_icon_ember">Bara</string>
+    <string name="settings_launcher_icon_active">Ikon saat ini</string>
+    <string name="settings_launcher_icon_apply">Terapkan ikon</string>
+    <string name="settings_launcher_icon_reset">Pulihkan ikon bawaan</string>
+    <string name="settings_launcher_icon_error">Ikon aplikasi tidak dapat diubah. Coba lagi.</string>
+</resources>

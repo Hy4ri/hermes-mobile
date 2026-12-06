@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">Icona dell’app</string>
+    <string name="settings_launcher_icon_description">Visualizza l’anteprima di un’icona e applicala al launcher. L’aggiornamento potrebbe richiedere qualche istante.</string>
+    <string name="settings_launcher_icon_default">Predefinita</string>
+    <string name="settings_launcher_icon_glacier">Ghiacciaio</string>
+    <string name="settings_launcher_icon_dusk">Crepuscolo</string>
+    <string name="settings_launcher_icon_ember">Brace</string>
+    <string name="settings_launcher_icon_active">Icona attuale</string>
+    <string name="settings_launcher_icon_apply">Applica icona</string>
+    <string name="settings_launcher_icon_reset">Ripristina predefinita</string>
+    <string name="settings_launcher_icon_error">Impossibile cambiare l’icona dell’app. Riprova.</string>
+</resources>

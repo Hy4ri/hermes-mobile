@@ -101,6 +101,7 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/widget_session_today_heading"
         style="@style/SessionWidgetSectionLabel"
         android:text="@string/widget_sessions_today" />
 

@@ -286,34 +286,21 @@ fun SessionCard(
                 }
             }
 
-            SessionActionMenu(
-                expanded = menuExpanded,
-                onDismiss = { menuExpanded = false },
-                isDeleting = isDeleting,
-                historyActionsEnabled = historyActionsEnabled,
-                isPinned = isPinned,
-                onTogglePin = {
-                    menuExpanded = false
-                    onTogglePin()
-                },
-                isArchived = isArchived,
-                onToggleArchive = {
-                    menuExpanded = false
-                    onToggleArchive()
-                },
-                onSelect = {
-                    menuExpanded = false
-                    onSelect()
-                },
-                onRename = {
-                    menuExpanded = false
-                    onRename()
-                },
-                onDelete = {
-                    menuExpanded = false
-                    onDelete()
-                },
-            )
+            SessionActionMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
+                SessionActionItems(
+                    title = session.title.orEmpty(),
+                    onDismiss = { menuExpanded = false },
+                    isDeleting = isDeleting,
+                    onRename = onRename,
+                    onDelete = onDelete,
+                    onSelect = onSelect,
+                    historyActionsEnabled = historyActionsEnabled,
+                    isPinned = isPinned,
+                    onTogglePin = onTogglePin,
+                    isArchived = isArchived,
+                    onToggleArchive = onToggleArchive,
+                )
+            }
         }
     }
 }

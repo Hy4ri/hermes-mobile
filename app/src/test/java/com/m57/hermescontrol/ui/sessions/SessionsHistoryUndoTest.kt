@@ -72,7 +72,7 @@ class SessionsHistoryUndoTest {
         }
     }
 
-    private fun viewModel(): SessionsViewModel {
+    private fun viewModel(actionsOnly: Boolean = false): SessionsViewModel {
         val vm =
             SessionsViewModel(
                 currentActionScope = { owner },
@@ -80,9 +80,10 @@ class SessionsHistoryUndoTest {
                     capturedOwners += it
                     api
                 },
+                actionsOnly = actionsOnly,
             )
         viewModels += vm
-        vm.loadSessions()
+        if (!actionsOnly) vm.loadSessions()
         idle()
         return vm
     }
@@ -93,6 +94,74 @@ class SessionsHistoryUndoTest {
         dispatcher.scheduler.runCurrent()
         Dispatchers.resetMain()
         unmockkAll()
+    }
+
+    @Test
+    fun chatCanPinAndUndoWithoutLoadingHistory() {
+        val vm = viewModel(actionsOnly = true)
+        vm.togglePin(rows.getValue("s"), owner)
+        idle()
+        assertTrue(rows.getValue("s").pinned == true)
+        vm.undoHistoryChange(requireNotNull(vm.uiState.value.historyFeedback).id)
+        idle()
+        assertFalse(rows.getValue("s").pinned == true)
+        assertTrue(
+            vm.uiState.value.sessions
+                .isEmpty(),
+        )
+        coVerify(exactly = 0) { ambientApi.getSessions(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun scopedMenuCannotMutateARowAfterOwnerChanges() {
+        val vm = viewModel(actionsOnly = true)
+        val capturedOwner = owner
+        val row = rows.getValue("s")
+        vm.requestDeleteSession(row.id, capturedOwner)
+        owner = owner.copy(activeProfileId = "other")
+        vm.togglePin(row, capturedOwner)
+        vm.toggleArchive(row, capturedOwner) { fail("Unexpected archive") }
+        vm.openRenameDialog(row.id, row.title.orEmpty(), capturedOwner)
+        vm.confirmDeleteSession()
+        idle()
+        assertNull(vm.uiState.value.sessionToDeleteConfirm)
+        assertNull(vm.uiState.value.renamingSessionId)
+        assertTrue(capturedOwners.isEmpty())
+        coVerify(exactly = 0) { api.deleteSession(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { ambientApi.deleteSession(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun chatDeleteRequiresConfirmationAndQuotesTheScopedSnapshot() {
+        every { AuthManager.getLastOpenedSessionId() } returns null
+        snapshot(api, revision = 5)
+        coEvery { api.deleteSession(any(), any(), any(), any()) } returns Response.success(Unit)
+        val vm = viewModel(actionsOnly = true)
+        vm.requestDeleteSession("s", owner)
+        idle()
+        coVerify(exactly = 0) { api.deleteSession(any(), any(), any(), any()) }
+        vm.confirmDeleteSession()
+        idle()
+        coVerify(exactly = 1) { api.deleteSession("s", any<String>(), 5, 0) }
+        coVerify(exactly = 0) { ambientApi.deleteSession(any(), any(), any(), any()) }
+        assertEquals("Session deleted", vm.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun chatArchiveCallbackRunsOnlyOnSuccessfulArchiveNotUnarchiveOrUndo() {
+        val vm = viewModel(actionsOnly = true)
+        var calls = 0
+        vm.toggleArchive(rows.getValue("s"), owner) { calls++ }
+        idle()
+        assertEquals(1, calls)
+        vm.undoHistoryChange(requireNotNull(vm.uiState.value.historyFeedback).id)
+        idle()
+        assertEquals(1, calls)
+        rows["s"] = rows.getValue("s").copy(archived = true)
+        vm.toggleArchive(rows.getValue("s"), owner) { calls++ }
+        idle()
+        assertEquals(1, calls)
+        assertFalse(rows.getValue("s").archived == true)
     }
 
     @Test
@@ -575,7 +644,7 @@ class SessionsHistoryUndoTest {
         assertEquals("s", vm.uiState.value.renamingSessionId)
         assertEquals("My draft", vm.uiState.value.renameDraft)
         assertTrue(
-            vm.uiState.value.toastMessage!!
+            vm.uiState.value.renameError!!
                 .contains("changed"),
         )
     }
@@ -626,7 +695,7 @@ class SessionsHistoryUndoTest {
         idle()
         coVerify(exactly = 0) { api.renameSession(any(), any()) }
         coVerify(exactly = 0) { ambientApi.renameSession(any(), any()) }
-        assertNotNull(vm.uiState.value.toastMessage)
+        assertNotNull(vm.uiState.value.renameError)
     }
 
     @Test

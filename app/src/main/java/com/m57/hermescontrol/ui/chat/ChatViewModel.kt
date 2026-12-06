@@ -6300,6 +6300,29 @@ class ChatViewModel(
         }
     }
 
+    internal fun onChatTitleRenamed(
+        owner: DataScope,
+        sessionId: String,
+        title: String,
+    ) {
+        if (AuthManager.currentDataScope() != owner) return
+        _uiState.update { state ->
+            state.copy(
+                chatTitle = if (state.currentSessionId == sessionId) title else state.chatTitle,
+                sessions = state.sessions.map { if (it.id == sessionId) it.copy(title = title) else it },
+            )
+        }
+    }
+
+    internal fun onChatArchived(
+        owner: DataScope,
+        sessionId: String,
+    ) {
+        if (AuthManager.currentDataScope() == owner && _uiState.value.currentSessionId == sessionId) {
+            createNewSession()
+        }
+    }
+
     fun loadSessions() {
         viewModelScope.launch(ioDispatcher) {
             wsClient.send(

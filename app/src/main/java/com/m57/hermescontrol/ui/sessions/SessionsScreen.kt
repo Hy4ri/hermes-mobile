@@ -117,12 +117,13 @@ import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listItemSpacing
 import com.m57.hermescontrol.ui.sessions.components.BranchRow
+import com.m57.hermescontrol.ui.sessions.components.DeleteSessionDialog
 import com.m57.hermescontrol.ui.sessions.components.PinnedSectionHeader
 import com.m57.hermescontrol.ui.sessions.components.ProjectGroupHeader
+import com.m57.hermescontrol.ui.sessions.components.RenameSessionDialog
 import com.m57.hermescontrol.ui.sessions.components.SearchResultCard
 import com.m57.hermescontrol.ui.sessions.components.SessionCard
 import com.m57.hermescontrol.ui.sessions.components.SessionsBulkActionBar
-import com.m57.hermescontrol.ui.sessions.components.SessionsDialogs
 import com.m57.hermescontrol.ui.sessions.components.SessionsStatsRow
 import com.m57.hermescontrol.ui.sessions.components.automationGroups
 import com.m57.hermescontrol.ui.sessions.components.sourceLabel
@@ -436,28 +437,10 @@ fun SessionsScreen(
                     ?.let(::cleanSearchSnippet)
                     ?.take(80)
                 ?: stringResource(R.string.history_untitled)
-        AlertDialog(
-            onDismissRequest = { viewModel.cancelDeleteSession() },
-            title = { Text(stringResource(R.string.sessions_delete_title)) },
-            text = {
-                Text(stringResource(R.string.sessions_delete_message, sessionTitle))
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.confirmDeleteSession() },
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = statusColors.error,
-                        ),
-                ) {
-                    Text(stringResource(R.string.action_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.cancelDeleteSession() }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        DeleteSessionDialog(
+            title = sessionTitle,
+            onConfirm = viewModel::confirmDeleteSession,
+            onDismiss = viewModel::cancelDeleteSession,
         )
     }
 
@@ -493,33 +476,14 @@ fun SessionsScreen(
         )
     }
 
-    // Single-session rename dialog (issue #785) — opened from the card's
-    // hold menu; PATCH /api/sessions/{id} with {title}.
     state.renamingSessionId?.let { sessionId ->
-        AlertDialog(
-            onDismissRequest = { viewModel.closeRenameDialog() },
-            title = { Text(stringResource(R.string.sessions_rename_title)) },
-            text = {
-                OutlinedTextField(
-                    value = state.renameDraft,
-                    onValueChange = { viewModel.updateRenameDraft(it) },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.sessions_rename_hint)) },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { viewModel.renameSession(sessionId, state.renameDraft) },
-                    enabled = state.renameDraft.isNotBlank(),
-                ) {
-                    Text(stringResource(R.string.sessions_action_rename))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.closeRenameDialog() }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
+        RenameSessionDialog(
+            draft = state.renameDraft,
+            isSaving = state.isRenaming,
+            error = state.renameError,
+            onDraftChange = viewModel::updateRenameDraft,
+            onConfirm = { viewModel.renameSession(sessionId, state.renameDraft.trim()) },
+            onDismiss = viewModel::closeRenameDialog,
         )
     }
 

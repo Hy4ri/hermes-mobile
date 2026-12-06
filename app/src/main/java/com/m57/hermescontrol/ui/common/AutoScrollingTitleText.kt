@@ -3,10 +3,12 @@ package com.m57.hermescontrol.ui.common
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -63,6 +66,8 @@ fun AutoScrollingTitleText(
     textAlign: TextAlign? = null,
     lineHeight: TextUnit = TextUnit.Unspecified,
     style: TextStyle = LocalTextStyle.current,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
@@ -116,16 +121,28 @@ fun AutoScrollingTitleText(
         }
     }
 
+    val onTap: () -> Unit = {
+        triggerScroll()
+        onClick?.invoke()
+    }
+    val gesture =
+        if (onLongClick == null) {
+            Modifier.clickable(onClick = onTap)
+        } else {
+            Modifier.heightIn(min = 48.dp).combinedClickable(
+                onClick = onTap,
+                onLongClick = onLongClick,
+                onLongClickLabel = onLongClickLabel,
+            )
+        }
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
                 .clipToBounds()
                 .onSizeChanged { availableWidthPx = it.width }
-                .clickable {
-                    triggerScroll()
-                    onClick?.invoke()
-                },
+                .then(gesture),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

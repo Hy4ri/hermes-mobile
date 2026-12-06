@@ -272,6 +272,47 @@ class AddGatewayAuthFlowTest {
             }
         }
 
+    @Test
+    fun `session-token gated gateway routes to token mode and promotes with wsAuthParam token`() =
+        runBlocking {
+            MockWebServer().use { gateway ->
+                val pendingProfile = slot<ConnectionProfile>()
+                coEvery {
+                    ProfileSwitchCoordinator.addConnectionProfile(
+                        capture(pendingProfile),
+                        "active",
+                        any(),
+                        "deploy-secret-token",
+                        emptyList(),
+                        7L,
+                    )
+                } returns true
+
+                gateway.enqueue(
+                    MockResponse().setBody(
+                        """{"auth_required":true,"auth_providers":["session-token"],"auth_flows":["cookie"]}""",
+                    ),
+                )
+                gateway.enqueue(MockResponse().setBody("""{"providers":[]}"""))
+                gateway.enqueue(MockResponse().setBody("""{"sessions":[]}"""))
+
+                model.onBaseUrlChange(gateway.url("/").toString())
+                model.probe()
+                withTimeout(5000) { model.uiState.first { it.authMode == DashboardAuthMode.TOKEN_ONLY } }
+
+                model.onTokenChange("deploy-secret-token")
+                model.connect()
+                withTimeout(5000) { model.uiState.first { it.connectionSuccess } }
+
+                assertEquals("token", pendingProfile.captured.wsAuthParam)
+                assertEquals("/api/status", gateway.takeRequest(3, TimeUnit.SECONDS)?.path)
+                assertEquals("/api/auth/providers", gateway.takeRequest(3, TimeUnit.SECONDS)?.path)
+                val sessions = checkNotNull(gateway.takeRequest(3, TimeUnit.SECONDS))
+                assertEquals("/api/sessions", sessions.requestUrl?.encodedPath)
+                assertEquals("Bearer deploy-secret-token", sessions.getHeader("Authorization"))
+            }
+        }
+
     private suspend fun discoverPassword(gateway: MockWebServer) {
         gateway.enqueue(MockResponse().setBody("""{"auth_required":true,"auth_providers":["basic"]}"""))
         gateway.enqueue(MockResponse().setResponseCode(404)) // Fall back to the status provider names.

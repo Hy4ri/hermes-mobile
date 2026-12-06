@@ -202,7 +202,76 @@ class GatewayAuthProbeTest {
             assertNotNull(result)
             assertEquals(true, result?.authRequired)
             assertTrue(result?.browserSupported == true)
+            assertFalse(result?.sessionTokenSupported ?: true)
             assertEquals(1, result?.providers?.size)
             assertEquals("basic", result?.providers?.first()?.name)
+        }
+
+    @Test
+    fun `status 401 with OAuth provider enables browser sign-in`() =
+        runTest {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(401)
+                    .setBody("Unauthorized"),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody(
+                        """
+                        {
+                            "providers": [
+                                {
+                                    "name": "self-hosted",
+                                    "display_name": "Self-Hosted OIDC",
+                                    "supports_password": false
+                                }
+                            ]
+                        }
+                        """.trimIndent(),
+                    ),
+            )
+
+            val result = probeGatewayAuth(OkHttpProvider.probe, testEndpoint())
+
+            assertNotNull(result)
+            assertEquals(true, result?.authRequired)
+            assertTrue(result?.browserSupported == true)
+            assertEquals(listOf("self-hosted"), result?.providers?.map { it.name })
+        }
+
+    @Test
+    fun `status 200 with session-token only reports sessionTokenSupported and empty interactive providers`() =
+        runTest {
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody(
+                        """
+                        {
+                            "auth_required": true,
+                            "auth_providers": ["session-token"],
+                            "auth_flows": ["cookie"]
+                        }
+                        """.trimIndent(),
+                    ),
+            )
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(200)
+                    .setHeader("Content-Type", "application/json")
+                    .setBody("""{"providers":[]}"""),
+            )
+
+            val result = probeGatewayAuth(OkHttpProvider.probe, testEndpoint())
+
+            assertNotNull(result)
+            assertEquals(true, result?.authRequired)
+            assertTrue(result?.sessionTokenSupported == true)
+            assertFalse(result?.browserSupported ?: true)
+            assertEquals(emptyList<AuthProviderOption>(), result?.providers)
         }
 }

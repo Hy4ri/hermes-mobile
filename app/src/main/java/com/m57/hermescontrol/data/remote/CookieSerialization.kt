@@ -94,11 +94,49 @@ val SESSION_COOKIE_NAMES: List<String> =
 
 const val SESSION_PROVIDER_COOKIE_NAME = "hermes_session_provider"
 
-/** True when [name] is any recognized dashboard session-cookie name. */
-fun isSessionCookieName(name: String): Boolean = name in SESSION_COOKIE_NAMES
+const val WEBAPP_SIGNIN_COOKIE_NAME = "hermes_webapp_signin"
+
+private val COOKIE_NAME_PREFIXES = listOf("__Host-", "__Secure-", "")
+private val GATEWAY_COOKIE_SUFFIX = Regex("^_[0-9a-f]{16}$")
+
+/**
+ * Prefix rank (`0` = `__Host-`, `1` = `__Secure-`, `2` = bare) when [name] is [bareBase] or its
+ * Gateway Webapp suffixed form (`<bareBase>_<16 lowercase hex>`), else `null`.
+ */
+internal fun cookiePrefixRank(
+    name: String,
+    bareBase: String,
+): Int? {
+    for ((rank, prefix) in COOKIE_NAME_PREFIXES.withIndex()) {
+        if (!name.startsWith(prefix)) continue
+        val remainder = name.removePrefix(prefix)
+        if (remainder == bareBase) return rank
+        if (remainder.startsWith(bareBase) && GATEWAY_COOKIE_SUFFIX.matches(remainder.removePrefix(bareBase))) {
+            return rank
+        }
+    }
+    return null
+}
+
+/** True when [name] is any recognized dashboard session-cookie name (including Webapp gateway suffixes). */
+fun isSessionCookieName(name: String): Boolean = cookiePrefixRank(name, SESSION_COOKIE_NAME) != null
 
 /** True when [cookie] is the dashboard session cookie. */
 fun isSessionCookie(cookie: Cookie): Boolean = isSessionCookieName(cookie.name)
+
+/** True when [name] is a Gateway Webapp sign-in binding cookie (`hermes_webapp_signin[_<16hex>]`). */
+fun isWebappSigninCookieName(name: String): Boolean = cookiePrefixRank(name, WEBAPP_SIGNIN_COOKIE_NAME) != null
+
+/**
+ * True when [name] is a dashboard auth cookie required on read-only scoped requests
+ * (`hermes_session_at` or `hermes_webapp_signin`, with optional HTTPS prefix and Webapp gateway
+ * suffix). Refresh tokens (`hermes_session_rt`) are excluded so read-only jars never trigger RT
+ * rotation whose rotated cookie would be discarded.
+ */
+fun isGatewayAuthCookieName(name: String): Boolean = isSessionCookieName(name) || isWebappSigninCookieName(name)
+
+/** True when [cookie] is a dashboard session or Webapp sign-in binding cookie. */
+fun isGatewayAuthCookie(cookie: Cookie): Boolean = isGatewayAuthCookieName(cookie.name)
 
 /** Parse a raw `Set-Cookie` header value (sans the `hermes_session_at=` key). */
 fun Cookie.Companion.parseRaw(

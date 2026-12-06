@@ -295,7 +295,7 @@ object HermesWsClient {
     ) = transport.reconnectForNetworkChange(networkAvailable, openReplacement)
 
     internal suspend fun refreshWsTicketIfNeeded(generation: Int): Boolean =
-        transport.refreshWsTicketIfNeeded(generation)
+        transport.refreshWsTicketIfNeeded(generation, AuthManager.currentDataScope())
 
     internal suspend fun mintWsTicket(): String? = transport.mintWsTicket()
 

@@ -1488,6 +1488,7 @@ class HermesWsClientTest {
                     com.m57.hermescontrol.data.config
                         .ServerStoreState(wsAuthParam = "ticket")
             }
+        every { AuthManager.currentDataScope() } returns null
         // No bare-name session cookie present (the prefixed one is server-side).
         every { AuthManager.getSessionCookie() } returns null
         // setToken is exercised by the ticket refresh; stub it (AuthManager is
@@ -1555,6 +1556,7 @@ class HermesWsClientTest {
                     com.m57.hermescontrol.data.config
                         .ServerStoreState(wsAuthParam = "ticket")
             }
+        every { AuthManager.currentDataScope() } returns null
 
         val ticketServer = MockWebServer()
         ticketServer.start()
@@ -1585,6 +1587,7 @@ class HermesWsClientTest {
                     com.m57.hermescontrol.data.config
                         .ServerStoreState(wsAuthParam = "ticket")
             }
+        every { AuthManager.currentDataScope() } returns null
 
         val unavailableTicketServer = MockWebServer()
         unavailableTicketServer.start()
@@ -1615,6 +1618,7 @@ class HermesWsClientTest {
                     com.m57.hermescontrol.data.config
                         .ServerStoreState(wsAuthParam = "ticket")
             }
+        every { AuthManager.currentDataScope() } returns null
         every { AuthManager.setRefreshedSocketToken(any()) } returns Unit
 
         val ticketServer = MockWebServer()

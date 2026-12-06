@@ -319,6 +319,7 @@ class CertificateTlsTest {
                 }
             every { AuthManager.setRefreshedSocketToken(any()) } returns Unit
             every { AuthManager.isAutoReconnect() } returns false
+            every { AuthManager.currentDataScope() } returns null
             mockkObject(DashboardSessionTokenRefresher)
             coEvery { DashboardSessionTokenRefresher.refreshAsync() } returns null
             mockkObject(OkHttpProvider)

@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,7 +47,6 @@ internal fun ChatSessionActions(
 ) {
     val actions: SessionsViewModel = viewModel(key = "chatSessionActions", factory = sessionActionsFactory)
     val state by actions.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var target by remember(owner, sessionId, expanded) { mutableStateOf<SessionInfo?>(null) }
     var didLoad by remember(owner, sessionId, expanded) { mutableStateOf(false) }
     var attempt by remember(owner, sessionId, expanded) { mutableIntStateOf(0) }
@@ -68,15 +66,20 @@ internal fun ChatSessionActions(
     }
 
     val feedback = state.historyFeedback
-    LaunchedEffect(owner, feedback) {
-        if (owner == null || feedback == null || AuthManager.currentDataScope() != owner) return@LaunchedEffect
-        val message = context.getString(feedback.messageRes)
+    val message = feedback?.let { stringResource(it.messageRes) }
+    val undoLabel = stringResource(R.string.sessions_undo_action)
+    LaunchedEffect(owner, feedback, message, undoLabel) {
+        if (owner == null || feedback == null || message == null ||
+            AuthManager.currentDataScope() != owner
+        ) {
+            return@LaunchedEffect
+        }
         val result =
             if (feedback.canUndo) {
                 snackbar.showSnackbar(
                     SuccessSnackbarVisuals(
                         message = message,
-                        actionLabel = context.getString(R.string.sessions_undo_action),
+                        actionLabel = undoLabel,
                         withDismissAction = true,
                     ),
                 )

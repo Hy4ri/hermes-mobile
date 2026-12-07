@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">Programėlės piktograma</string>
+    <string name="settings_launcher_icon_description">Peržiūrėkite piktogramą ir pritaikykite ją paleidyklėje. Gali prireikti šiek tiek laiko, kol ji atsinaujins.</string>
+    <string name="settings_launcher_icon_default">Numatytoji</string>
+    <string name="settings_launcher_icon_glacier">Ledynas</string>
+    <string name="settings_launcher_icon_dusk">Sutemos</string>
+    <string name="settings_launcher_icon_ember">Žarija</string>
+    <string name="settings_launcher_icon_active">Dabartinė piktograma</string>
+    <string name="settings_launcher_icon_apply">Pritaikyti piktogramą</string>
+    <string name="settings_launcher_icon_reset">Atkurti numatytąją</string>
+    <string name="settings_launcher_icon_error">Nepavyko pakeisti programėlės piktogramos. Bandykite dar kartą.</string>
+</resources>

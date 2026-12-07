@@ -16,14 +16,19 @@ internal class SessionShortcutPublisher(
     private val context: Context,
 ) {
     private val manager = context.getSystemService(ShortcutManager::class.java)
-    private val activity = ComponentName(context, MainActivity::class.java)
+    private val launcherIcons = LauncherIconStore(context)
 
     fun publish(
         scope: DataScope,
         sessions: List<SessionInfo>,
     ) {
         val service = manager ?: return
-        val capacity = (service.maxShortcutCountPerActivity - service.manifestShortcuts.size).coerceAtLeast(0)
+        val activity =
+            launcherIcons.selection.active?.component(context) ?: ComponentName(context, MainActivity::class.java)
+        // The shortcut service may still be rescanning the package after an icon switch.
+        // Reserve the two static slots even if that asynchronous refresh has not finished.
+        val staticCount = service.manifestShortcuts.size.coerceAtLeast(if (launcherIcons.available) 2 else 0)
+        val capacity = (service.maxShortcutCountPerActivity - staticCount).coerceAtLeast(0)
         val selected = selectShortcutSessions(sessions, capacity)
         val desiredIds = selected.map { sessionShortcutId(scope, it.id) }.toSet()
         retire(knownSessionIds() - desiredIds)

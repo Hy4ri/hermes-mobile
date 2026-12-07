@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">Значок приложения</string>
+    <string name="settings_launcher_icon_description">Посмотрите, как выглядит значок, и примените его. Обновление на экране приложений может занять некоторое время.</string>
+    <string name="settings_launcher_icon_default">По умолчанию</string>
+    <string name="settings_launcher_icon_glacier">Ледник</string>
+    <string name="settings_launcher_icon_dusk">Сумерки</string>
+    <string name="settings_launcher_icon_ember">Уголёк</string>
+    <string name="settings_launcher_icon_active">Текущий значок</string>
+    <string name="settings_launcher_icon_apply">Применить значок</string>
+    <string name="settings_launcher_icon_reset">Восстановить исходный</string>
+    <string name="settings_launcher_icon_error">Не удалось изменить значок приложения. Попробуйте ещё раз.</string>
+</resources>

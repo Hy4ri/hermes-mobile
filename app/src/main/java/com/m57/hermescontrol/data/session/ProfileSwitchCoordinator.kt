@@ -8,6 +8,7 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.profilelock.ProfileLock
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -53,21 +54,32 @@ object ProfileSwitchCoordinator {
     val connectionSwitched: SharedFlow<String> = _connectionSwitched.asSharedFlow()
     private val switchMutex = Mutex()
 
-    suspend fun switchProfile(name: String): NetworkResult<Unit> =
+    suspend fun switchProfile(name: String): NetworkResult<Unit> = switchProfileGuarded(name) { true }
+
+    /** Recheck a launcher target after acquiring the same mutex as all connection/profile switches. */
+    internal suspend fun switchProfileIf(
+        name: String,
+        stillValid: () -> Boolean,
+    ): Boolean = switchProfileGuarded(name, stillValid) is NetworkResult.Success
+
+    private suspend fun switchProfileGuarded(
+        name: String,
+        stillValid: () -> Boolean,
+    ): NetworkResult<Unit> =
         switchMutex.withLock {
+            if (!stillValid()) return@withLock NetworkResult.Failure(NetworkError.Http(409, "Profile scope changed"))
             // #1643: refuse before the REST call so the server's sticky profile never flips.
             if (!ProfileLock.allowsActiveProfile(name)) return@withLock lockedFailure()
-            // #1764: the active profile is local to this device. The server's sticky
-            // profile is shared by every client, so it is never flipped from here.
-            AuthManager.setActiveProfileId(name)
-            _switched.emit(name)
-            // The ticket mint inside connect() does blocking network I/O — it must
-            // run off the main thread or the dial crashes with
-            // NetworkOnMainThreadException and falls back to the 1s reconnect
-            // retry (visible in the 2026-08-06 live logcat).
-            withContext(ioDispatcher) {
-                HermesWsClient.disconnect(clearPendingMessages = true)
-                HermesWsClient.connect()
+            // Once committed, finish the re-dial even if the caller (such as a widget tap) is replaced.
+            withContext(NonCancellable) {
+                // #1764: the active profile is local to this device, not the server's sticky profile.
+                AuthManager.setActiveProfileId(name)
+                _switched.emit(name)
+                // connect() may perform blocking ticket mint I/O.
+                withContext(ioDispatcher) {
+                    HermesWsClient.disconnect(clearPendingMessages = true)
+                    HermesWsClient.connect()
+                }
             }
             NetworkResult.Success(Unit)
         }

@@ -68,17 +68,23 @@ fun ChatLifecycleEffects(
     // Switch to session from notification/history
     val pendingNavigation = NavigationController.pendingChatNavigation
     val pendingNewChatNavigation = NavigationController.pendingNewChatNavigation
+
+    fun canStart(request: PendingNewChatNavigation): Boolean =
+        (request.scope == null || request.scope == AuthManager.currentDataScope()) && request.canStart()
+
     val tileNavigationAllowed =
         TileNavigationGuard(
-            request = pendingNewChatNavigation,
+            request = pendingNewChatNavigation?.takeIf(::canStart),
             hasUnsentWork = hasUnsentWork,
             deferred = deferTileNavigation || connectionStatus != ConnectionStatus.CONNECTED,
             onConfirm = {
                 // Consume and start in the click itself: consent must not be banked while offline,
                 // where the user could add more work before a later reconnect (#1603).
                 NavigationController.consumePendingNewChatNavigation()?.let { request ->
-                    onClearDraft()
-                    viewModel.startNewChat(request.project)
+                    if (canStart(request)) {
+                        onClearDraft()
+                        viewModel.startNewChat(request.project)
+                    }
                 }
             },
             onCancel = { NavigationController.consumePendingNewChatNavigation() },
@@ -95,7 +101,8 @@ fun ChatLifecycleEffects(
         val newChatRequest = NavigationController.consumePendingNewChatNavigation()
         val request = NavigationController.consumePendingChatNavigation()
         if (newChatRequest != null) {
-            if (newChatRequest.fromTile) onClearDraft()
+            if (!canStart(newChatRequest)) return@LaunchedEffect
+            if (newChatRequest.protectsDraft) onClearDraft()
             viewModel.startNewChat(newChatRequest.project)
             return@LaunchedEffect
         }
@@ -242,7 +249,7 @@ internal fun TileNavigationGuard(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ): Boolean {
-    if (request?.fromTile != true) return true
+    if (request?.protectsDraft != true) return true
     if (deferred) return false
     if (hasUnsentWork) {
         ConfirmDialog(

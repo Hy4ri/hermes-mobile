@@ -205,6 +205,22 @@ class ProfileSwitchCoordinatorTest {
         }
 
     @Test
+    fun `guard is evaluated after the preceding profile switch completes`() =
+        runTest {
+            var stillValid = true
+            every { AuthManager.setActiveProfileId("p1") } answers { stillValid = false }
+            val first = launch { ProfileSwitchCoordinator.switchProfile("p1") }
+            val widget =
+                launch {
+                    assertEquals(false, ProfileSwitchCoordinator.switchProfileIf("widget") { stillValid })
+                }
+            first.join()
+            widget.join()
+            verify(exactly = 0) { AuthManager.setActiveProfileId("widget") }
+            verify(exactly = 1) { HermesWsClient.connect() }
+        }
+
+    @Test
     fun `profile lock refuses another profile before any server call`() =
         runTest {
             ProfileLock.setStoreForTest(ProfileLockStore(FakeSharedPreferences()))

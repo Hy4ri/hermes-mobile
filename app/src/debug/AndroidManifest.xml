@@ -3,6 +3,30 @@
     <application>
         <!-- Debug-only launcher prototype. Release registration must use the shared Supporter Pack entitlement. -->
         <receiver
+            android:name=".widget.NewChatWidget"
+            android:exported="false"
+            android:label="@string/widget_new_chat_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/new_chat_widget" />
+        </receiver>
+        <activity
+            android:name=".widget.NewChatWidgetSettingsActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_sessions_choose_profile">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".widget.NewChatWidgetTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+        <receiver
             android:name=".widget.TokenUsageWidget"
             android:exported="false"
             android:label="@string/widget_title_tokens">

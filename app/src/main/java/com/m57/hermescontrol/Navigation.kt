@@ -109,6 +109,7 @@ import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.toolsets.ToolsetDetailScreen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
+import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen as AuthLoginScreenContent
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
@@ -299,6 +300,7 @@ fun MainNavigation(sessionId: String? = null) {
     val backStack = remember(startScreen) { NavBackStack(startScreen) }
     NavigationController.backStack = backStack
     LauncherShortcutNavigationEffect(hasToken)
+    NewChatWidgetNavigation()
     ProfileLockEnforcer(hasToken)
     CronInboxBadgeEffect(hasToken)
 

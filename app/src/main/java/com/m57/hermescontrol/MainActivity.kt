@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +58,9 @@ import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
+import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
+import com.m57.hermescontrol.supporter.SupporterAccess
+import com.m57.hermescontrol.supporter.SupporterPackAccess
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -354,7 +358,12 @@ class MainActivity : ComponentActivity() {
             }
 
             StartupLanState.Ready -> {
-                MainNavigation()
+                val supporterAccess by SupporterPackAccess.state.collectAsStateWithLifecycle()
+                CompositionLocalProvider(
+                    LocalSupporterPackEntitled provides (supporterAccess == SupporterAccess.Granted),
+                ) {
+                    MainNavigation()
+                }
             }
 
             StartupLanState.Checking, StartupLanState.Request -> {

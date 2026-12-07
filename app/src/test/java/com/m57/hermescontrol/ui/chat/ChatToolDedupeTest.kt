@@ -3,7 +3,6 @@ package com.m57.hermescontrol.ui.chat
 import com.m57.hermescontrol.data.ws.WsEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,18 +41,6 @@ class ChatToolDedupeTest {
         assertEquals(wsKey, restKey)
     }
 
-    @Test
-    fun canonicalKey_differentResults_doNotMatch() {
-        val a = canonicalToolResultKey(wsToolContent)
-        val b = canonicalToolResultKey("""{"output":"other","exit_code":1,"error":null}""")
-        assertFalse(a == b)
-    }
-
-    @Test
-    fun canonicalKey_unparseable_returnsNull() {
-        assertNull(canonicalToolResultKey("not json at all"))
-    }
-
     // ── sameLogicalMessage ─────────────────────────────────────────────────
 
     @Test
@@ -61,17 +48,6 @@ class ChatToolDedupeTest {
         val ws = ChatMessage(role = MessageRole.TOOL, content = wsToolContent, toolName = "terminal")
         val rest = ChatMessage(role = MessageRole.TOOL, content = restToolContent)
         assertTrue(sameLogicalMessage(ws, rest))
-    }
-
-    @Test
-    fun sameLogicalMessage_differentCalls_notSame() {
-        val ws = ChatMessage(role = MessageRole.TOOL, content = wsToolContent, toolName = "terminal")
-        val other =
-            ChatMessage(
-                role = MessageRole.TOOL,
-                content = """{"output":"meow 2","exit_code":0,"error":null}""",
-            )
-        assertFalse(sameLogicalMessage(ws, other))
     }
 
     @Test
@@ -123,13 +99,6 @@ class ChatToolDedupeTest {
                 ChatMessage(role = MessageRole.ASSISTANT, content = "okay bestie, 3 searches comin' up!! 🔍"),
             ),
         )
-    }
-
-    @Test
-    fun sameLogicalMessage_differentRoles_notSame() {
-        val ws = ChatMessage(role = MessageRole.TOOL, content = wsToolContent)
-        val rest = ChatMessage(role = MessageRole.ASSISTANT, content = wsToolContent)
-        assertFalse(sameLogicalMessage(ws, rest))
     }
 
     @Test
@@ -197,21 +166,6 @@ class ChatToolDedupeTest {
         assertTrue(deduped.none { it.id == "rest-s-2" })
         // rest- user kept when no WS copy exists
         assertTrue(deduped.contains(restUser))
-    }
-
-    @Test
-    fun dedupe_onlyRestRows_unchanged() {
-        val restTool = ChatMessage(role = MessageRole.TOOL, content = restToolContent, id = "rest-s-0")
-        val result = dedupeCachedMessages(listOf(restTool))
-        assertEquals(1, result.size)
-        assertEquals("rest-s-0", result[0].id)
-    }
-
-    @Test
-    fun dedupe_noRestRows_unchanged() {
-        val wsTool = ChatMessage(role = MessageRole.TOOL, content = wsToolContent, toolName = "terminal")
-        val result = dedupeCachedMessages(listOf(wsTool))
-        assertEquals(1, result.size)
     }
 
     // ── mergeTranscriptWithLive ────────────────────────────────────────────

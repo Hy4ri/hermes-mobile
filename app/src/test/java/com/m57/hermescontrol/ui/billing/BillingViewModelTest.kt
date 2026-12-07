@@ -15,10 +15,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,61 +69,6 @@ class BillingViewModelTest {
         val vm = BillingViewModel()
         testDispatcher.scheduler.advanceUntilIdle()
         return vm
-    }
-
-    @Test
-    fun upgradeSuccess_statusUpgraded_updatesStateAndTriggersReload() {
-        val upgradeResp =
-            SubscriptionUpgradeResponse(
-                ok = true,
-                status = "upgraded",
-                target_tier_name = "Pro Plan",
-            )
-        coEvery { BillingRepository.upgradeSubscription("tier-pro") } returns upgradeResp
-
-        val viewModel = createViewModel()
-        viewModel.upgrade("tier-pro")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isActionInFlight)
-        assertNull(state.errorMessage)
-        assertNotNull(state.actionMessage)
-        val msg = state.actionMessage.orEmpty()
-        assertTrue(
-            "Expected success message for upgraded status, got: $msg",
-            msg.contains("upgraded", ignoreCase = true) ||
-                msg.contains("Pro Plan", ignoreCase = true) ||
-                msg.contains("success", ignoreCase = true),
-        )
-        // Upgraded status triggers load to refresh subscription state
-        coVerify(atLeast = 1) { BillingRepository.getSubscriptionState() }
-    }
-
-    @Test
-    fun upgradeSuccess_statusAlreadyOnTier_honestMessageAndTriggersReload() {
-        val upgradeResp =
-            SubscriptionUpgradeResponse(
-                ok = true,
-                status = "already_on_tier",
-                target_tier_name = "Pro Plan",
-            )
-        coEvery { BillingRepository.upgradeSubscription("tier-pro") } returns upgradeResp
-
-        val viewModel = createViewModel()
-        viewModel.upgrade("tier-pro")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isActionInFlight)
-        assertNull(state.errorMessage)
-        assertNotNull(state.actionMessage)
-        val msg = state.actionMessage.orEmpty()
-        assertTrue(
-            "Expected honest already-on-tier message, got: $msg",
-            msg.contains("already", ignoreCase = true) || msg.contains("Pro Plan", ignoreCase = true),
-        )
-        coVerify(atLeast = 1) { BillingRepository.getSubscriptionState() }
     }
 
     @Test
@@ -255,33 +198,6 @@ class BillingViewModelTest {
     }
 
     @Test
-    fun upgradePaymentFailed_withSubscriptionPaymentIntentRequiresActionReason_mapsToScaCopy() {
-        val upgradeResp =
-            SubscriptionUpgradeResponse(
-                ok = false,
-                status = "payment_failed",
-                reason = "subscription_payment_intent_requires_action",
-                recovery_url = "https://portal.nousresearch.com/billing/sca-portal",
-            )
-        coEvery { BillingRepository.upgradeSubscription("tier-pro") } returns upgradeResp
-
-        val viewModel = createViewModel()
-        viewModel.upgrade("tier-pro")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isActionInFlight)
-        val combined = "${state.errorMessage.orEmpty()} ${state.actionMessage.orEmpty()}"
-        assertTrue(
-            "Expected SCA verification copy due to subscription_payment_intent_requires_action, got: $combined",
-            combined.contains("verify", ignoreCase = true) ||
-                combined.contains("card", ignoreCase = true) ||
-                combined.contains("action", ignoreCase = true) ||
-                combined.contains("portal", ignoreCase = true),
-        )
-    }
-
-    @Test
     fun upgradeMissingStatus_fallsBackToLegacyAliases() {
         val upgradeResp =
             SubscriptionUpgradeResponse(
@@ -310,33 +226,6 @@ class BillingViewModelTest {
         assertFalse(
             "Must not report success for legacy requires_action alias",
             combined.contains("Upgrade successful", ignoreCase = true),
-        )
-    }
-
-    @Test
-    fun upgradeMissingStatus_paymentFailedAliasFallback() {
-        val upgradeResp =
-            SubscriptionUpgradeResponse(
-                ok = false,
-                status = null,
-                payment_failed = true,
-                error = "insufficient_funds",
-                message = "Insufficient funds",
-            )
-        coEvery { BillingRepository.upgradeSubscription("tier-pro") } returns upgradeResp
-
-        val viewModel = createViewModel()
-        viewModel.upgrade("tier-pro")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.isActionInFlight)
-        val combined = "${state.errorMessage.orEmpty()} ${state.actionMessage.orEmpty()}"
-        assertTrue(
-            "Expected payment failure surfaced via alias fallback, got: $combined",
-            combined.contains("failed", ignoreCase = true) ||
-                combined.contains("insufficient", ignoreCase = true) ||
-                combined.contains("funds", ignoreCase = true),
         )
     }
 

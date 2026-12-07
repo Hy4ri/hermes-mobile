@@ -108,16 +108,6 @@ class AuthLoginViewModelTest {
     }
 
     @Test
-    fun `clearConnectionState resets connectionSuccess errorMessage and isLoading`() {
-        viewModel.clearConnectionState()
-
-        val state = viewModel.uiState.value
-        assertFalse(state.connectionSuccess)
-        assertFalse(state.isLoading)
-        assertNull(state.errorMessage)
-    }
-
-    @Test
     fun `LAN probe waits for permission and grant resumes exactly once`() =
         runBlocking {
             viewModel.sdkVersion = 37
@@ -521,78 +511,25 @@ class AuthLoginViewModelTest {
     // ── deriveAuthMode (authoritative /api/status mapping) ──
 
     @Test
-    fun `deriveAuthMode gate down returns TOKEN_ONLY`() {
-        assertEquals(
-            DashboardAuthMode.TOKEN_ONLY,
-            viewModel.deriveAuthMode(authRequired = false, providers = emptyList()),
-        )
-    }
-
-    private val basic = AuthProviderOption("basic", "Username & Password", supportsPassword = true)
-    private val oidc = AuthProviderOption("self-hosted", "Self-Hosted OIDC", supportsPassword = false)
-    private val nous = AuthProviderOption("nous", "Nous Research", supportsPassword = false)
-
-    @Test
-    fun `deriveAuthMode password provider returns BASIC_AUTH`() {
-        assertEquals(
-            DashboardAuthMode.BASIC_AUTH,
-            viewModel.deriveAuthMode(authRequired = true, providers = listOf(basic)),
-        )
-    }
-
-    @Test
-    fun `deriveAuthMode OIDC-only dashboard never shows the password form`() {
-        assertEquals(DashboardAuthMode.BROWSER, viewModel.deriveAuthMode(authRequired = true, providers = listOf(oidc)))
-    }
-
-    @Test
-    fun `deriveAuthMode nous provider uses the browser`() {
-        assertEquals(DashboardAuthMode.BROWSER, viewModel.deriveAuthMode(authRequired = true, providers = listOf(nous)))
-    }
-
-    @Test
-    fun `deriveAuthMode gate up with no advertised provider keeps the legacy password form`() {
-        assertEquals(
-            DashboardAuthMode.BASIC_AUTH,
-            viewModel.deriveAuthMode(authRequired = true, providers = emptyList()),
-        )
-    }
-
-    @Test
-    fun `deriveAuthMode gate up with session-token only returns TOKEN_ONLY`() {
-        assertEquals(
-            DashboardAuthMode.TOKEN_ONLY,
-            viewModel.deriveAuthMode(
-                authRequired = true,
-                providers = emptyList(),
-                sessionTokenSupported = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `deriveAuthMode prefers interactive provider when both interactive and session-token are registered`() {
-        assertEquals(
-            DashboardAuthMode.BASIC_AUTH,
-            viewModel.deriveAuthMode(
-                authRequired = true,
-                providers = listOf(basic),
-                sessionTokenSupported = true,
-            ),
-        )
-        assertEquals(
-            DashboardAuthMode.BROWSER,
-            viewModel.deriveAuthMode(
-                authRequired = true,
-                providers = listOf(oidc),
-                sessionTokenSupported = true,
-            ),
-        )
-    }
-
-    @Test
-    fun `modeForProvider follows supports_password`() {
-        assertEquals(DashboardAuthMode.BASIC_AUTH, viewModel.modeForProvider(basic))
-        assertEquals(DashboardAuthMode.BROWSER, viewModel.modeForProvider(oidc))
+    fun `dashboard auth selects the appropriate UI without offering unsupported password entry`() {
+        val basic = AuthProviderOption("basic", "Username & Password", supportsPassword = true)
+        val oidc = AuthProviderOption("self-hosted", "Self-Hosted OIDC", supportsPassword = false)
+        val nous = AuthProviderOption("nous", "Nous Research", supportsPassword = false)
+        val noProviders = emptyList<AuthProviderOption>()
+        val cases =
+            mapOf(
+                Triple(false, noProviders, false) to DashboardAuthMode.TOKEN_ONLY,
+                Triple(true, listOf(basic), false) to DashboardAuthMode.BASIC_AUTH,
+                Triple(true, listOf(oidc), false) to DashboardAuthMode.BROWSER,
+                Triple(true, listOf(nous), false) to DashboardAuthMode.BROWSER,
+                Triple(true, noProviders, false) to DashboardAuthMode.BASIC_AUTH,
+                Triple(true, noProviders, true) to DashboardAuthMode.TOKEN_ONLY,
+                Triple(true, listOf(basic), true) to DashboardAuthMode.BASIC_AUTH,
+                Triple(true, listOf(oidc), true) to DashboardAuthMode.BROWSER,
+            )
+        for ((inputs, expected) in cases) {
+            val (authRequired, providers, tokenSupported) = inputs
+            assertEquals(inputs.toString(), expected, viewModel.deriveAuthMode(authRequired, providers, tokenSupported))
+        }
     }
 }

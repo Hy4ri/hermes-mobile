@@ -32,7 +32,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -848,11 +847,4 @@ class SystemImportStreamingTest {
 
             assertTrue("Stream must be closed on ViewModelStore.clear() lifecycle cancellation", streamClosed.get())
         }
-
-    @Test
-    fun importArchive_confirmationGatePendingInstrumentationNote() {
-        // Confirmation UI gate (ConfirmDialog before invoking importArchive) is owned
-        // by Compose layout and is PENDING instrumented proof; not claimed to have been run here.
-        assertTrue("Confirmation UI gate verification pending instrumented proof", true)
-    }
 }

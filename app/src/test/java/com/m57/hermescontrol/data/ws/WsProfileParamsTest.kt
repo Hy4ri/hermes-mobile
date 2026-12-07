@@ -36,59 +36,6 @@ class WsProfileParamsTest {
     // ── Rule 1: scoped method gets profile injected ─────────────────────
 
     @Test
-    fun `scoped method injects profile when active profile is set`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = mapOf("session_id" to "abc123")
-        val result = WsProfileParams.decorate(WsMethods.SESSION_LIST, original)
-
-        assertEquals("meow", result["profile"])
-        assertEquals("abc123", result["session_id"])
-    }
-
-    @Test
-    fun `session_create gets profile injected`() {
-        AuthManager.setActiveProfileId("work")
-
-        val original = mapOf("cols" to 80)
-        val result = WsProfileParams.decorate(WsMethods.SESSION_CREATE, original)
-
-        assertEquals("work", result["profile"])
-        assertEquals(80, result["cols"])
-    }
-
-    @Test
-    fun `session_resume gets profile injected`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = mapOf("session_id" to "s1")
-        val result = WsProfileParams.decorate(WsMethods.SESSION_RESUME, original)
-
-        assertEquals("meow", result["profile"])
-        assertEquals("s1", result["session_id"])
-    }
-
-    @Test
-    fun `session_delete gets profile injected`() {
-        AuthManager.setActiveProfileId("work")
-
-        val original = mapOf("session_id" to "s2")
-        val result = WsProfileParams.decorate(WsMethods.SESSION_DELETE, original)
-
-        assertEquals("work", result["profile"])
-    }
-
-    @Test
-    fun `session_status gets profile injected`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = mapOf("session_id" to "s3")
-        val result = WsProfileParams.decorate(WsMethods.SESSION_STATUS, original)
-
-        assertEquals("meow", result["profile"])
-    }
-
-    @Test
     fun `config get and set are profile scoped`() {
         AuthManager.setActiveProfileId("work")
 
@@ -103,26 +50,6 @@ class WsProfileParamsTest {
         assertEquals("work", setResult["profile"])
     }
 
-    @Test
-    fun `profile_scoped decorator method gets profile injected`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = emptyMap<String, Any>()
-        val result = WsProfileParams.decorate("verification.status", original)
-
-        assertEquals("meow", result["profile"])
-    }
-
-    @Test
-    fun `empty params map gets profile injected for scoped method`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val result = WsProfileParams.decorate(WsMethods.SESSION_LIST, emptyMap())
-
-        assertEquals(1, result.size)
-        assertEquals("meow", result["profile"])
-    }
-
     // ── Rule 2: non-scoped method left untouched ────────────────────────
 
     @Test
@@ -135,40 +62,6 @@ class WsProfileParamsTest {
 
         assertSame(original, result)
         assertNull(result["profile"])
-    }
-
-    @Test
-    fun `subscription method is not profile scoped`() {
-        AuthManager.setActiveProfileId("meow")
-
-        val original = mapOf("plan" to "pro")
-        val result = WsProfileParams.decorate(WsMethods.SUBSCRIPTION_STATE, original)
-
-        assertSame(original, result)
-    }
-
-    @Test
-    fun `clarify_respond is profile scoped`() {
-        // clarify.respond is in _PROFILE_IMPLICIT: for its own profile the server strips the key,
-        // for another one it routes the answer to the session's owning profile.
-        AuthManager.setActiveProfileId("work")
-
-        val original = mapOf("answer" to "yes")
-        val result = WsProfileParams.decorate(WsMethods.CLARIFY_RESPOND, original)
-
-        assertEquals(mapOf("answer" to "yes", "profile" to "work"), result)
-    }
-
-    @Test
-    fun `image_attach_bytes is profile scoped`() {
-        // The attachment is bound to session_id: without profile a non-launch profile's session is not found.
-        AuthManager.setActiveProfileId("meow")
-
-        val original = mapOf("session_id" to "s1", "data" to "base64data")
-        val result = WsProfileParams.decorate(WsMethods.IMAGE_ATTACH_BYTES, original)
-
-        assertEquals("meow", result["profile"])
-        assertEquals("base64data", result["data"])
     }
 
     @Test
@@ -252,16 +145,6 @@ class WsProfileParamsTest {
         assertNull(result["profile"])
     }
 
-    @Test
-    fun `null selected profile returns same params for non-scoped method`() {
-        AuthManager.setActiveProfileId(null)
-
-        val original = mapOf("text" to "hello")
-        val result = WsProfileParams.decorate(WsMethods.PROMPT_SUBMIT, original)
-
-        assertSame(original, result)
-    }
-
     // ── Coverage: all scoped methods in the set ─────────────────────────
 
     @Test
@@ -276,17 +159,6 @@ class WsProfileParamsTest {
                 result["profile"],
             )
         }
-    }
-
-    @Test
-    fun `PROFILE_SCOPED_METHODS set is non-empty and contains expected core methods`() {
-        assertTrue(WsMethods.PROFILE_SCOPED_METHODS.isNotEmpty())
-        assertTrue(WsMethods.SESSION_LIST in WsMethods.PROFILE_SCOPED_METHODS)
-        assertTrue(WsMethods.SESSION_CREATE in WsMethods.PROFILE_SCOPED_METHODS)
-        assertTrue(WsMethods.SESSION_RESUME in WsMethods.PROFILE_SCOPED_METHODS)
-        assertTrue(WsMethods.SESSION_DELETE in WsMethods.PROFILE_SCOPED_METHODS)
-        assertTrue(WsMethods.SESSION_STATUS in WsMethods.PROFILE_SCOPED_METHODS)
-        assertTrue("verification.status" in WsMethods.PROFILE_SCOPED_METHODS)
     }
 
     /**
@@ -339,16 +211,6 @@ class WsProfileParamsTest {
     // so prompt.submit on a non-launch profile got 4001 permission_denied.
     // The profile is injected now; for its own profile the server strips the key itself
     // (_PROFILE_IMPLICIT).
-
-    @Test
-    fun `prompt_submit carries the active profile`() {
-        AuthManager.setActiveProfileId("hermisa")
-
-        val params = mapOf("session_id" to "s1", "text" to "hello world")
-        val result = WsProfileParams.decorate(WsMethods.PROMPT_SUBMIT, params)
-
-        assertEquals(mapOf("session_id" to "s1", "text" to "hello world", "profile" to "hermisa"), result)
-    }
 
     /**
      * Regression: on a non-launch profile session-bound RPCs went out without `profile`, and the

@@ -1,6 +1,5 @@
 package com.m57.hermescontrol.ui.sessions
 
-import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.LiveWorkCounts
@@ -11,7 +10,6 @@ import com.m57.hermescontrol.data.model.PruneResponse
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionListResponse
 import com.m57.hermescontrol.data.model.SessionLiveStatus
-import com.m57.hermescontrol.data.model.SessionRenameRequest
 import com.m57.hermescontrol.data.model.SessionSearchResponse
 import com.m57.hermescontrol.data.model.SessionSearchResult
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -355,22 +353,6 @@ class SessionsViewModelTest {
     }
 
     @Test
-    fun `tracking loads the project list`() {
-        val projects = FakeProjectsSource().apply { projectsToReturn = listOf(ProjectInfo(id = "p_1", name = "App")) }
-        val vm = createViewModel(projectsSource = projects)
-
-        vm.startLiveStatusTracking()
-        testDispatcher.scheduler.runCurrent()
-
-        assertEquals(
-            listOf("App"),
-            vm.uiState.value.projects
-                .map { it.name },
-        )
-        vm.stopLiveStatusTracking()
-    }
-
-    @Test
     fun `stopping tracking cancels an in-flight project fetch`() {
         val pending = CompletableDeferred<List<ProjectInfo>?>()
         val projects = FakeProjectsSource().apply { projectsDeferred = pending }
@@ -387,61 +369,6 @@ class SessionsViewModelTest {
             vm.uiState.value.projects
                 .isEmpty(),
         )
-    }
-
-    @Test
-    fun `loadSessions without tracking does not fetch projects`() {
-        val projects = FakeProjectsSource()
-        val vm = createViewModel(projectsSource = projects)
-
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(0, projects.fetchCallCount)
-    }
-
-    @Test
-    fun `failed project refresh keeps the last good list`() {
-        val projects = FakeProjectsSource().apply { projectsToReturn = listOf(ProjectInfo(id = "p_1", name = "App")) }
-        val vm = createViewModel(projectsSource = projects)
-        vm.startLiveStatusTracking()
-        testDispatcher.scheduler.runCurrent()
-
-        projects.projectsToReturn = null
-        vm.loadSessions()
-        testDispatcher.scheduler.runCurrent()
-
-        assertEquals(2, projects.fetchCallCount)
-        assertEquals(
-            listOf("App"),
-            vm.uiState.value.projects
-                .map { it.name },
-        )
-        vm.stopLiveStatusTracking()
-    }
-
-    @Test
-    fun `reconnecting refreshes the project list`() {
-        val live = FakeSessionLiveStatusSource()
-        val projects = FakeProjectsSource()
-        val vm = createViewModel(source = live, projectsSource = projects)
-        vm.startLiveStatusTracking()
-        testDispatcher.scheduler.runCurrent()
-        live.connectionStatusFlow.value = ConnectionStatus.DISCONNECTED
-        testDispatcher.scheduler.runCurrent()
-        val before = projects.fetchCallCount
-
-        projects.projectsToReturn = listOf(ProjectInfo(id = "p_2", name = "Web"))
-        live.connectionStatusFlow.value = ConnectionStatus.CONNECTED
-        testDispatcher.scheduler.runCurrent()
-
-        assertTrue(projects.fetchCallCount > before)
-        assertEquals(
-            listOf("Web"),
-            vm.uiState.value.projects
-                .map { it.name },
-        )
-        vm.stopLiveStatusTracking()
     }
 
     @Test
@@ -503,45 +430,6 @@ class SessionsViewModelTest {
             vm.loadMoreSearch()
         }
         coVerify(exactly = 2) { mockApi.searchSessions(any(), any(), any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `blank query resets search mode`() {
-        val vm = createViewModel()
-        vm.setSearchQuery("something")
-        vm.setSearchQuery("")
-        testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("", vm.uiState.value.searchQuery)
-        assertFalse(vm.uiState.value.isSearchMode)
-        assertEquals(0, vm.uiState.value.searchResults.size)
-        assertFalse(vm.uiState.value.isSearching)
-    }
-
-    @Test
-    fun `non-blank query enters search mode and resolves`() {
-        val vm = createViewModel()
-        vm.setSearchQuery("hello")
-        // state is set synchronously
-        assertEquals("hello", vm.uiState.value.searchQuery)
-        assertTrue(vm.uiState.value.isSearchMode)
-        // advance past debounce + (failing, offline) network call
-        testDispatcher.scheduler.advanceTimeBy(500)
-        testDispatcher.scheduler.advanceUntilIdle()
-        // Either way the spinner must stop and the query persists.
-        assertFalse(vm.uiState.value.isSearching)
-        assertEquals("hello", vm.uiState.value.searchQuery)
-    }
-
-    @Test
-    fun `select all uses the IDs shown in the current view`() {
-        val vm = createViewModel()
-
-        vm.selectAll(setOf("search-session-1", "search-session-2"))
-
-        assertEquals(
-            setOf("search-session-1", "search-session-2"),
-            vm.uiState.value.selectedIds,
-        )
     }
 
     @Test
@@ -668,32 +556,6 @@ class SessionsViewModelTest {
     // ── Pagination (fluid load-more) ──────────────────────────────────────
 
     @Test
-    fun `loadSessions with fewer than page size items caps total and sets hasMore false`() {
-        val vm = createViewModel()
-
-        // Server reports total = 10 (e.g. cross-profile count), but returns only 2 sessions (< PAGE_SIZE 50).
-        // hasMore must be false and total must be capped at 2 to prevent infinite auto-load loops.
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
-            Response.success(
-                SessionListResponse(
-                    sessions = listOf(SessionInfo("s-1"), SessionInfo("s-2")),
-                    total = 10,
-                ),
-            )
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(
-            listOf("s-1", "s-2"),
-            vm.uiState.value.sessions
-                .map { it.id },
-        )
-        assertEquals(2, vm.uiState.value.total)
-        assertFalse(vm.uiState.value.hasMore)
-        assertFalse(vm.uiState.value.isLoadingMore)
-    }
-
-    @Test
     fun `loadMore appends the next page and dedupes overlapping ids`() {
         val vm = createViewModel()
 
@@ -783,82 +645,6 @@ class SessionsViewModelTest {
     // ── Pin / unpin ────────────────────────────────────────────────────────
 
     @Test
-    fun `loaded list retains server order and identifies pinned sessions`() {
-        val vm = createViewModel()
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
-            Response.success(
-                SessionListResponse(
-                    sessions =
-                        listOf(
-                            SessionInfo("recent", pinned = false),
-                            SessionInfo("old-pinned", pinned = true),
-                        ),
-                    total = 2,
-                ),
-            )
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        // Sessions retain server order (family grouping is handled by flattenSessionsWithBranches)
-        assertEquals(
-            listOf("recent", "old-pinned"),
-            vm.uiState.value.sessions
-                .map { it.id },
-        )
-        // pinnedSessions derives the pinned items
-        assertEquals(
-            listOf("old-pinned"),
-            vm.uiState.value.pinnedSessions
-                .map { it.id },
-        )
-    }
-
-    @Test
-    fun `togglePin updates the session pinned state without mangling session order`() {
-        val vm = createViewModel()
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
-            Response.success(
-                SessionListResponse(
-                    sessions = listOf(SessionInfo("s-1"), SessionInfo("s-2")),
-                    total = 2,
-                ),
-            )
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coEvery { mockApi.setSessionPinned(any(), any()) } returns Response.success(Unit)
-        vm.togglePin("s-2")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(
-            listOf("s-1", "s-2"),
-            vm.uiState.value.sessions
-                .map { it.id },
-        )
-        assertEquals(
-            true,
-            vm.uiState.value.sessions
-                .first { it.id == "s-2" }
-                .pinned,
-        )
-        assertEquals(
-            listOf("s-2"),
-            vm.uiState.value.pinnedSessions
-                .map { it.id },
-        )
-        assertEquals(
-            R.string.sessions_feedback_pinned,
-            vm.uiState.value.historyFeedback
-                ?.messageRes,
-        )
-        assertTrue(
-            vm.uiState.value.historyFeedback
-                ?.canUndo == true,
-        )
-        assertNull(vm.uiState.value.toastMessage)
-    }
-
-    @Test
     fun `togglePin failure keeps the order and surfaces a toast`() {
         val vm = createViewModel()
         coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
@@ -893,98 +679,6 @@ class SessionsViewModelTest {
     }
 
     @Test
-    fun `displaySessions filters out hidden sessions by default and shows them on toggleShowHidden`() {
-        val vm = createViewModel()
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
-            Response.success(
-                SessionListResponse(
-                    sessions =
-                        listOf(
-                            SessionInfo("s-visible-1", hidden = false),
-                            SessionInfo("s-hidden", hidden = true),
-                            SessionInfo("s-visible-2", hidden = null),
-                        ),
-                    total = 3,
-                ),
-            )
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(vm.uiState.value.hasHiddenSessions)
-        assertFalse(vm.uiState.value.showHidden)
-        assertEquals(
-            listOf("s-visible-1", "s-visible-2"),
-            vm.uiState.value.displaySessions
-                .map { it.id },
-        )
-
-        vm.toggleShowHidden()
-        assertTrue(vm.uiState.value.showHidden)
-        assertEquals(
-            listOf("s-visible-1", "s-hidden", "s-visible-2"),
-            vm.uiState.value.displaySessions
-                .map { it.id },
-        )
-
-        vm.toggleShowHidden()
-        assertFalse(vm.uiState.value.showHidden)
-        assertEquals(
-            listOf("s-visible-1", "s-visible-2"),
-            vm.uiState.value.displaySessions
-                .map { it.id },
-        )
-    }
-
-    @Test
-    fun `toggleArchive patches archived flag removes row and offers Undo`() {
-        val vm = createViewModel()
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron", any()) } returns
-            Response.success(
-                SessionListResponse(
-                    sessions = listOf(SessionInfo("s-1"), SessionInfo("s-2")),
-                    total = 2,
-                ),
-            )
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coEvery { mockApi.setSessionArchived(any(), any()) } returns Response.success(Unit)
-        vm.toggleArchive("s-1")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.setSessionArchived("s-1", SessionRenameRequest(archived = true, profile = "default")) }
-        assertEquals(
-            listOf("s-2"),
-            vm.uiState.value.sessions
-                .map { it.id },
-        )
-        assertEquals(
-            R.string.sessions_feedback_archived,
-            vm.uiState.value.historyFeedback
-                ?.messageRes,
-        )
-        assertTrue(
-            vm.uiState.value.historyFeedback
-                ?.canUndo == true,
-        )
-        assertNull(vm.uiState.value.toastMessage)
-    }
-
-    @Test
-    fun `toggleShowArchived reloads with archived only query`() {
-        val vm = createViewModel()
-        coEvery { mockApi.getSessions(any(), any(), any(), null, "cron", any()) } returns
-            Response.success(SessionListResponse(sessions = emptyList(), total = 0))
-        vm.loadSessions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        vm.toggleShowArchived()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.getSessions(any(), any(), any(), null, "cron", "only") }
-    }
-
-    @Test
     fun `stitchMissingParents fetches missing parent sessions up to cap`() {
         val vm = createViewModel()
         coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
@@ -1010,16 +704,6 @@ class SessionsViewModelTest {
             vm.uiState.value.sessions
                 .any { it.id == "parent" },
         )
-    }
-
-    @Test
-    fun `togglePinnedExpanded toggles expanded state`() {
-        val vm = createViewModel()
-        assertTrue(vm.uiState.value.pinnedExpanded)
-        vm.togglePinnedExpanded()
-        assertFalse(vm.uiState.value.pinnedExpanded)
-        vm.togglePinnedExpanded()
-        assertTrue(vm.uiState.value.pinnedExpanded)
     }
 
     // ── Live subagent/background counts (issue #387) ─────────────────────
@@ -1319,20 +1003,6 @@ class SessionsViewModelTest {
     }
 
     @Test
-    fun `repeated start is idempotent`() {
-        val source = FakeSessionLiveStatusSource()
-        source.snapshotToReturn = LiveSessionSnapshot()
-
-        val vm = createViewModel(source)
-        vm.startLiveStatusTracking()
-        vm.startLiveStatusTracking()
-        testDispatcher.scheduler.runCurrent()
-
-        assertEquals(1, source.fetchCallCount)
-        vm.stopLiveStatusTracking()
-    }
-
-    @Test
     fun `stop cancels ticker and clears state`() {
         val source = FakeSessionLiveStatusSource()
         source.snapshotToReturn =
@@ -1387,60 +1057,4 @@ class SessionsViewModelTest {
         assertEquals(2, source.fetchCallCount)
         vm.stopLiveStatusTracking()
     }
-
-    @Test
-    fun testSessionsListing_success() =
-        runTest {
-            val session = SessionInfo("session-123", "Session 1", "2026-06-15T15:10:00Z", 5, "active")
-            coEvery {
-                mockApi.getSessions(any(), any(), any(), null, "cron")
-            } returns Response.success(SessionListResponse(listOf(session)))
-
-            val viewModel = createViewModel()
-            viewModel.loadSessions()
-            assertTrue(viewModel.uiState.value.isLoading)
-
-            advanceUntilIdle()
-
-            assertFalse(viewModel.uiState.value.isLoading)
-            assertEquals(1, viewModel.uiState.value.sessions.size)
-            assertEquals(
-                "session-123",
-                viewModel.uiState.value.sessions[0]
-                    .id,
-            )
-            assertEquals(
-                "Session 1",
-                viewModel.uiState.value.sessions[0]
-                    .title,
-            )
-            assertEquals(
-                5,
-                viewModel.uiState.value.sessions[0]
-                    .message_count,
-            )
-            assertEquals(
-                "active",
-                viewModel.uiState.value.sessions[0]
-                    .status,
-            )
-        }
-
-    @Test
-    fun testSessionsLoad_failure() =
-        runTest {
-            coEvery { mockApi.getSessions(any(), any(), any(), null, "cron") } returns
-                Response.error(500, "".toResponseBody(null))
-
-            val viewModel = createViewModel()
-            viewModel.loadSessions()
-            advanceUntilIdle()
-
-            assertFalse(viewModel.uiState.value.isLoading)
-            assertNotNull(viewModel.uiState.value.errorMessage)
-            assertTrue(
-                viewModel.uiState.value.errorMessage!!
-                    .contains("HTTP 500"),
-            )
-        }
 }

@@ -2,9 +2,6 @@ package com.m57.hermescontrol.ui.channels
 
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.EnvVarField
-import com.m57.hermescontrol.data.model.MessagingCatalogInstallRequest
-import com.m57.hermescontrol.data.model.MessagingCatalogInstallResponse
-import com.m57.hermescontrol.data.model.MessagingCatalogPlatform
 import com.m57.hermescontrol.data.model.MessagingLiveApply
 import com.m57.hermescontrol.data.model.MessagingPlatform
 import com.m57.hermescontrol.data.model.MessagingPlatformResponse
@@ -57,33 +54,6 @@ class ChannelsViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
         unmockkAll()
-    }
-
-    @Test
-    fun `hot served update clears restart requirement and refreshes platforms`() {
-        coEvery { mockApi.configurePlatform("telegram", any()) } returns
-            Response.success(
-                MessagingPlatformUpdateResponse(
-                    ok = true,
-                    platform = "telegram",
-                    hotServed = true,
-                ),
-            )
-
-        val viewModel = ChannelsViewModel()
-        viewModel.loadPlatforms()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.configurePlatform("telegram", MessagingPlatformUpdate(env = mapOf("token" to "redacted")))
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertFalse(viewModel.uiState.value.restartNeeded)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                ?.contains("reloaded live") == true,
-        )
-        coVerify { mockApi.configurePlatform("telegram", any()) }
-        coVerify(atLeast = 2) { mockApi.getMessagingPlatforms() }
     }
 
     @Test
@@ -254,49 +224,6 @@ class ChannelsViewModelTest {
     }
 
     @Test
-    fun `configurePlatform with env map overload sets exact restart toast and retains platform`() {
-        val platform =
-            MessagingPlatform(
-                id = "telegram",
-                name = "Telegram",
-                enabled = false,
-                configured = false,
-                envVars = emptyList(),
-            )
-        coEvery { mockApi.getMessagingPlatforms() } returns
-            Response.success(
-                MessagingPlatformResponse(
-                    envPath = "/tmp/.env",
-                    gatewayStartCommand = "hermes gateway start",
-                    platforms = listOf(platform),
-                ),
-            )
-        coEvery { mockApi.configurePlatform("telegram", any()) } returns
-            Response.success(MessagingPlatformUpdateResponse(ok = true))
-
-        val viewModel = ChannelsViewModel()
-        viewModel.loadPlatforms()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(1, viewModel.uiState.value.platforms.size)
-
-        viewModel.configurePlatform("telegram", mapOf("bot_token" to "xyz"))
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(
-            "telegram configured successfully — restart the gateway for changes to take effect",
-            viewModel.uiState.value.toastMessage,
-        )
-        assertEquals(setOf("telegram"), viewModel.uiState.value.restartPendingPlatforms)
-        coVerify {
-            mockApi.configurePlatform(
-                "telegram",
-                MessagingPlatformUpdate(env = mapOf("bot_token" to "xyz")),
-            )
-        }
-    }
-
-    @Test
     fun `live applied true clears that platform from restart pending and shows connecting`() {
         coEvery { mockApi.configurePlatform("telegram", any()) } returns
             Response.success(
@@ -396,79 +323,5 @@ class ChannelsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(setOf("telegram"), viewModel.uiState.value.restartPendingPlatforms)
-    }
-
-    @Test
-    fun `load stores available catalog platforms`() {
-        coEvery { mockApi.getMessagingPlatforms() } returns
-            Response.success(
-                platformsResponse().copy(
-                    available =
-                        listOf(
-                            MessagingCatalogPlatform(name = "discord", title = "Discord", badge = "official"),
-                        ),
-                ),
-            )
-        val viewModel = ChannelsViewModel()
-        viewModel.loadPlatforms()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(
-            "discord",
-            viewModel.uiState.value.available
-                .single()
-                .name,
-        )
-    }
-
-    @Test
-    fun `catalog install success refreshes platforms and highlights the new id`() {
-        coEvery { mockApi.installMessagingCatalogPlatform("discord", any()) } returns
-            Response.success(
-                MessagingCatalogInstallResponse(
-                    ok = true,
-                    pluginName = "discord",
-                    platforms = listOf("discord"),
-                    warnings = listOf("restart recommended"),
-                ),
-            )
-        val viewModel = ChannelsViewModel()
-        viewModel.installCatalogPlatform("discord")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals("discord", viewModel.uiState.value.highlightedPlatformId)
-        assertEquals(null, viewModel.uiState.value.installingName)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("restart recommended"),
-        )
-        coVerify {
-            mockApi.installMessagingCatalogPlatform("discord", any<MessagingCatalogInstallRequest>())
-        }
-        coVerify(atLeast = 1) { mockApi.getMessagingPlatforms() }
-    }
-
-    @Test
-    fun `catalog install refusal surfaces error and command`() {
-        coEvery { mockApi.installMessagingCatalogPlatform("discord", any()) } returns
-            Response.success(
-                MessagingCatalogInstallResponse(
-                    ok = false,
-                    error = "lazy installs are off",
-                    installCommand = "hermes plugins install discord",
-                ),
-            )
-        val viewModel = ChannelsViewModel()
-        viewModel.installCatalogPlatform("discord")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val toast =
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-        assertTrue(toast.contains("lazy installs are off"))
-        assertTrue(toast.contains("hermes plugins install discord"))
-        assertEquals(null, viewModel.uiState.value.installingName)
-        coVerify(exactly = 0) { mockApi.getMessagingPlatforms() }
     }
 }

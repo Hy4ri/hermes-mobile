@@ -154,61 +154,9 @@ class NotificationReplyReceiverTest {
     }
 
     @Test
-    fun `valid reply sends message via WebSocket`() {
-        givenValidReply("session-abc", "Hello")
-
-        receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500) // Need to wait for coroutine
-
-        coVerify {
-            HermesWsClient.callOnSocket(
-                RpcMethods.PROMPT_SUBMIT,
-                match { it.sessionId == "runtime-session-abc" && it.text == "Hello" },
-                owner,
-                7,
-                any(),
-            )
-        }
-    }
-
-    @Test
-    fun `valid reply persists message to Room`() {
+    fun `valid reply submits on the owned socket then saves confirms and finishes`() {
         val entitySlot = slot<ChatMessageEntity>()
-        coEvery { mockDao.upsert(capture(entitySlot)) } answers {
-            upsertCallCount++
-        }
-
-        givenValidReply("session-abc", "Hello")
-        receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500)
-
-        assertEquals("upsert should have been called", 1, upsertCallCount)
-        assertEquals("session-abc", entitySlot.captured.sessionId)
-        assertEquals("Hello", entitySlot.captured.content)
-        assertEquals("USER", entitySlot.captured.role)
-        assertNotNull("entity must have a UUID id", entitySlot.captured.id)
-        assertTrue("id should be a non-empty UUID", entitySlot.captured.id.isNotBlank())
-        assertTrue("timestamp should be positive", entitySlot.captured.timestamp > 0)
-    }
-
-    @Test
-    fun `valid reply posts replied notification`() {
-        givenValidReply("session-abc", "Hello")
-
-        receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500) // Need to wait for coroutine
-
-        verify {
-            mockNotificationManager.notify(
-                tag,
-                ChatNotificationService.PENDING_NOTIFICATION_ID,
-                any(),
-            )
-        }
-    }
-
-    @Test
-    fun `valid reply clears active reply notification target`() {
+        coEvery { mockDao.upsert(capture(entitySlot)) } answers { upsertCallCount++ }
         ReplyNotificationTracker.onReplyNotificationPosted(
             scopeId = scope,
             sessionId = "session-abc",
@@ -217,85 +165,63 @@ class NotificationReplyReceiverTest {
             generation = 1L,
         )
         assertNotNull(ReplyNotificationTracker.getActiveTarget())
-
         givenValidReply("session-abc", "Hello")
-        receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500)
 
+        receiver.onReceive(mockContext, mockIntent)
+        verify(timeout = 3_000, exactly = 1) { mockPendingResult.finish() }
+
+        coVerify(exactly = 1) {
+            HermesWsClient.callOnSocket(
+                RpcMethods.PROMPT_SUBMIT,
+                match { it.sessionId == "runtime-session-abc" && it.text == "Hello" },
+                owner,
+                7,
+                any(),
+            )
+        }
+        assertEquals(1, upsertCallCount)
+        assertEquals("session-abc", entitySlot.captured.sessionId)
+        assertEquals("Hello", entitySlot.captured.content)
+        assertEquals("USER", entitySlot.captured.role)
+        assertTrue("id should be non-empty", entitySlot.captured.id.isNotBlank())
+        assertTrue("timestamp should be positive", entitySlot.captured.timestamp > 0)
+        verify(
+            exactly = 1,
+        ) { mockNotificationManager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, any()) }
         assertNull(ReplyNotificationTracker.getActiveTarget())
     }
 
     @Test
-    fun `valid reply finishes pending result after Room save`() {
+    fun `missing null or blank reply input does not claim an action or submit`() {
+        for ((hasBundle, text) in listOf(false to null, true to null, true to "   ")) {
+            givenValidReply("session-abc", text)
+            if (!hasBundle) every { RemoteInput.getResultsFromIntent(mockIntent) } returns null
+            val address = mockIntent.dataString
+
+            receiver.onReceive(mockContext, mockIntent)
+
+            assertNotNull(
+                "Ignored input must not consume its action ($hasBundle, $text)",
+                ReplyNotificationActions.process.claim(address, owner),
+            )
+            verifyNoReply()
+        }
+    }
+
+    @Test
+    fun `text without a registered action does not submit`() {
         givenValidReply("session-abc", "Hello")
+        every { mockIntent.dataString } returns null
 
         receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500)
 
-        verify { mockPendingResult.finish() }
+        verifyNoReply()
     }
 
-    // ── Boundary / invalid input ──────────────────────────────────────────
-
-    @Test
-    fun `reply with empty text does nothing`() {
-        givenValidReply("session-abc", "   ")
-
-        receiver.onReceive(mockContext, mockIntent)
-
+    private fun verifyNoReply() {
         coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for empty reply", upsertCallCount > 0)
-    }
-
-    @Test
-    fun `reply with null text does nothing`() {
-        givenEmptyRemoteInput("session-abc")
-
-        receiver.onReceive(mockContext, mockIntent)
-
-        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for null reply", upsertCallCount > 0)
-    }
-
-    @Test
-    fun `reply with null sessionId does nothing`() {
-        givenValidReply(null, "Hello")
-
-        receiver.onReceive(mockContext, mockIntent)
-
-        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for null sessionId", upsertCallCount > 0)
-    }
-
-    @Test
-    fun `reply with empty sessionId does nothing`() {
-        givenValidReply("", "Hello")
-
-        receiver.onReceive(mockContext, mockIntent)
-
-        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for empty sessionId", upsertCallCount > 0)
-    }
-
-    @Test
-    fun `reply with blank sessionId does nothing`() {
-        givenValidReply("   ", "Hello")
-
-        receiver.onReceive(mockContext, mockIntent)
-
-        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for blank sessionId", upsertCallCount > 0)
-    }
-
-    @Test
-    fun `null remote input does nothing`() {
-        every { RemoteInput.getResultsFromIntent(mockIntent) } returns null
-        every { mockIntent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID) } returns "session-abc"
-
-        receiver.onReceive(mockContext, mockIntent)
-
-        coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        assertFalse("upsert should NOT be called for null remote input", upsertCallCount > 0)
+        verify(exactly = 0) { mockPendingResult.finish() }
+        assertEquals(0, upsertCallCount)
     }
 
     @Test
@@ -472,33 +398,13 @@ class NotificationReplyReceiverTest {
     }
 
     private fun givenValidReply(
-        sessionId: String?,
-        replyText: String,
+        sessionId: String,
+        replyText: String?,
     ) {
-        val mockRemoteInputResult = mockk<android.os.Bundle>(relaxed = true)
-        every {
-            mockRemoteInputResult.getCharSequence(NotificationReplyReceiver.KEY_TEXT_REPLY)
-        } returns replyText
-        every { RemoteInput.getResultsFromIntent(mockIntent) } returns mockRemoteInputResult
-        val address =
-            sessionId
-                ?.takeIf(
-                    String::isNotBlank,
-                )?.let { ReplyNotificationActions.process.replace(owner, it, true) }
-        every { mockIntent.dataString } returns address
-    }
-
-    private fun givenEmptyRemoteInput(sessionId: String?) {
-        val mockRemoteInputResult = mockk<android.os.Bundle>(relaxed = true)
-        every {
-            mockRemoteInputResult.getCharSequence(NotificationReplyReceiver.KEY_TEXT_REPLY)
-        } returns null
-        every { RemoteInput.getResultsFromIntent(mockIntent) } returns mockRemoteInputResult
-        val address =
-            sessionId
-                ?.takeIf(
-                    String::isNotBlank,
-                )?.let { ReplyNotificationActions.process.replace(owner, it, true) }
+        val input = mockk<android.os.Bundle>(relaxed = true)
+        every { input.getCharSequence(NotificationReplyReceiver.KEY_TEXT_REPLY) } returns replyText
+        every { RemoteInput.getResultsFromIntent(mockIntent) } returns input
+        val address = ReplyNotificationActions.process.replace(owner, sessionId, true)
         every { mockIntent.dataString } returns address
     }
 }

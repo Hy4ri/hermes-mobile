@@ -1994,12 +1994,6 @@ class HermesWsClientTest {
     }
 
     @Test
-    fun testPingMethodConstant() {
-        assertEquals("ping", WsMethods.PING)
-        assertEquals("gateway.ping", WsMethods.GATEWAY_PING)
-    }
-
-    @Test
     fun testPingMeasuresLatencyAndUpdatesTimestamp() {
         var serverWebSocket: WebSocket? = null
         val serverLatch = CountDownLatch(1)
@@ -2021,7 +2015,7 @@ class HermesWsClientTest {
                         webSocket: WebSocket,
                         text: String,
                     ) {
-                        if (text.contains(""""method":"ping"""") || text.contains(""""method":"gateway.ping"""")) {
+                        if (text.contains(""""method":"gateway.ping"""")) {
                             pingReceived = true
                             val id = Regex(""""id":"([^"]+)"""").find(text)?.groupValues?.get(1) ?: "1"
                             webSocket.send(

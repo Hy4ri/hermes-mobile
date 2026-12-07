@@ -44,30 +44,28 @@ import org.junit.Test
 
 class KanbanBackgroundAlertMonitorTest {
     @Test
-    fun `completion maps to completed`() {
-        assertEquals(KanbanAlertKind.COMPLETED, kanbanEventAlertKind("completed"))
-    }
-
-    @Test
-    fun `human-action events map to needs attention`() {
-        listOf("blocked", "needs_input", "review_requested", "failed").forEach {
-            assertEquals(KanbanAlertKind.NEEDS_ATTENTION, kanbanEventAlertKind(it))
+    fun `only completion and attention events can notify and mute suppresses both`() {
+        val cases =
+            mapOf(
+                "completed" to KanbanAlertKind.COMPLETED,
+                "blocked" to KanbanAlertKind.NEEDS_ATTENTION,
+                "needs_input" to KanbanAlertKind.NEEDS_ATTENTION,
+                "review_requested" to KanbanAlertKind.NEEDS_ATTENTION,
+                "failed" to KanbanAlertKind.NEEDS_ATTENTION,
+                "created" to null,
+                "claimed" to null,
+                "spawned" to null,
+                "heartbeat" to null,
+                "commented" to null,
+                "unblocked" to null,
+                "promoted" to null,
+                "archived" to null,
+            )
+        for ((kind, expected) in cases) {
+            assertEquals(kind, expected, kanbanEventAlertKind(kind))
+            assertEquals(kind, expected != null, shouldNotifyKanbanEvent(true, kind))
+            assertFalse(kind, shouldNotifyKanbanEvent(false, kind))
         }
-    }
-
-    @Test
-    fun `ordinary lifecycle events never notify`() {
-        listOf("created", "claimed", "spawned", "heartbeat", "commented", "unblocked", "promoted", "archived")
-            .forEach { assertNull(kanbanEventAlertKind(it)) }
-    }
-
-    @Test
-    fun `kanban notifications setting gates only terminal and attention events`() {
-        assertTrue(shouldNotifyKanbanEvent(true, "completed"))
-        assertTrue(shouldNotifyKanbanEvent(true, "blocked"))
-        assertFalse(shouldNotifyKanbanEvent(false, "completed"))
-        assertFalse(shouldNotifyKanbanEvent(false, "failed"))
-        assertFalse(shouldNotifyKanbanEvent(true, "heartbeat"))
     }
 
     @Test

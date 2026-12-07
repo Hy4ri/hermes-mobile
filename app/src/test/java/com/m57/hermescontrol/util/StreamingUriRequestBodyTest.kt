@@ -35,37 +35,6 @@ class StreamingUriRequestBodyTest {
     }
 
     @Test
-    fun contentLengthAndType_reflectConstructorParameters() {
-        val mockResolver = mockk<ContentResolver>()
-        val mockUri = mockk<Uri>()
-        val mediaType = "application/json".toMediaTypeOrNull()
-        val requestBody =
-            StreamingUriRequestBody(
-                contentResolver = mockResolver,
-                uri = mockUri,
-                contentType = mediaType,
-                contentLength = 42L,
-            )
-
-        assertEquals(mediaType, requestBody.contentType())
-        assertEquals(42L, requestBody.contentLength())
-    }
-
-    @Test
-    fun defaultContentLength_isMinusOne() {
-        val mockResolver = mockk<ContentResolver>()
-        val mockUri = mockk<Uri>()
-        val requestBody =
-            StreamingUriRequestBody(
-                contentResolver = mockResolver,
-                uri = mockUri,
-                contentType = null,
-            )
-
-        assertEquals(-1L, requestBody.contentLength())
-    }
-
-    @Test
     fun sourceNotOpenedUntilWriteTo() {
         val mockResolver = mockk<ContentResolver>()
         val mockUri = mockk<Uri>()

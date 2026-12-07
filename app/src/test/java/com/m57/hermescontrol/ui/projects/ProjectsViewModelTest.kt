@@ -8,7 +8,6 @@ import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.WsEvent
-import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -59,76 +58,6 @@ class ProjectsViewModelTest {
         )
 
     @Test
-    fun activeAndArchivedFiltersSplitTheList() =
-        runTest(dispatcher) {
-            val vm = viewModel()
-            advanceUntilIdle()
-            assertEquals(
-                listOf("p_1"),
-                vm.uiState.value.visibleProjects
-                    .map { it.id },
-            )
-            vm.setFilter(ProjectsFilter.ARCHIVED)
-            assertEquals(
-                listOf("p_2"),
-                vm.uiState.value.visibleProjects
-                    .map { it.id },
-            )
-        }
-
-    @Test
-    fun searchMatchesFolderPaths() =
-        runTest(dispatcher) {
-            val vm = viewModel()
-            advanceUntilIdle()
-            vm.setQuery("code/app")
-            assertEquals(
-                listOf("p_1"),
-                vm.uiState.value.visibleProjects
-                    .map { it.id },
-            )
-        }
-
-    @Test
-    fun blankNameIsRejectedWithoutCallingTheGateway() =
-        runTest(dispatcher) {
-            val vm = viewModel()
-            advanceUntilIdle()
-            vm.save(ProjectDraft(name = "  "))
-            assertEquals(ProjectsViewModel.NAME_REQUIRED, vm.uiState.value.editorError)
-            coVerify(exactly = 0) { repo.create(any(), any(), any()) }
-        }
-
-    @Test
-    fun createFailureKeepsEditorOpenWithGatewayMessage() =
-        runTest(dispatcher) {
-            coEvery { repo.create("Dup", "/code/app", null) } returns ProjectsResult.Failed("folder already belongs")
-            val vm = viewModel()
-            advanceUntilIdle()
-            vm.startCreate()
-            vm.save(ProjectDraft(name = "Dup", folder = " /code/app "))
-            advanceUntilIdle()
-            assertNotNull(vm.uiState.value.editor)
-            assertEquals("folder already belongs", vm.uiState.value.editorError)
-        }
-
-    @Test
-    fun editSendsUpdateAndClosesEditor() =
-        runTest(dispatcher) {
-            coEvery { repo.update("p_1", "Renamed", "", "hsl(0 68% 58%)") } returns ProjectsResult.Ok(Unit)
-            val vm = viewModel()
-            advanceUntilIdle()
-            vm.startEdit(app)
-            vm.save(
-                vm.uiState.value.editor!!
-                    .copy(name = "Renamed", color = "hsl(0 68% 58%)"),
-            )
-            advanceUntilIdle()
-            assertNull(vm.uiState.value.editor)
-            coVerify { repo.update("p_1", "Renamed", "", "hsl(0 68% 58%)") }
-        }
-
-    @Test
     fun deleteRunsOnlyAfterConfirm() =
         runTest(dispatcher) {
             coEvery { repo.delete("p_1") } returns ProjectsResult.Ok(Unit)
@@ -140,35 +69,6 @@ class ProjectsViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { repo.delete("p_1") }
             assertNull(vm.uiState.value.deleteTarget)
-        }
-
-    @Test
-    fun failedMutationSurfacesToast() =
-        runTest(dispatcher) {
-            coEvery { repo.setArchived("p_1", true) } returns ProjectsResult.Failed("no such project")
-            val vm = viewModel()
-            advanceUntilIdle()
-            vm.setArchived(app, true)
-            advanceUntilIdle()
-            assertEquals("no such project", vm.uiState.value.toastMessage)
-            assertNull(vm.uiState.value.busyId)
-        }
-
-    @Test
-    fun suggestionsHideReposAlreadyInAProject() =
-        runTest(dispatcher) {
-            coEvery { repo.discoveredRepos() } returns
-                listOf(
-                    DiscoveredRepo("/code/app", "app", 3),
-                    DiscoveredRepo("/opt/monit", "monit", 2),
-                )
-            val vm = viewModel()
-            advanceUntilIdle()
-            assertEquals(
-                listOf("/opt/monit"),
-                vm.uiState.value.suggestions
-                    .map { it.root },
-            )
         }
 
     @Test

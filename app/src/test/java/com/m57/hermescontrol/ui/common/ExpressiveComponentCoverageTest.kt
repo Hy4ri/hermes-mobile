@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.ui.common
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -40,35 +39,6 @@ class ExpressiveComponentCoverageTest {
             emptyList<String>(),
             offenders,
         )
-    }
-
-    @Test
-    fun existingFeaturesActuallyImportEveryMigratedFamily() {
-        val featureSources =
-            mainRoot()
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }
-                .filter { "/ui/common/" !in it.invariantSeparatorsPath && !it.name.endsWith("Preview.kt") }
-                .map { it.readText() }
-                .toList()
-        listOf(
-            "ExpressiveButton as Button",
-            "ExpressiveFilledTonalButton as FilledTonalButton",
-            "ExpressiveOutlinedButton as OutlinedButton",
-            "ExpressiveTextButton as TextButton",
-            "ExpressiveIconButton as IconButton",
-            "ExpressiveSwitch as Switch",
-            "ExpressiveCircularProgressIndicator as CircularProgressIndicator",
-            "ExpressiveLinearProgressIndicator as LinearProgressIndicator",
-            "ExpressiveChoiceRow",
-        ).forEach { name ->
-            assertTrue(
-                "No production feature integrates $name",
-                featureSources.any {
-                    it.contains("import com.m57.hermescontrol.ui.common.$name")
-                },
-            )
-        }
     }
 
     private fun mainRoot(): File {

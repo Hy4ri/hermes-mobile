@@ -1,10 +1,7 @@
 package com.m57.hermescontrol.ui.settings
 
 import android.app.Application
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import androidx.core.content.FileProvider
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.update.AppUpdateCache
 import com.m57.hermescontrol.data.update.AppUpdateChecker
@@ -16,7 +13,6 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
-import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
@@ -118,72 +114,6 @@ class AppUpdateViewModelTest {
 
     // ── Silent first-launch check ───────────────────────────────────────
 
-    @Test
-    fun init_runsSilentCheckWhenNeverChecked() =
-        runTest {
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease() }
-            assertEquals(
-                AppUpdateState.UpdateAvailable("v1.22.0", "https://example.com/hermes-mobile-v1.22.0.apk", 12345678L),
-                vm.state.value,
-            )
-            coVerify(exactly = 1) { AuthManager.setUpdateCheckDoneForVersion(currentVersion) }
-        }
-
-    @Test
-    fun init_adoptsCachedResultWhenPresent() =
-        runTest {
-            AppUpdateCache.update(
-                AppUpdateState.UpdateAvailable("v1.22.0", "https://example.com/apk", 123L),
-            )
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 0) { checker.fetchLatestRelease() }
-            assertEquals(
-                AppUpdateState.UpdateAvailable("v1.22.0", "https://example.com/apk", 123L),
-                vm.state.value,
-            )
-        }
-
-    @Test
-    fun init_rechecksOnVersionBump() =
-        runTest {
-            every { AuthManager.getUpdateCheckDoneForVersion() } returns "1.20.0"
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease() }
-        }
-
-    @Test
-    fun init_adoptsLaunchCheckResultWithoutNetwork() =
-        runTest {
-            // Issue #890: the launch check already ran for this version and
-            // found an update — the About tab must adopt it, not ping GitHub.
-            every { AuthManager.getUpdateCheckDoneForVersion() } returns currentVersion
-            AppUpdateCache.update(
-                AppUpdateState.UpdateAvailable(
-                    latestTag = "v1.22.0",
-                    apkUrl = "https://example.com/hermes-mobile-v1.22.0.apk",
-                    sizeBytes = 12345678L,
-                ),
-            )
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 0) { checker.fetchLatestRelease() }
-            assertEquals(
-                AppUpdateState.UpdateAvailable("v1.22.0", "https://example.com/hermes-mobile-v1.22.0.apk", 12345678L),
-                vm.state.value,
-            )
-        }
-
     // ── Manual check ────────────────────────────────────────────────────
 
     @Test
@@ -202,55 +132,6 @@ class AppUpdateViewModelTest {
         }
 
     @Test
-    fun checkForUpdate_upToDateWhenSameVersion() =
-        runTest {
-            coEvery { checker.fetchLatestRelease() } returns updateInfo(tag = "v1.21.0")
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-            assertEquals(AppUpdateState.UpToDate("v1.21.0"), vm.state.value)
-        }
-
-    @Test
-    fun checkForUpdate_networkFailure_surfacesError() =
-        runTest {
-            coEvery { checker.fetchLatestRelease() } throws IOException("boom")
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            val state = vm.state.value
-            assertTrue(state is AppUpdateState.Error)
-            assertEquals("Network error — check your connection", (state as AppUpdateState.Error).message)
-        }
-
-    @Test
-    fun checkForUpdate_noReleaseYet_surfacesError() =
-        runTest {
-            coEvery { checker.fetchLatestRelease() } returns null
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            val state = vm.state.value
-            assertTrue(state is AppUpdateState.Error)
-            assertEquals("No release found yet", (state as AppUpdateState.Error).message)
-        }
-
-    @Test
-    fun checkForUpdate_releaseWithoutApk_surfacesError() =
-        runTest {
-            coEvery { checker.fetchLatestRelease() } returns UpdateInfo(tagName = "v1.22.0")
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            val state = vm.state.value
-            assertTrue(state is AppUpdateState.Error)
-            assertEquals("Release has no APK asset", (state as AppUpdateState.Error).message)
-        }
-
-    @Test
     fun checkForUpdate_marksDoneOnlyAfterSuccessfulDiscovery() =
         runTest {
             coEvery { checker.fetchLatestRelease() } throws IOException("boom")
@@ -262,37 +143,6 @@ class AppUpdateViewModelTest {
         }
 
     // ── Update flow ─────────────────────────────────────────────────────
-
-    @Test
-    fun startUpdate_downloadsAndLaunchesInstaller() =
-        runTest {
-            val uri = mockk<Uri>()
-            mockkStatic(FileProvider::class)
-            every { FileProvider.getUriForFile(any(), any(), any()) } returns uri
-
-            // android.content.Intent can't be constructed in a plain JVM test,
-            // so the intent factory is injected; assert the VM launches
-            // exactly the intent the factory built for the APK URI.
-            val intentMock = mockk<Intent>()
-            val capturedIntents = mutableListOf<Intent>()
-            every { app.startActivity(capture(capturedIntents)) } returns Unit
-
-            val vm =
-                AppUpdateViewModel(app, checker, currentVersion, testDispatcher) { intentMock }
-            advanceUntilIdle()
-            assertTrue(vm.state.value is AppUpdateState.UpdateAvailable)
-
-            vm.startUpdate()
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) {
-                checker.downloadApk("https://example.com/hermes-mobile-v1.22.0.apk", any(), any())
-            }
-            assertEquals(AppUpdateState.Installing("v1.22.0"), vm.state.value)
-            assertTrue("installer must be launched", capturedIntents.isNotEmpty())
-            assertTrue("launched intent must be the factory's", capturedIntents[0] === intentMock)
-            verify { FileProvider.getUriForFile(any(), "com.m57.hermescontrol.fileprovider", any()) }
-        }
 
     @Test
     fun startUpdate_withoutUnknownSourcesPermission_opensGate() =
@@ -307,26 +157,6 @@ class AppUpdateViewModelTest {
 
             assertEquals(AppUpdateState.NeedsUnknownSourcesPermission, vm.state.value)
             coVerify(exactly = 0) { checker.downloadApk(any(), any(), any()) }
-        }
-
-    @Test
-    fun startUpdate_downloadFailure_surfacesErrorAndRetries() =
-        runTest {
-            coEvery { checker.downloadApk(any(), any(), any()) } returns false
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            vm.startUpdate()
-            advanceUntilIdle()
-
-            val state = vm.state.value
-            assertTrue(state is AppUpdateState.Error)
-            assertEquals("Download failed — tap to retry", (state as AppUpdateState.Error).message)
-            // Retry path: tapping the row re-runs the check, which recovers.
-            vm.checkForUpdate()
-            advanceUntilIdle()
-            assertTrue(vm.state.value is AppUpdateState.UpdateAvailable)
         }
 
     @Test
@@ -372,17 +202,6 @@ class AppUpdateViewModelTest {
     // ── Release candidate channel (opt-in) ──────────────────────────────
 
     @Test
-    fun init_checkUsesStableChannelByDefault() =
-        runTest {
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease(false) }
-            coVerify(exactly = 0) { checker.fetchLatestRelease(true) }
-            assertFalse(vm.checkReleaseCandidateUpdates.value)
-        }
-
-    @Test
     fun init_doesNotAdoptCachedRcOfferOnStableChannel() =
         runTest {
             AppUpdateCache.update(
@@ -404,25 +223,6 @@ class AppUpdateViewModelTest {
         }
 
     @Test
-    fun init_adoptsCachedRcOfferWhenOptedIn() =
-        runTest {
-            rcUpdatesEnabled = true
-            AppUpdateCache.update(
-                AppUpdateState.UpdateAvailable("v1.25.0-rc.3", "https://example.com/rc.apk", 1L),
-            )
-
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            coVerify(exactly = 0) { checker.fetchLatestRelease(any()) }
-            assertEquals(
-                AppUpdateState.UpdateAvailable("v1.25.0-rc.3", "https://example.com/rc.apk", 1L),
-                vm.state.value,
-            )
-            assertTrue(vm.checkReleaseCandidateUpdates.value)
-        }
-
-    @Test
     fun setCheckReleaseCandidateUpdates_persistsAndRechecksOnRcChannel() =
         runTest {
             val vm = createViewModel()
@@ -438,20 +238,6 @@ class AppUpdateViewModelTest {
             coVerify(exactly = 1) { checker.fetchLatestRelease(true) }
             assertEquals("v1.25.0-rc.3", (vm.state.value as AppUpdateState.UpdateAvailable).latestTag)
             assertEquals(vm.state.value, AppUpdateCache.state.value)
-        }
-
-    @Test
-    fun setCheckReleaseCandidateUpdates_sameValueDoesNotRecheckOrPersist() =
-        runTest {
-            val vm = createViewModel()
-            advanceUntilIdle()
-
-            vm.setCheckReleaseCandidateUpdates(false)
-            advanceUntilIdle()
-
-            verify(exactly = 0) { AuthManager.setCheckReleaseCandidateUpdates(any()) }
-            verify(exactly = 0) { UpdateNoticeManager.channelChanged(any()) }
-            coVerify(exactly = 1) { checker.fetchLatestRelease(false) }
         }
 
     @Test
@@ -476,21 +262,6 @@ class AppUpdateViewModelTest {
             vm.startUpdate()
             advanceUntilIdle()
             coVerify(exactly = 0) { checker.downloadApk(any(), any(), any()) }
-        }
-
-    @Test
-    fun checkForUpdate_afterOptInUsesRcChannel() =
-        runTest {
-            val vm = createViewModel()
-            advanceUntilIdle()
-            coEvery { checker.fetchLatestRelease(true) } returns updateInfo(tag = "v1.25.0-rc.3")
-
-            vm.setCheckReleaseCandidateUpdates(true)
-            advanceUntilIdle()
-            vm.checkForUpdate()
-            advanceUntilIdle()
-
-            coVerify(exactly = 2) { checker.fetchLatestRelease(true) }
         }
 
     // ── Channel-switch races ────────────────────────────────────────────

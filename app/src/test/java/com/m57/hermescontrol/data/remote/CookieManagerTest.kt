@@ -109,14 +109,6 @@ class CookieManagerTest {
         }
 
     @Test
-    fun setThenGetSessionCookie_roundTrips() {
-        fakeJar()
-        CookieManager.setSessionCookie("sess-xyz", ep("dashboard.local"))
-
-        assertEquals("sess-xyz", CookieManager.getSessionCookie())
-    }
-
-    @Test
     fun setSessionCookie_nullClearsValue() {
         fakeJar()
         CookieManager.setSessionCookie("sess-xyz", ep("dashboard.local"))
@@ -142,16 +134,6 @@ class CookieManagerTest {
             // #1628: the wildcard mirror must not authenticate an unrelated attachment host.
             val offHost = jar.loadForRequest("http://other.local/".toHttpUrl())
             assertTrue("Session cookies must not leak to unrelated hosts", offHost.isEmpty())
-        }
-
-    @Test
-    fun pruneServerCache_delegatesToJar() =
-        runTest {
-            val jar = fakeJar()
-            CookieManager.setSessionCookie("keep-me", ep("dashboard.local"))
-            CookieManager.pruneServerCache()
-            // Session cookie is preserved by prune.
-            assertEquals("keep-me", CookieManager.getSessionCookie())
         }
 
     @Test

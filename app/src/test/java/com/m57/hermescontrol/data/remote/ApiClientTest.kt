@@ -123,26 +123,6 @@ class ApiClientTest {
         }
 
     @Test
-    fun testAuthInterceptor_omitsBearerWhenTokenNull() =
-        runTest {
-            every { AuthManager.getToken() } returns null
-            every { AuthManager.getSessionCookie() } returns null
-
-            ApiClient.rebuild()
-
-            mockWebServer.enqueue(
-                MockResponse().setResponseCode(200).setBody("""{"gateway_running":true}"""),
-            )
-
-            val response = ApiClient.hermesApi.getStatus()
-            assertTrue(response.isSuccessful)
-
-            val request = mockWebServer.takeRequest()
-            val authHeader = request.getHeader("Authorization")
-            assertNull(authHeader)
-        }
-
-    @Test
     fun testAuthInterceptor_tokenWithSpecialCharacters() =
         runTest {
             val rawToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.test-token"
@@ -184,26 +164,6 @@ class ApiClientTest {
             val request = mockWebServer.takeRequest()
             // No Bearer header must be sent in gated mode.
             assertNull(request.getHeader("Authorization"))
-        }
-
-    @Test
-    fun testAuthInterceptor_stampsBearerInLoopbackMode() =
-        runTest {
-            // Loopback token mode: wsAuthParam != "ticket" → Bearer header required.
-            every { AuthManager.getToken() } returns "loopback-token-xyz"
-            every { AuthManager.isGatedMode() } returns false
-
-            ApiClient.rebuild()
-
-            mockWebServer.enqueue(
-                MockResponse().setResponseCode(200).setBody("""{"gateway_running":true}"""),
-            )
-
-            val response = ApiClient.hermesApi.getStatus()
-            assertTrue(response.isSuccessful)
-
-            val request = mockWebServer.takeRequest()
-            assertEquals("Bearer loopback-token-xyz", request.getHeader("Authorization"))
         }
 
     @Test

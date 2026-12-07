@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.model.UpdateReceiptFollowup
 import com.m57.hermescontrol.data.model.UpdateReceiptResponse
 import com.m57.hermescontrol.data.model.UpdateReceiptSummary
 import com.m57.hermescontrol.data.model.UpdateReceiptVersion
+import com.m57.hermescontrol.ui.common.formatUpdateReceiptLines
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNamingStrategy

@@ -8,4 +8,6 @@ data class ActionStatusResponse(
     val name: String? = null,
     val pid: Int? = null,
     val running: Boolean? = null,
+    val action_id: String? = null,
+    val receipt: UpdateReceiptSummary? = null,
 )

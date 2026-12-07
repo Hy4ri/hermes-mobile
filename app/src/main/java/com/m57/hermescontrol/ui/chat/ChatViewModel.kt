@@ -95,7 +95,7 @@ import com.m57.hermescontrol.share.IncomingShare
 import com.m57.hermescontrol.share.describeFailedShares
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.chat.tool.ToolViewCache
-import com.m57.hermescontrol.ui.common.ActionProgressController
+import com.m57.hermescontrol.ui.common.HermesUpdateController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -254,7 +254,6 @@ data class ChatUiState(
     val vaultCodePrompt: VaultCodePromptUi? = null,
     val showSessionPicker: Boolean = false,
     // /update confirm dialog (issue #862) — the command is handled client-side
-    val updateConfirmOpen: Boolean = false,
     // Search state lives in ChatSearchState (searchDelegate.searchState) — a
     // snapshot-backed holder, so search updates don't recompose the whole UI.
     // Cached settings
@@ -996,7 +995,7 @@ class ChatViewModel(
      * worker (45s timeout), so the command is intercepted client-side and
      * routed through the same REST action + shared popup as the System screen.
      */
-    val actionProgress = ActionProgressController(scope = viewModelScope)
+    val serverUpdate = HermesUpdateController(scope = viewModelScope)
     private val searchDelegate =
         ChatSearchDelegate(
             scope = viewModelScope,
@@ -5067,7 +5066,7 @@ class ChatViewModel(
             }
 
             is SlashResult.Update -> {
-                openUpdateConfirm()
+                serverUpdate.openConfirmation()
             }
 
             is SlashResult.OpenHistory -> {
@@ -5321,43 +5320,6 @@ class ChatViewModel(
     // interactive + session-exiting → guaranteed 45s timeout). Intercept it
     // client-side: confirm, then trigger the same REST action the System
     // screen uses and track it in the shared ActionProgressDialog.
-
-    fun openUpdateConfirm() {
-        _uiState.update { it.copy(updateConfirmOpen = true) }
-    }
-
-    fun closeUpdateConfirm() {
-        _uiState.update { it.copy(updateConfirmOpen = false) }
-    }
-
-    /**
-     * Run the backend update: `POST /api/hermes/update` returns immediately
-     * (`{ok, name}`) while `hermes update` runs in the background, so
-     * [actionProgress] polls its status log until it exits and the popup shows
-     * the live tail + final state.
-     */
-    fun applyUpdate() {
-        actionProgress.open()
-        viewModelScope.launch(ioDispatcher) {
-            val result = safeApiCall { ApiClient.hermesApi.updateHermes() }
-            when (result) {
-                is NetworkResult.Success -> {
-                    val name = result.data.name
-                    if (name != null) {
-                        actionProgress.markStarted(name)
-                    } else {
-                        actionProgress.fail(
-                            "Update started but the backend did not report an action name",
-                        )
-                    }
-                }
-
-                is NetworkResult.Failure -> {
-                    actionProgress.fail("Failed to start update: ${result.error.message}")
-                }
-            }
-        }
-    }
 
     /**
      * Fork the active conversation via the lightweight session.branch_whole WS RPC (issue #1289).

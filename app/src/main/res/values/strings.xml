@@ -39,6 +39,7 @@
     <string name="action_progress_starting">Starting…</string>
     <string name="action_progress_running">Running…</string>
     <string name="action_progress_succeeded">Completed</string>
+    <string name="action_progress_unknown">Update outcome unknown</string>
     <string name="action_progress_failed">Failed</string>
     <string name="action_progress_failed_exit">Failed (exit %1$d)</string>
     <string name="action_delete">Delete</string>
@@ -821,6 +822,14 @@
     <string name="system_version_behind">%1$d behind</string>
     <string name="system_action_check_updates">Check for updates</string>
     <string name="system_action_update_now">Update now</string>
+    <string name="system_version_rollback_available">rollback available</string>
+    <string name="system_version_update_held">staying on this build</string>
+    <string name="system_update_checking">Checking the update target…</string>
+    <string name="system_update_check_unavailable">Couldn’t verify the update target. Try again later.</string>
+    <string name="system_update_already_current">Hermes is already up to date.</string>
+    <string name="system_action_rollback">Roll back</string>
+    <string name="system_rollback_confirm_title">Roll back Hermes?</string>
+    <string name="system_rollback_confirm_desc">This will move Hermes back to %1$s and restart the gateway.</string>
     <string name="system_update_confirm_title">Update Hermes?</string>
     <string name="system_update_confirm_desc">This will run hermes update and restart the gateway.</string>
     <string name="system_update_progress_title">Software update</string>

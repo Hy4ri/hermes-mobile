@@ -35,6 +35,7 @@ import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.ui.common.ActionProgressController
+import com.m57.hermescontrol.ui.common.HermesUpdateController
 import com.m57.hermescontrol.ui.common.ToastHost
 import com.m57.hermescontrol.util.StreamingUriRequestBody
 import com.m57.hermescontrol.util.uploadMetadata
@@ -100,7 +101,6 @@ data class SystemUiState(
     val sharing: Boolean = false,
     // Update
     val checkingUpdate: Boolean = false,
-    val updateConfirmOpen: Boolean = false,
 )
 
 class SystemViewModel(
@@ -129,11 +129,8 @@ class SystemViewModel(
      * the update exits, then refreshes the whole screen so the version row
      * and update badge reflect the new build.
      */
-    val actionProgress =
-        ActionProgressController(
-            scope = viewModelScope,
-            onFinished = { status -> onActionFinished(status) },
-        )
+    val serverUpdate = HermesUpdateController(viewModelScope) { loadAll() }
+    private var updateCheckJob: Job? = null
 
     /** Progress popup for the optional gateway migration action. */
     val migrationProgress =
@@ -155,6 +152,7 @@ class SystemViewModel(
         // Migration support is optional; probe it independently so an older or
         // slow backend cannot hold up the required System data.
         loadMigrationPlan()
+        refreshUpdateInfo(force = false, userRequested = false)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
@@ -167,9 +165,6 @@ class SystemViewModel(
                 val credDeferred = async(ioDispatcher) { safeApiCall { ApiClient.hermesApi.getCredentialPool() } }
                 val checkpointsDeferred = async(ioDispatcher) { safeApiCall { ApiClient.hermesApi.getCheckpoints() } }
                 val hooksDeferred = async(ioDispatcher) { safeApiCall { ApiClient.hermesApi.getHooks() } }
-                val updateDeferred =
-                    async(ioDispatcher) { safeApiCall { ApiClient.hermesApi.checkHermesUpdate(false) } }
-
                 val statsResult = statsDeferred.await()
                 val statusResult = statusDeferred.await()
 
@@ -235,15 +230,6 @@ class SystemViewModel(
                         _uiState.update { it.copy(hooks = hooksResult.data) }
                     } else if (BuildConfig.DEBUG && hooksResult is NetworkResult.Failure) {
                         Log.w(TAG, "hooks endpoint: ${hooksResult.error.message}")
-                    }
-                }
-
-                launch {
-                    val updateResult = updateDeferred.await()
-                    if (updateResult is NetworkResult.Success) {
-                        _uiState.update { it.copy(updateInfo = updateResult.data) }
-                    } else if (BuildConfig.DEBUG && updateResult is NetworkResult.Failure) {
-                        Log.w(TAG, "update endpoint: ${updateResult.error.message}")
                     }
                 }
             }
@@ -348,42 +334,10 @@ class SystemViewModel(
         }
     }
 
-    /**
-     * Fired when [actionProgress] finishes tracking a backend action. For the
-     * `hermes-update` action we additionally fetch the durable update receipt
-     * (issue #958) and append its summary to the end of the progress popup,
-     * then refresh the screen so the version row reflects the new build. Other
-     * actions just refresh. A 404 / missing receipt is silently skipped — the
-     * popup already shows success from the action status.
-     */
-    private fun onActionFinished(status: ActionStatusResponse?) {
-        if (status?.name == "hermes-update") {
-            viewModelScope.launch {
-                val receipt = fetchUpdateReceiptLines()
-                if (receipt.isNotEmpty()) actionProgress.pushTrailingLines(receipt)
-            }
-        }
-        loadAll()
-    }
-
     private fun onMigrationFinished(status: ActionStatusResponse?) {
         if (status?.exit_code == 0) {
             loadAll()
         }
-    }
-
-    /**
-     * Pull `GET /api/hermes/update/receipt` and render a compact summary block
-     * for the popup. Returns an empty list when the endpoint is unavailable
-     * (old backend, no receipt yet, or any error) so the caller appends nothing.
-     */
-    private suspend fun fetchUpdateReceiptLines(): List<String> {
-        val result =
-            withContext(ioDispatcher) {
-                safeApiCall { ApiClient.hermesApi.getUpdateReceipt() }
-            }
-        val data = (result as? NetworkResult.Success)?.data ?: return emptyList()
-        return formatUpdateReceiptLines(data)
     }
 
     // ── Gateway actions ────────────────────────────────────────────────
@@ -421,68 +375,42 @@ class SystemViewModel(
 
     // ── Update actions ─────────────────────────────────────────────────
 
-    fun checkForUpdate(force: Boolean) {
-        _uiState.update { it.copy(checkingUpdate = true) }
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.checkHermesUpdate(force) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update { it.copy(checkingUpdate = false, updateInfo = result.data) }
-                }
+    fun checkForUpdate() = refreshUpdateInfo(force = true, userRequested = true)
 
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            checkingUpdate = false,
-                            toastMessage = "Update check failed: ${result.error.message}",
-                        )
+    private fun refreshUpdateInfo(
+        force: Boolean,
+        userRequested: Boolean,
+    ) {
+        if (!userRequested && updateCheckJob?.isActive == true) return
+        updateCheckJob?.cancel()
+        _uiState.update { it.copy(checkingUpdate = userRequested) }
+        updateCheckJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(ioDispatcher) {
+                        safeApiCall { ApiClient.hermesApi.checkHermesUpdate(force) }
+                    }
+                when (result) {
+                    is NetworkResult.Success -> {
+                        _uiState.update { it.copy(checkingUpdate = false, updateInfo = result.data) }
+                    }
+
+                    is NetworkResult.Failure -> {
+                        _uiState.update {
+                            it.copy(
+                                checkingUpdate = false,
+                                updateInfo = null,
+                                toastMessage =
+                                    if (userRequested) {
+                                        "Update check failed: ${result.error.message}"
+                                    } else {
+                                        it.toastMessage
+                                    },
+                            )
+                        }
                     }
                 }
             }
-        }
-    }
-
-    /**
-     * Run the update and surface its progress in [ActionProgressController]'s
-     * popup: the trigger POST returns immediately (`{ok, name}`) while the
-     * actual update runs in the background, so the dialog polls the action
-     * status log until it exits (success/failure + tail shown to the user).
-     */
-    fun applyUpdate() {
-        actionProgress.open()
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.updateHermes() }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    val name = result.data.name
-                    if (name != null) {
-                        actionProgress.markStarted(name)
-                    } else {
-                        actionProgress.fail(
-                            "Update started but the backend did not report an action name",
-                        )
-                    }
-                }
-
-                is NetworkResult.Failure -> {
-                    actionProgress.fail("Failed to start update: ${result.error.message}")
-                }
-            }
-        }
-    }
-
-    fun openUpdateConfirm() {
-        _uiState.update { it.copy(updateConfirmOpen = true) }
-    }
-
-    fun closeUpdateConfirm() {
-        _uiState.update { it.copy(updateConfirmOpen = false) }
     }
 
     // ── Curator actions ────────────────────────────────────────────────

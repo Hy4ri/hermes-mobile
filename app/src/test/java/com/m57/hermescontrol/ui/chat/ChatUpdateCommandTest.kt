@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.model.ActionResponse
+import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
@@ -15,6 +16,7 @@ import com.m57.hermescontrol.data.ws.WsMethods
 import com.m57.hermescontrol.ui.chat.fakes.FakeChatPersistenceRepository
 import com.m57.hermescontrol.ui.chat.fakes.FakeSlashUsageStore
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -37,8 +39,8 @@ import kotlinx.coroutines.test.setMain
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -149,6 +151,8 @@ class ChatUpdateCommandTest {
             CompletableDeferred<Any?>(Unit)
         }
         every { ApiClient.hermesApi } returns mockApi
+        coEvery { mockApi.checkHermesUpdate(force = true) } returns
+            Response.success(UpdateCheckResponse(behind = 1, can_apply = true, update_available = true))
     }
 
     @After
@@ -189,7 +193,8 @@ class ChatUpdateCommandTest {
             vm.sendMessage("/update")
             advanceUntilIdle()
 
-            assertTrue("confirm dialog should open", vm.uiState.value.updateConfirmOpen)
+            assertNotNull("confirm dialog should open", vm.serverUpdate.confirmation.value)
+            coVerify(exactly = 0) { mockApi.updateHermes() }
             assertEquals(
                 "/update",
                 vm.uiState.value.messages
@@ -197,7 +202,7 @@ class ChatUpdateCommandTest {
                     .content,
             )
 
-            // The whole point of the fix: NOTHING goes over the wire.
+            // The command must not go through either WS slash route.
             verify(exactly = 0) {
                 HermesWsClient.request(WsMethods.COMMAND_DISPATCH, any(), any())
             }
@@ -239,10 +244,12 @@ class ChatUpdateCommandTest {
                     ),
                 )
 
-            vm.applyUpdate()
+            vm.serverUpdate.openConfirmation()
+            runCurrent()
+            vm.serverUpdate.applyConfirmedUpdate()
             runCurrent()
 
-            val state = vm.actionProgress.state.value
+            val state = vm.serverUpdate.progress.state.value
             assertTrue("popup should be visible", state.visible)
             assertEquals(
                 com.m57.hermescontrol.ui.common.ActionProgressPhase.RUNNING,
@@ -275,11 +282,13 @@ class ChatUpdateCommandTest {
                     ),
                 )
 
-            vm.applyUpdate()
+            vm.serverUpdate.openConfirmation()
+            runCurrent()
+            vm.serverUpdate.applyConfirmedUpdate()
             advanceTimeBy(1_500)
             runCurrent()
 
-            val state = vm.actionProgress.state.value
+            val state = vm.serverUpdate.progress.state.value
             assertEquals(
                 com.m57.hermescontrol.ui.common.ActionProgressPhase.SUCCEEDED,
                 state.phase,
@@ -302,15 +311,17 @@ class ChatUpdateCommandTest {
             coEvery { mockApi.updateHermes() } returns
                 Response.error(404, "no update endpoint".toResponseBody())
 
-            vm.applyUpdate()
+            vm.serverUpdate.openConfirmation()
+            runCurrent()
+            vm.serverUpdate.applyConfirmedUpdate()
             runCurrent()
 
-            val state = vm.actionProgress.state.value
+            val state = vm.serverUpdate.progress.state.value
             assertEquals(
                 com.m57.hermescontrol.ui.common.ActionProgressPhase.FAILED,
                 state.phase,
             )
             assertNotNull(state.error)
-            assertFalse(vm.uiState.value.updateConfirmOpen)
+            assertNull(vm.serverUpdate.confirmation.value)
         }
 }

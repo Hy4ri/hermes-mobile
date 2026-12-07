@@ -85,6 +85,8 @@ data class UpdateReceiptFleetEntry(
 @Serializable
 data class UpdateReceiptSummary(
     val outcome: String? = null,
+    val actionId: String? = null,
+    val finishedAt: String? = null,
     val preSha: String? = null,
     val postSha: String? = null,
     val postVersion: String? = null,

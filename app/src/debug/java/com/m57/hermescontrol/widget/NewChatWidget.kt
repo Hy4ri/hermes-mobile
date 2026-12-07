@@ -176,7 +176,10 @@ internal object NewChatWidgets {
             PendingIntent.getActivity(
                 context,
                 id,
-                Intent(context, NewChatWidgetTapActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                // Each tap must run the trampoline, not bring an earlier tap's MainActivity task forward.
+                Intent(context, NewChatWidgetTapActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
         val action = environment(context).action(choice(context, id))

@@ -24,6 +24,7 @@
             android:name=".widget.NewChatWidgetTapActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name=".widget.TokenUsageWidget"

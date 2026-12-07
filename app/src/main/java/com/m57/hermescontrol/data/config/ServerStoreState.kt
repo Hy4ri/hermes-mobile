@@ -75,4 +75,13 @@ data class ServerStoreState(
     val lastSeenVersion: String? = null,
     // Device-wide preference, not proof of Supporter Pack ownership.
     val customAccentRgb: Int? = null,
-)
+    val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
+    val customBackgroundRgb: Int? = null,
+) {
+    val customTheme: CustomThemeOptions get() =
+        CustomThemeOptions(
+            customAccentRgb,
+            chatBubbleStyle,
+            customBackgroundRgb,
+        )
+}

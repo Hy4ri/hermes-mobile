@@ -108,9 +108,9 @@ import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.toolsets.ToolsetDetailScreen
+import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
-import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen as AuthLoginScreenContent
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton

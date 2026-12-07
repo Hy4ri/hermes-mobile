@@ -78,7 +78,7 @@ fun HermesControlTheme(
     useDynamicColors: Boolean = false,
     themePreset: ThemePreset = ThemePreset.DEFAULT,
     chatFontScale: Float = LocalChatFontScale.current,
-    customAccentRgb: Int? = null,
+    customTheme: CustomThemeOptions = CustomThemeOptions(),
     content: @Composable () -> Unit,
 ) {
     val darkTheme =
@@ -91,16 +91,13 @@ fun HermesControlTheme(
     val context = LocalContext.current
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val accent = activeCustomAccent(customAccentRgb, LocalSupporterPackEntitled.current, dynamicAvailable)
+    val entitled = LocalSupporterPackEntitled.current
+    val accent = activeCustomColor(customTheme.accentRgb, entitled, dynamicAvailable)
+    val background = activeCustomColor(customTheme.backgroundRgb, entitled, dynamicAvailable)
+    val statusColors = resolveStatusColors(themePreset, darkTheme, customAccent = accent != null)
     val colorScheme =
         if (dynamicAvailable) {
-            if (darkTheme) {
-                dynamicDarkColorScheme(context)
-            } else {
-                dynamicLightColorScheme(context)
-            }
-        } else if (accent != null) {
-            remember(themePreset, darkTheme, accent) { customAccentScheme(themePreset, darkTheme, accent) }
+            resolveDynamicColorScheme(context, darkTheme)
         } else {
             remember(themePreset, darkTheme, accent, background) {
                 resolveCustomThemePalette(themePreset, darkTheme, accent, background).scheme
@@ -111,7 +108,7 @@ fun HermesControlTheme(
         LocalThemePreference provides themePreference,
         LocalThemePreset provides themePreset,
         LocalChatFontScale provides chatFontScale,
-        LocalChatBubbleStyle provides customTheme.bubbleStyle,
+        LocalChatBubbleStyle provides (if (entitled) customTheme.bubbleStyle else ChatBubbleStyle.SOLID),
         LocalHermesStatusColors provides statusColors,
         LocalSpacing provides SpacingDefaults,
         LocalMotion provides MotionDefaults,

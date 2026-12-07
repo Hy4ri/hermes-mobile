@@ -55,7 +55,7 @@ import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
 import com.m57.hermescontrol.ui.settings.components.ConnectionSection
 import com.m57.hermescontrol.ui.settings.components.ConnectorPushSection
-import com.m57.hermescontrol.ui.settings.components.CustomAccentSection
+import com.m57.hermescontrol.ui.settings.components.CustomThemeSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
 import com.m57.hermescontrol.ui.settings.components.LauncherIconSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
@@ -198,7 +198,7 @@ internal fun SettingsAppearancePage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val customAccentRgb by AuthManager.customAccentRgbFlow.collectAsStateWithLifecycle()
+    val customTheme by AuthManager.customThemeFlow.collectAsStateWithLifecycle()
 
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_appearance)) },
@@ -228,11 +228,11 @@ internal fun SettingsAppearancePage(
                 usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 onThemeChange = AuthManager::setCustomTheme,
             )
-            CustomAccentSection(
+            CustomThemeSection(
                 preset = state.themePreset,
-                savedRgb = customAccentRgb,
+                saved = customTheme,
                 usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onAccentChange = AuthManager::setCustomAccentRgb,
+                onThemeChange = AuthManager::setCustomTheme,
             )
             LauncherIconSection()
         }

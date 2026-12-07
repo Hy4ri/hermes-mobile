@@ -2,17 +2,36 @@ package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.buildFakePersistentCookieJar
+import com.m57.hermescontrol.data.remote.mockSystemServerTrust
+import com.m57.hermescontrol.data.remote.unmockSystemServerTrust
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class SessionActivityWidgetDataTest {
+    @Before
+    fun setUp() {
+        mockSystemServerTrust()
+        // OkHttpProvider.base resolves the shared jar lazily; the app initializes it at startup.
+        CookieManager.setJarForTest(buildFakePersistentCookieJar())
+    }
+
+    @After
+    fun tearDown() {
+        CookieManager.resetForTest()
+        unmockSystemServerTrust()
+    }
+
     @Test fun `complete counts distinguish zero from unknown`() {
         val complete = requireNotNull(parse(completePayload))
         assertEquals(2, complete.running)

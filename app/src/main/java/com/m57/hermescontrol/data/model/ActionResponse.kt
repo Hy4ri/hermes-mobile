@@ -7,6 +7,7 @@ data class ActionResponse(
     val name: String? = null,
     val ok: Boolean? = null,
     val pid: Int? = null,
+    val action_id: String? = null,
     val error: String? = null,
     val message: String? = null,
     val uploaded_bytes: Long? = null,

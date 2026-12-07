@@ -1,4 +1,4 @@
-package com.m57.hermescontrol.ui.system
+package com.m57.hermescontrol.ui.common
 
 import com.m57.hermescontrol.data.model.UpdateReceipt
 import com.m57.hermescontrol.data.model.UpdateReceiptResponse

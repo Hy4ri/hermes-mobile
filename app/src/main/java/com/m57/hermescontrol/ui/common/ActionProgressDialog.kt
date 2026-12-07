@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -93,6 +94,15 @@ fun ActionProgressDialog(
                             )
                         }
 
+                        ActionProgressPhase.UNKNOWN -> {
+                            Icon(
+                                Icons.Filled.Warning,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = statusColors.warning,
+                            )
+                        }
+
                         ActionProgressPhase.FAILED -> {
                             Icon(
                                 Icons.Filled.Error,
@@ -117,6 +127,10 @@ fun ActionProgressDialog(
 
                                 ActionProgressPhase.SUCCEEDED -> {
                                     stringResource(R.string.action_progress_succeeded)
+                                }
+
+                                ActionProgressPhase.UNKNOWN -> {
+                                    stringResource(R.string.action_progress_unknown)
                                 }
 
                                 ActionProgressPhase.FAILED -> {
@@ -175,7 +189,7 @@ fun ActionProgressDialog(
                     )
                 }
 
-                // Host-appended trailing block (e.g. update receipt summary),
+                // Correlated update receipt summary,
                 // shown after the log tail once the action has finished.
                 if (state.trailingLines.isNotEmpty()) {
                     HorizontalDivider(

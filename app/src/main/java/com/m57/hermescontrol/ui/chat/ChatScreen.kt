@@ -162,6 +162,7 @@ import com.m57.hermescontrol.ui.common.AutoScrollingTitleText
 import com.m57.hermescontrol.ui.common.CredentialWarningBanner
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
+import com.m57.hermescontrol.ui.common.HermesUpdateConfirmationDialog
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.ReadableContentMaxWidth
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
@@ -217,7 +218,9 @@ fun ChatScreen(
     val credentialWarning by HermesWsClient.credentialWarning.collectAsStateWithLifecycle()
     val connectorsViewModel: ChatConnectorsViewModel = viewModel()
     val connectorsState by connectorsViewModel.uiState.collectAsStateWithLifecycle()
-    val actionProgressState by viewModel.actionProgress.state.collectAsStateWithLifecycle()
+    val actionProgressState by viewModel.serverUpdate.progress.state
+        .collectAsStateWithLifecycle()
+    val updateConfirmation by viewModel.serverUpdate.confirmation.collectAsStateWithLifecycle()
     val connectionOperationState by viewModel.connectionOperationState.collectAsStateWithLifecycle()
     val settingsViewModel: SettingsViewModel = viewModel()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -530,7 +533,7 @@ fun ChatScreen(
 
     val isChatContentReadable =
         !reloginState.visible &&
-            !state.updateConfirmOpen &&
+            updateConfirmation == null &&
             !actionProgressState.visible &&
             !state.showModelPicker &&
             state.modelSwitchConfirmMessage == null &&
@@ -1205,28 +1208,15 @@ fun ChatScreen(
 
         // /update from chat (issue #862): confirm, then the shared progress
         // popup tracks the background update (live log tail + final state).
-        if (state.updateConfirmOpen) {
-            AlertDialog(
-                onDismissRequest = viewModel::closeUpdateConfirm,
-                title = { Text(stringResource(R.string.system_update_confirm_title)) },
-                text = { Text(stringResource(R.string.system_update_confirm_desc)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.closeUpdateConfirm()
-                        viewModel.applyUpdate()
-                    }) {
-                        Text(stringResource(R.string.system_confirm_update_now))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = viewModel::closeUpdateConfirm) {
-                        Text(stringResource(R.string.system_confirm_cancel))
-                    }
-                },
+        updateConfirmation?.let {
+            HermesUpdateConfirmationDialog(
+                confirmation = it,
+                onDismiss = viewModel.serverUpdate::closeConfirmation,
+                onConfirm = viewModel.serverUpdate::applyConfirmedUpdate,
             )
         }
         ActionProgressDialog(
-            controller = viewModel.actionProgress,
+            controller = viewModel.serverUpdate.progress,
             title = stringResource(R.string.system_update_progress_title),
         )
 

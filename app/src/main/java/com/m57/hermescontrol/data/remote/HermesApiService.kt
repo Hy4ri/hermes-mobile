@@ -1084,6 +1084,7 @@ interface HermesApiService : KanbanApiService {
     suspend fun getActionStatus(
         @Path("name") name: String,
         @Query("lines") lines: Int = 200,
+        @Query("action_id") actionId: String? = null,
     ): Response<ActionStatusResponse>
 
     // ── Managed Files ──────────────────────────────────────────────────

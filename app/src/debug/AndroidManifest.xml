@@ -100,6 +100,15 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_activity_widget" />
         </receiver>
         <receiver
+            android:name=".widget.SystemStatsWidget"
+            android:exported="false"
+            android:label="@string/widget_stats_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_stats_widget" />
+        </receiver>
+        <receiver
             android:name=".widget.SessionActivityWidget"
             android:exported="false"
             android:label="@string/widget_sessions_title">

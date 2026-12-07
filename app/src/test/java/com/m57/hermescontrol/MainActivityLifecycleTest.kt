@@ -2,6 +2,7 @@ package com.m57.hermescontrol
 
 import com.m57.hermescontrol.applock.AppLockController
 import com.m57.hermescontrol.notification.NotificationHelper
+import io.mockk.MockKException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -77,9 +78,11 @@ class MainActivityLifecycleTest {
                 .apply { isAccessible = true }
                 .invoke(activity)
         } catch (error: InvocationTargetException) {
-            // Execute real app code; only the trailing Android framework stub is unavailable on the JVM.
+            // MockK 1.14.13 wraps the Android stub failure while preserving its original cause.
+            val target = error.targetException
+            val stubFailure = if (target is MockKException) target.cause else target
             val expected = "Method $method in android.app.Activity not mocked."
-            if (error.targetException.message?.startsWith(expected) != true) throw error
+            if (stubFailure?.message?.startsWith(expected) != true) throw error
         }
     }
 }

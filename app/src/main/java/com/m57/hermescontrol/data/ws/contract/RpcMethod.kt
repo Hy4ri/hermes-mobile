@@ -586,6 +586,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val CLIENT_HELLO: RpcMethod<ClientHelloParams, SessionResumedResult> =
+        RpcMethod(
+            WsMethods.CLIENT_HELLO,
+            ClientHelloParams.serializer(),
+            SessionResumedResult.serializer(),
+        )
+
     val CLIENT_ACTIVITY: RpcMethod<ClientActivityParams, JsonElement> =
         RpcMethod(
             WsMethods.CLIENT_ACTIVITY,
@@ -780,6 +787,7 @@ object RpcMethods {
             CONFIG_GET,
             MODEL_OPTIONS,
             CLIENT_CAPABILITIES,
+            CLIENT_HELLO,
             CLIENT_ACTIVITY,
             COMMANDS_CATALOG,
             COMMAND_DISPATCH,

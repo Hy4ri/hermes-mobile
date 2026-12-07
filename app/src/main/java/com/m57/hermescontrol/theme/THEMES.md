@@ -171,10 +171,12 @@ and explains that it controls status colors while Material You supplies app colo
 ### Supporter custom theme
 
 Appearance > Custom theme offers one optional accent, one optional background,
-and a sent-message bubble style over the selected preset. Swatches are ready to use; Custom color reveals
-hue, saturation, brightness, and a six-digit RGB field. Nothing changes outside
-the editor until Apply. Accent and background can each be reset without changing
-any other choice.
+and a sent-message bubble style over the selected preset. The Accent and Background
+rows show the requested colors and expand one at a time. Either editor offers
+a six-digit RGB field and hue, saturation, and brightness sliders; Accent also
+has ready-to-use swatches. Switching rows drops incomplete HEX input and keeps
+the previous valid draft. Nothing changes outside the editor until Apply.
+Each color can reset without changing any other choice.
 
 ChatBubbleStyle.kt defines Solid (the default primary fill), Soft (a tint of the
 current accent), and Neutral (the high surface container). Chat and both mode
@@ -190,7 +192,8 @@ CustomBackground.kt resolves the chosen seed separately for light and dark.
 It only changes background and surface, leaving elevated cards, other palette
 roles, and status colors alone. It chooses an adjusted tone when the requested
 color would compromise text or indicator contrast against the active preset
-and accent. The previews use the same resolver as the root theme.
+and accent. The previews use the same resolver as the root theme and label
+adjusted colors per mode, with a visible notice on a changed draft.
 
 The preference is device-wide. Material You takes precedence on supported
 devices without clearing either saved color, and bubble style still works with

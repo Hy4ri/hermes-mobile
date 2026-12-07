@@ -20,7 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
 import androidx.core.text.TextDirectionHeuristicsCompat
@@ -54,6 +56,7 @@ internal fun CustomThemeSection(
     if (!LocalSupporterPackEntitled.current) return
     val rgb = saved.accentRgb?.takeIf(::isAccentRgb)
     val backgroundRgb = saved.backgroundRgb?.takeIf(::isAccentRgb)
+    val bidi = BidiFormatter.getInstance(LocalLayoutDirection.current == LayoutDirection.Rtl)
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val summary =
         when {
@@ -68,7 +71,7 @@ internal fun CustomThemeSection(
             else -> {
                 val name = accentSwatches.firstOrNull { (_, swatch) -> swatch == rgb }?.first
                 if (name == null) {
-                    BidiFormatter.getInstance().unicodeWrap(accentHex(rgb), TextDirectionHeuristicsCompat.LTR)
+                    bidi.unicodeWrap(accentHex(rgb), TextDirectionHeuristicsCompat.LTR)
                 } else {
                     stringResource(name)
                 }
@@ -89,7 +92,7 @@ internal fun CustomThemeSection(
                     Text(label)
                 } else {
                     val backgroundHex =
-                        BidiFormatter.getInstance().unicodeWrap(
+                        bidi.unicodeWrap(
                             accentHex(backgroundRgb),
                             TextDirectionHeuristicsCompat.LTR,
                         )

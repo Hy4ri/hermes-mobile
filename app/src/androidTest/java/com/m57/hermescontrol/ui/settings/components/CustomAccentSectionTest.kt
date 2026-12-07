@@ -86,6 +86,7 @@ class CustomAccentSectionTest {
     fun previewWarnsForPalePinkAndAppliesTheReadableAccentOnlyOnConfirmation() {
         showSettings()
         compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Accent color").performClick()
         compose.onNodeWithContentDescription("Violet").assertIsNotSelected()
         compose
             .onNodeWithContentDescription("Blue")
@@ -96,14 +97,14 @@ class CustomAccentSectionTest {
         compose.runOnIdle { assertEquals(CustomThemeOptions(), saved.value) }
 
         compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Accent color").performClick()
         compose.onNodeWithContentDescription("Violet").assertIsNotSelected()
-        compose.onNodeWithText("Custom color").performClick()
         compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#FFB")
         compose.onNodeWithText("Apply").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextReplacement("#FFBBD6")
-        compose.onNodeWithText("Low contrast in light mode", substring = true).assertExists()
-        compose.onNodeWithText("Light preview").assertExists()
-        compose.onNodeWithText("Dark preview").assertExists()
+        compose.onNodeWithText("Some tones were adjusted for contrast.", substring = true).assertExists()
+        compose.onNodeWithText("Light mode").assertExists()
+        compose.onNodeWithText("Dark mode").assertExists()
         compose.runOnIdle {
             assertEquals(CustomThemeOptions(), saved.value)
             assertEquals(resolveColorScheme(preset, false).primary, primary)
@@ -167,11 +168,11 @@ class CustomAccentSectionTest {
         val startingPrimary = compose.runOnIdle { primary }
         val startingSuccess = compose.runOnIdle { success }
         compose.onNodeWithText("Custom theme").performClick()
-        compose.onNodeWithText("Custom background").performScrollTo().performClick()
+        compose.onNodeWithText("Background color").performScrollTo().performClick()
         compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#60")
         compose.onNodeWithText("Apply").assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextReplacement("#60A5FA")
-        compose.onNodeWithText("Background adjusted", substring = true).assertExists()
+        compose.onNodeWithText("Some tones were adjusted for contrast.", substring = true).assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.runOnIdle {
             assertEquals(initial, saved.value)
@@ -179,7 +180,7 @@ class CustomAccentSectionTest {
         }
 
         compose.onNodeWithText("Custom theme").performClick()
-        compose.onNodeWithText("Custom background").performScrollTo().performClick()
+        compose.onNodeWithText("Background color").performScrollTo().performClick()
         compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#60A5FA")
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()
         compose.runOnIdle {
@@ -201,12 +202,29 @@ class CustomAccentSectionTest {
         }
 
         compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Background color").performScrollTo().performClick()
         compose.onNodeWithText("Reset background").performScrollTo().performClick()
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(initial, saved.value)
             assertEquals(startingBackground, background)
         }
+    }
+
+    @Test
+    fun switchingColorRowsClosesThePreviousEditorAndDropsOnlyInvalidInput() {
+        showSettings()
+        compose.onNodeWithText("Custom theme").performClick()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithText("Accent color").performClick()
+        compose.onNodeWithContentDescription("Blue").performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#123")
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNodeWithText("Background color").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Blue").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertExists()
+        compose.onNodeWithText("Apply").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(CustomThemeOptions(accentRgb = 0x2868BC), saved.value) }
     }
 
     @Test
@@ -220,7 +238,7 @@ class CustomAccentSectionTest {
         val dynamicBackground = compose.runOnIdle { background }
         compose.onNodeWithText("Custom theme").performClick()
         compose.onNodeWithContentDescription("Blue").assertDoesNotExist()
-        compose.onNodeWithText("Custom background").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
         compose.onNodeWithText("Dynamic Colors sets the accent and background", substring = true).assertExists()
         compose.onNodeWithText("Apply").assertIsNotEnabled()
         compose.onNodeWithText("Soft").performScrollTo().performClick()
@@ -233,6 +251,7 @@ class CustomAccentSectionTest {
         }
 
         compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Accent color").performScrollTo().performClick()
         compose.onNodeWithText("Reset accent").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(initial.copy(bubbleStyle = ChatBubbleStyle.SOFT), saved.value) }
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()

@@ -2141,11 +2141,8 @@
     <string name="settings_custom_theme_summary">%1$s · %2$s</string>
     <string name="settings_custom_accent_preset">ألوان السمة</string>
     <string name="settings_custom_accent_picker">لون التمييز</string>
-    <string name="settings_custom_accent_open_picker">لون مخصص</string>
-    <string name="settings_custom_accent_hide_controls">إخفاء عناصر التحكم في اللون</string>
     <string name="settings_custom_theme_dialog_title">تخصيص المظهر</string>
-    <string name="settings_chat_bubble_style">فقاعات الرسائل</string>
-    <string name="settings_chat_bubble_description">يؤثر هذا فقط في الرسائل التي ترسلها.</string>
+    <string name="settings_chat_bubble_style">فقاعات الرسائل المرسلة</string>
     <string name="settings_chat_bubble_solid">مصمتة</string>
     <string name="settings_chat_bubble_soft">باهتة</string>
     <string name="settings_chat_bubble_neutral">محايدة</string>
@@ -2155,11 +2152,16 @@
     <string name="settings_custom_accent_brightness">السطوع</string>
     <string name="settings_custom_accent_hex">رمز اللون السداسي</string>
     <string name="settings_custom_accent_invalid">أدخل ست خانات سداسية عشرية، مثل ‎#7851C8‎.</string>
-    <string name="settings_custom_accent_preview_light">معاينة الوضع الفاتح</string>
-    <string name="settings_custom_accent_preview_dark">معاينة الوضع الداكن</string>
-    <string name="settings_custom_accent_contrast_light">التباين منخفض في الوضع الفاتح. سيستخدم التطبيق الدرجة الأغمق المعروضة أدناه.</string>
-    <string name="settings_custom_accent_contrast_dark">التباين منخفض في الوضع الداكن. سيستخدم التطبيق الدرجة الأفتح المعروضة أدناه.</string>
-    <string name="settings_custom_accent_contrast_both">التباين منخفض في كلا الوضعين. سيستخدم التطبيق الدرجات المعدّلة المعروضة أدناه.</string>
+    <string name="settings_custom_accent_preview_light">الوضع الفاتح</string>
+    <string name="settings_custom_accent_preview_dark">الوضع الداكن</string>
+    <string name="settings_theme_color_preset">من السمة</string>
+    <string name="settings_theme_editor_expanded">موسّع</string>
+    <string name="settings_theme_editor_collapsed">مطوي</string>
+    <string name="settings_theme_preview_title">معاينة</string>
+    <string name="settings_theme_preview_adjusted_notice">عُدّلت بعض الدرجات لتحسين التباين. راجع المعاينة.</string>
+    <string name="settings_theme_preview_accent_adjusted">عُدّل لون التمييز</string>
+    <string name="settings_theme_preview_background_adjusted">عُدّلت الخلفية</string>
+    <string name="settings_theme_preview_colors_adjusted">عُدّل اللونان</string>
     <string name="settings_custom_theme_apply">تطبيق</string>
     <string name="settings_custom_accent_reset">إعادة ضبط لون التمييز</string>
     <string name="settings_custom_accent_violet">بنفسجي</string>
@@ -2170,10 +2172,5 @@
     <string name="settings_custom_colors_material_you">تحدد الألوان الديناميكية لون التمييز والخلفية. لا يزال بإمكانك تغيير فقاعات الرسائل.</string>
     <string name="settings_custom_theme_background_summary">%1$s · الخلفية %2$s</string>
     <string name="settings_custom_background_picker">لون الخلفية</string>
-    <string name="settings_custom_background_open_picker">خلفية مخصصة</string>
-    <string name="settings_custom_background_hide_controls">إخفاء عناصر التحكم في الخلفية</string>
     <string name="settings_custom_background_reset">إعادة ضبط الخلفية</string>
-    <string name="settings_background_contrast_light">عُدّل لون الخلفية في الوضع الفاتح ليظل النص وعناصر التحكم واضحين.</string>
-    <string name="settings_background_contrast_dark">عُدّل لون الخلفية في الوضع الداكن ليظل النص وعناصر التحكم واضحين.</string>
-    <string name="settings_background_contrast_both">عُدّل لون الخلفية في كلا الوضعين ليظل النص وعناصر التحكم واضحين.</string>
 </resources>

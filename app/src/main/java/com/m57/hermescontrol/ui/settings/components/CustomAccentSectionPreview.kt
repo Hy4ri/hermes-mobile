@@ -1,7 +1,9 @@
 package com.m57.hermescontrol.ui.settings.components
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -21,14 +23,35 @@ import com.m57.hermescontrol.theme.ThemePreset
 @Preview(widthDp = 390, heightDp = 740)
 @Composable
 private fun CustomAccentLightPreview() {
-    CustomThemePickerPreview(ThemePreference.LIGHT, CustomThemeOptions(0xFFBBD6, ChatBubbleStyle.SOFT))
+    CustomThemePickerPreview(
+        ThemePreference.LIGHT,
+        CustomThemeOptions(0xFFBBD6, ChatBubbleStyle.SOFT, backgroundRgb = 0x60A5FA),
+    )
 }
 
 @Preview(widthDp = 320, heightDp = 740, fontScale = 1.5f, locale = "ar")
 @Composable
 private fun CustomAccentRtlPreview() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        CustomThemePickerPreview(ThemePreference.DARK, CustomThemeOptions(0x381054, ChatBubbleStyle.NEUTRAL))
+        CustomThemePickerPreview(
+            ThemePreference.DARK,
+            CustomThemeOptions(0x381054, ChatBubbleStyle.NEUTRAL, backgroundRgb = 0xD4BCFF),
+        )
+    }
+}
+
+@Preview(widthDp = 390)
+@Composable
+private fun CustomBackgroundModesPreview() {
+    HermesControlTheme(themePreference = ThemePreference.LIGHT) {
+        Surface {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CustomBackgroundSamples(ThemePreset.DEFAULT, 0x60A5FA, ChatBubbleStyle.SOFT)
+            }
+        }
     }
 }
 

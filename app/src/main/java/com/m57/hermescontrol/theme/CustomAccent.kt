@@ -20,7 +20,7 @@ internal fun accentHex(rgb: Int): String = String.format(Locale.ROOT, "#%06X", r
 
 internal fun isAccentRgb(rgb: Int): Boolean = rgb in 0..0xFFFFFF
 
-internal fun activeCustomAccent(
+internal fun activeCustomColor(
     rgb: Int?,
     entitled: Boolean,
     usesDynamicColors: Boolean,

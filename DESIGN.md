@@ -100,8 +100,8 @@ The app supports 7 built-in presets (`Default/Slate`, `Monochrome`, `Gruvbox`, `
 3. **Semantic Status Colors (`HermesStatusColors`)**:
    - Access semantic status colors through `LocalHermesStatusColors.current`, including when dynamic Material colors are active. Do not substitute Material accent colors for success/warning/error/info.
    - Pair status colors with icons or labels; color alone is insufficient. AMOLED and custom accents keep Default's semantic palette.
-   - Custom theme applies one optional accent and one sent-message bubble style over a preset.
-     Keep exact color controls behind a labeled action, preview both modes, and explain contrast adjustments before applying.
+   - Custom theme applies one optional accent, one optional background, and one sent-message bubble style over a preset.
+     Background changes the screen and main surface, not raised cards or status colors. Keep exact color controls behind a labeled action, preview both modes, and explain contrast adjustments before applying.
    - Every preset must explicitly define `onErrorContainer`. Apply the accessibility contrast requirements below to the actual foreground/background pair.
 
 ## Typography

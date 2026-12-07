@@ -64,6 +64,7 @@ import com.m57.hermescontrol.theme.AccentHsv
 import com.m57.hermescontrol.theme.ChatBubbleStyle
 import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.DEFAULT_CUSTOM_ACCENT_RGB
+import com.m57.hermescontrol.theme.DEFAULT_CUSTOM_BACKGROUND_RGB
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.ThemePreset
@@ -73,8 +74,7 @@ import com.m57.hermescontrol.theme.accentHex
 import com.m57.hermescontrol.theme.accentHsv
 import com.m57.hermescontrol.theme.accentOnColor
 import com.m57.hermescontrol.theme.parseAccentHex
-import com.m57.hermescontrol.theme.resolveColorScheme
-import com.m57.hermescontrol.theme.resolveCustomAccent
+import com.m57.hermescontrol.theme.resolveCustomThemePalette
 import com.m57.hermescontrol.theme.resolveDynamicColorScheme
 import com.m57.hermescontrol.theme.userBubbleColors
 import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
@@ -89,88 +89,54 @@ internal fun CustomThemePickerDialog(
     onDismiss: () -> Unit,
     onApply: (CustomThemeOptions) -> Unit,
 ) {
-    val initialRgb = saved.accentRgb ?: DEFAULT_CUSTOM_ACCENT_RGB
-    val initial = remember(initialRgb) { accentHsv(initialRgb) }
-    var hue by rememberSaveable(initialRgb) { mutableFloatStateOf(initial.hue) }
-    var saturation by rememberSaveable(initialRgb) { mutableFloatStateOf(initial.saturation) }
-    var brightness by rememberSaveable(initialRgb) { mutableFloatStateOf(initial.value) }
-    var hex by rememberSaveable(saved.accentRgb) { mutableStateOf(saved.accentRgb?.let(::accentHex)) }
+    val accent = rememberThemeColorDraft(saved.accentRgb, DEFAULT_CUSTOM_ACCENT_RGB)
+    val background = rememberThemeColorDraft(saved.backgroundRgb, DEFAULT_CUSTOM_BACKGROUND_RGB)
     var bubbleStyle by rememberSaveable(saved.bubbleStyle) { mutableStateOf(saved.bubbleStyle) }
-    var showControls by rememberSaveable { mutableStateOf(false) }
-    val hsv = AccentHsv(hue, saturation, brightness)
-    val parsed = hex?.let(::parseAccentHex)
-    val draftRgb = if (usesDynamicColors && hex != null) saved.accentRgb else parsed
-    val previewRgb = if (usesDynamicColors || hex == null) null else parsed ?: hsv.toRgb()
-    val draft = CustomThemeOptions(draftRgb, bubbleStyle)
-    val canApply = (usesDynamicColors || hex == null || parsed != null) && draft != saved
+    val draft =
+        CustomThemeOptions(
+            accentRgb = if (usesDynamicColors && accent.hex != null) saved.accentRgb else accent.parsed,
+            bubbleStyle = bubbleStyle,
+            backgroundRgb = if (usesDynamicColors && background.hex != null) saved.backgroundRgb else background.parsed,
+        )
+    val canApply = draft != saved && (usesDynamicColors || (accent.valid && background.valid))
     val spacing = LocalSpacing.current
 
-    fun updateHsv(value: AccentHsv) {
-        hue = value.hue
-        saturation = value.saturation
-        brightness = value.value
-    }
-
+    val preview = rememberThemePreview(preset, accent.previewRgb, background.previewRgb, usesDynamicColors)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_custom_theme_dialog_title)) },
         text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(spacing.md),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                    Text(
-                        stringResource(R.string.settings_custom_accent_picker),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                // Fixed above the scroll area so contrast feedback remains visible even
+                // when both HEX editors are expanded or the keyboard is open.
+                preview.accentWarning?.let { ContrastWarning(it) }
+                preview.backgroundWarning?.let { ContrastWarning(it) }
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
                     if (usesDynamicColors) {
-                        Text(stringResource(R.string.settings_custom_accent_material_you))
-                    } else {
-                        AccentSwatchPicker(checkedRgb = parsed) {
-                            updateHsv(accentHsv(it))
-                            hex = accentHex(it)
-                        }
-                        TextButton(onClick = {
-                            if (showControls && hex != null && parsed == null) hex = accentHex(hsv.toRgb())
-                            showControls = !showControls
-                        }) {
-                            Text(
-                                stringResource(
-                                    if (showControls) {
-                                        R.string.settings_custom_accent_hide_controls
-                                    } else {
-                                        R.string.settings_custom_accent_open_picker
-                                    },
-                                ),
-                            )
-                        }
-                        if (showControls) {
-                            CustomColorControls(
-                                hsv = hsv,
-                                hex = hex,
-                                onHsvChange = {
-                                    updateHsv(it)
-                                    hex = accentHex(it.toRgb())
-                                },
-                                onHexChange = {
-                                    hex = it
-                                    parseAccentHex(it)?.let { rgb -> updateHsv(accentHsv(rgb)) }
-                                },
-                            )
-                        }
+                        Text(stringResource(R.string.settings_custom_colors_material_you))
                     }
-                    if (hex != null) {
-                        TextButton(onClick = {
-                            hex = null
-                            showControls = false
-                        }) {
-                            Text(stringResource(R.string.settings_custom_accent_reset))
-                        }
-                    }
+                    ThemeColorEditor(
+                        color = accent,
+                        title = R.string.settings_custom_accent_picker,
+                        openLabel = R.string.settings_custom_accent_open_picker,
+                        resetLabel = R.string.settings_custom_accent_reset,
+                        paused = usesDynamicColors,
+                        swatches = true,
+                    )
+                    ThemeColorEditor(
+                        color = background,
+                        title = R.string.settings_custom_background_picker,
+                        openLabel = R.string.settings_custom_background_open_picker,
+                        resetLabel = R.string.settings_custom_background_reset,
+                        paused = usesDynamicColors,
+                        closeLabel = R.string.settings_custom_background_hide_controls,
+                    )
+                    BubbleStylePicker(selected = bubbleStyle, onSelect = { bubbleStyle = it })
+                    ThemeSamplePair(preview.light, preview.dark, bubbleStyle)
                 }
-                BubbleStylePicker(selected = bubbleStyle, onSelect = { bubbleStyle = it })
-                CustomThemePreviews(preset, previewRgb, usesDynamicColors, bubbleStyle)
             }
         },
         confirmButton = {
@@ -182,6 +148,93 @@ internal fun CustomThemePickerDialog(
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         },
     )
+}
+
+private class ThemeColorDraft(
+    val hsv: AccentHsv,
+    val hex: String?,
+    val onHsvChange: (AccentHsv) -> Unit,
+    val onHexChange: (String?) -> Unit,
+) {
+    val parsed = hex?.let(::parseAccentHex)
+    val valid = hex == null || parsed != null
+    val previewRgb = hex?.let { parsed ?: hsv.toRgb() }
+
+    fun select(rgb: Int) = onHexChange(accentHex(rgb))
+}
+
+@Composable
+private fun rememberThemeColorDraft(
+    saved: Int?,
+    fallback: Int,
+): ThemeColorDraft {
+    val initial = remember(saved, fallback) { accentHsv(saved ?: fallback) }
+    var hue by rememberSaveable(saved) { mutableFloatStateOf(initial.hue) }
+    var saturation by rememberSaveable(saved) { mutableFloatStateOf(initial.saturation) }
+    var brightness by rememberSaveable(saved) { mutableFloatStateOf(initial.value) }
+    var hex by rememberSaveable(saved) { mutableStateOf(saved?.let(::accentHex)) }
+
+    fun update(value: AccentHsv) {
+        hue = value.hue
+        saturation = value.saturation
+        brightness = value.value
+    }
+
+    return ThemeColorDraft(
+        hsv = AccentHsv(hue, saturation, brightness),
+        hex = hex,
+        onHsvChange = {
+            update(it)
+            hex = accentHex(it.toRgb())
+        },
+        onHexChange = {
+            hex = it
+            it?.let(::parseAccentHex)?.let { rgb -> update(accentHsv(rgb)) }
+        },
+    )
+}
+
+@Composable
+private fun ThemeColorEditor(
+    color: ThemeColorDraft,
+    title: Int,
+    openLabel: Int,
+    resetLabel: Int,
+    paused: Boolean,
+    closeLabel: Int = R.string.settings_custom_accent_hide_controls,
+    swatches: Boolean = false,
+) {
+    if (paused && color.hex == null) return
+    val spacing = LocalSpacing.current
+    var showControls by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+        if (!paused) {
+            if (swatches) AccentSwatchPicker(checkedRgb = color.parsed, onSelect = color::select)
+            TextButton(onClick = {
+                if (showControls && !color.valid) color.select(color.hsv.toRgb())
+                showControls = !showControls
+            }) {
+                Text(stringResource(if (showControls) closeLabel else openLabel))
+            }
+            if (showControls) {
+                CustomColorControls(
+                    hsv = color.hsv,
+                    hex = color.hex,
+                    onHsvChange = color.onHsvChange,
+                    onHexChange = color.onHexChange,
+                )
+            }
+        }
+        if (color.hex != null) {
+            TextButton(onClick = {
+                color.onHexChange(null)
+                showControls = false
+            }) {
+                Text(stringResource(resetLabel))
+            }
+        }
+    }
 }
 
 @Composable
@@ -247,58 +300,75 @@ private fun AccentSwatchPicker(
     }
 }
 
+private data class ThemePreview(
+    val light: ColorScheme,
+    val dark: ColorScheme,
+    val accentWarning: Int? = null,
+    val backgroundWarning: Int? = null,
+)
+
 @Composable
-private fun CustomThemePreviews(
+private fun rememberThemePreview(
     preset: ThemePreset,
-    rgb: Int?,
+    accentRgb: Int?,
+    backgroundRgb: Int?,
     usesDynamicColors: Boolean,
+): ThemePreview {
+    if (usesDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        return ThemePreview(
+            resolveDynamicColorScheme(context, darkTheme = false),
+            resolveDynamicColorScheme(context, darkTheme = true),
+        )
+    }
+    return remember(preset, accentRgb, backgroundRgb) {
+        val light = resolveCustomThemePalette(preset, false, accentRgb, backgroundRgb)
+        val dark = resolveCustomThemePalette(preset, true, accentRgb, backgroundRgb)
+        ThemePreview(
+            light = light.scheme,
+            dark = dark.scheme,
+            accentWarning =
+                when {
+                    // Swatches are color families, not requests for an exact tone.
+                    accentSwatches.any { (_, rgb) -> rgb == accentRgb } -> null
+
+                    light.accentAdjusted && dark.accentAdjusted -> R.string.settings_custom_accent_contrast_both
+
+                    light.accentAdjusted -> R.string.settings_custom_accent_contrast_light
+
+                    dark.accentAdjusted -> R.string.settings_custom_accent_contrast_dark
+
+                    else -> null
+                },
+            backgroundWarning =
+                when {
+                    light.backgroundAdjusted && dark.backgroundAdjusted -> R.string.settings_background_contrast_both
+                    light.backgroundAdjusted -> R.string.settings_background_contrast_light
+                    dark.backgroundAdjusted -> R.string.settings_background_contrast_dark
+                    else -> null
+                },
+        )
+    }
+}
+
+@Composable
+internal fun CustomBackgroundSamples(
+    preset: ThemePreset,
+    rgb: Int,
     bubbleStyle: ChatBubbleStyle,
 ) {
-    val light = remember(preset, rgb) { rgb?.let { resolveCustomAccent(preset, false, it) } }
-    val dark = remember(preset, rgb) { rgb?.let { resolveCustomAccent(preset, true, it) } }
-    val lightAdjusted = light?.primaryAdjusted == true
-    val darkAdjusted = dark?.primaryAdjusted == true
-    val warning =
-        when {
-            // Swatches are ready-to-use color families, not requests for an exact tone.
-            accentSwatches.any { (_, swatchRgb) -> swatchRgb == rgb } -> null
+    val preview = rememberThemePreview(preset, null, rgb, usesDynamicColors = false)
+    preview.backgroundWarning?.let { ContrastWarning(it) }
+    ThemeSamplePair(preview.light, preview.dark, bubbleStyle)
+}
 
-            lightAdjusted && darkAdjusted -> R.string.settings_custom_accent_contrast_both
-
-            lightAdjusted -> R.string.settings_custom_accent_contrast_light
-
-            darkAdjusted -> R.string.settings_custom_accent_contrast_dark
-
-            else -> null
-        }
+@Composable
+private fun ThemeSamplePair(
+    lightScheme: ColorScheme,
+    darkScheme: ColorScheme,
+    bubbleStyle: ChatBubbleStyle,
+) {
     val spacing = LocalSpacing.current
-    if (warning != null) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Warning,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = LocalHermesStatusColors.current.warning,
-            )
-            Text(
-                text = stringResource(warning),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-    val context = LocalContext.current
-    val lightScheme: ColorScheme
-    val darkScheme: ColorScheme
-    if (usesDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        lightScheme = resolveDynamicColorScheme(context, darkTheme = false)
-        darkScheme = resolveDynamicColorScheme(context, darkTheme = true)
-    } else {
-        lightScheme = light?.scheme ?: resolveColorScheme(preset, false)
-        darkScheme = dark?.scheme ?: resolveColorScheme(preset, true)
-    }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         if (maxWidth < 240.dp || LocalDensity.current.fontScale >= 1.5f) {
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
@@ -330,6 +400,23 @@ private fun CustomThemePreviews(
 }
 
 @Composable
+private fun ContrastWarning(label: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(LocalSpacing.current.sm)) {
+        Icon(
+            imageVector = Icons.Default.Warning,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = LocalHermesStatusColors.current.warning,
+        )
+        Text(
+            text = stringResource(label),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
 private fun ThemeSample(
     scheme: ColorScheme,
     label: Int,
@@ -341,8 +428,8 @@ private fun ThemeSample(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.medium,
-        color = scheme.surface,
-        contentColor = scheme.onSurface,
+        color = scheme.background,
+        contentColor = scheme.onBackground,
         border = BorderStroke(1.dp, scheme.outline),
     ) {
         Column(

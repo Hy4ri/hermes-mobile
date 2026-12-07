@@ -28,6 +28,7 @@ enum class ThemePreset { DEFAULT, MONOCHROME, GRUVBOX, CATPPUCCIN, AMOLED, NORD,
 data class CustomThemeOptions(
     val accentRgb: Int? = null,
     val bubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
+    val backgroundRgb: Int? = null,
 )
 
 val LocalThemePreference = compositionLocalOf { ThemePreference.SYSTEM }
@@ -91,17 +92,17 @@ fun HermesControlTheme(
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val entitled = LocalSupporterPackEntitled.current
-    val accent = activeCustomAccent(customTheme.accentRgb, entitled, dynamicAvailable)
+    val accent = activeCustomColor(customTheme.accentRgb, entitled, dynamicAvailable)
+    val background = activeCustomColor(customTheme.backgroundRgb, entitled, dynamicAvailable)
+    val statusColors = resolveStatusColors(themePreset, darkTheme, customAccent = accent != null)
     val colorScheme =
         if (dynamicAvailable) {
             resolveDynamicColorScheme(context, darkTheme)
-        } else if (accent != null) {
-            remember(themePreset, darkTheme, accent) { resolveCustomAccent(themePreset, darkTheme, accent).scheme }
         } else {
-            resolveColorScheme(themePreset, darkTheme)
+            remember(themePreset, darkTheme, accent, background) {
+                resolveCustomThemePalette(themePreset, darkTheme, accent, background).scheme
+            }
         }
-
-    val statusColors = resolveStatusColors(themePreset, darkTheme, customAccent = accent != null)
 
     CompositionLocalProvider(
         LocalThemePreference provides themePreference,

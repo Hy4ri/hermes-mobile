@@ -2008,7 +2008,15 @@
     <string name="settings_custom_theme_title">Custom theme</string>
     <string name="settings_custom_theme_summary">%1$s · %2$s</string>
     <string name="settings_custom_accent_preset">Preset colors</string>
-    <string name="settings_custom_accent_material_you">Dynamic Colors sets the accent. You can still change your chat bubbles.</string>
+    <string name="settings_custom_colors_material_you">Dynamic Colors sets the accent and background. You can still change your chat bubbles.</string>
+    <string name="settings_custom_theme_background_summary">%1$s · Background %2$s</string>
+    <string name="settings_custom_background_picker">Background color</string>
+    <string name="settings_custom_background_open_picker">Custom background</string>
+    <string name="settings_custom_background_hide_controls">Hide background controls</string>
+    <string name="settings_custom_background_reset">Reset background</string>
+    <string name="settings_background_contrast_light">Background adjusted in light mode to keep text and controls readable.</string>
+    <string name="settings_background_contrast_dark">Background adjusted in dark mode to keep text and controls readable.</string>
+    <string name="settings_background_contrast_both">Background adjusted in both modes to keep text and controls readable.</string>
     <string name="settings_custom_accent_picker">Accent color</string>
     <string name="settings_custom_accent_open_picker">Custom color</string>
     <string name="settings_custom_accent_hide_controls">Hide color controls</string>

@@ -53,6 +53,7 @@ internal fun CustomThemeSection(
 ) {
     if (!LocalSupporterPackEntitled.current) return
     val rgb = saved.accentRgb?.takeIf(::isAccentRgb)
+    val backgroundRgb = saved.backgroundRgb?.takeIf(::isAccentRgb)
     var pickerOpen by rememberSaveable { mutableStateOf(false) }
     val summary =
         when {
@@ -83,7 +84,17 @@ internal fun CustomThemeSection(
             colors = ListItemDefaults.segmentedColors(),
             content = { Text(stringResource(R.string.settings_custom_theme_title)) },
             supportingContent = {
-                Text(stringResource(R.string.settings_custom_theme_summary, summary, saved.bubbleStyle.label()))
+                val label = stringResource(R.string.settings_custom_theme_summary, summary, saved.bubbleStyle.label())
+                if (backgroundRgb == null || usesDynamicColors) {
+                    Text(label)
+                } else {
+                    val backgroundHex =
+                        BidiFormatter.getInstance().unicodeWrap(
+                            accentHex(backgroundRgb),
+                            TextDirectionHeuristicsCompat.LTR,
+                        )
+                    Text(stringResource(R.string.settings_custom_theme_background_summary, label, backgroundHex))
+                }
             },
             leadingContent = {
                 if (rgb != null && !usesDynamicColors) {
@@ -104,7 +115,7 @@ internal fun CustomThemeSection(
     if (pickerOpen) {
         CustomThemePickerDialog(
             preset = preset,
-            saved = saved.copy(accentRgb = rgb),
+            saved = saved.copy(accentRgb = rgb, backgroundRgb = backgroundRgb),
             usesDynamicColors = usesDynamicColors,
             onDismiss = { pickerOpen = false },
             onApply = {

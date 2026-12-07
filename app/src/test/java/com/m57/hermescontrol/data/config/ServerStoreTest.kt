@@ -1,5 +1,7 @@
 package com.m57.hermescontrol.data.config
 
+import com.m57.hermescontrol.theme.ChatBubbleStyle
+import com.m57.hermescontrol.theme.CustomThemeOptions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +18,23 @@ class ServerStoreTest {
         val enabled = ServerStoreState(keepScreenAwake = true)
         val encoded = json.encodeToString(ServerStoreState.serializer(), enabled)
         assertTrue(json.decodeFromString<ServerStoreState>(encoded).keepScreenAwake)
+    }
+
+    @Test
+    fun customBackgroundRoundTripsAndDefaultsToOffForLegacySettings() {
+        val json = kotlinx.serialization.json.Json
+        val legacy =
+            json.decodeFromString<ServerStoreState>(
+                """{"customAccentRgb":8000000,"chatBubbleStyle":"NEUTRAL"}""",
+            )
+        assertEquals(CustomThemeOptions(8000000, ChatBubbleStyle.NEUTRAL), legacy.customTheme)
+
+        val updated = legacy.copy(customBackgroundRgb = 0xD9E4F8)
+        val encoded = json.encodeToString(ServerStoreState.serializer(), updated)
+        assertEquals(
+            legacy.customTheme.copy(backgroundRgb = 0xD9E4F8),
+            json.decodeFromString<ServerStoreState>(encoded).customTheme,
+        )
     }
 
     @Test

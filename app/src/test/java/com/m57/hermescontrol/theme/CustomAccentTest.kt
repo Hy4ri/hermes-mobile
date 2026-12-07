@@ -24,12 +24,12 @@ class CustomAccentTest {
     @Test
     fun accentRequiresEntitlementAndDoesNotOverrideMaterialYou() {
         val seed = 0x8050E0
-        assertEquals(seed, activeCustomAccent(seed, entitled = true, usesDynamicColors = false))
-        assertNull(activeCustomAccent(seed, entitled = false, usesDynamicColors = false))
-        assertNull(activeCustomAccent(seed, entitled = true, usesDynamicColors = true))
-        assertNull(activeCustomAccent(null, entitled = true, usesDynamicColors = false))
-        assertNull(activeCustomAccent(-1, entitled = true, usesDynamicColors = false))
-        assertNull(activeCustomAccent(0x1000000, entitled = true, usesDynamicColors = false))
+        assertEquals(seed, activeCustomColor(seed, entitled = true, usesDynamicColors = false))
+        assertNull(activeCustomColor(seed, entitled = false, usesDynamicColors = false))
+        assertNull(activeCustomColor(seed, entitled = true, usesDynamicColors = true))
+        assertNull(activeCustomColor(null, entitled = true, usesDynamicColors = false))
+        assertNull(activeCustomColor(-1, entitled = true, usesDynamicColors = false))
+        assertNull(activeCustomColor(0x1000000, entitled = true, usesDynamicColors = false))
     }
 
     @Test

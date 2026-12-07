@@ -170,11 +170,11 @@ and explains that it controls status colors while Material You supplies app colo
 
 ### Supporter custom theme
 
-Appearance > Custom theme offers one optional accent and a sent-message bubble
-style over the selected preset. Swatches are ready to use; Custom color reveals
+Appearance > Custom theme offers one optional accent, one optional background,
+and a sent-message bubble style over the selected preset. Swatches are ready to use; Custom color reveals
 hue, saturation, brightness, and a six-digit RGB field. Nothing changes outside
-the editor until Apply. Reset accent restores preset colors without changing
-the bubble style.
+the editor until Apply. Accent and background can each be reset without changing
+any other choice.
 
 ChatBubbleStyle.kt defines Solid (the default primary fill), Soft (a tint of the
 current accent), and Neutral (the high surface container). Chat and both mode
@@ -183,12 +183,17 @@ the bubble style cannot apply an accent or change the semantic status palette.
 
 CustomAccent.kt derives readable primary colors and matching text for each mode.
 When a custom color cannot be used as the exact primary tone, the picker
-explains which mode needs adjustment and previews the actual resolved result. Surfaces
-and secondary accents stay with the preset; semantic status colors and Material
+explains which mode needs adjustment and previews the actual resolved result. Secondary accents stay with the preset; semantic status colors and Material
 error roles use Default's mode-specific palette, not the accent.
 
+CustomBackground.kt resolves the chosen seed separately for light and dark.
+It only changes background and surface, leaving elevated cards, other palette
+roles, and status colors alone. It chooses an adjusted tone when the requested
+color would compromise text or indicator contrast against the active preset
+and accent. The previews use the same resolver as the root theme.
+
 The preference is device-wide. Material You takes precedence on supported
-devices without clearing the saved accent, and bubble style still works with
+devices without clearing either saved color, and bubble style still works with
 wallpaper colors. MainActivity provides verified
 Supporter Pack access above HermesControlTheme so the resolver and editor use
 the same entitlement.

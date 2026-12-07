@@ -33,6 +33,7 @@ import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import com.m57.hermescontrol.theme.resolveColorScheme
 import com.m57.hermescontrol.theme.resolveCustomAccent
+import com.m57.hermescontrol.theme.resolveCustomThemePalette
 import com.m57.hermescontrol.theme.resolveStatusColors
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -50,6 +51,7 @@ class CustomAccentSectionTest {
     private val materialYou = mutableStateOf(false)
     private val preset = ThemePreset.MONOCHROME
     private var primary = Color.Unspecified
+    private var background = Color.Unspecified
     private var success = Color.Unspecified
     private var style = ChatBubbleStyle.SOLID
 
@@ -63,10 +65,12 @@ class CustomAccentSectionTest {
                     customTheme = saved.value,
                 ) {
                     val currentPrimary = MaterialTheme.colorScheme.primary
+                    val currentBackground = MaterialTheme.colorScheme.background
                     val currentSuccess = LocalHermesStatusColors.current.success
                     val currentStyle = LocalChatBubbleStyle.current
                     SideEffect {
                         primary = currentPrimary
+                        background = currentBackground
                         success = currentSuccess
                         style = currentStyle
                     }
@@ -126,6 +130,7 @@ class CustomAccentSectionTest {
         compose.onNodeWithText("Solid").assertIsSelected()
         compose
             .onNodeWithText("Soft")
+            .performScrollTo()
             .assertIsNotSelected()
             .performClick()
             .assertIsSelected()
@@ -137,7 +142,11 @@ class CustomAccentSectionTest {
 
         compose.onNodeWithText("Custom theme").performClick()
         compose.onNodeWithText("Solid").assertIsSelected()
-        compose.onNodeWithText("Neutral").performClick().assertIsSelected()
+        compose
+            .onNodeWithText("Neutral")
+            .performScrollTo()
+            .performClick()
+            .assertIsSelected()
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()
         compose.runOnIdle {
             assertEquals(CustomThemeOptions(bubbleStyle = ChatBubbleStyle.NEUTRAL), saved.value)
@@ -150,31 +159,94 @@ class CustomAccentSectionTest {
     }
 
     @Test
+    fun backgroundWarnsAndChangesOnlyAfterApplyAndResetLeavesOtherChoicesAlone() {
+        val initial = CustomThemeOptions(accentRgb = 0xFFBBD6, bubbleStyle = ChatBubbleStyle.NEUTRAL)
+        saved.value = initial
+        showSettings()
+        val startingBackground = compose.runOnIdle { background }
+        val startingPrimary = compose.runOnIdle { primary }
+        val startingSuccess = compose.runOnIdle { success }
+        compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Custom background").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#60")
+        compose.onNodeWithText("Apply").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("#60A5FA")
+        compose.onNodeWithText("Background adjusted", substring = true).assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle {
+            assertEquals(initial, saved.value)
+            assertEquals(startingBackground, background)
+        }
+
+        compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Custom background").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextReplacement("#60A5FA")
+        compose.onNodeWithText("Apply").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            val updated = initial.copy(backgroundRgb = 0x60A5FA)
+            assertEquals(updated, saved.value)
+            assertEquals(
+                resolveCustomThemePalette(preset, false, updated.accentRgb, updated.backgroundRgb).scheme.background,
+                background,
+            )
+            assertEquals(startingPrimary, primary)
+            assertEquals(startingSuccess, success)
+            assertEquals(ChatBubbleStyle.NEUTRAL, style)
+            entitled.value = false
+        }
+        compose.onNodeWithText("Custom theme").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(startingBackground, background)
+            entitled.value = true
+        }
+
+        compose.onNodeWithText("Custom theme").performClick()
+        compose.onNodeWithText("Reset background").performScrollTo().performClick()
+        compose.onNodeWithText("Apply").assertIsEnabled().performClick()
+        compose.runOnIdle {
+            assertEquals(initial, saved.value)
+            assertEquals(startingBackground, background)
+        }
+    }
+
+    @Test
     @SdkSuppress(minSdkVersion = 31)
-    fun materialYouPausesAccentButDoesNotDisableBubbleStyle() {
-        saved.value = CustomThemeOptions(0xFFBBD6)
+    fun materialYouPausesBothColorsButDoesNotDisableBubbleStyle() {
+        val initial = CustomThemeOptions(accentRgb = 0xFFBBD6, backgroundRgb = 0x60A5FA)
+        saved.value = initial
         materialYou.value = true
         showSettings()
         val dynamicPrimary = compose.runOnIdle { primary }
+        val dynamicBackground = compose.runOnIdle { background }
         compose.onNodeWithText("Custom theme").performClick()
         compose.onNodeWithContentDescription("Blue").assertDoesNotExist()
-        compose.onNodeWithText("Dynamic Colors sets the accent", substring = true).assertExists()
+        compose.onNodeWithText("Custom background").assertDoesNotExist()
+        compose.onNodeWithText("Dynamic Colors sets the accent and background", substring = true).assertExists()
         compose.onNodeWithText("Apply").assertIsNotEnabled()
-        compose.onNodeWithText("Soft").performClick()
+        compose.onNodeWithText("Soft").performScrollTo().performClick()
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()
         compose.runOnIdle {
-            assertEquals(CustomThemeOptions(0xFFBBD6, ChatBubbleStyle.SOFT), saved.value)
+            assertEquals(initial.copy(bubbleStyle = ChatBubbleStyle.SOFT), saved.value)
             assertEquals(ChatBubbleStyle.SOFT, style)
             assertEquals(dynamicPrimary, primary)
+            assertEquals(dynamicBackground, background)
         }
 
         compose.onNodeWithText("Custom theme").performClick()
         compose.onNodeWithText("Reset accent").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(CustomThemeOptions(0xFFBBD6, ChatBubbleStyle.SOFT), saved.value) }
+        compose.runOnIdle { assertEquals(initial.copy(bubbleStyle = ChatBubbleStyle.SOFT), saved.value) }
         compose.onNodeWithText("Apply").assertIsEnabled().performClick()
         compose.runOnIdle {
-            assertEquals(CustomThemeOptions(bubbleStyle = ChatBubbleStyle.SOFT), saved.value)
+            assertEquals(initial.copy(accentRgb = null, bubbleStyle = ChatBubbleStyle.SOFT), saved.value)
             assertEquals(ChatBubbleStyle.SOFT, style)
+            assertEquals(dynamicBackground, background)
+            materialYou.value = false
+        }
+        compose.runOnIdle {
+            assertEquals(
+                resolveCustomThemePalette(preset, false, null, initial.backgroundRgb).scheme.background,
+                background,
+            )
         }
     }
 }

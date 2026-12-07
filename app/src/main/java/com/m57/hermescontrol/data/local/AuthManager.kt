@@ -855,7 +855,13 @@ object AuthManager {
 
     internal fun setCustomTheme(options: CustomThemeOptions) {
         require(options.accentRgb == null || isAccentRgb(options.accentRgb))
-        serverStore.update { it.copy(customAccentRgb = options.accentRgb, chatBubbleStyle = options.bubbleStyle) }
+        serverStore.update {
+            it.copy(
+                customAccentRgb = options.accentRgb,
+                chatBubbleStyle = options.bubbleStyle,
+                customBackgroundRgb = options.backgroundRgb,
+            )
+        }
     }
 
     /** Canonical build-allowed Retrofit base URL. */

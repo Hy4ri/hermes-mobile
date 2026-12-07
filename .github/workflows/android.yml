@@ -229,7 +229,8 @@ jobs:
       needs.changes.outputs.code == 'true' &&
       (needs.pr-template.result == 'success' || needs.pr-template.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Leave room for compilation on cold runners as well as the full test suite.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v7

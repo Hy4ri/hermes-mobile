@@ -87,6 +87,7 @@ class KanbanBackgroundAlertMonitorTest {
             val dao = mockk<NotificationDeliveryDao>(relaxed = true)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val connections = Channel<Pair<Long?, (KanbanEventsEnvelope) -> Unit>>(Channel.UNLIMITED)
+            val acknowledged = Channel<Long>(Channel.UNLIMITED)
             val owner = DataScope("profile-1", "https://example.com/", "profile-1")
             val enrollment = "epoch-1"
             val scopeKey = owner.persistentKey("notifications")
@@ -135,7 +136,9 @@ class KanbanBackgroundAlertMonitorTest {
             every { anyConstructed<KanbanEventsClient>().connect(any(), any(), any(), any(), any(), any()) } answers {
                 connections.trySend(thirdArg<Long?>() to arg<(KanbanEventsEnvelope) -> Unit>(3))
             }
-            every { anyConstructed<KanbanEventsClient>().acknowledgeCursor(any()) } just Runs
+            every { anyConstructed<KanbanEventsClient>().acknowledgeCursor(any()) } answers {
+                acknowledged.trySend(firstArg<Long>())
+            }
             every { anyConstructed<KanbanEventsClient>().disconnect() } just Runs
 
             val coordinator = NotificationDeliveryCoordinator({ dao }, AuthManager::notificationEnrollment)
@@ -159,9 +162,7 @@ class KanbanBackgroundAlertMonitorTest {
 
                 val mutedEvent = KanbanEvent(43, "t_1234abcd", kind = "completed")
                 onEvents(KanbanEventsEnvelope(events = listOf(mutedEvent)))
-                withTimeout(5_000) {
-                    while ((checkpoint.cursor.toLongOrNull() ?: 0L) < 43L) kotlinx.coroutines.delay(10)
-                }
+                assertEquals(43L, withTimeout(5_000) { acknowledged.receive() })
                 assertEquals("43", checkpoint.cursor)
                 verify(exactly = 0) {
                     monitor["notifyTask"](
@@ -177,9 +178,8 @@ class KanbanBackgroundAlertMonitorTest {
                 enabled = true
                 val liveEvent = KanbanEvent(44, "t_1234abcd", kind = "blocked")
                 onEvents(KanbanEventsEnvelope(events = listOf(mutedEvent, liveEvent)))
-                withTimeout(5_000) {
-                    while ((checkpoint.cursor.toLongOrNull() ?: 0L) < 44L) kotlinx.coroutines.delay(10)
-                }
+                // The checkpoint is written before delivery; the cursor is acknowledged after both.
+                assertEquals(44L, withTimeout(5_000) { acknowledged.receive() })
                 assertEquals("44", checkpoint.cursor)
                 verify(exactly = 1) {
                     monitor["notifyTask"](

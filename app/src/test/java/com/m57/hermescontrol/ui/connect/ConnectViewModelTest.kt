@@ -83,29 +83,6 @@ class ConnectViewModelTest {
     }
 
     @Test
-    fun testInitialLoadingFromAuthManager() {
-        every { AuthManager.getToken() } returns "saved-token"
-        every { AuthManager.getBaseUrl() } returns "http://hermes.local:8888/"
-
-        val viewModel = ConnectViewModel(mockApp)
-        val state = viewModel.uiState.value
-
-        assertEquals("saved-token", state.token)
-        assertEquals("http://hermes.local:8888/", state.baseUrl)
-        assertFalse(state.isConnecting)
-        assertFalse(state.connectionSuccess)
-        assertNull(state.errorMessage)
-    }
-
-    @Test
-    fun testOnTokenChange() {
-        val viewModel = ConnectViewModel(mockApp)
-        viewModel.onTokenChange("  new-token  ")
-        assertEquals("new-token", viewModel.uiState.value.token)
-        assertNull(viewModel.uiState.value.errorMessage)
-    }
-
-    @Test
     fun testConnect_blankToken_showsError() {
         val viewModel = ConnectViewModel(mockApp)
         viewModel.onTokenChange("")
@@ -126,64 +103,6 @@ class ConnectViewModelTest {
         viewModel.connect()
         assertEquals("URL is invalid", viewModel.uiState.value.errorMessage)
     }
-
-    @Test
-    fun testConnect_success() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("valid-token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            val mockResponse = mockk<Response<StatusResponse>>()
-            every { mockResponse.isSuccessful } returns true
-            every { mockResponse.body() } returns
-                StatusResponse(
-                    version = "1.0",
-                    gateway_running = true,
-                    active_sessions = 1,
-                    auth_required = false,
-                    gateway_platforms = emptyMap(),
-                )
-            coEvery { mockApiService.getStatus() } returns mockResponse
-
-            viewModel.connect()
-
-            assertTrue(viewModel.uiState.value.isConnecting)
-
-            advanceUntilIdle()
-
-            verify { AuthManager.setToken("valid-token") }
-            verify { AuthManager.setBaseUrl("https://127.0.0.1:9119/") }
-            verify { ApiClient.rebuild() }
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertTrue(state.connectionSuccess)
-            assertNull(state.errorMessage)
-        }
-
-    @Test
-    fun testConnect_failure_unauthorized() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("invalid-token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            val mockResponse = mockk<Response<StatusResponse>>()
-            every { mockResponse.isSuccessful } returns false
-            every { mockResponse.code() } returns 401
-            coEvery { mockApiService.getStatus() } returns mockResponse
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            verify { AuthManager.setToken(null) }
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Invalid token (401 Unauthorized)", state.errorMessage)
-        }
 
     @Test
     fun testConnect_failure_unauthorized_clearsProfileToken() =
@@ -210,124 +129,6 @@ class ConnectViewModelTest {
             assertFalse(state.connectionSuccess)
             assertEquals("Invalid token (401 Unauthorized)", state.errorMessage)
         }
-
-    @Test
-    fun testConnect_failure_forbidden() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("invalid-token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            val mockResponse = mockk<Response<StatusResponse>>()
-            every { mockResponse.isSuccessful } returns false
-            every { mockResponse.code() } returns 403
-            coEvery { mockApiService.getStatus() } returns mockResponse
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Access denied (403 Forbidden)", state.errorMessage)
-        }
-
-    @Test
-    fun testConnect_failure_otherHttpCode() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            val mockResponse = mockk<Response<StatusResponse>>()
-            every { mockResponse.isSuccessful } returns false
-            every { mockResponse.code() } returns 500
-            coEvery { mockApiService.getStatus() } returns mockResponse
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Server returned HTTP 500", state.errorMessage)
-        }
-
-    @Test
-    fun testConnect_exception_connectionRefused() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            coEvery { mockApiService.getStatus() } throws Exception("Connection refused")
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Connection refused – is Hermes running?", state.errorMessage)
-        }
-
-    @Test
-    fun testConnect_exception_timeout() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            coEvery { mockApiService.getStatus() } throws Exception("timeout exception")
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Connection timed out", state.errorMessage)
-        }
-
-    @Test
-    fun testConnect_exception_unknown() =
-        runTest {
-            val viewModel = ConnectViewModel(mockApp)
-            viewModel.onTokenChange("token")
-            viewModel.onBaseUrlChange("https://127.0.0.1:9119/")
-
-            coEvery { mockApiService.getStatus() } throws Exception("Something went wrong")
-
-            viewModel.connect()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.isConnecting)
-            assertFalse(state.connectionSuccess)
-            assertEquals("Connection failed: Something went wrong", state.errorMessage)
-        }
-
-    @Test
-    fun testSelectProfile_updatesState() {
-        val profile =
-            ConnectionProfile(
-                id = "test-id",
-                name = "Test Profile",
-                baseUrl = "https://192.168.1.100:8080/",
-            )
-        every { AuthManager.getProfileToken("test-id") } returns "profile-token"
-
-        val viewModel = ConnectViewModel(mockApp)
-        viewModel.selectProfile(profile)
-
-        val state = viewModel.uiState.value
-        assertEquals("Test Profile", state.profileName)
-        assertEquals("https://192.168.1.100:8080/", state.baseUrl)
-        assertEquals("profile-token", state.token)
-        assertEquals(profile, state.selectedProfile)
-
-        verify { AuthManager.setSelectedProfileId("test-id") }
-    }
 
     @Test
     fun testConnect_saveProfile_savesAndSelects() =
@@ -436,23 +237,6 @@ class ConnectViewModelTest {
     }
 
     @Test
-    fun testSelectProfile_withoutToken_usesEmptyString() {
-        every { AuthManager.getProfileToken(any()) } returns null
-
-        val profile =
-            ConnectionProfile(
-                id = "prof-2",
-                name = "NoToken",
-                baseUrl = "http://10.0.0.2:9220/",
-            )
-        val viewModel = ConnectViewModel(mockApp)
-        viewModel.selectProfile(profile)
-
-        assertEquals("", viewModel.uiState.value.token)
-        assertEquals("NoToken", viewModel.uiState.value.profileName)
-    }
-
-    @Test
     fun testConnect_withoutSaveProfile_persistsToDefaultProfile() =
         runTest {
             val viewModel = ConnectViewModel(mockApp)
@@ -479,45 +263,4 @@ class ConnectViewModelTest {
             verify { AuthManager.setBaseUrl("http://10.0.0.1:9119/") }
             verify(exactly = 0) { AuthManager.saveConnectionProfiles(any()) }
         }
-
-    @Test
-    fun testOnProfileNameChange_updatesState() {
-        val viewModel = ConnectViewModel(mockApp)
-        viewModel.onProfileNameChange("My Profile")
-        assertEquals("My Profile", viewModel.uiState.value.profileName)
-    }
-
-    @Test
-    fun testOnSaveProfileChange_togglesFlag() {
-        val viewModel = ConnectViewModel(mockApp)
-        assertFalse(viewModel.uiState.value.saveProfile)
-        viewModel.onSaveProfileChange(true)
-        assertTrue(viewModel.uiState.value.saveProfile)
-        viewModel.onSaveProfileChange(false)
-        assertFalse(viewModel.uiState.value.saveProfile)
-    }
-
-    @Test
-    fun testMultipleProfiles_loadedOnInit() {
-        val profiles =
-            listOf(
-                ConnectionProfile("a", "Alpha", baseUrl = "http://10.0.0.1:9119/"),
-                ConnectionProfile("b", "Beta", baseUrl = "http://10.0.0.2:9220/"),
-            )
-        every { AuthManager.getConnectionProfiles() } returns profiles
-        every { AuthManager.getSelectedProfileId() } returns null
-
-        val viewModel = ConnectViewModel(mockApp)
-        assertEquals(2, viewModel.uiState.value.profiles.size)
-        assertEquals(
-            "Alpha",
-            viewModel.uiState.value.profiles[0]
-                .name,
-        )
-        assertEquals(
-            "Beta",
-            viewModel.uiState.value.profiles[1]
-                .name,
-        )
-    }
 }

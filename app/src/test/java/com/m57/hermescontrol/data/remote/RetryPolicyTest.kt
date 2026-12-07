@@ -21,149 +21,84 @@ import java.net.UnknownHostException
 import javax.net.ssl.SSLException
 
 class RetryPolicyTest {
-    // ── Default SafeApiCall Mutation Tests: retries = 0, exactly 1 call ──────
-
     @Test
-    fun safeApiCallDefaultsToZeroRetriesOnIoException() =
+    fun safeApiCallDoesNotReplayOnConnectionFailure() =
         runTest {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    throw IOException("Network dropped")
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Connection)
-            assertEquals(1, callCount)
+            // #1555: a timeout may mean the server already applied a mutation.
+            for (exception in connectionFailures()) {
+                var attempts = 0
+                val result =
+                    safeApiCall<String> {
+                        attempts++
+                        throw exception
+                    }
+                assertTrue(
+                    exception.toString(),
+                    result is NetworkResult.Failure && result.error is NetworkError.Connection,
+                )
+                assertEquals(exception.toString(), 1, attempts)
+            }
         }
 
     @Test
-    fun safeApiCallDefaultsToZeroRetriesOnSocketTimeoutException() =
+    fun safeApiCallDoesNotReplayOnRetryableHttpStatus() =
         runTest {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    throw SocketTimeoutException("Read timeout")
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Connection)
-            assertEquals(1, callCount)
+            for (code in listOf(500, 503, 429)) {
+                var attempts = 0
+                val result =
+                    safeApiCall<String> {
+                        attempts++
+                        failedResponse(code)
+                    }
+                assertHttpFailure(code, result)
+                assertEquals("HTTP $code", 1, attempts)
+            }
         }
 
     @Test
-    fun safeApiCallDefaultsToZeroRetriesOnHttp500() =
+    fun safeApiReadStopsAfterThreeConnectionFailures() =
         runTest {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    Response.error(500, "Server Error".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(500, (error as NetworkError.Http).code)
-            assertEquals(1, callCount)
+            for (exception in connectionFailures()) {
+                var attempts = 0
+                val result =
+                    safeApiRead<String> {
+                        attempts++
+                        throw exception
+                    }
+                assertTrue(
+                    exception.toString(),
+                    result is NetworkResult.Failure && result.error is NetworkError.Connection,
+                )
+                assertEquals(exception.toString(), 3, attempts)
+            }
         }
 
     @Test
-    fun safeApiCallDefaultsToZeroRetriesOnHttp503() =
+    fun safeApiReadStopsAfterThreeRetryableHttpFailures() =
         runTest {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    Response.error(503, "Service Unavailable".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(503, (error as NetworkError.Http).code)
-            assertEquals(1, callCount)
+            for (code in listOf(500, 429)) {
+                var attempts = 0
+                val result =
+                    safeApiRead<String> {
+                        attempts++
+                        failedResponse(code)
+                    }
+                assertHttpFailure(code, result)
+                assertEquals("HTTP $code", 3, attempts)
+            }
         }
 
-    @Test
-    fun safeApiCallDefaultsToZeroRetriesOnHttp429() =
-        runTest {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    Response.error(429, "Too Many Requests".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(429, (error as NetworkError.Http).code)
-            assertEquals(1, callCount)
-        }
+    private fun connectionFailures() = listOf(IOException("Network dropped"), SocketTimeoutException("Read timeout"))
 
-    // ── SafeApiRead Tests: retries = 2 default (up to 3 total attempts) ──────
+    private fun failedResponse(code: Int): Response<String> = Response.error(code, "HTTP $code".toResponseBody())
 
-    @Test
-    fun safeApiReadRetriesUpToThreeAttemptsOnIoException() =
-        runTest {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    throw IOException("Network dropped")
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Connection)
-            assertEquals(3, callCount)
-        }
-
-    @Test
-    fun safeApiReadRetriesUpToThreeAttemptsOnSocketTimeoutException() =
-        runTest {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    throw SocketTimeoutException("Read timeout")
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Connection)
-            assertEquals(3, callCount)
-        }
-
-    @Test
-    fun safeApiReadRetriesUpToThreeAttemptsOnHttp500() =
-        runTest {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    Response.error(500, "Server Error".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(500, (error as NetworkError.Http).code)
-            assertEquals(3, callCount)
-        }
-
-    @Test
-    fun safeApiReadRetriesUpToThreeAttemptsOnHttp429() =
-        runTest {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    Response.error(429, "Rate Limited".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(429, (error as NetworkError.Http).code)
-            assertEquals(3, callCount)
-        }
+    private fun assertHttpFailure(
+        code: Int,
+        result: NetworkResult<String>,
+    ) {
+        val error = (result as? NetworkResult.Failure)?.error as? NetworkError.Http
+        assertEquals("HTTP $code must be returned as an HTTP failure", code, error?.code)
+    }
 
     @Test
     fun safeApiReadSucceedsOnSecondAttemptAfterIoException() =

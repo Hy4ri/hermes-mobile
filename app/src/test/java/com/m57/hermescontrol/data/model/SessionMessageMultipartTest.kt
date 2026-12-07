@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.data.model
 
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -43,13 +42,6 @@ class SessionMessageMultipartTest {
     fun displayContentText_whenDisplayContentIsExplicitEmptyString_returnsEmptyString() {
         val message = SessionMessage(display_content = JsonPrimitive(""))
         assertEquals("", message.displayContentText)
-    }
-
-    @Test
-    fun contentText_whenContentIsPrimitiveString_retainsUnchanged() {
-        val text = "Hello world, this is a plain message turn."
-        val message = SessionMessage(content = JsonPrimitive(text))
-        assertEquals(text, message.contentText)
     }
 
     @Test

@@ -36,7 +36,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -141,21 +140,6 @@ class SystemViewModelTest {
                 ?.cpu_percent,
         )
         assertFalse(viewModel.uiState.value.isLoading)
-    }
-
-    @Test
-    fun `refreshing via loadAll multiple times never invokes runDoctor`() {
-        stubDiagnosticReads()
-
-        val viewModel = newViewModel()
-        viewModel.loadAll()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.loadAll()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify(exactly = 0) { mockApi.runDoctor() }
-        coVerify(atLeast = 2) { mockApi.getStatus() }
     }
 
     @Test

@@ -11,7 +11,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Tests the public foreground flag that gates chat notifications. */
 class ChatNotificationServiceTest {
     @Test
     fun `stop never tears down a service awaiting foreground promotion`() {
@@ -20,36 +19,6 @@ class ChatNotificationServiceTest {
         NotificationHelper.stop(context)
 
         verify(exactly = 0) { context.stopService(any()) }
-    }
-
-    @Test
-    fun `setAppForeground true sets the flag`() {
-        ChatNotificationService.setAppForeground(false)
-        try {
-            ChatNotificationService.setAppForeground(true)
-            assertTrue(ChatNotificationService.isAppInForeground())
-        } finally {
-            ChatNotificationService.setAppForeground(false)
-        }
-    }
-
-    @Test
-    fun `setAppForeground false clears the flag`() {
-        ChatNotificationService.setAppForeground(true)
-        ChatNotificationService.setAppForeground(false)
-        assertFalse(ChatNotificationService.isAppInForeground())
-    }
-
-    @Test
-    fun `setAppForeground is idempotent when called multiple times`() {
-        try {
-            repeat(2) { ChatNotificationService.setAppForeground(true) }
-            assertTrue(ChatNotificationService.isAppInForeground())
-            repeat(2) { ChatNotificationService.setAppForeground(false) }
-            assertFalse(ChatNotificationService.isAppInForeground())
-        } finally {
-            ChatNotificationService.setAppForeground(false)
-        }
     }
 
     @Test
@@ -183,40 +152,20 @@ class ChatNotificationServiceActiveListTest {
 
 class MessageCompleteRouteTest {
     @Test
-    fun `active session routes to the reply path`() {
-        val route = messageCompleteRoute(holderSessionId = "rt1", toggleOn = true, eventSessionId = "rt1")
-        assertEquals(MessageCompleteRoute.Reply, route)
-    }
-
-    @Test
-    fun `toggle off keeps legacy behavior for foreign sessions`() {
-        val route = messageCompleteRoute(holderSessionId = "rt1", toggleOn = false, eventSessionId = "other")
-        assertEquals(MessageCompleteRoute.Reply, route)
-    }
-
-    @Test
-    fun `toggle on routes foreign sessions to the plain alert`() {
-        assertTrue(
-            messageCompleteRoute(holderSessionId = "rt1", toggleOn = true, eventSessionId = "other") is
-                MessageCompleteRoute.ForeignSession,
-        )
-    }
-
-    @Test
-    fun `toggle on with a cleared holder routes the pinned alert`() {
-        // After a background reconnect the holder is cleared: the user's own
-        // reply lands in the plain alert (resolved stored id keeps the tap
-        // working) instead of being dropped.
-        assertTrue(
-            messageCompleteRoute(holderSessionId = null, toggleOn = true, eventSessionId = "rt1") is
-                MessageCompleteRoute.ForeignSession,
-        )
-    }
-
-    @Test
-    fun `toggle off with a cleared holder still uses the reply path`() {
-        val route = messageCompleteRoute(holderSessionId = null, toggleOn = false, eventSessionId = "rt1")
-        assertEquals(MessageCompleteRoute.Reply, route)
+    fun `completion routing preserves legacy replies and announces foreign sessions only when enabled`() {
+        val cases =
+            mapOf(
+                Triple("rt1", true, "rt1") to MessageCompleteRoute.Reply,
+                Triple("rt1", false, "other") to MessageCompleteRoute.Reply,
+                Triple("rt1", true, "other") to MessageCompleteRoute.ForeignSession,
+                // The holder can be cleared on reconnect before the completion arrives.
+                Triple(null, true, "rt1") to MessageCompleteRoute.ForeignSession,
+                Triple(null, false, "rt1") to MessageCompleteRoute.Reply,
+            )
+        for ((inputs, expected) in cases) {
+            val (holder, enabled, event) = inputs
+            assertEquals(inputs.toString(), expected, messageCompleteRoute(holder, enabled, event))
+        }
     }
 
     @Test

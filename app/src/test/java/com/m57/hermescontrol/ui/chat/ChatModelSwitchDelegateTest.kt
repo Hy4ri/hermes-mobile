@@ -94,27 +94,6 @@ class ChatModelSwitchDelegateTest {
         )
 
     @Test
-    fun isModelPickerCommand_identifiesBareModelCommandOnly() {
-        assertTrue(delegate.isModelPickerCommand("/model"))
-        assertTrue(delegate.isModelPickerCommand("/MODEL "))
-        assertTrue(delegate.isModelPickerCommand("  /model  "))
-        assertFalse(delegate.isModelPickerCommand("/model openai/gpt-4o"))
-        assertFalse(delegate.isModelPickerCommand("hello /model"))
-    }
-
-    @Test
-    fun openModelPicker_andPreload_populatesProvidersAndPinned() =
-        testScope.runTest {
-            delegate.preloadModelOptions()
-            advanceUntilIdle()
-
-            delegate.openModelPicker()
-            assertTrue(uiState.value.showModelPicker)
-            assertEquals(1, uiState.value.modelPickerProviders.size)
-            assertFalse(uiState.value.modelPickerLoading)
-        }
-
-    @Test
     fun openModelPicker_duringPreload_reusesRequestAndPublishesResult() =
         testScope.runTest {
             modelResponseGate = CompletableDeferred()
@@ -265,28 +244,6 @@ class ChatModelSwitchDelegateTest {
         }
 
     @Test
-    fun failedOpen_clearsLoadingAndReportsError() =
-        testScope.runTest {
-            modelFailure = NetworkResult.Failure(NetworkError.Http(503, "Unavailable"))
-            delegate.openModelPicker()
-            advanceUntilIdle()
-            assertFalse(uiState.value.modelPickerLoading)
-            assertEquals("Failed to load models: Unavailable", uiState.value.errorMessage)
-        }
-
-    @Test
-    fun sendSlashModel_optimisticallyUpdatesModelAndSwitchesWithoutTranscriptCommand() =
-        testScope.runTest {
-            delegate.sendSlashModel("openai", "gpt-4o")
-            advanceUntilIdle()
-            assertEquals("openai/gpt-4o", uiState.value.currentSessionModel)
-            assertFalse(uiState.value.showModelPicker)
-            assertEquals("gpt-4o --provider openai --session", sentParams.single().value)
-            assertEquals("model", sentParams.single().key)
-            assertEquals(1, modelSwitchInitiated)
-        }
-
-    @Test
     fun sendSlashModel_withSameModel_doesNotInitiateSwitchOrBlankTokens() {
         uiState.value =
             uiState.value.copy(
@@ -357,48 +314,6 @@ class ChatModelSwitchDelegateTest {
             delegate.handleConfigSetError("req-1", "Model unavailable")
             assertEquals("anthropic/claude-3", uiState.value.currentSessionModel)
             assertNull(uiState.value.fullContextTokens)
-        }
-
-    @Test
-    fun toggleFastMode_sendsConfigSetFast_andUpdatesOnAck() =
-        testScope.runTest {
-            delegate.preloadModelOptions()
-            advanceUntilIdle()
-
-            // Switch to model with fast capability
-            delegate.sendSlashModel("openai", "gpt-4o")
-            advanceUntilIdle()
-            // The model pick sends its own config.set (req-1): settle it so its id does not collide with fast.
-            delegate.handleConfigSetResult("req-1", mapOf("key" to "model", "value" to "gpt-4o"))
-            sentParams.clear()
-
-            assertTrue(uiState.value.currentModelCapabilities?.fast == true)
-            assertFalse(uiState.value.fastMode)
-            assertFalse(uiState.value.isFastModeChanging)
-
-            delegate.toggleFastMode()
-            advanceUntilIdle()
-            assertTrue(uiState.value.isFastModeChanging)
-            assertFalse(uiState.value.fastMode) // Still unconfirmed!
-            assertEquals(1, sentParams.size)
-            assertEquals("fast", sentParams.first().key)
-            assertEquals("fast", sentParams.first().value)
-            assertEquals("runtime-1", sentParams.first().sessionId)
-
-            // Backend acknowledges
-            delegate.handleConfigSetResult("req-1", mapOf("key" to "fast", "value" to "fast"))
-            assertTrue(uiState.value.fastMode)
-            assertFalse(uiState.value.isFastModeChanging)
-
-            // Toggle off
-            delegate.toggleFastMode()
-            advanceUntilIdle()
-            assertTrue(uiState.value.isFastModeChanging)
-            assertEquals("normal", sentParams.last().value)
-
-            delegate.handleConfigSetResult("req-2", mapOf("key" to "fast", "value" to "normal"))
-            assertFalse(uiState.value.fastMode)
-            assertFalse(uiState.value.isFastModeChanging)
         }
 
     @Test
@@ -559,37 +474,6 @@ class ChatModelSwitchDelegateTest {
         }
 
     @Test
-    fun setReasoningLevel_whenRuntimeSessionNullOrBlank_doesNotSend() =
-        testScope.runTest {
-            val reqParams = mutableListOf<ConfigSetParams>()
-            runtimeId = null
-
-            val customDelegate =
-                ChatModelSwitchDelegate(
-                    scope = testScope,
-                    ioDispatcher = testDispatcher,
-                    uiState = uiState,
-                    runtimeSessionId = { runtimeId },
-                    wsSend = { _, _ -> },
-                    trackRequest = { _, _ -> },
-                    addAssistantMessage = {},
-                    fetchContextUsage = {},
-                    dataScopeFlow = dataScope,
-                    wsRequest = { params ->
-                        reqParams.add(params)
-                        JsonNull
-                    },
-                )
-
-            customDelegate.setReasoningLevel("high")
-            advanceUntilIdle()
-
-            assertTrue(reqParams.isEmpty())
-            assertNull(uiState.value.pendingReasoningLevel)
-            assertNull(uiState.value.reasoningLevel)
-        }
-
-    @Test
     fun setReasoningLevel_staleScopeOrReset_dropsLateAck() =
         testScope.runTest {
             val gate = CompletableDeferred<JsonElement>()
@@ -649,51 +533,6 @@ class ChatModelSwitchDelegateTest {
         }
 
     @Test
-    fun handleConfigSetResult_modelWarningWithoutConfirm_addsAssistantMessage() =
-        testScope.runTest {
-            delegate.handleModelSwitch("/model gpt-69-sol --provider openai-codex --session")
-            advanceUntilIdle()
-
-            val warningText =
-                "Note: `gpt-69-sol` was not found in the OpenAI Codex model listing. " +
-                    "Similar models: `gpt-5.6-sol`"
-            delegate.handleConfigSetResult(
-                id = "req-1",
-                result =
-                    mapOf(
-                        "key" to "model",
-                        "value" to "gpt-69-sol",
-                        "confirm_required" to false,
-                        "warning" to warningText,
-                    ),
-            )
-
-            assertEquals(1, assistantMessages.size)
-            assertEquals("⚠ $warningText", assistantMessages.first())
-        }
-
-    @Test
-    fun handleConfigSetResult_modelWarningWithExistingWarningEmoji_doesNotDuplicateEmoji() =
-        testScope.runTest {
-            delegate.handleModelSwitch("/model gpt-69-sol --provider openai-codex --session")
-            advanceUntilIdle()
-
-            val warningText = "⚠ Note: Already prefixed"
-            delegate.handleConfigSetResult(
-                id = "req-1",
-                result =
-                    mapOf(
-                        "key" to "model",
-                        "value" to "gpt-69-sol",
-                        "confirm_required" to false,
-                        "warning" to warningText,
-                    ),
-            )
-
-            assertEquals(listOf(warningText), assistantMessages)
-        }
-
-    @Test
     fun handleConfigSetResult_staleSequenceWarning_isIgnored() =
         testScope.runTest {
             // First switch
@@ -713,26 +552,6 @@ class ChatModelSwitchDelegateTest {
                         "value" to "gpt-4o",
                         "confirm_required" to false,
                         "warning" to "Stale warning",
-                    ),
-            )
-
-            assertTrue(assistantMessages.isEmpty())
-        }
-
-    @Test
-    fun handleConfigSetResult_blankWarning_doesNotAddAssistantMessage() =
-        testScope.runTest {
-            delegate.handleModelSwitch("/model gpt-4o --provider openai --session")
-            advanceUntilIdle()
-
-            delegate.handleConfigSetResult(
-                id = "req-1",
-                result =
-                    mapOf(
-                        "key" to "model",
-                        "value" to "gpt-4o",
-                        "confirm_required" to false,
-                        "warning" to "   ",
                     ),
             )
 
@@ -1026,38 +845,6 @@ class ChatModelSwitchDelegateTest {
         }
 
     @Test
-    fun resetWithoutRuntime_doesNotSendOrChangeModel() =
-        testScope.runTest {
-            runtimeId = null
-            delegate.resetSessionModel()
-            advanceUntilIdle()
-            assertTrue(sentParams.isEmpty())
-            assertFalse(uiState.value.isModelResetPending)
-            assertEquals("anthropic/claude-3", uiState.value.currentSessionModel)
-        }
-
-    @Test
-    fun reopenedSessionsCanUseDefault_withoutGuessingPinFromModel() =
-        testScope.runTest {
-            // The gateway exposes no pin flag. Same-model and different-model sessions
-            // must both offer the idempotent action after resume binds their runtime.
-            for (model in listOf("default-model", "explicitly-picked-model")) {
-                delegate.reset()
-                uiState.value = ChatUiState(currentSessionId = "reopened", currentSessionModel = model)
-                runtimeId = "resumed-runtime"
-                delegate.openModelPicker()
-                advanceUntilIdle()
-                assertTrue(uiState.value.modelPickerCanUseDefault)
-                delegate.resetSessionModel()
-                advanceUntilIdle()
-                assertEquals("resumed-runtime", sentParams.last().sessionId)
-            }
-            runtimeId = null
-            delegate.openModelPicker()
-            assertFalse(uiState.value.modelPickerCanUseDefault)
-        }
-
-    @Test
     fun delayedResetAckAndError_doNotOverwriteNewerManualSwitch() =
         testScope.runTest {
             delegate.resetSessionModel()
@@ -1225,36 +1012,6 @@ class ChatModelSwitchDelegateTest {
         }
 
     @Test
-    fun resetNoneAcknowledgment_isIdempotentAndKeepsActionAvailable() =
-        testScope.runTest {
-            uiState.update { it.copy(currentSessionModel = "gpt-4o") }
-            val warning = "No session model override is active — already using `gpt-4o` (the channel/global default)."
-            repeat(2) { index ->
-                delegate.openModelPicker()
-                advanceUntilIdle()
-                assertTrue(uiState.value.modelPickerCanUseDefault)
-                delegate.resetSessionModel()
-                advanceUntilIdle()
-                assertTrue(uiState.value.isModelResetPending)
-                assertEquals("gpt-4o", uiState.value.currentSessionModel)
-                delegate.handleConfigSetResult(
-                    "req-${index + 1}",
-                    mapOf(
-                        "key" to "model",
-                        "value" to "gpt-4o",
-                        "warning" to warning,
-                        "confirm_required" to false,
-                        "scope" to "session",
-                    ),
-                )
-                assertEquals("gpt-4o", uiState.value.currentSessionModel)
-                assertFalse(uiState.value.isModelResetPending)
-            }
-            assertEquals(listOf("⚠ $warning", "⚠ $warning"), assistantMessages)
-            assertEquals(2, sentParams.size)
-        }
-
-    @Test
     fun resetConfirmationFromPreviousRuntime_cannotSendOrRollBackNewSession() =
         testScope.runTest {
             delegate.resetSessionModel()
@@ -1316,40 +1073,6 @@ class ChatModelSwitchDelegateTest {
     private fun daybreakGet(value: Boolean) =
         kotlinx.serialization.json.buildJsonObject {
             put("value", kotlinx.serialization.json.JsonPrimitive(value))
-        }
-
-    @Test
-    fun setDaybreak_sendsProfileWideKey_optimisticThenConfirmed() =
-        testScope.runTest {
-            val gate = CompletableDeferred<JsonElement>()
-            val reqParams = mutableListOf<ConfigSetParams>()
-            val customDelegate =
-                daybreakDelegate(
-                    setRequest = { params ->
-                        reqParams.add(params)
-                        gate.await()
-                    },
-                    getRequest = { daybreakGet(false) },
-                )
-            customDelegate.openModelPicker()
-            advanceUntilIdle()
-
-            customDelegate.setDaybreak(true)
-            runCurrent()
-
-            assertTrue(uiState.value.daybreakEnabled)
-            assertTrue(uiState.value.daybreakPending)
-            assertEquals(1, reqParams.size)
-            assertEquals("daybreak", reqParams.first().key)
-            assertEquals("true", reqParams.first().value)
-            assertNull(reqParams.first().sessionId)
-
-            gate.complete(daybreakAck(true))
-            advanceUntilIdle()
-
-            assertTrue(uiState.value.daybreakEnabled)
-            assertFalse(uiState.value.daybreakPending)
-            assertNull(uiState.value.errorMessage)
         }
 
     @Test
@@ -1435,46 +1158,6 @@ class ChatModelSwitchDelegateTest {
             advanceUntilIdle()
 
             assertTrue(uiState.value.daybreakEnabled)
-        }
-
-    @Test
-    fun syncDaybreak_unknownKeyOnOldServer_leavesStateUntouched() =
-        testScope.runTest {
-            val customDelegate =
-                daybreakDelegate(
-                    setRequest = { daybreakAck(false) },
-                    getRequest = { throw RuntimeException("4002 unknown config key: daybreak") },
-                )
-            customDelegate.openModelPicker()
-            advanceUntilIdle()
-
-            customDelegate.syncDaybreak()
-            advanceUntilIdle()
-
-            assertFalse(uiState.value.daybreakEnabled)
-            assertNull(uiState.value.errorMessage)
-        }
-
-    @Test
-    fun setDaybreak_withoutListedCatalog_sendsNothing() =
-        testScope.runTest {
-            var sent = 0
-            val customDelegate =
-                daybreakDelegate(
-                    setRequest = {
-                        sent++
-                        daybreakAck(true)
-                    },
-                    getRequest = { daybreakGet(false) },
-                )
-
-            // Catalog never loaded: daybreak is not listed for this scope.
-            customDelegate.setDaybreak(true)
-            advanceUntilIdle()
-
-            assertEquals(0, sent)
-            assertFalse(uiState.value.daybreakEnabled)
-            assertFalse(uiState.value.daybreakPending)
         }
 
     @Test

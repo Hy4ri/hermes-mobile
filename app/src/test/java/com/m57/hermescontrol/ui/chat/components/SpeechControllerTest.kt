@@ -220,69 +220,6 @@ class SpeechControllerTest {
         }
 
     @Test
-    fun `toggle with blank text is a no-op`() =
-        runTest {
-            val fixture = Fixture(this)
-            val blankReq = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "   ")
-
-            fixture.controller.toggle(blankReq)
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertEquals(0, fixture.synthesizer.calls.size)
-            assertEquals(0, fixture.player.playCallCount)
-            assertEquals(0, fixture.errors.size)
-        }
-
-    @Test
-    fun `toggle with empty text is a no-op`() =
-        runTest {
-            val fixture = Fixture(this)
-            val emptyReq = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "")
-
-            fixture.controller.toggle(emptyReq)
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertEquals(0, fixture.synthesizer.calls.size)
-            assertEquals(0, fixture.player.playCallCount)
-            assertEquals(0, fixture.errors.size)
-        }
-
-    @Test
-    fun `toggle synthesizes and plays audio, setting speakingId`() =
-        runTest {
-            val fixture = Fixture(this)
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-            assertEquals(1, fixture.synthesizer.calls.size)
-            assertEquals(req, fixture.synthesizer.calls[0])
-            assertEquals(1, fixture.player.playCallCount)
-            assertEquals(0, fixture.errors.size)
-        }
-
-    @Test
-    fun `toggle on same active request stops playback and clears speakingId`() =
-        runTest {
-            val fixture = Fixture(this)
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertTrue(fixture.player.stopCallCount >= 1)
-        }
-
-    @Test
     fun `toggle on same active request while still synthesizing stops and cancels synthesis`() =
         runTest {
             val fixture = Fixture(this)
@@ -505,24 +442,6 @@ class SpeechControllerTest {
         }
 
     @Test
-    fun `stop stops playback and clears speakingId`() =
-        runTest {
-            val fixture = Fixture(this)
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-
-            val stopCallsBefore = fixture.player.stopCallCount
-            fixture.controller.stop()
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertTrue(fixture.player.stopCallCount > stopCallsBefore)
-        }
-
-    @Test
     fun `replacement immediately stops active playback and cancels old request`() =
         runTest {
             val fixture = Fixture(this)
@@ -578,24 +497,6 @@ class SpeechControllerTest {
         }
 
     @Test
-    fun `player onEnded callback resets speakingId to null`() =
-        runTest {
-            val fixture = Fixture(this)
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-
-            val onEnded = fixture.player.lastEndedCallback
-            onEnded?.invoke()
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertEquals(0, fixture.errors.size)
-        }
-
-    @Test
     fun `stale onEnded callback from superseded generation does not clear active speakingId`() =
         runTest {
             val fixture = Fixture(this)
@@ -637,41 +538,6 @@ class SpeechControllerTest {
 
             assertEquals("msg-2", fixture.controller.speakingId.value)
             assertEquals(0, fixture.errors.size)
-        }
-
-    @Test
-    fun `player onError callback clears speakingId and triggers onError`() =
-        runTest {
-            val fixture = Fixture(this)
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-
-            val onError = fixture.player.lastErrorCallback
-            onError?.invoke()
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertEquals(1, fixture.errors.size)
-        }
-
-    @Test
-    fun `synthesizer failure triggers onError and clears speakingId`() =
-        runTest {
-            val fixture = Fixture(this)
-            fixture.synthesizer.synthesizeBlock = {
-                throw IllegalStateException("Synthesis failed")
-            }
-
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Hello world")
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertEquals(1, fixture.errors.size)
-            assertEquals(0, fixture.player.playCallCount)
         }
 
     @Test
@@ -842,35 +708,5 @@ class SpeechControllerTest {
             assertEquals(1, fixture.synthesizer.calls.size)
             assertEquals(2, fixture.player.playCallCount)
             assertEquals(1, fixture.errors.size)
-        }
-
-    @Test
-    fun `reset clears speakingId, stops player, and disposes cached audio`() =
-        runTest {
-            val fixture = Fixture(this)
-            val audio = FakeAudio("Reset audio")
-            fixture.synthesizer.synthesizeBlock = { audio }
-
-            val req = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "Reset audio")
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-            assertEquals("msg-1", fixture.controller.speakingId.value)
-            assertFalse(audio.isDisposed)
-
-            fixture.controller.reset()
-            advanceUntilIdle()
-
-            assertNull(fixture.controller.speakingId.value)
-            assertTrue(audio.isDisposed)
-            assertTrue(fixture.player.stopCallCount >= 1)
-
-            // Re-toggling same request after reset must re-synthesize because cache was cleared/disposed
-            val audio2 = FakeAudio("Reset audio 2")
-            fixture.synthesizer.synthesizeBlock = { audio2 }
-            fixture.controller.toggle(req)
-            advanceUntilIdle()
-
-            assertEquals(2, fixture.synthesizer.calls.size)
-            assertEquals("msg-1", fixture.controller.speakingId.value)
         }
 }

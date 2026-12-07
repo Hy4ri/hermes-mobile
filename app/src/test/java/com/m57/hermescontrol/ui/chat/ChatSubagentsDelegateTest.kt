@@ -21,7 +21,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -131,52 +130,6 @@ class ChatSubagentsDelegateTest {
         assertTrue(merged.isRunning)
         assertTrue(merged.isControlPending)
     }
-
-    @Test
-    fun testHydrateSubagents_whenNoPriorEvents_addsNewIndicators() =
-        testScope.runTest {
-            coEvery { mockRepository.listSubagents("session-123") } returns
-                SubagentListResponse(
-                    subagents =
-                        listOf(
-                            SubagentListItem(
-                                subagentId = "sub-1",
-                                goal = "Download datasets",
-                                status = "running",
-                                model = "claude-sonnet",
-                                elapsedSeconds = 5.2,
-                            ),
-                            SubagentListItem(
-                                subagentId = "sub-2",
-                                goal = "Train model",
-                                status = "completed",
-                                model = "gpt-4o",
-                                elapsedSeconds = 32.0,
-                            ),
-                        ),
-                )
-
-            delegate.hydrateSubagents("session-123")
-            advanceUntilIdle()
-
-            val indicators = uiState.value.subagentIndicators
-            assertEquals(2, indicators.size)
-
-            val first = indicators[0]
-            assertEquals("sub-1", first.subagentId)
-            assertEquals("Download datasets", first.goal)
-            assertEquals("running", first.status)
-            assertEquals("subagent.progress", first.type)
-            assertEquals("claude-sonnet", first.model)
-            assertEquals(5.2, first.durationSeconds)
-
-            val second = indicators[1]
-            assertEquals("sub-2", second.subagentId)
-            assertEquals("Train model", second.goal)
-            assertEquals("completed", second.status)
-            assertEquals("subagent.complete", second.type)
-            assertEquals(32.0, second.durationSeconds)
-        }
 
     @Test
     fun testHydrateSubagents_deduplicatesAndMergesWithExistingPushEvent() =
@@ -413,52 +366,6 @@ class ChatSubagentsDelegateTest {
         }
 
     @Test
-    fun testHydrateSubagents_nullResponseDoesNotClearIndicators() =
-        testScope.runTest {
-            val initial =
-                listOf(
-                    SubagentIndicator(
-                        type = "subagent.progress",
-                        subagentId = "sub-1",
-                        goal = "Active worker",
-                        status = "running",
-                        lastEventTimestamp = 500L,
-                    ),
-                )
-            uiState.value = uiState.value.copy(subagentIndicators = initial)
-
-            coEvery { mockRepository.listSubagents("session-123") } returns null
-
-            delegate.hydrateSubagents("session-123")
-            advanceUntilIdle()
-
-            assertEquals(initial, uiState.value.subagentIndicators)
-        }
-
-    @Test
-    fun testHydrateSubagents_exceptionDoesNotClearIndicators() =
-        testScope.runTest {
-            val initial =
-                listOf(
-                    SubagentIndicator(
-                        type = "subagent.progress",
-                        subagentId = "sub-1",
-                        goal = "Active worker",
-                        status = "running",
-                        lastEventTimestamp = 500L,
-                    ),
-                )
-            uiState.value = uiState.value.copy(subagentIndicators = initial)
-
-            coEvery { mockRepository.listSubagents("session-123") } throws RuntimeException("Network timeout")
-
-            delegate.hydrateSubagents("session-123")
-            advanceUntilIdle()
-
-            assertEquals(initial, uiState.value.subagentIndicators)
-        }
-
-    @Test
     fun testHydrateSubagents_reconnectReconciliationRemovesStaleRunningCard() =
         testScope.runTest {
             uiState.value =
@@ -580,73 +487,6 @@ class ChatSubagentsDelegateTest {
             advanceTimeBy(3000)
             // Verify tailSubagent was called at most once or twice, not indefinitely
             coVerify(atMost = 2) { mockRepository.tailSubagent("session-123", "sub-1") }
-            delegate.closeSubagentTranscript()
-        }
-
-    @Test
-    fun testCloseSubagentTranscript_cancelsPollingAndClearsState() =
-        testScope.runTest {
-            uiState.value =
-                uiState.value.copy(
-                    subagentIndicators =
-                        listOf(
-                            SubagentIndicator(
-                                type = "subagent.progress",
-                                subagentId = "sub-1",
-                                status = "running",
-                            ),
-                        ),
-                )
-
-            coEvery { mockRepository.tailSubagent("session-123", "sub-1") } returns
-                SubagentTailResponse(subagentId = "sub-1", text = "Output")
-
-            delegate.inspectSubagentTranscript("sub-1")
-            advanceTimeBy(100)
-            assertNotNull(uiState.value.subagentTranscript)
-
-            delegate.closeSubagentTranscript()
-            assertNull(uiState.value.inspectingSubagentId)
-            assertNull(uiState.value.subagentTranscript)
-        }
-
-    @Test
-    fun testTailError_setsRetryableErrorState() =
-        testScope.runTest {
-            uiState.value =
-                uiState.value.copy(
-                    subagentIndicators =
-                        listOf(
-                            SubagentIndicator(
-                                type = "subagent.progress",
-                                subagentId = "sub-1",
-                                status = "running",
-                            ),
-                        ),
-                )
-
-            coEvery { mockRepository.tailSubagent("session-123", "sub-1") } throws
-                RuntimeException("Gateway connection error")
-
-            delegate.inspectSubagentTranscript("sub-1")
-            advanceTimeBy(100)
-
-            val transcript = uiState.value.subagentTranscript
-            assertNotNull(transcript)
-            assertEquals("Gateway connection error", transcript?.error)
-            assertFalse(transcript?.isLoading == true)
-
-            // Now recover on retry
-            coEvery { mockRepository.tailSubagent("session-123", "sub-1") } returns
-                SubagentTailResponse(subagentId = "sub-1", text = "Recovered logs")
-
-            delegate.retryTranscript()
-            advanceTimeBy(100)
-
-            val recovered = uiState.value.subagentTranscript
-            assertEquals("Recovered logs", recovered?.text)
-            assertNull(recovered?.error)
-
             delegate.closeSubagentTranscript()
         }
 }

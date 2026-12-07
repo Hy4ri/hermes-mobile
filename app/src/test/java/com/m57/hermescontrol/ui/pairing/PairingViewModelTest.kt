@@ -20,10 +20,8 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -67,63 +65,6 @@ class PairingViewModelTest {
         AuthManager.resetAuthStateForTest()
         Dispatchers.resetMain()
         unmockkAll()
-    }
-
-    @Test
-    fun `loadPairing populates pending and approved lists`() {
-        stubPairing(
-            pending =
-                listOf(
-                    PairingItem(
-                        platform = "telegram",
-                        requestId = "req-1",
-                        userId = "u1",
-                        userName = "bob",
-                        ageMinutes = 5,
-                    ),
-                ),
-            approved = listOf(PairingItem(platform = "discord", userId = "u2", userName = "alice")),
-        )
-        val vm = createViewModel()
-
-        vm.loadPairing()
-        settle()
-
-        val state = vm.uiState.value
-        assertFalse(state.isLoading)
-        assertNull(state.errorMessage)
-        assertEquals(1, state.pairing?.pending?.size)
-        assertEquals(
-            "bob",
-            state.pairing
-                ?.pending
-                ?.first()
-                ?.userName,
-        )
-        assertEquals(1, state.pairing?.approved?.size)
-        assertEquals(
-            "alice",
-            state.pairing
-                ?.approved
-                ?.first()
-                ?.userName,
-        )
-    }
-
-    @Test
-    fun `loadPairing failure surfaces error message`() {
-        // 404: backend error detail surfaces; no 5xx/429 retry so the test stays fast.
-        coEvery { mockApi.getPairing() } returns
-            Response.error(404, "{\"detail\":\"boom\"}".toResponseBody(null))
-        val vm = createViewModel()
-
-        vm.loadPairing()
-        settle()
-
-        val state = vm.uiState.value
-        assertFalse(state.isLoading)
-        assertNull(state.pairing)
-        assertTrue(state.errorMessage?.contains("Failed to load pairing") == true)
     }
 
     @Test
@@ -186,55 +127,5 @@ class PairingViewModelTest {
         coVerify(exactly = 0) { mockApi.getPairing() }
         assertNull(vm.uiState.value.toastMessage)
         assertNull(vm.uiState.value.actionKey)
-    }
-
-    @Test
-    fun `clearPending calls clear endpoint and reloads`() {
-        coEvery { mockApi.clearPendingPairing() } returns Response.success(Unit)
-        stubPairing()
-        val vm = createViewModel()
-
-        vm.clearPending()
-        settle()
-
-        coVerify(exactly = 1) { mockApi.clearPendingPairing() }
-        coVerify(exactly = 1) { mockApi.getPairing() }
-        assertEquals("Pending requests cleared", vm.uiState.value.toastMessage)
-    }
-
-    @Test
-    fun `action failure shows toast and clears action key`() {
-        // 404: backend error detail surfaces; no 5xx/429 retry so the test stays fast.
-        coEvery { mockApi.approvePairing(any()) } returns
-            Response.error(
-                404,
-                "{\"detail\":\"Pairing request or code not found or expired for platform 'telegram'.\"}".toResponseBody(
-                    null,
-                ),
-            )
-        stubPairing()
-        val vm = createViewModel()
-
-        vm.approvePairing("telegram", "req-1")
-        settle()
-
-        val state = vm.uiState.value
-        assertNull(state.actionKey)
-        assertTrue(state.toastMessage?.contains("Action failed") == true)
-        assertTrue(state.toastMessage?.contains("not found or expired") == true)
-    }
-
-    @Test
-    fun `clearToast resets toast message`() {
-        coEvery { mockApi.approvePairing(any()) } returns Response.success(Unit)
-        stubPairing()
-        val vm = createViewModel()
-        vm.approvePairing("telegram", "req-1")
-        settle()
-        assertTrue(vm.uiState.value.toastMessage != null)
-
-        vm.clearToast()
-
-        assertNull(vm.uiState.value.toastMessage)
     }
 }

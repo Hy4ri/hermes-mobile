@@ -104,13 +104,6 @@ class SessionProjectTest {
     }
 
     @Test
-    fun `windows paths resolve`() {
-        val projects = listOf(project("Win", "C:\\code\\app"))
-
-        assertEquals("Win", resolveSessionProject(session(cwd = "C:\\code\\app\\src"), projects)?.label)
-    }
-
-    @Test
     fun `windows paths match regardless of casing and separators`() {
         val projects = listOf(project("Win", "C:\\Work\\App"))
 

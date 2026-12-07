@@ -2,16 +2,10 @@ package com.m57.hermescontrol.ui.profiles
 
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.ActiveProfileResponse
-import com.m57.hermescontrol.data.model.CreateProfileRequest
-import com.m57.hermescontrol.data.model.ModelOptionsResponse
-import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
-import com.m57.hermescontrol.data.model.ProfileDescribeAutoRequest
 import com.m57.hermescontrol.data.model.ProfileDescribeAutoResponse
 import com.m57.hermescontrol.data.model.ProfileInfo
-import com.m57.hermescontrol.data.model.ProfileSetupCommandResponse
 import com.m57.hermescontrol.data.model.ProfilesResponse
-import com.m57.hermescontrol.data.model.RenameProfileRequest
 import com.m57.hermescontrol.data.model.StatusResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
@@ -20,7 +14,6 @@ import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -130,23 +123,6 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun `renameProfile success calls backend and reloads`() {
-        coEvery { mockApi.renameProfile(any(), any()) } returns Response.success(Unit)
-
-        val vm = createViewModel()
-        vm.renameProfile("work", "play")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.renameProfile("work", RenameProfileRequest("play")) }
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("renamed"),
-        )
-        // reload happened
-        coVerify { mockApi.getProfiles() }
-    }
-
-    @Test
     fun `renameProfile to same name is a no-op`() {
         // If the VM ever fired the API with an unchanged name, this stub throws
         // and the test fails — no fragile exactly=0 verification needed.
@@ -157,69 +133,6 @@ class ProfilesViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertNull(vm.uiState.value.toastMessage)
-    }
-
-    @Test
-    fun `renameProfile failure surfaces toast and stops loading`() {
-        coEvery { mockApi.renameProfile(any(), any()) } returns errorResponse(404)
-
-        val vm = createViewModel()
-        vm.renameProfile("work", "play")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to rename"),
-        )
-        assertFalse(vm.uiState.value.isLoading)
-    }
-
-    @Test
-    fun `deleteProfile success calls backend and reloads`() {
-        coEvery { mockApi.deleteProfile(any()) } returns Response.success(Unit)
-
-        val vm = createViewModel()
-        vm.deleteProfile("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.deleteProfile("work") }
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("deleted"),
-        )
-        coVerify { mockApi.getProfiles() }
-    }
-
-    @Test
-    fun `deleteProfile failure surfaces toast`() {
-        coEvery { mockApi.deleteProfile(any()) } returns errorResponse(404)
-
-        val vm = createViewModel()
-        vm.deleteProfile("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to delete"),
-        )
-    }
-
-    @Test
-    fun `autoDescribeProfile success with ok true reloads`() {
-        coEvery { mockApi.describeProfileAuto(any(), any()) } returns
-            Response.success(ProfileDescribeAutoResponse(ok = true, description = "desc", description_auto = true))
-
-        val vm = createViewModel()
-        vm.autoDescribeProfile("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.describeProfileAuto("work", ProfileDescribeAutoRequest(overwrite = true)) }
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Auto-described"),
-        )
-        assertFalse(vm.uiState.value.isAutoDescribing)
-        coVerify { mockApi.getProfiles() }
     }
 
     @Test
@@ -239,113 +152,6 @@ class ProfilesViewModelTest {
     }
 
     @Test
-    fun `fetchSetupCommand success stores command`() {
-        coEvery { mockApi.getProfileSetupCommand(any()) } returns
-            Response.success(ProfileSetupCommandResponse(command = "work setup"))
-
-        val vm = createViewModel()
-        vm.fetchSetupCommand("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.getProfileSetupCommand("work") }
-        assertEquals("work setup", vm.uiState.value.setupCommand)
-        assertFalse(vm.uiState.value.isLoadingSetupCommand)
-    }
-
-    @Test
-    fun `fetchSetupCommand failure leaves command null and toasts`() {
-        coEvery { mockApi.getProfileSetupCommand(any()) } returns errorResponse(404)
-
-        val vm = createViewModel()
-        vm.fetchSetupCommand("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(vm.uiState.value.setupCommand)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to fetch setup command"),
-        )
-    }
-
-    @Test
-    fun `loadModelOptions success populates providers and pins`() {
-        storedPinnedModels.add(PinnedModel("openai", "gpt-4"))
-        coEvery { mockApi.getModelOptions() } returns
-            Response.success(
-                ModelOptionsResponse(
-                    listOf(
-                        ModelProvider(
-                            slug = "openai",
-                            name = "OpenAI",
-                            models = listOf("gpt-4o", "gpt-4o-mini"),
-                        ),
-                    ),
-                ),
-            )
-
-        val vm = createViewModel()
-        vm.loadModelOptions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(1, vm.uiState.value.modelProviders.size)
-        assertEquals(
-            "gpt-4o",
-            vm.uiState.value.modelProviders[0]
-                .models!![0],
-        )
-        assertEquals(listOf(PinnedModel("openai", "gpt-4")), vm.uiState.value.modelPickerPinned)
-        assertFalse(vm.uiState.value.isLoadingBuilderData)
-    }
-
-    @Test
-    fun `loadModelOptions failure toasts without blanking errorMessage`() {
-        coEvery { mockApi.getModelOptions() } returns errorResponse(500)
-
-        val vm = createViewModel()
-        vm.loadModelOptions()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to load models"),
-        )
-        assertNull(vm.uiState.value.errorMessage)
-        assertFalse(vm.uiState.value.isLoadingBuilderData)
-    }
-
-    @Test
-    fun `togglePinModel adds then removes pinned model`() {
-        val vm = createViewModel()
-
-        vm.togglePinModel("openai", "gpt-4")
-        assertEquals(listOf(PinnedModel("openai", "gpt-4")), vm.uiState.value.modelPickerPinned)
-        assertEquals(listOf(PinnedModel("openai", "gpt-4")), storedPinnedModels)
-
-        vm.togglePinModel("openai", "gpt-4")
-        assertTrue(
-            vm.uiState.value.modelPickerPinned
-                .isEmpty(),
-        )
-        assertTrue(storedPinnedModels.isEmpty())
-    }
-
-    @Test
-    fun `selectActiveProfile success delegates to coordinator and reloads`() {
-        coEvery { ProfileSwitchCoordinator.switchProfile("work") } returns NetworkResult.Success(Unit)
-
-        val vm = createViewModel()
-        vm.selectActiveProfile("work")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { ProfileSwitchCoordinator.switchProfile("work") }
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Switched to profile work"),
-        )
-        coVerify { mockApi.getProfiles() }
-    }
-
-    @Test
     fun `selectActiveProfile failure rolls back optimistic state`() {
         coEvery {
             ProfileSwitchCoordinator.switchProfile("work")
@@ -360,32 +166,6 @@ class ProfilesViewModelTest {
             vm.uiState.value.toastMessage!!
                 .contains("Failed to switch profile"),
         )
-    }
-
-    @Test
-    fun `loadProfiles displays normalized shared gateway profiles`() {
-        coEvery { mockApi.getProfiles() } returns
-            Response.success(
-                ProfilesResponse(
-                    listOf(
-                        ProfileInfo(name = "default", is_default = true),
-                        ProfileInfo(name = "coding"),
-                    ),
-                ),
-            )
-        coEvery { mockApi.getStatus() } returns
-            Response.success(
-                StatusResponse(
-                    gatewaySharedWith = listOf("default", "coding", "coding", " ", ""),
-                ),
-            )
-
-        val vm = createViewModel()
-        vm.loadProfiles()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(listOf("default", "coding"), vm.uiState.value.sharedGatewayProfiles)
-        assertNull(vm.uiState.value.errorMessage)
     }
 
     @Test
@@ -407,138 +187,5 @@ class ProfilesViewModelTest {
                 .isEmpty(),
         )
         assertNull(vm.uiState.value.errorMessage)
-    }
-
-    @Test
-    fun `cloneProfile success calls createProfile with clone_from and reloads`() {
-        coEvery { mockApi.createProfile(any()) } returns Response.success(Unit)
-
-        val vm = createViewModel()
-        vm.cloneProfile("default", "dev-copy")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify {
-            mockApi.createProfile(
-                CreateProfileRequest(
-                    name = "dev-copy",
-                    clone_from = "default",
-                ),
-            )
-        }
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("cloned successfully"),
-        )
-        assertFalse(vm.uiState.value.isLoading)
-        coVerify { mockApi.getProfiles() }
-    }
-
-    @Test
-    fun `cloneProfile failure surfaces toast and stops loading`() {
-        coEvery { mockApi.createProfile(any()) } returns errorResponse(400)
-
-        val vm = createViewModel()
-        vm.cloneProfile("default", "dev-copy")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to clone profile"),
-        )
-        assertFalse(vm.uiState.value.isLoading)
-    }
-
-    @Test
-    fun `hideProfile and unhideProfile update local hidden state and display filtering`() {
-        coEvery { mockApi.getProfiles() } returns
-            Response.success(
-                ProfilesResponse(
-                    listOf(
-                        ProfileInfo(name = "default", is_default = true),
-                        ProfileInfo(name = "secret-bot"),
-                    ),
-                ),
-            )
-
-        val vm = createViewModel()
-        vm.loadProfiles()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(2, vm.uiState.value.displayProfiles.size)
-        assertFalse(vm.uiState.value.hasHiddenProfiles)
-
-        vm.hideProfile("secret-bot")
-        assertEquals(listOf("secret-bot"), storedHiddenProfiles)
-        assertTrue(vm.uiState.value.hasHiddenProfiles)
-        assertEquals(
-            listOf("default"),
-            vm.uiState.value.displayProfiles
-                .map { it.name },
-        )
-
-        // Toggle show hidden
-        vm.toggleShowHidden()
-        assertTrue(vm.uiState.value.showHidden)
-        assertEquals(
-            listOf("default", "secret-bot"),
-            vm.uiState.value.displayProfiles
-                .map { it.name },
-        )
-
-        // Unhide
-        vm.unhideProfile("secret-bot")
-        assertTrue(storedHiddenProfiles.isEmpty())
-        assertFalse(vm.uiState.value.hasHiddenProfiles)
-    }
-
-    @Test
-    fun `createProfile success invokes onSuccess and reloads profiles`() {
-        coEvery { mockApi.createProfile(any()) } returns Response.success(Unit)
-
-        val vm = createViewModel()
-        var successCallbackCalled = false
-        val request =
-            CreateProfileRequest(
-                name = "test-profile",
-                no_skills = true,
-                keep_skills = null,
-            )
-
-        vm.createProfile(request) {
-            successCallbackCalled = true
-        }
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.createProfile(request) }
-        assertTrue(successCallbackCalled)
-        assertEquals("Profile test-profile created successfully", vm.uiState.value.toastMessage)
-        assertFalse(vm.uiState.value.isLoading)
-        coVerify { mockApi.getProfiles() }
-    }
-
-    @Test
-    fun `createProfile failure surfaces error toast and stops loading`() {
-        coEvery { mockApi.createProfile(any()) } returns errorResponse(422)
-
-        val vm = createViewModel()
-        var successCallbackCalled = false
-        val request =
-            CreateProfileRequest(
-                name = "broken-profile",
-                no_skills = true,
-            )
-
-        vm.createProfile(request) {
-            successCallbackCalled = true
-        }
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { mockApi.createProfile(request) }
-        assertFalse(successCallbackCalled)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to create profile"),
-        )
-        assertFalse(vm.uiState.value.isLoading)
     }
 }

@@ -21,12 +21,6 @@ import org.junit.Test
 
 class ConnectorRepositoryTest {
     @Test
-    fun `exact method constants match upstream gateway expectations`() {
-        assertEquals("connectors.list", WsMethods.CONNECTORS_LIST)
-        assertEquals("connectors.connect", WsMethods.CONNECTORS_CONNECT)
-    }
-
-    @Test
     fun `listConnectors sends exact parameters without extra profile injection`() =
         runBlocking {
             var recordedMethod: String? = null

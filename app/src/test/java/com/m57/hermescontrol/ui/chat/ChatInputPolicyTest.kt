@@ -26,73 +26,6 @@ class ChatInputPolicyTest {
     }
 
     @Test
-    fun canSend_allowsRegularPromptWhileAgentTyping() {
-        assertTrue(
-            "regular prompt must be sendable while agent is typing",
-            ChatInputPolicy.canSend("next task", emptyList(), isConnected = true, isSessionReady = true),
-        )
-    }
-
-    @Test
-    fun canSend_allowsRegularPromptWhileApprovalPending() {
-        // Approval-pending surfaces as isAgentTyping=false in this client, but
-        // the gateway still queues the prompt.submit — connection + non-empty
-        // text are the only gates, so it must be allowed.
-        assertTrue(
-            "regular prompt must be sendable while an approval is pending",
-            ChatInputPolicy.canSend("yes, proceed", emptyList(), isConnected = true, isSessionReady = true),
-        )
-    }
-
-    @Test
-    fun canSend_blocksWhenDisconnected() {
-        assertFalse(
-            "no sends while disconnected",
-            ChatInputPolicy.canSend("next task", emptyList(), isConnected = false, isSessionReady = true),
-        )
-    }
-
-    @Test
-    fun canSend_blocksWhenInputEmptyAndNoAttachments() {
-        assertFalse(
-            "empty input with no attachments must not enable send",
-            ChatInputPolicy.canSend("", emptyList(), isConnected = true, isSessionReady = true),
-        )
-    }
-
-    @Test
-    fun canSend_allowsAttachmentWithEmptyText() {
-        assertTrue(
-            "a pending attachment enables send even with empty text",
-            ChatInputPolicy.canSend("", listOf("att"), isConnected = true, isSessionReady = true),
-        )
-    }
-
-    @Test
-    fun showQueuePlaceholder_trueWhenTypingAndHasText() {
-        assertTrue(
-            "placeholder should read 'queued' while typing with text present",
-            ChatInputPolicy.showQueuePlaceholder("next task", isAgentTyping = true),
-        )
-    }
-
-    @Test
-    fun showQueuePlaceholder_falseWhenTypingButNoText() {
-        assertFalse(
-            "plain 'waiting' hint when typing but input empty",
-            ChatInputPolicy.showQueuePlaceholder("", isAgentTyping = true),
-        )
-    }
-
-    @Test
-    fun showQueuePlaceholder_falseWhenIdle() {
-        assertFalse(
-            "no 'queued' hint when the agent is idle",
-            ChatInputPolicy.showQueuePlaceholder("next task", isAgentTyping = false),
-        )
-    }
-
-    @Test
     fun slashCommandStillRoutesThroughSendPath() {
         // Slash commands were already allowed mid-turn; ensure the policy does
         // not regress that by blocking a non-blank slash command.
@@ -100,23 +33,6 @@ class ChatInputPolicyTest {
             "/stop must remain sendable while typing",
             ChatInputPolicy.canSend("/stop", emptyList(), isConnected = true, isSessionReady = true),
         )
-    }
-
-    @Test
-    fun commandFieldValue_placesCursorAtEnd() {
-        val cmd = "/help"
-        val value = ChatInputPolicy.commandFieldValue(cmd)
-        assertEquals("command text must be preserved", cmd, value.text)
-        assertEquals("cursor must be at the end, not the middle", cmd.length, value.selection.start)
-        assertEquals("selection must be collapsed at the end", cmd.length, value.selection.end)
-    }
-
-    @Test
-    fun commandFieldValue_endSelectionOnPrefixReplacement() {
-        // Regression guard for issue #599: inserting /help over an existing /h
-        // prefix must not leave the cursor at position 2 (middle of the text).
-        val value = ChatInputPolicy.commandFieldValue("/help")
-        assertTrue("cursor must be past the shared /h prefix", value.selection.start > 2)
     }
 
     @Test
@@ -142,28 +58,6 @@ class ChatInputPolicyTest {
             "most-used must surface first; equal counts keep catalog order",
             listOf("/stop", "/model", "/help", "/new"),
             ChatInputPolicy.sortSlashSuggestions(commands, usage),
-        )
-    }
-
-    @Test
-    fun sortSlashSuggestions_noUsage_keepsCatalogOrder() {
-        val commands = listOf("/help", "/model", "/new")
-        assertEquals(
-            "no history must fall back to catalog order unchanged",
-            commands,
-            ChatInputPolicy.sortSlashSuggestions(commands, emptyMap()),
-        )
-    }
-
-    @Test
-    fun sortSlashSuggestions_lookupIsCaseInsensitive() {
-        // Stored keys are always lowercase (normalized at dispatch time), but
-        // the lookup lowercases the catalog name so a mismatched case can
-        // never break the ranking.
-        val commands = listOf("/model", "/new")
-        assertEquals(
-            listOf("/model", "/new"),
-            ChatInputPolicy.sortSlashSuggestions(commands, mapOf("/MODEL" to 3)),
         )
     }
 

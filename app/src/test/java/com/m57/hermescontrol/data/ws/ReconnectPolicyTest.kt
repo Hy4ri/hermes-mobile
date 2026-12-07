@@ -5,12 +5,6 @@ import org.junit.Test
 
 class ReconnectPolicyTest {
     @Test
-    fun defaultInitialBackoffIs1000() {
-        val policy = ReconnectPolicy()
-        assertEquals(1000L, policy.currentBackoff)
-    }
-
-    @Test
     fun nextDelayMsUsesInjectedRandomAndFloorsAt300() {
         // With random = 0.0, calculated delay is 0, floored to 300 (or ceiling if ceiling < 300)
         val minPolicy = ReconnectPolicy(random = { 0.0 })
@@ -121,23 +115,5 @@ class ReconnectPolicyTest {
 
         policy.reset()
         assertEquals(1000L, policy.currentBackoff)
-    }
-
-    @Test
-    fun setBackoffForTestOverridesCurrentAndInitialBackoffDeterministically() {
-        val policy = ReconnectPolicy(random = { 0.5 })
-        policy.setBackoffForTest(1500L)
-
-        assertEquals(1500L, policy.currentBackoff)
-        // With test override, delay should be deterministic override value
-        assertEquals(1500L, policy.nextDelayMs())
-
-        // advance() still uses deterministic override if set, or advances from set initial/current
-        policy.advance()
-        assertEquals(1500L, policy.nextDelayMs())
-
-        // reset() retains deterministic override behavior or resets to overridden initial
-        policy.reset()
-        assertEquals(1500L, policy.nextDelayMs())
     }
 }

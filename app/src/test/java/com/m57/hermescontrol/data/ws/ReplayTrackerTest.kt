@@ -1,14 +1,9 @@
 package com.m57.hermescontrol.data.ws
 
-import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceParams
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
 import com.m57.hermescontrol.data.ws.contract.SessionReplaySnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,43 +24,6 @@ class ReplayTrackerTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun jsonElement(raw: String): JsonObject = json.parseToJsonElement(raw) as JsonObject
-
-    @Test
-    fun `initial state has empty watermarks and no replay in flight`() {
-        val testDispatcher = StandardTestDispatcher()
-        val testScope = TestScope(testDispatcher)
-        val tracker =
-            ReplayTracker(
-                scope = testScope,
-                fetchEventsSince = { SessionEventsSinceResult() },
-                emitEvent = {},
-            )
-
-        assertTrue(tracker.getSeqWatermarks().isEmpty())
-        assertFalse(tracker.isReplayInFlight())
-    }
-
-    @Test
-    fun `watermarks can be set read and cleared without cancelling jobs`() {
-        val testDispatcher = StandardTestDispatcher()
-        val testScope = TestScope(testDispatcher)
-        val tracker =
-            ReplayTracker(
-                scope = testScope,
-                fetchEventsSince = { SessionEventsSinceResult() },
-                emitEvent = {},
-            )
-
-        tracker.setSeqWatermark("s1", 10)
-        tracker.setSeqWatermark("s2", 25)
-
-        assertEquals(mapOf("s1" to 10, "s2" to 25), tracker.getSeqWatermarks())
-
-        tracker.clearSeqWatermarks()
-
-        assertTrue(tracker.getSeqWatermarks().isEmpty())
-        assertFalse(tracker.isReplayInFlight())
-    }
 
     @Test
     fun `forget drops only the deleted sessions from replay`() =

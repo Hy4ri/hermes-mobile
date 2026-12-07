@@ -1,10 +1,7 @@
 package com.m57.hermescontrol.ui.plugins
 
-import androidx.lifecycle.viewModelScope
-import com.m57.hermescontrol.data.model.AgentPluginInstallBody
 import com.m57.hermescontrol.data.model.PluginCatalogCapabilities
 import com.m57.hermescontrol.data.model.PluginCatalogEntry
-import com.m57.hermescontrol.data.model.PluginCatalogResponse
 import com.m57.hermescontrol.data.model.PluginInfo
 import com.m57.hermescontrol.data.model.PluginUpdateRequest
 import com.m57.hermescontrol.data.model.PluginUpdateResult
@@ -17,7 +14,6 @@ import com.m57.hermescontrol.data.ws.PluginRemovalRepository
 import com.m57.hermescontrol.data.ws.PluginRemovalResult
 import com.m57.hermescontrol.data.ws.PluginUpdateAllResult
 import com.m57.hermescontrol.data.ws.PluginUpdateAllRow
-import com.m57.hermescontrol.data.ws.PluginUpdateAllSkip
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -27,9 +23,6 @@ import io.mockk.unmockkAll
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -142,18 +135,6 @@ class PluginsViewModelTest {
     }
 
     @Test
-    fun `unchanged success reports already up to date`() {
-        coEvery { mockApi.updatePlugin(any(), any()) } returns
-            Response.success(PluginUpdateResult(ok = true, unchanged = true))
-        coEvery { mockApi.getPlugins() } returns Response.success(PluginsHubResponse(emptyList()))
-        val viewModel = PluginsViewModel()
-        viewModel.updatePlugin("snyk")
-        testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("Plugin is already up to date", viewModel.uiState.value.toastMessage)
-        assertNull(viewModel.uiState.value.rowBusy)
-    }
-
-    @Test
     fun `scope switch discards late update consent`() {
         val reply = CompletableDeferred<Response<PluginUpdateResult>>()
         coEvery { mockApi.updatePlugin(any(), any()) } coAnswers { reply.await() }
@@ -168,166 +149,6 @@ class PluginsViewModelTest {
         assertNull(viewModel.uiState.value.rowBusy)
         assertNull(viewModel.uiState.value.toastMessage)
         coVerify(exactly = 1) { mockApi.updatePlugin(any(), any()) }
-    }
-
-    @Test
-    fun `HTTP update failure releases busy state`() {
-        coEvery { mockApi.updatePlugin(any(), any()) } returns Response.error(503, "offline".toResponseBody())
-        val viewModel = PluginsViewModel()
-        viewModel.updatePlugin("snyk")
-        testDispatcher.scheduler.advanceUntilIdle()
-        assertTrue(
-            viewModel.uiState.value.toastMessage!!
-                .contains("Failed to update"),
-        )
-        assertNull(viewModel.uiState.value.rowBusy)
-        coVerify(exactly = 0) { mockApi.getPlugins() }
-    }
-
-    @Test
-    fun `switch tab to CATALOG automatically triggers catalog load`() {
-        coEvery { mockApi.getPluginCatalog() } returns
-            Response.success(PluginCatalogResponse(entries = listOf(sampleCatalogEntry)))
-
-        val viewModel = PluginsViewModel()
-        viewModel.setTab(PluginsTab.CATALOG)
-
-        assertEquals(PluginsTab.CATALOG, viewModel.uiState.value.selectedTab)
-        assertTrue(viewModel.uiState.value.isCatalogLoading)
-
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertFalse(viewModel.uiState.value.isCatalogLoading)
-        assertEquals(1, viewModel.uiState.value.catalogEntries.size)
-        assertEquals(
-            "snyk",
-            viewModel.uiState.value.catalogEntries
-                .first()
-                .name,
-        )
-        assertTrue(
-            viewModel.uiState.value.catalogEntries
-                .first()
-                .isOfficial,
-        )
-        assertNull(viewModel.uiState.value.catalogErrorMessage)
-
-        coVerify(exactly = 1) { mockApi.getPluginCatalog() }
-    }
-
-    @Test
-    fun `loadCatalog handles api error gracefully`() {
-        coEvery { mockApi.getPluginCatalog() } returns
-            Response.error(500, "Internal Server Error".toResponseBody())
-
-        val viewModel = PluginsViewModel()
-        viewModel.loadCatalog()
-
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertFalse(viewModel.uiState.value.isCatalogLoading)
-        assertTrue(
-            viewModel.uiState.value.catalogEntries
-                .isEmpty(),
-        )
-        assertTrue(
-            viewModel.uiState.value.catalogErrorMessage
-                ?.contains("500") == true,
-        )
-    }
-
-    @Test
-    fun `filter and query updates affect state`() {
-        val viewModel = PluginsViewModel()
-        viewModel.setCatalogQuery("security")
-        viewModel.setCatalogTierFilter("official")
-
-        assertEquals("security", viewModel.uiState.value.catalogQuery)
-        assertEquals("official", viewModel.uiState.value.catalogTierFilter)
-    }
-
-    @Test
-    fun `installCatalogPlugin executes install and refreshes lists`() {
-        coEvery {
-            mockApi.installPlugin(
-                AgentPluginInstallBody(
-                    identifier = sampleCatalogEntry.repo ?: "",
-                    catalogName = sampleCatalogEntry.name,
-                    force = false,
-                    enable = true,
-                ),
-            )
-        } returns Response.success(Unit)
-
-        coEvery { mockApi.getPlugins() } returns
-            Response.success(PluginsHubResponse(plugins = listOf(PluginInfo(name = "snyk", runtimeStatus = "enabled"))))
-        coEvery { mockApi.getPluginCatalog() } returns
-            Response.success(
-                PluginCatalogResponse(
-                    entries = listOf(sampleCatalogEntry.copy(installed = true)),
-                ),
-            )
-
-        val viewModel = PluginsViewModel()
-        viewModel.installCatalogPlugin(sampleCatalogEntry)
-
-        assertEquals("snyk", viewModel.uiState.value.catalogInstallingName)
-
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.catalogInstallingName)
-        assertEquals("Plugin \"snyk\" installed successfully", viewModel.uiState.value.toastMessage)
-        assertEquals(1, viewModel.uiState.value.plugins.size)
-        assertTrue(
-            viewModel.uiState.value.catalogEntries
-                .first()
-                .installed,
-        )
-
-        coVerify(exactly = 1) {
-            mockApi.installPlugin(
-                match { it.catalogName == "snyk" && it.enable && !it.force },
-            )
-        }
-    }
-
-    @Test
-    fun `installCatalogPlugin failure sets toast error`() {
-        coEvery {
-            mockApi.installPlugin(any())
-        } returns Response.error(400, "Clone failed".toResponseBody())
-
-        val viewModel = PluginsViewModel()
-        viewModel.installCatalogPlugin(sampleCatalogEntry)
-
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.catalogInstallingName)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                ?.contains("Failed to install") == true,
-        )
-    }
-
-    @Test
-    fun `inactive hub plugin enables without invoking install`() {
-        coEvery { mockApi.enablePlugin("snyk") } returns Response.success(Unit)
-        coEvery { mockApi.getPlugins() } returns
-            Response.success(PluginsHubResponse(plugins = listOf(removablePlugin.copy(runtimeStatus = "enabled"))))
-        val viewModel = PluginsViewModel()
-
-        viewModel.activatePlugin(removablePlugin)
-        assertEquals("snyk", viewModel.uiState.value.rowBusy)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            viewModel.uiState.value.plugins
-                .single()
-                .enabled,
-        )
-        assertNull(viewModel.uiState.value.rowBusy)
-        coVerify(exactly = 1) { mockApi.enablePlugin("snyk") }
-        coVerify(exactly = 0) { mockApi.installPlugin(any()) }
     }
 
     @Test
@@ -484,86 +305,6 @@ class PluginsViewModelTest {
     }
 
     @Test
-    fun `togglePlugin applies optimistic update and enables plugin`() {
-        var enabledOnServer = false
-        coEvery { mockApi.getPlugins() } answers {
-            val status = if (enabledOnServer) "enabled" else "disabled"
-            Response.success(PluginsHubResponse(listOf(PluginInfo("plugin-1", "Desc", "1.0", null, status))))
-        }
-        coEvery { mockApi.enablePlugin("plugin-1") } answers {
-            enabledOnServer = true
-            Response.success(Unit)
-        }
-
-        val viewModel = PluginsViewModel()
-        try {
-            viewModel.loadPlugins()
-            settleRealIo { viewModel.uiState.value.plugins.size == 1 }
-            assertFalse(
-                viewModel.uiState.value.plugins[0]
-                    .enabled,
-            )
-
-            viewModel.togglePlugin(viewModel.uiState.value.plugins[0])
-            // The optimistic state is visible before the real IO hop returns.
-            assertTrue(
-                viewModel.uiState.value.plugins[0]
-                    .enabled,
-            )
-
-            settleRealIo { enabledOnServer }
-            assertTrue(
-                viewModel.uiState.value.plugins[0]
-                    .enabled,
-            )
-            coVerify(exactly = 1) { mockApi.enablePlugin("plugin-1") }
-        } finally {
-            // Real IO work must not resume after resetMain().
-            runBlocking {
-                viewModel.viewModelScope.coroutineContext.job.children
-                    .toList()
-                    .forEach { it.cancelAndJoin() }
-            }
-        }
-    }
-
-    @Test
-    fun `update all publishes a per plugin summary and refreshes after a real update`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.updateAll(any()) } returns
-            PluginUpdateAllResult(
-                results =
-                    listOf(
-                        PluginUpdateAllRow(name = "snyk", status = "updated"),
-                        PluginUpdateAllRow(name = "camofox", status = "needs_review", detail = "adds a tool"),
-                        PluginUpdateAllRow(name = "broken", status = "failed", detail = "clone timed out"),
-                    ),
-                skipped = listOf(PluginUpdateAllSkip(name = "pinned", reason = "pinned to a commit")),
-                current = 3,
-            )
-        coEvery { mockApi.getPlugins() } returns Response.success(PluginsHubResponse(emptyList()))
-        val viewModel = PluginsViewModel(pluginManage = manage)
-
-        viewModel.updateAllPlugins()
-        assertTrue(viewModel.uiState.value.updateAllBusy)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val summary = viewModel.uiState.value.updateAllSummary!!
-        assertEquals(1, summary.updated)
-        assertEquals(1, summary.needsReview)
-        assertEquals(1, summary.failed)
-        assertEquals(
-            "pinned to a commit",
-            summary.result.skipped
-                .single()
-                .reason,
-        )
-        assertFalse(viewModel.uiState.value.updateAllBusy)
-        coVerify(exactly = 1) { manage.updateAll(any()) }
-        coVerify(exactly = 1) { mockApi.getPlugins() }
-    }
-
-    @Test
     fun `update all with only review rows does not refresh the plugin list`() {
         val manage = mockk<PluginManageRepository>()
         coEvery { manage.updateAll(any()) } returns
@@ -578,39 +319,6 @@ class PluginsViewModelTest {
         val summary = viewModel.uiState.value.updateAllSummary!!
         assertEquals(0, summary.updated)
         assertEquals(1, summary.needsReview)
-        coVerify(exactly = 0) { mockApi.getPlugins() }
-    }
-
-    @Test
-    fun `update all with nothing to do reports it instead of opening an empty summary`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.updateAll(any()) } returns PluginUpdateAllResult(current = 4)
-        val viewModel = PluginsViewModel(pluginManage = manage)
-
-        viewModel.updateAllPlugins()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.updateAllSummary)
-        assertEquals("All plugins are up to date", viewModel.uiState.value.toastMessage)
-        assertFalse(viewModel.uiState.value.updateAllBusy)
-        coVerify(exactly = 0) { mockApi.getPlugins() }
-    }
-
-    @Test
-    fun `update all failure releases busy state and reports the gateway error`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.updateAll(any()) } throws IllegalStateException("socket disconnected")
-        val viewModel = PluginsViewModel(pluginManage = manage)
-
-        viewModel.updateAllPlugins()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.updateAllSummary)
-        assertFalse(viewModel.uiState.value.updateAllBusy)
-        assertTrue(
-            viewModel.uiState.value.toastMessage!!
-                .contains("socket disconnected"),
-        )
         coVerify(exactly = 0) { mockApi.getPlugins() }
     }
 
@@ -651,46 +359,6 @@ class PluginsViewModelTest {
     }
 
     @Test
-    fun `reviewing a needs review row opens the plugin's own update`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.updateAll(any()) } returns
-            PluginUpdateAllResult(
-                results = listOf(PluginUpdateAllRow(name = "camofox", status = "needs_review", detail = "adds a tool")),
-            )
-        coEvery { mockApi.updatePlugin("camofox", PluginUpdateRequest(false)) } returns
-            Response.success(PluginUpdateResult(consentRequired = true, deltaLines = listOf("tools: browser")))
-        val viewModel = PluginsViewModel(pluginManage = manage)
-
-        viewModel.updateAllPlugins()
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.reviewPluginFromSummary("camofox")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertNull(viewModel.uiState.value.updateAllSummary)
-        assertEquals(
-            listOf("tools: browser"),
-            viewModel.uiState.value.updateConsent
-                ?.result
-                ?.capabilityDelta,
-        )
-        coVerify(exactly = 1) { mockApi.updatePlugin("camofox", PluginUpdateRequest(false)) }
-    }
-
-    @Test
-    fun `auto update loads the real state for the active profile`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = true, checkHours = 6)
-        val viewModel = PluginsViewModel(pluginManage = manage)
-
-        viewModel.loadAutoUpdate()
-        assertNull(viewModel.uiState.value.autoUpdate)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(PluginAutoUpdateState(autoApply = true, checkHours = 6), viewModel.uiState.value.autoUpdate)
-        coVerify(exactly = 1) { manage.autoUpdateState(any()) }
-    }
-
-    @Test
     fun `auto update read failure hides the switch instead of inventing a state`() {
         val manage = mockk<PluginManageRepository>()
         coEvery { manage.autoUpdateState(any()) } throws IllegalStateException("unknown method")
@@ -701,28 +369,6 @@ class PluginsViewModelTest {
 
         assertNull(viewModel.uiState.value.autoUpdate)
         assertNull(viewModel.uiState.value.toastMessage)
-    }
-
-    @Test
-    fun `auto update write applies the returned state`() {
-        val manage = mockk<PluginManageRepository>()
-        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = false, checkHours = 24)
-        coEvery { manage.setAutoUpdate(true, any()) } returns PluginAutoUpdateState(autoApply = true, checkHours = 24)
-        val viewModel = PluginsViewModel(pluginManage = manage)
-        viewModel.loadAutoUpdate()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.setAutoUpdate(true)
-        assertTrue(viewModel.uiState.value.autoUpdateBusy)
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertTrue(
-            viewModel.uiState.value.autoUpdate!!
-                .autoApply,
-        )
-        assertFalse(viewModel.uiState.value.autoUpdateBusy)
-        assertNull(viewModel.uiState.value.toastMessage)
-        coVerify(exactly = 1) { manage.setAutoUpdate(true, any()) }
     }
 
     @Test

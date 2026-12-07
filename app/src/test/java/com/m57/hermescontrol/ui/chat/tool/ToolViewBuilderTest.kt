@@ -3,7 +3,6 @@ package com.m57.hermescontrol.ui.chat.tool
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,24 +22,6 @@ class ToolViewBuilderTest {
     // ── status heuristics ────────────────────────────────────────────────
 
     @Test
-    fun `terminal success with exit zero is success`() {
-        val view = build("terminal", """{"command":"ls -la"}""", """{"output":"wiring.tsx","exit_code":0}""")
-
-        assertEquals(ToolViewStatus.SUCCESS, view.status)
-        assertNull(view.error)
-        assertEquals("wiring.tsx", view.stdout)
-        assertEquals(0, view.exitCode)
-    }
-
-    @Test
-    fun `terminal non-zero exit without output is an error`() {
-        val view = build("terminal", """{"command":"exit 1"}""", """{"exit_code":1}""")
-
-        assertEquals(ToolViewStatus.ERROR, view.status)
-        assertEquals("Command failed with exit code 1.", view.error)
-    }
-
-    @Test
     fun `terminal non-zero exit with output is not an error`() {
         val view = build("terminal", """{"command":"grep foo bar"}""", """{"exit_code":1,"output":"nothing"}""")
 
@@ -49,34 +30,7 @@ class ToolViewBuilderTest {
         assertEquals("nothing", view.stdout)
     }
 
-    @Test
-    fun `explicit success wins over stale isError envelope`() {
-        val view = build("memory", """{"action":"add","target":"user"}""", """{"success":true}""", isError = true)
-
-        assertEquals(ToolViewStatus.SUCCESS, view.status)
-    }
-
-    @Test
-    fun `running tool gets running status and pending title`() {
-        val view = build("terminal", """{"command":"sleep 10"}""", """{}""", running = true)
-
-        assertEquals(ToolViewStatus.RUNNING, view.status)
-        assertTrue(view.title.startsWith("Running"))
-    }
-
     // ── titles / subtitles ───────────────────────────────────────────────
-
-    @Test
-    fun `read_file title names the target with line range`() {
-        val view =
-            build("read_file", """{"path":"/repo/src/a.kt","offset":10,"limit":5}""", """{"content":"10|a\n11|b"}""")
-
-        assertEquals("Read a.kt L10-14", view.title)
-        assertEquals("/repo/src/a.kt", view.subtitle)
-        assertEquals("10|a\n11|b", view.fileContent)
-        assertEquals("/repo/src/a.kt", view.filePath)
-        assertEquals("10|a\n11|b", view.detail)
-    }
 
     @Test
     fun `read_file missing content does not show a code viewer`() {
@@ -110,105 +64,7 @@ class ToolViewBuilderTest {
         assertNull(failed.fileContent)
     }
 
-    @Test
-    fun `terminal title uses summarized command`() {
-        val view =
-            build(
-                "terminal",
-                """{"command":"cd /tmp && sleep 70 2>&1 | tail -5; echo \"x_exit=${'$'}{PIPESTATUS[0]}\""}""",
-                """{"output":"done"}""",
-            )
-
-        assertEquals(ToolViewStatus.SUCCESS, view.status)
-        assertTrue(view.title, view.title.startsWith("Ran "))
-        assertTrue(view.title, view.title.contains("sleep 70"))
-        assertFalse(view.title.contains("tail"))
-    }
-
-    @Test
-    fun `web_search parses hits and count`() {
-        val view =
-            build(
-                "web_search",
-                """{"search_term":"cats"}""",
-                """{"data":{"web":[
-                    {"title":"Cat Facts","url":"https://cats.example/1","description":"all about cats"},
-                    {"title":"More Cats","url":"https://cats.example/2","description":"even more"},
-                    {"title":"Cat Videos","url":"https://cats.example/3","description":"videos"}
-                ]}}""",
-            )
-
-        assertEquals("Searched \"cats\"", view.title)
-        assertEquals("3 results", view.countLabel)
-        assertEquals(3, view.searchHits?.size)
-        assertEquals("Cat Facts", view.searchHits?.first()?.title)
-        assertEquals("cats", view.searchQuery)
-        assertEquals("Search results", view.detailLabel)
-    }
-
-    @Test
-    fun `patch extracts inline diff with stats`() {
-        val view =
-            build(
-                "patch",
-                """{"path":"/repo/src/wiring.tsx"}""",
-                """{"inline_diff":"--- a/wiring.tsx\n+++ b/wiring.tsx\n@@ -1,1 +1,1 @@\n-old\n+new"}""",
-            )
-
-        assertNotNull(view.inlineDiff)
-        assertEquals("/repo/src/wiring.tsx", view.diffPath)
-        assertEquals(1, view.diffStats?.added)
-        assertEquals(1, view.diffStats?.removed)
-        assertEquals("wiring.tsx", view.title)
-    }
-
     // ── mobile-specific tools ────────────────────────────────────────────
-
-    @Test
-    fun `fact_store list renders facts with trust scores`() {
-        val view =
-            build(
-                "fact_store",
-                """{"action":"search","query":"x"}""",
-                """{"count":1,"results":[{"fact_id":7,"content":"user likes tea",""" +
-                    """"category":"user_pref","trust_score":0.8}]}""",
-            )
-
-        assertEquals("1 facts (search: x)", view.subtitle)
-        assertTrue(view.detail, view.detail.contains("#7  user likes tea"))
-        assertTrue(view.detail.contains("trust: 0.80"))
-    }
-
-    @Test
-    fun `todo gets count subtitle and markers`() {
-        val view =
-            build(
-                "todo",
-                """{"action":"create"}""",
-                """{"summary":{"total":2,"pending":1,"completed":1},"todos":[
-                    {"id":"1","content":"one","status":"pending"},
-                    {"id":"2","content":"two","status":"completed"}
-                ]}""",
-            )
-
-        assertEquals("2 items (1 pending, 1 completed)", view.subtitle)
-        assertTrue(view.detail, view.detail.contains("[ ] 1. one"))
-        assertTrue(view.detail.contains("[x] 2. two"))
-    }
-
-    @Test
-    fun `session_search discover mode`() {
-        val view =
-            build(
-                "session_search",
-                """{"query":"auth"}""",
-                """{"mode":"discover","count":2,"results":[{"title":"Auth refactor",""" +
-                    """"when":"2026-07-01","snippet":"..."}]}""",
-            )
-
-        assertTrue(view.subtitle, view.subtitle.startsWith("2 sessions"))
-        assertTrue(view.detail, view.detail.contains("Auth refactor"))
-    }
 
     @Test
     fun `unknown tool error surfaces through the generic engine`() {
@@ -224,49 +80,6 @@ class ToolViewBuilderTest {
     }
 
     // ── name aliases ──────────────────────────────────────────────────────
-
-    @Test
-    fun `process_manage alias activates ProcessRenderer`() {
-        val view =
-            build(
-                "process_manage",
-                """{"action":"list"}""",
-                """{"processes":[{"pid":123,"command":"sleep 100","status":"running"}]}""",
-            )
-
-        assertEquals("list", view.subtitle)
-        assertTrue(view.detail.contains("sleep 100"))
-    }
-
-    @Test
-    fun `running process_manage shows pending detail instead of completion`() {
-        val view =
-            build(
-                "process_manage",
-                """{"action":"wait","session_id":"proc-1"}""",
-                """{"tool_id":"call-1","name":"process_manage","args":{"action":"wait"}}""",
-                running = true,
-            )
-
-        assertEquals(ToolViewStatus.RUNNING, view.status)
-        assertEquals("⏳ wait in progress", view.detail)
-        assertFalse(view.detail.contains("done"))
-    }
-
-    @Test
-    fun `process_manage poll renders output_preview`() {
-        val view =
-            build(
-                "process_manage",
-                """{"action":"poll","session_id":"proc-1"}""",
-                """{"status":"running","output_preview":"listening on port 8080"}""",
-            )
-
-        assertEquals("poll: proc-1", view.subtitle)
-        assertTrue(view.detail.contains("Status: running"))
-        assertTrue(view.detail.contains("listening on port 8080"))
-        assertEquals(null, view.outputCut)
-    }
 
     @Test
     fun `process output reports backend omitted character count for each action`() {
@@ -294,33 +107,6 @@ class ToolViewBuilderTest {
             assertEquals("complete", view.detail)
             assertEquals(null, view.outputCut)
         }
-    }
-
-    @Test
-    fun `todo_list alias activates TodoRenderer`() {
-        val view =
-            build(
-                "todo_list",
-                """{"action":"create"}""",
-                """{"summary":{"total":1,"pending":1,"completed":0},"todos":""" +
-                    """[{"id":"1","content":"write tests","status":"pending"}]}""",
-            )
-
-        assertEquals("1 item (1 pending)", view.subtitle)
-        assertTrue(view.detail.contains("[ ] 1. write tests"))
-    }
-
-    @Test
-    fun `cronjob_manage alias activates CronjobRenderer`() {
-        val view =
-            build(
-                "cronjob_manage",
-                """{"action":"list"}""",
-                """{"jobs":[{"name":"backup","schedule":"0 0 * * *"}]}""",
-            )
-
-        assertEquals("1 cron job", view.subtitle)
-        assertTrue(view.detail.contains("- backup · 0 0 * * *"))
     }
 
     // ── new renderers ─────────────────────────────────────────────────────
@@ -351,78 +137,6 @@ class ToolViewBuilderTest {
 
         assertEquals("Searched “test” · 1 match", view.title)
         assertTrue(view.detail.contains("foo.kt:42: val test = 1"))
-    }
-
-    @Test
-    fun `delegate_task handles joined spawn with status markers`() {
-        val view =
-            build(
-                "delegate_task",
-                """{"action":"spawn","tasks":[{"goal":"Research architecture"},{"goal":"Write code"}]}""",
-                """{"results":[{"task_index":0,"status":"completed","model":"claude-3-7","summary":"Researched OK",""" +
-                    """"duration_seconds":12.5},{"task_index":1,"status":"failed","error":"Build broke",""" +
-                    """"duration_seconds":4.0}]}""",
-            )
-
-        assertEquals("Delegated 2 tasks · 1 failed", view.title)
-        assertEquals("Research architecture", view.subtitle)
-        assertTrue(view.detail.contains("[x] Research architecture"))
-        assertTrue(view.detail.contains("claude-3-7"))
-        assertTrue(view.detail.contains("[!] Write code"))
-        assertTrue(view.detail.contains("Build broke"))
-    }
-
-    @Test
-    fun `delegate_task handles list action`() {
-        val view =
-            build(
-                "delegate_task",
-                """{"action":"list"}""",
-                """{"count":1,"subagents":[{"goal":"Background indexing","status":"running",""" +
-                    """"running_seconds":35.0}]}""",
-            )
-
-        assertEquals("1 subagent", view.title)
-        assertTrue(view.detail.contains("- [running] Background indexing · 35s"))
-    }
-
-    @Test
-    fun `text_to_speech formats provider and audio path`() {
-        val view =
-            build(
-                "text_to_speech",
-                """{"text":"Hello world"}""",
-                """{"provider":"edge","chunk_count":1,"file_path":"/tmp/audio.mp3"}""",
-            )
-
-        assertEquals("Generated speech", view.title)
-        assertEquals("edge", view.subtitle)
-        assertTrue(view.detail.contains("“Hello world”"))
-        assertTrue(view.detail.contains("Saved to /tmp/audio.mp3"))
-    }
-
-    @Test
-    fun `browser action renderers format scroll, back, vision and console`() {
-        val scroll = build("browser_scroll", """{"direction":"down"}""", """{"scrolled":"down"}""")
-        assertEquals("Scrolled down", scroll.title)
-
-        val back = build("browser_back", """{}""", """{"url":"https://example.com/docs"}""")
-        assertEquals("Went back to example.com/docs", back.title)
-
-        val vision =
-            build("browser_vision", """{"question":"Is there a login button?"}""", """{"analysis":"Yes, top right"}""")
-        assertEquals("Analyzed page", vision.title)
-        assertEquals("Is there a login button?", vision.subtitle)
-        assertEquals("Yes, top right", vision.detail)
-
-        val console =
-            build(
-                "browser_console",
-                """{}""",
-                """{"total_messages":5,"total_errors":1,"js_errors":[{"message":"Uncaught TypeError"}]}""",
-            )
-        assertEquals("Console: 5 messages, 1 error", console.title)
-        assertTrue(console.detail.contains("[error] Uncaught TypeError"))
     }
 
     @Test

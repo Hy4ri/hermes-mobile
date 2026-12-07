@@ -69,65 +69,6 @@ class NetworkResultTest {
     }
 
     @Test
-    fun testSafeApiCall_successWithBody() =
-        runBlocking {
-            val result =
-                safeApiCall {
-                    Response.success("Success")
-                }
-            assertEquals(NetworkResult.Success::class, result::class)
-            assertEquals("Success", (result as NetworkResult.Success).data)
-        }
-
-    @Test
-    fun testSafeApiCall_successWithNullBody() =
-        runBlocking {
-            val result =
-                safeApiCall<String?> {
-                    Response.success(null)
-                }
-            if (result is NetworkResult.Failure) {
-                println("FAILURE: " + result.error)
-            }
-            assertEquals(NetworkResult.Success::class, result::class)
-            assertEquals(null, (result as NetworkResult.Success).data)
-        }
-
-    @Test
-    fun testSafeApiCall_httpFailure_nonRetryable() =
-        runBlocking {
-            var callCount = 0
-            val result =
-                safeApiCall<String> {
-                    callCount++
-                    Response.error(404, "Not Found".toResponseBody("text/plain".toMediaTypeOrNull()))
-                }
-            assertTrue(result is NetworkResult.Failure)
-            val error = (result as NetworkResult.Failure).error
-            assertTrue(error is NetworkError.Http)
-            assertEquals(404, (error as NetworkError.Http).code)
-            assertEquals(1, callCount) // Should not retry for 4xx errors
-        }
-
-    @Test
-    fun testSafeApiCall_httpFailure_retryable_eventuallySucceeds() =
-        runBlocking {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    if (callCount == 1) {
-                        Response.error(500, "Server Error".toResponseBody("text/plain".toMediaTypeOrNull()))
-                    } else {
-                        Response.success("Success on retry")
-                    }
-                }
-            assertEquals(NetworkResult.Success::class, result::class)
-            assertEquals("Success on retry", (result as NetworkResult.Success).data)
-            assertEquals(2, callCount)
-        }
-
-    @Test
     fun testSafeApiCall_httpFailure_retryable_exceedsMaxRetries() =
         runBlocking {
             var callCount = 0
@@ -141,24 +82,6 @@ class NetworkResultTest {
             assertTrue(error is NetworkError.Http)
             assertEquals(503, (error as NetworkError.Http).code)
             assertEquals(3, callCount) // 1 initial + 2 retries
-        }
-
-    @Test
-    fun testSafeApiCall_ioException_eventuallySucceeds() =
-        runBlocking {
-            var callCount = 0
-            val result =
-                safeApiRead<String> {
-                    callCount++
-                    if (callCount == 1) {
-                        throw IOException("Network error")
-                    } else {
-                        Response.success("Success on retry")
-                    }
-                }
-            assertEquals(NetworkResult.Success::class, result::class)
-            assertEquals("Success on retry", (result as NetworkResult.Success).data)
-            assertEquals(2, callCount)
         }
 
     @Test

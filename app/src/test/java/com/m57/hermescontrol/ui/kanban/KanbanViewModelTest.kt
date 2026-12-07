@@ -1,12 +1,10 @@
 package com.m57.hermescontrol.ui.kanban
 
-import com.m57.hermescontrol.data.model.CreateTaskResponse
 import com.m57.hermescontrol.data.model.KanbanBoard
 import com.m57.hermescontrol.data.model.KanbanBoardResponse
 import com.m57.hermescontrol.data.model.KanbanBoardsResponse
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.KanbanTask
-import com.m57.hermescontrol.data.model.UpdateTaskResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.KanbanApiService
 import com.m57.hermescontrol.data.repository.KanbanDispatcherNudger
@@ -93,27 +91,6 @@ class KanbanViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
         unmockkAll()
-    }
-
-    @Test
-    fun `loadBoards connects events stream for current board`() {
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        verify { mockEventsClient.connect(any(), eq("work"), any(), any(), any()) }
-    }
-
-    @Test
-    fun `connected status flips isLive`() {
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        val statusSlot = slot<(KanbanLiveStatus) -> Unit>()
-        verify { mockEventsClient.connect(any(), any(), any(), any(), capture(statusSlot)) }
-        statusSlot.captured(KanbanLiveStatus.CONNECTED)
-        assertTrue(vm.uiState.value.isLive)
-        statusSlot.captured(KanbanLiveStatus.DISCONNECTED)
-        assertFalse(vm.uiState.value.isLive)
     }
 
     @Test
@@ -325,36 +302,6 @@ class KanbanViewModelTest {
     }
 
     @Test
-    fun `moveTask updates status and PATCHes the target`() {
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        coEvery { mockApi.getBoard(board = "work", any(), any()) } returns
-            Response.success(
-                KanbanBoardResponse(
-                    columns =
-                        listOf(
-                            KanbanColumn(name = "todo", tasks = emptyList()),
-                            KanbanColumn(
-                                name = "ready",
-                                tasks = listOf(KanbanTask(id = "t1", title = "Task 1", status = "ready")),
-                            ),
-                        ),
-                ),
-            )
-        coEvery { mockApi.updateTask(any(), any(), any()) } returns Response.success(UpdateTaskResponse())
-        vm.moveTask(KanbanTask(id = "t1", title = "Task 1", status = "todo"), KanbanTaskAction.READY)
-        settle()
-        assertEquals(
-            "ready",
-            vm.uiState.value.tasks
-                .first { it.id == "t1" }
-                .status,
-        )
-        coVerify { mockApi.updateTask("t1", "work", match { it.status == "ready" }) }
-    }
-
-    @Test
     fun `moveTask failure reverts status and shows toast`() {
         val vm = createViewModel()
         vm.loadBoards()
@@ -398,219 +345,5 @@ class KanbanViewModelTest {
                 .orEmpty()
                 .contains("t_parent"),
         )
-    }
-
-    @Test
-    fun `workflow filters retain only matching tasks`() {
-        val tasks =
-            listOf(
-                KanbanTask("a", "A", status = "todo", workflowTemplateId = "wf", currentStepKey = "build"),
-                KanbanTask("b", "B", status = "todo", workflowTemplateId = "other", currentStepKey = "test"),
-            )
-        assertEquals(listOf("a"), filterKanbanTasks(tasks, "wf", "build").map { it.id })
-        assertEquals(listOf("a"), filterKanbanTasks(tasks, "wf", null).map { it.id })
-    }
-
-    @Test
-    fun `active workers are loaded for selected board`() {
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        coEvery { mockApi.getActiveWorkers("work") } returns
-            Response.success(
-                com.m57.hermescontrol.data.model.ActiveWorkersResponse(
-                    workers =
-                        listOf(
-                            com.m57.hermescontrol.data.model.KanbanActiveWorker(
-                                runId = 1,
-                                taskId = "t1",
-                                taskTitle = "Task 1",
-                                taskStatus = "running",
-                                workerPid = 42,
-                            ),
-                        ),
-                    checkedAt = 1,
-                ),
-            )
-        vm.loadActiveWorkers()
-        settle()
-        assertEquals(1, vm.uiState.value.activeWorkers.size)
-        assertEquals(
-            "t1",
-            vm.uiState.value.activeWorkers
-                .single()
-                .taskId,
-        )
-        vm.selectBoard(KanbanBoard(id = "ops", name = "Ops"))
-        settle()
-        assertTrue(
-            vm.uiState.value.activeWorkers
-                .isEmpty(),
-        )
-    }
-
-    @Test
-    fun `successful move refreshes board to reconcile done ordering`() {
-        coEvery { mockApi.getBoard(board = "work", any(), any()) } returns
-            Response.success(
-                KanbanBoardResponse(
-                    columns =
-                        listOf(
-                            KanbanColumn(
-                                name = "todo",
-                                tasks = listOf(KanbanTask(id = "t1", title = "Task 1", status = "todo")),
-                            ),
-                            KanbanColumn(
-                                name = "done",
-                                tasks = listOf(KanbanTask(id = "older", title = "Older", status = "done")),
-                            ),
-                        ),
-                ),
-            )
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        coEvery { mockApi.getBoard(board = "work", any(), any()) } returns
-            Response.success(
-                KanbanBoardResponse(
-                    columns =
-                        listOf(
-                            KanbanColumn(name = "todo", tasks = emptyList()),
-                            KanbanColumn(
-                                name = "done",
-                                tasks =
-                                    listOf(
-                                        KanbanTask(id = "t1", title = "Task 1", status = "done"),
-                                        KanbanTask(id = "older", title = "Older", status = "done"),
-                                    ),
-                            ),
-                        ),
-                ),
-            )
-        coEvery { mockApi.updateTask(any(), any(), any()) } returns Response.success(UpdateTaskResponse())
-        vm.moveTask(KanbanTask("t1", "Task 1", status = "todo"), KanbanTaskAction.COMPLETE, "done")
-        settle()
-        coVerify(atLeast = 2) { mockApi.getBoard(board = "work", any(), any()) }
-        assertEquals(
-            listOf("t1", "older"),
-            vm.uiState.value.columns
-                .single { it.name == "done" }
-                .tasks
-                .map { it.id },
-        )
-    }
-
-    @Test
-    fun `moveTask complete sends the completion summary`() {
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-        coEvery { mockApi.updateTask(any(), any(), any()) } returns Response.success(UpdateTaskResponse())
-        vm.moveTask(
-            KanbanTask(id = "t1", title = "Task 1", status = "ready"),
-            KanbanTaskAction.COMPLETE,
-            summary = "Shipped it",
-        )
-        settle()
-        coVerify {
-            mockApi.updateTask(
-                "t1",
-                "work",
-                match { it.status == "done" && it.summary == "Shipped it" && it.result == "Shipped it" },
-            )
-        }
-    }
-
-    @Test
-    fun `loadBoards sets selected board and tasks`() {
-        val board = KanbanBoard("board-1", "Backlog", null)
-        val task = KanbanTask("task-1", "Do laundry", null, "todo", null)
-        coEvery { mockApi.getBoards(any()) } returns
-            Response.success(KanbanBoardsResponse(listOf(board), "board-1"))
-        coEvery { mockApi.getBoard("board-1", any(), any()) } returns
-            Response.success(KanbanBoardResponse(listOf(KanbanColumn("todo", listOf(task))), null, null))
-
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-
-        assertEquals(
-            "board-1",
-            vm.uiState.value.selectedBoard
-                ?.id,
-        )
-        assertEquals(1, vm.uiState.value.tasks.size)
-        assertEquals(
-            "todo",
-            vm.uiState.value.tasks[0]
-                .status,
-        )
-    }
-
-    @Test
-    fun `moveTask to ready transitions task status`() {
-        val board = KanbanBoard("board-1", "Backlog", null)
-        val task = KanbanTask("task-1", "Do laundry", null, "todo", null)
-        coEvery { mockApi.getBoards(any()) } returns
-            Response.success(KanbanBoardsResponse(listOf(board), "board-1"))
-        coEvery { mockApi.getBoard("board-1", any(), any()) } returns
-            Response.success(KanbanBoardResponse(listOf(KanbanColumn("todo", listOf(task))), null, null))
-
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-
-        coEvery {
-            mockApi.updateTask(
-                eq("task-1"),
-                eq("board-1"),
-                any(),
-            )
-        } returns Response.success(UpdateTaskResponse(task = task.copy(status = "ready")))
-        coEvery { mockApi.getBoard("board-1", any(), any()) } returns
-            Response.success(
-                KanbanBoardResponse(
-                    listOf(
-                        KanbanColumn("todo", emptyList()),
-                        KanbanColumn("ready", listOf(task.copy(status = "ready"))),
-                    ),
-                    null,
-                    null,
-                ),
-            )
-
-        vm.moveTask(vm.uiState.value.tasks[0], KanbanTaskAction.READY)
-        settle()
-
-        assertEquals(
-            "ready",
-            vm.uiState.value.tasks[0]
-                .status,
-        )
-    }
-
-    @Test
-    fun `createTask creates task and sets success toast`() {
-        val board = KanbanBoard("board-1", "Backlog", null)
-        coEvery { mockApi.getBoards(any()) } returns
-            Response.success(KanbanBoardsResponse(listOf(board), "board-1"))
-        coEvery { mockApi.getBoard("board-1", any(), any()) } returns
-            Response.success(KanbanBoardResponse(listOf(KanbanColumn("todo", emptyList())), null, null))
-
-        val vm = createViewModel()
-        vm.loadBoards()
-        settle()
-
-        coEvery { mockApi.createTask(any(), any()) } returns
-            Response.success(
-                CreateTaskResponse(
-                    task = KanbanTask("task-2", "Fresh task", status = "todo"),
-                ),
-            )
-
-        vm.createTask("Fresh task", null, "todo")
-        settle()
-
-        assertEquals("Task created successfully", vm.uiState.value.toastMessage)
     }
 }

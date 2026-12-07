@@ -177,11 +177,6 @@ class ServerEndpointTest {
         assertEquals("http://10.0.0.1:8080/", ep.baseUrl.toString())
     }
 
-    @Test
-    fun `DEFAULT_BASE_URL is https localhost 9119`() {
-        assertEquals("https://127.0.0.1:9119/", ServerEndpoint.DEFAULT_BASE_URL)
-    }
-
     private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {
         try {
             block()

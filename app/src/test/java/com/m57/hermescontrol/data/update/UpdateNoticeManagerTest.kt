@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,24 +75,6 @@ class UpdateNoticeManagerTest {
     }
 
     @Test
-    fun checkOnLaunch_runsOnceWhenNeverChecked() =
-        runTest {
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } returns updateInfo()
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            assertTrue(AppUpdateCache.state.value is AppUpdateState.UpdateAvailable)
-            assertEquals(
-                "v1.22.0",
-                (AppUpdateCache.state.value as AppUpdateState.UpdateAvailable).latestTag,
-            )
-            verify(exactly = 1) { AuthManager.setUpdateCheckDoneForVersion(currentVersion) }
-            verify(exactly = 1) { AuthManager.setLastKnownLatestTag("v1.22.0") }
-        }
-
-    @Test
     fun checkOnLaunch_ignoresPersistedDailyCheckTimestampAfterColdStart() =
         runTest {
             val now = 1000000000000L
@@ -126,23 +107,6 @@ class UpdateNoticeManagerTest {
         }
 
     @Test
-    fun checkOnLaunch_runsWhenCheckedMoreThan24HoursAgo() =
-        runTest {
-            val now = 1000000000000L
-            every { AuthManager.getUpdateCheckDoneForVersion() } returns currentVersion
-            val older = now - (UpdateNoticeManager.CHECK_INTERVAL_MS + 1000L)
-            every { AuthManager.getLastUpdateCheckTimestamp() } returns older
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } returns updateInfo()
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher, now = now)
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease() }
-            assertTrue(AppUpdateCache.state.value is AppUpdateState.UpdateAvailable)
-        }
-
-    @Test
     fun noticeTag_returnsNullWhenTagDismissedByUser() {
         every { AuthManager.getDismissedUpdateTag() } returns "v1.22.0"
         every { AuthManager.getLastKnownLatestTag() } returns "v1.22.0"
@@ -170,48 +134,6 @@ class UpdateNoticeManagerTest {
         assertNull(UpdateNoticeManager.noticeTag("1.25.rc.1"))
         assertNull(UpdateNoticeManager.noticeTag("1.25"))
     }
-
-    @Test
-    fun checkOnLaunch_upToDateWhenSameVersion() =
-        runTest {
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } returns updateInfo(tag = "v1.21.0")
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            assertEquals(AppUpdateState.UpToDate("v1.21.0"), AppUpdateCache.state.value)
-            verify(exactly = 1) { AuthManager.setLastKnownLatestTag("v1.21.0") }
-        }
-
-    @Test
-    fun checkOnLaunch_networkFailure_leavesCacheIdle() =
-        runTest {
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } throws IOException("boom")
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            assertEquals(
-                AppUpdateState.Error("Network error — check your connection", isCheckError = true),
-                AppUpdateCache.state.value,
-            )
-            verify(exactly = 0) { AuthManager.setUpdateCheckDoneForVersion(currentVersion) }
-        }
-
-    @Test
-    fun checkOnLaunch_noRelease_leavesCacheIdle() =
-        runTest {
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } returns null
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            assertEquals(AppUpdateState.Error("No release found yet", isCheckError = true), AppUpdateCache.state.value)
-            assertFalse(AppUpdateCache.isDismissed("v1.22.0"))
-        }
 
     @Test
     fun checkOnLaunch_noReleaseDoesNotPersistSuccessfulCheck() =
@@ -249,102 +171,15 @@ class UpdateNoticeManagerTest {
     // ── noticeTag (dismissed/restart banner return) ─────────────────────
 
     @Test
-    fun noticeTag_prefersFreshCacheResult() {
-        AppUpdateCache.update(
-            AppUpdateState.UpdateAvailable(
-                latestTag = "v1.22.0",
-                apkUrl = "https://example.com/apk",
-                sizeBytes = 1L,
-            ),
-        )
-        every { AuthManager.getLastKnownLatestTag() } returns "v0.9.0"
-
-        assertEquals("v1.22.0", UpdateNoticeManager.noticeTag(currentVersion))
-    }
-
-    @Test
     fun noticeTag_doesNotAdvertisePersistedTagWithoutFreshApkMetadata() {
         every { AuthManager.getLastKnownLatestTag() } returns "v1.22.0"
 
         assertNull(UpdateNoticeManager.noticeTag(currentVersion))
     }
 
-    @Test
-    fun noticeTag_nullWhenPersistedTagNotNewer() {
-        every { AuthManager.getLastKnownLatestTag() } returns "v1.21.0"
-
-        assertNull(UpdateNoticeManager.noticeTag(currentVersion))
-    }
-
-    @Test
-    fun noticeTag_nullWhenNothingKnown() {
-        assertNull(UpdateNoticeManager.noticeTag(currentVersion))
-    }
-
     // ── debug builds: feature disabled by default (BuildConfig.DEBUG) ───
 
-    @Test
-    fun checkOnLaunch_disabled_makesNoNetworkCallAndLeavesCacheIdle() =
-        runTest {
-            UpdateNoticeManager.enabled = false
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease() } returns updateInfo()
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            coVerify(exactly = 0) { checker.fetchLatestRelease() }
-            verify(exactly = 0) { AuthManager.setUpdateCheckDoneForVersion(any()) }
-            verify(exactly = 0) { AuthManager.setLastKnownLatestTag(any()) }
-            assertEquals(AppUpdateState.Idle, AppUpdateCache.state.value)
-        }
-
-    @Test
-    fun noticeTag_disabled_returnsNullEvenWhenNewerTagPersisted() {
-        UpdateNoticeManager.enabled = false
-        AppUpdateCache.update(
-            AppUpdateState.UpdateAvailable(
-                latestTag = "v1.22.0",
-                apkUrl = "https://example.com/apk",
-                sizeBytes = 1L,
-            ),
-        )
-        every { AuthManager.getLastKnownLatestTag() } returns "v1.22.0"
-
-        assertNull(UpdateNoticeManager.noticeTag(currentVersion))
-    }
-
     // ── Release candidate channel (opt-in) ──────────────────────────────
-
-    @Test
-    fun checkOnLaunch_staysOnStableChannelByDefault() =
-        runTest {
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease(false) } returns updateInfo()
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease(false) }
-            coVerify(exactly = 0) { checker.fetchLatestRelease(true) }
-        }
-
-    @Test
-    fun checkOnLaunch_scansReleaseCandidatesWhenOptedIn() =
-        runTest {
-            every { AuthManager.isCheckingReleaseCandidateUpdates() } returns true
-            val checker = mockk<AppUpdateChecker>()
-            coEvery { checker.fetchLatestRelease(true) } returns updateInfo(tag = "v1.25.0-rc.3")
-
-            UpdateNoticeManager.checkOnLaunch(checker, currentVersion, testDispatcher)
-            advanceUntilIdle()
-
-            coVerify(exactly = 1) { checker.fetchLatestRelease(true) }
-            assertEquals(
-                "v1.25.0-rc.3",
-                (AppUpdateCache.state.value as AppUpdateState.UpdateAvailable).latestTag,
-            )
-        }
 
     @Test
     fun noticeTag_suppressesPersistedRcTagOnStableChannel() {

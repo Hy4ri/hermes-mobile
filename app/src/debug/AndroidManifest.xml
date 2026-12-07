@@ -3,7 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
     <application>
         <!-- Debug-only prototype. MainActivity stays enabled for all explicit launch intents. -->
-        <activity android:name=".MainActivity">
+        <activity android:name=".MainActivity" android:exported="true">
             <intent-filter tools:node="removeAll" />
             <meta-data android:name="android.app.shortcuts" tools:node="remove" />
         </activity>

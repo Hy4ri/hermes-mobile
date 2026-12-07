@@ -21,7 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -132,8 +134,12 @@ private fun LauncherIconOption(
     active: Boolean,
     onSelect: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val image = remember(context, icon) { context.getDrawable(icon.image)?.toBitmap(96, 96)?.asImageBitmap() }
+    val resources = LocalResources.current
+    val configuration = LocalConfiguration.current
+    val image =
+        remember(resources, configuration, icon) {
+            resources.getDrawable(icon.image, null).toBitmap(96, 96).asImageBitmap()
+        }
     Row(
         modifier =
             Modifier
@@ -143,9 +149,7 @@ private fun LauncherIconOption(
         horizontalArrangement = Arrangement.spacedBy(LocalSpacing.current.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (image != null) {
-            Image(bitmap = image, contentDescription = null, modifier = Modifier.size(44.dp))
-        }
+        Image(bitmap = image, contentDescription = null, modifier = Modifier.size(44.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(stringResource(icon.label), style = MaterialTheme.typography.titleMedium)
             if (active) {

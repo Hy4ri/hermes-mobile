@@ -2,6 +2,8 @@ package com.m57.hermescontrol.data.config
 
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
+import com.m57.hermescontrol.theme.ChatBubbleStyle
+import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import kotlinx.serialization.Serializable
@@ -70,4 +72,7 @@ data class ServerStoreState(
     val lastSeenVersion: String? = null,
     // Device-wide preference, not proof of Supporter Pack ownership.
     val customAccentRgb: Int? = null,
-)
+    val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
+) {
+    val customTheme: CustomThemeOptions get() = CustomThemeOptions(customAccentRgb, chatBubbleStyle)
+}

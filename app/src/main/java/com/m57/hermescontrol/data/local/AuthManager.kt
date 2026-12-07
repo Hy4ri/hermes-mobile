@@ -24,6 +24,7 @@ import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
 import com.m57.hermescontrol.profilelock.ProfileLock
+import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import com.m57.hermescontrol.theme.isAccentRgb
@@ -84,8 +85,8 @@ object AuthManager {
 
     private val _themePresetFlow = MutableStateFlow<ThemePreset>(ThemePreset.DEFAULT)
     val themePresetFlow: StateFlow<ThemePreset> = _themePresetFlow.asStateFlow()
-    private val _customAccentRgbFlow = MutableStateFlow<Int?>(null)
-    val customAccentRgbFlow: StateFlow<Int?> = _customAccentRgbFlow.asStateFlow()
+    private val _customThemeFlow = MutableStateFlow(CustomThemeOptions())
+    val customThemeFlow: StateFlow<CustomThemeOptions> = _customThemeFlow.asStateFlow()
 
     private val _chatFontScaleFlow = MutableStateFlow<Float>(1.0f)
     val chatFontScaleFlow: StateFlow<Float> = _chatFontScaleFlow.asStateFlow()
@@ -257,7 +258,7 @@ object AuthManager {
                         _themePreferenceFlow.value = state.themePreference
                         _useDynamicColorsFlow.value = state.useDynamicColors
                         _themePresetFlow.value = state.themePreset
-                        _customAccentRgbFlow.value = state.customAccentRgb
+                        _customThemeFlow.value = state.customTheme
                         _chatFontScaleFlow.value = state.chatFontScale
                         _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
                         scope.launch {
@@ -265,7 +266,7 @@ object AuthManager {
                                 _themePreferenceFlow.value = latest.themePreference
                                 _useDynamicColorsFlow.value = latest.useDynamicColors
                                 _themePresetFlow.value = latest.themePreset
-                                _customAccentRgbFlow.value = latest.customAccentRgb
+                                _customThemeFlow.value = latest.customTheme
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
                                 syncCookieStoreForProfile(latest.selectedProfileId)
@@ -852,9 +853,9 @@ object AuthManager {
         serverStore.update { it.copy(themePreset = preset) }
     }
 
-    internal fun setCustomAccentRgb(rgb: Int?) {
-        require(rgb == null || isAccentRgb(rgb))
-        serverStore.update { it.copy(customAccentRgb = rgb) }
+    internal fun setCustomTheme(options: CustomThemeOptions) {
+        require(options.accentRgb == null || isAccentRgb(options.accentRgb))
+        serverStore.update { it.copy(customAccentRgb = options.accentRgb, chatBubbleStyle = options.bubbleStyle) }
     }
 
     /** Canonical build-allowed Retrofit base URL. */

@@ -225,6 +225,13 @@ class ThemePaletteTest {
     }
 
     @Test
+    fun amoledKeepsDefaultSemanticColorsOnBlack() {
+        val status = resolveStatusColors(ThemePreset.AMOLED, darkTheme = true)
+        assertEquals(resolveStatusColors(ThemePreset.DEFAULT, darkTheme = true), status)
+        assertEquals(Color.Black, resolveColorScheme(ThemePreset.AMOLED, darkTheme = true).background)
+    }
+
+    @Test
     fun themePaletteRejectsIllegalModeCombinations() {
         val colors = dummyColors()
         assertThrows(IllegalArgumentException::class.java) {

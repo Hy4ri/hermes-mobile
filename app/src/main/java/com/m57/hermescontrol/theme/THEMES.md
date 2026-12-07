@@ -102,8 +102,9 @@ with the official pairing’s measured contrast and why a derived role is needed
   without neon saturation. Single-accent-set themes (Nord) instead keep dark
   "on" text in both modes — pastel accents stay light, so Snow-Storm-style
   light text would fail contrast.
-- **Grayscale status colors** (Monochrome, AMOLED) separate success/warning/
-  error/info by lightness only — consumers must pair with icons or labels.
+- **Monochrome status colors** separate success/warning/error/info by lightness
+  only; pair indicators with icons or labels. AMOLED keeps black surfaces and
+  grayscale accents, but uses Default's semantic status colors.
 - Normal-text foreground/background pairs, including accent containers, fixed
   accents, semantic status fills, errors, and the surface ladder, are enforced at **>= 4.5:1 contrast**
   by `ThemePaletteTest`. The separate full-bleed header guard remains >= 3:1.
@@ -167,23 +168,37 @@ Dynamic (Material You) color on API 31+ can optionally override the preset schem
 active preset via `LocalHermesStatusColors`. The preset selector stays enabled
 and explains that it controls status colors while Material You supplies app colors.
 
-### Supporter custom accent
+### Supporter custom theme
 
-One optional opaque RGB seed is saved on-device. It recolors the selected preset's primary,
-container, inverse and fixed roles, using that preset's surfaces and keeping status colors intact.
-The same resolver produces the two Appearance previews and the app scheme. Five fixed swatches
-and a custom hue/saturation/brightness picker (with hex entry) change only the draft. Apply saves
-the seed; Reset removes it without changing the preset or mode. Material You suspends the custom accent
-where available. The preference is never proof of ownership: the app theme and editor both require
-`LocalSupporterPackEntitled`, which defaults to false. When #1052 lands, collect its shared verified
-entitlement in `MainActivity` and provide it above `HermesControlTheme`, so both theme resolution
-and Settings see the same value. No debug override is exposed in the app.
+Appearance > Custom theme offers one optional accent and a sent-message bubble
+style over the selected preset. Swatches are ready to use; Custom color reveals
+hue, saturation, brightness, and a six-digit RGB field. Nothing changes outside
+the editor until Apply. Reset accent restores preset colors without changing
+the bubble style.
+
+ChatBubbleStyle.kt defines Solid (the default primary fill), Soft (a tint of the
+current accent), and Neutral (the high surface container). Chat and both mode
+previews use the same resolver and contrast-checked foreground. Changing only
+the bubble style cannot apply an accent or change the semantic status palette.
+
+CustomAccent.kt derives readable primary colors and matching text for each mode.
+When a custom color cannot be used as the exact primary tone, the picker
+explains which mode needs adjustment and previews the actual resolved result. Surfaces
+and secondary accents stay with the preset; semantic status colors and Material
+error roles use Default's mode-specific palette, not the accent.
+
+The preference is device-wide. Material You takes precedence on supported
+devices without clearing the saved accent, and bubble style still works with
+wallpaper colors. MainActivity provides verified
+Supporter Pack access above HermesControlTheme so the resolver and editor use
+the same entitlement.
 
 ## Adding a new theme
 
 1. **Create** `presets/<Name>Scheme.kt` as a template fill (see above) —
    `buildTheme` for a full theme, `buildThemeDarkOnly` / `buildThemeLightOnly`
-   for single-mode themes. Every status color must be bespoke — no aliasing.
+   for single-mode themes. Define the semantic palette explicitly; reuse Default
+   when the same status colors are intended (as in AMOLED).
 2. **Register** the new palette in `ThemeRegistry.kt`.
 3. **Add the enum entry** `MY_THEME` to `ThemePreset` in `Theme.kt`.
 4. **Wire the UI**: add the exhaustive label mapping in

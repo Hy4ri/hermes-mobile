@@ -99,7 +99,9 @@ The app supports 7 built-in presets (`Default/Slate`, `Monochrome`, `Gruvbox`, `
    - Selected navigation drawer items MUST tint icons directly to `primary` to prevent low-contrast grey-on-grey visual loss.
 3. **Semantic Status Colors (`HermesStatusColors`)**:
    - Access semantic status colors through `LocalHermesStatusColors.current`, including when dynamic Material colors are active. Do not substitute Material accent colors for success/warning/error/info.
-   - Pair status colors with icons or labels; color alone is insufficient, especially in Monochrome and AMOLED.
+   - Pair status colors with icons or labels; color alone is insufficient. AMOLED and custom accents keep Default's semantic palette.
+   - Custom theme applies one optional accent and one sent-message bubble style over a preset.
+     Keep exact color controls behind a labeled action, preview both modes, and explain contrast adjustments before applying.
    - Every preset must explicitly define `onErrorContainer`. Apply the accessibility contrast requirements below to the actual foreground/background pair.
 
 ## Typography
@@ -132,7 +134,7 @@ The app supports 7 built-in presets (`Default/Slate`, `Monochrome`, `Gruvbox`, `
 - **Elevation Language**: Surface luminance layering (`surfaceContainer` tiers) and restrained `dp` borders (`outline` / `outlineVariant`) replace heavy drop shadows.
 - **Flat Surface Rule**:
   - Chat background is flat `colorScheme.background`.
-  - User message bubbles use solid `colorScheme.primary` (no multi-color gradients).
+  - User message bubbles default to solid primary. The custom theme can use a soft accent tint or a neutral surface instead. All fills stay flat with automatically readable text; status colors and assistant messages are unaffected.
   - Shimmer effects (`StateViews.kt`) are used strictly as animated loading states, never as static background decorations.
 
 ## Shapes

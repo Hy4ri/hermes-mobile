@@ -16,8 +16,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.m57.hermescontrol.AuthLoginScreen
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.SettingsSupporterPack
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.NetworkError
@@ -62,8 +64,8 @@ internal enum class NewChatRecovery(
     Connection(R.string.widget_new_chat_wrong_connection, R.string.widget_new_chat_choose),
     SignIn(R.string.widget_new_chat_sign_in_help, R.string.widget_new_chat_sign_in),
     Locked(R.string.widget_new_chat_locked_help),
-    Supporter(R.string.widget_new_chat_supporter_help),
-    Restore(R.string.widget_new_chat_restore_help),
+    Supporter(R.string.widget_new_chat_supporter_help, R.string.widget_new_chat_supporter),
+    Restore(R.string.widget_new_chat_restore_help, R.string.widget_new_chat_restore),
     Retry(R.string.widget_new_chat_try_again, R.string.widget_new_chat_retry),
 }
 
@@ -115,7 +117,13 @@ internal fun NewChatWidgetNavigation() {
                             NewChatWidgetRequests.enqueue(id, NewChatWidgets.choice(context, id))
                         }
 
-                        NewChatRecovery.Locked, NewChatRecovery.Supporter, NewChatRecovery.Restore -> {}
+                        NewChatRecovery.Supporter, NewChatRecovery.Restore -> {
+                            if (BuildConfig.PLAY_DISTRIBUTION) {
+                                NavigationController.navigateTo(SettingsSupporterPack)
+                            }
+                        }
+
+                        NewChatRecovery.Locked -> {}
                     }
                 }) { Text(stringResource(recovery.action)) }
             },

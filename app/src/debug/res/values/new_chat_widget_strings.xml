@@ -13,7 +13,7 @@
     <string name="widget_new_chat_sign_in_help">Sign in to the widget’s Hermes connection, then tap the widget again.</string>
     <string name="widget_new_chat_setup_sign_in">Open Hermes and sign in before adding this widget.</string>
     <string name="widget_new_chat_locked_help">Home-screen chat is unavailable while App Lock or Profile Lock is enabled. You can still start a chat inside Hermes.</string>
-    <string name="widget_new_chat_supporter_help">This widget requires the Supporter Pack. Purchasing it is not available in this prototype.</string>
-    <string name="widget_new_chat_restore_help">Supporter Pack access could not be verified. Play purchase restore is not available in this prototype.</string>
+    <string name="widget_new_chat_supporter_help">This widget requires the Supporter Pack. Open Supporter Pack in Settings to buy or restore it on Google Play.</string>
+    <string name="widget_new_chat_restore_help">Supporter Pack access could not be verified. Open Supporter Pack in Settings to restore your Google Play purchase.</string>
     <string name="widget_new_chat_try_again">Couldn’t confirm the profile or reach the Gateway. Check the connection and try again.</string>
 </resources>

@@ -61,6 +61,7 @@ import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
 import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.supporter.SupporterAccess
 import com.m57.hermescontrol.supporter.SupporterPackAccess
+import com.m57.hermescontrol.supporter.SupporterPackManager
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -420,7 +421,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appLockController.resume()
-        if (!BuildConfig.PLAY_DISTRIBUTION) {
+        if (BuildConfig.PLAY_DISTRIBUTION) {
+            SupporterPackManager.refreshOnForeground()
+        } else {
             lifecycleScope.launch {
                 AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
                 UpdateNoticeManager.checkOnLaunch()

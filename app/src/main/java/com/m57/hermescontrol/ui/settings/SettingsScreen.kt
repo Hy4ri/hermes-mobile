@@ -49,11 +49,15 @@ import com.m57.hermescontrol.SettingsChat
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsSecurity
+import com.m57.hermescontrol.SettingsSupporterPack
 import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.applock.LocalAppLockController
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockCard
+import com.m57.hermescontrol.supporter.SupporterAccess
+import com.m57.hermescontrol.supporter.SupporterPackManager
+import com.m57.hermescontrol.supporter.SupporterPackUiState
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.chat.label
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -83,6 +87,7 @@ fun SettingsScreen(
             ?.session
             ?.policy
             ?.enabled == true
+    val supporterState by SupporterPackManager.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val effectiveState = state.copy(chatFontScale = liveChatFontScale)
@@ -91,6 +96,7 @@ fun SettingsScreen(
             state = effectiveState,
             profileLocked = profileLocked,
             appLockEnabled = appLockEnabled,
+            supporterState = supporterState,
             onSupportClick = {
                 runCatching {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KO_FI_URL)))
@@ -318,11 +324,38 @@ private fun behaviorSummary(state: SettingsUiState): String {
 }
 
 @Composable
+private fun supporterPackSummary(state: SupporterPackUiState): String =
+    when {
+        state.isEntitled -> {
+            stringResource(R.string.supporter_pack_summary_active)
+        }
+
+        state.isPendingPayment -> {
+            stringResource(R.string.supporter_pack_summary_pending)
+        }
+
+        state.access == SupporterAccess.RestoreRequired -> {
+            stringResource(R.string.supporter_pack_summary_restore)
+        }
+
+        state.formattedPrice != null -> {
+            stringResource(R.string.supporter_pack_summary_price, state.formattedPrice!!)
+        }
+
+        else -> {
+            stringResource(R.string.supporter_pack_summary_default)
+        }
+    }
+
+@Composable
 internal fun settingsSections(
     state: SettingsUiState,
     profileLocked: Boolean,
     appLockEnabled: Boolean = false,
     showSupportRow: Boolean = !BuildConfig.PLAY_DISTRIBUTION,
+    showSupporterPackRow: Boolean = BuildConfig.PLAY_DISTRIBUTION && !profileLocked,
+    supporterState: SupporterPackUiState = SupporterPackUiState(),
+    onSupporterPackClick: () -> Unit = { NavigationController.navigateTo(SettingsSupporterPack) },
     onSupportClick: () -> Unit = {},
 ): List<SettingsSection> {
     val workspaceItems =
@@ -385,6 +418,12 @@ internal fun settingsSections(
             ),
             SettingsRow(
                 icon = Icons.Filled.FavoriteBorder,
+                label = stringResource(R.string.supporter_pack_title),
+                summary = supporterPackSummary(supporterState),
+                onClick = onSupporterPackClick,
+            ).takeIf { showSupporterPackRow },
+            SettingsRow(
+                icon = Icons.Filled.FavoriteBorder,
                 label = stringResource(R.string.settings_support_title),
                 summary = stringResource(R.string.settings_summary_support),
                 onClick = onSupportClick,
@@ -416,4 +455,5 @@ internal fun settingsRows(
         state = state,
         profileLocked = profileLocked,
         showSupportRow = false,
+        showSupporterPackRow = false,
     ).flatMap { it.items }

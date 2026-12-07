@@ -29,6 +29,7 @@ import com.m57.hermescontrol.notification.startDetachedReplyAlerts
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.SHARE_INBOX_DIRECTORY
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
+import com.m57.hermescontrol.supporter.SupporterPackManager
 import com.m57.hermescontrol.ui.chat.cleanStalePastedImages
 import com.m57.hermescontrol.widget.AnalyticsWidgetLifecycle
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +58,7 @@ class HermesControlApp :
         AuthManager.init(this)
         AgentDisplayName.init(this)
         ComposerDraftStore.get(this)
+        SupporterPackManager.initialize(this, appScope)
         LauncherShortcuts.initialize(this, appScope)
         AnalyticsWidgetLifecycle.initialize(this, appScope)
         NetworkMonitor.init(this)

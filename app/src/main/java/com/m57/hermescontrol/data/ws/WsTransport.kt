@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -57,6 +58,8 @@ internal class WsTransport(
     private val replayTracker: ReplayTracker,
     private val rpcChannel: RpcChannel,
     private val onRawMessage: (String) -> Unit,
+    private val shouldDeferReplayForHello: (backendKey: String) -> Boolean = { false },
+    private val onSocketDisconnected: (clearPendingMessages: Boolean) -> Unit = {},
 ) {
     companion object {
         private const val TAG = "HermesWsClient"
@@ -79,6 +82,10 @@ internal class WsTransport(
 
     @Volatile
     private var boundSocketOwner: DataScope? = null
+
+    @Volatile
+    internal var currentBackendKey: String? = null
+        private set
 
     internal fun scopeMatchesBoundSocket(): Boolean =
         boundSocketOwner?.let { it == AuthManager.currentDataScope() } ?: true
@@ -185,6 +192,8 @@ internal class WsTransport(
                     connected.set(false)
                     connectionHealth.stop()
                     rpcChannel.rejectAllPending()
+                    replayTracker.cancelInFlightReplay()
+                    onSocketDisconnected(false)
                 }
                 if (connected.get()) {
                     Log.d(TAG, "Already connected — skipping")
@@ -232,6 +241,8 @@ internal class WsTransport(
             shouldOpen = networkAvailable && AuthManager.isAutoReconnect()
             rpcChannel.clearCapabilityRequests()
             rpcChannel.rejectAllPending()
+            replayTracker.cancelInFlightReplay()
+            onSocketDisconnected(false)
             _connectionStatus.value =
                 when {
                     !networkAvailable -> ConnectionStatus.NO_NETWORK
@@ -402,7 +413,10 @@ internal class WsTransport(
                 pendingPromptSubmits.clear()
                 pendingReply = false
                 replayTracker.clear()
+            } else {
+                replayTracker.cancelInFlightReplay()
             }
+            onSocketDisconnected(clearPendingMessages)
             connected.set(false)
             _connectionStatus.value = ConnectionStatus.DISCONNECTED
         }
@@ -644,6 +658,8 @@ internal class WsTransport(
             synchronized(outboundLock) {
                 if (intentionalClose.get()) return
                 rpcChannel.clearCapabilityRequests()
+                replayTracker.cancelInFlightReplay()
+                onSocketDisconnected(false)
                 connectionGeneration.incrementAndGet()
             }
         val job =
@@ -654,14 +670,20 @@ internal class WsTransport(
                 }
                 if (!isCurrentGeneration(generation) || AuthManager.currentDataScope() != owner) return@launch
                 val url = AuthManager.wsUrl()
+                val backendKey = normalizeWsBackendKey(url)
                 val safeUrl = url.replace(Regex("token=[^&]+"), "token=REDACTED")
                 if (BuildConfig.DEBUG) Log.d(TAG, "Connecting to $safeUrl")
 
                 val request = Request.Builder().url(url).build()
-                val newSocket = OkHttpProvider.websocket.newWebSocket(request, WsListenerImpl(generation, owner))
+                val newSocket =
+                    OkHttpProvider.websocket.newWebSocket(
+                        request,
+                        WsListenerImpl(generation, owner, backendKey),
+                    )
                 synchronized(outboundLock) {
                     if (isCurrentGeneration(generation) && AuthManager.currentDataScope() == owner) {
                         boundSocketOwner = owner
+                        currentBackendKey = backendKey
                         webSocket = newSocket
                     } else {
                         newSocket.cancel()
@@ -728,6 +750,7 @@ internal class WsTransport(
     private inner class WsListenerImpl(
         private val generation: Int,
         private val sourceOwner: DataScope? = null,
+        private val backendKey: String = "",
     ) : WebSocketListener() {
         private fun isCurrent(): Boolean = isCurrentGeneration(generation)
 
@@ -741,6 +764,7 @@ internal class WsTransport(
                     return
                 }
                 boundSocketOwner = sourceOwner
+                currentBackendKey = backendKey
                 this@WsTransport.webSocket = webSocket
                 closingSocket = null
                 outboundDrainJob?.cancel()
@@ -767,7 +791,11 @@ internal class WsTransport(
                     messageQueue.poll()
                     markQueuedMessageSent(msg)
                 }
-                replayTracker.triggerReplay()
+                if (shouldDeferReplayForHello(backendKey)) {
+                    replayTracker.armForHello()
+                } else {
+                    replayTracker.triggerReplay()
+                }
             }
             disconnectIfIdleInBackground()
         }
@@ -825,6 +853,8 @@ internal class WsTransport(
                 connectionHealth.stop()
                 rpcChannel.clearCapabilityRequests()
                 rpcChannel.rejectAllPending()
+                replayTracker.cancelInFlightReplay()
+                onSocketDisconnected(false)
                 if (isTerminalAuthClose(code, reason)) {
                     _connectionStatus.value = ConnectionStatus.AUTH_EXPIRED
                 } else if (_connectionStatus.value != ConnectionStatus.AUTH_EXPIRED) {
@@ -855,6 +885,8 @@ internal class WsTransport(
                 connectionHealth.stop()
                 rpcChannel.clearCapabilityRequests()
                 rpcChannel.rejectAllPending()
+                replayTracker.cancelInFlightReplay()
+                onSocketDisconnected(false)
                 val code = response?.code ?: 0
                 if (code == 401 || code == 4401 || code == 4403 ||
                     t.message?.contains("401") == true ||
@@ -1038,4 +1070,25 @@ internal fun buildWsTicketRequest(
             }
         }.post("{}".toRequestBody())
         .build()
+}
+
+/**
+ * Normalizes a WebSocket dial URL to a backend identity key by stripping per-dial
+ * credential query parameters (`ticket` and `token`).
+ */
+internal fun normalizeWsBackendKey(wsUrl: String): String {
+    if (wsUrl.isBlank()) return ""
+    val httpSchemeUrl =
+        when {
+            wsUrl.startsWith("ws://", ignoreCase = true) -> "http://" + wsUrl.substring(5)
+            wsUrl.startsWith("wss://", ignoreCase = true) -> "https://" + wsUrl.substring(6)
+            else -> wsUrl
+        }
+    val parsed = httpSchemeUrl.toHttpUrlOrNull() ?: return wsUrl
+    return parsed
+        .newBuilder()
+        .removeAllQueryParameters("ticket")
+        .removeAllQueryParameters("token")
+        .build()
+        .toString()
 }

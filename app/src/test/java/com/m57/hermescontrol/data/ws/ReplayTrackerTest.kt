@@ -2,6 +2,7 @@ package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceParams
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
+import com.m57.hermescontrol.data.ws.contract.SessionReplaySnapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,12 +11,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -576,4 +579,218 @@ class ReplayTrackerTest {
         assertEquals(listOf(expectedEvent), emitted)
         assertEquals(11, tracker.getSeqWatermarks()["s1"])
     }
+
+    @Test
+    fun `armForHello holds live frames and completeHelloReplay replays then drains holds`() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { error("Should not call session.events.since when hello succeeds") },
+                    emitEvent = { emitted.add(it) },
+                    activeProfileProvider = { "work" },
+                )
+
+            tracker.setReplayEpochForTest("ep-1")
+            tracker.acceptLiveEvent("s1", 5, WsEvent.MessageToken(token = "initial", sessionId = "s1"))
+            emitted.clear()
+
+            assertTrue(tracker.armForHello(readyWaitTimeoutMs = 5_000L))
+            assertTrue(tracker.isReplayInFlight())
+            assertTrue(tracker.isArmedForHello())
+
+            // Live frame racing the hello handshake is parked, not emitted yet.
+            val liveDup = WsEvent.MessageToken(token = "dup-6", sessionId = "s1")
+            val liveFresh = WsEvent.MessageToken(token = "live-7", sessionId = "s1")
+            tracker.acceptLiveEvent("s1", 6, liveDup)
+            tracker.acceptLiveEvent("s1", 7, liveFresh)
+            assertTrue(emitted.isEmpty())
+
+            val plan = tracker.prepareHelloPlan("ep-1")
+            assertNotNull(plan)
+            assertEquals(mapOf("s1" to 5), plan!!.watermarks)
+            assertEquals(mapOf("s1" to "ep-1"), plan.sessionEpochs)
+            assertEquals(mapOf("s1" to "work"), plan.sessionProfiles)
+            assertEquals("ep-1", plan.replayEpoch)
+            assertFalse(tracker.isArmedForHello())
+            assertTrue(tracker.isReplayInFlight())
+
+            val replay6 =
+                jsonElement(
+                    """{"type":"message.token","session_id":"s1","seq":6,"payload":{"text":"replay-6"}}""",
+                )
+            tracker.completeHelloReplay(
+                generation = plan.generation,
+                sessions = plan.sessions,
+                snapshots =
+                    listOf(
+                        SessionReplaySnapshot(
+                            sessionId = "s1",
+                            events = listOf(replay6),
+                            latestSeq = 6,
+                            epoch = "ep-1",
+                            replayEpoch = "ep-1",
+                            truncated = false,
+                            snapshotRequired = false,
+                        ),
+                    ),
+            )
+
+            assertFalse(tracker.isReplayInFlight())
+            assertEquals(2, emitted.size)
+            assertEquals("replay-6", (emitted[0] as WsEvent.MessageToken).token)
+            assertEquals("live-7", (emitted[1] as WsEvent.MessageToken).token)
+            assertEquals(7, tracker.getSeqWatermarks()["s1"])
+        }
+
+    @Test
+    fun `completeHelloReplay forgets not_found sessions and resyncs snapshot_required or error sessions`() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = { emitted.add(it) },
+                )
+
+            tracker.setSeqWatermark("gone", 4)
+            tracker.setSeqWatermark("stale", 10)
+            tracker.setSeqWatermark("failed", 3)
+
+            assertTrue(tracker.armForHello())
+            val plan = tracker.prepareHelloPlan("ep-1")!!
+
+            tracker.completeHelloReplay(
+                generation = plan.generation,
+                sessions = plan.sessions,
+                snapshots =
+                    listOf(
+                        SessionReplaySnapshot(sessionId = "gone", error = "not_found"),
+                        SessionReplaySnapshot(
+                            sessionId = "stale",
+                            latestSeq = 99,
+                            snapshotRequired = true,
+                        ),
+                        SessionReplaySnapshot(sessionId = "failed", error = "internal"),
+                    ),
+            )
+
+            assertFalse(tracker.isReplayInFlight())
+            assertNull(tracker.getSeqWatermarks()["gone"])
+            assertEquals(99, tracker.getSeqWatermarks()["stale"])
+            assertEquals(3, tracker.getSeqWatermarks()["failed"])
+            val resyncIds = emitted.filterIsInstance<WsEvent.TranscriptResyncRequired>().map { it.sessionId }.toSet()
+            assertEquals(setOf("stale", "failed"), resyncIds)
+        }
+
+    @Test
+    fun `prepareHelloPlan on epoch change clears watermarks and emits resync without returning plan`() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = { emitted.add(it) },
+                )
+
+            tracker.setReplayEpochForTest("ep-old")
+            tracker.setSeqWatermark("s1", 12)
+            assertTrue(tracker.armForHello())
+
+            val plan = tracker.prepareHelloPlan("ep-new")
+            assertNull(plan)
+            assertFalse(tracker.isReplayInFlight())
+            assertTrue(tracker.getSeqWatermarks().isEmpty())
+            assertEquals(listOf(WsEvent.TranscriptResyncRequired("s1")), emitted)
+        }
+
+    @Test
+    fun `fallbackToPerSessionReplay fans out session events since while keeping hold intact`() =
+        runTest {
+            val emitted = mutableListOf<WsEvent>()
+            val fetched = mutableListOf<SessionEventsSinceParams>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { params ->
+                        fetched.add(params)
+                        SessionEventsSinceResult(
+                            events =
+                                listOf(
+                                    jsonElement(
+                                        """{"type":"message.token","session_id":"s1","seq":6,"payload":{"text":"fallback-6"}}""",
+                                    ),
+                                ),
+                        )
+                    },
+                    emitEvent = { emitted.add(it) },
+                )
+
+            tracker.setSeqWatermark("s1", 5)
+            assertTrue(tracker.armForHello())
+            val liveAfter = WsEvent.MessageToken(token = "live-7", sessionId = "s1")
+            tracker.acceptLiveEvent("s1", 7, liveAfter)
+
+            val plan = tracker.prepareHelloPlan(null)!!
+            // Simulate client.hello returning -32601 -> fallback on same socket.
+            tracker.fallbackToPerSessionReplay(plan.generation)
+            advanceUntilIdle()
+
+            assertEquals(1, fetched.size)
+            assertEquals("s1", fetched[0].sessionId)
+            assertEquals(5, fetched[0].lastSeen)
+            assertFalse(tracker.isReplayInFlight())
+            assertEquals(2, emitted.size)
+            assertEquals("fallback-6", (emitted[0] as WsEvent.MessageToken).token)
+            assertEquals("live-7", (emitted[1] as WsEvent.MessageToken).token)
+        }
+
+    @Test
+    fun `armForHello falls back to per-session replay if gateway ready never arrives`() =
+        runTest {
+            val fetched = mutableListOf<SessionEventsSinceParams>()
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { params ->
+                        fetched.add(params)
+                        SessionEventsSinceResult()
+                    },
+                    emitEvent = {},
+                )
+
+            tracker.setSeqWatermark("s1", 5)
+            assertTrue(tracker.armForHello(readyWaitTimeoutMs = 500L))
+            assertTrue(fetched.isEmpty())
+
+            advanceTimeBy(501L)
+            advanceUntilIdle()
+
+            assertEquals(1, fetched.size)
+            assertFalse(tracker.isReplayInFlight())
+        }
+
+    @Test
+    fun `cancelInFlightReplay clears holds and resets in-flight while keeping watermarks`() =
+        runTest {
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = {},
+                )
+
+            tracker.setSeqWatermark("s1", 5)
+            assertTrue(tracker.armForHello(readyWaitTimeoutMs = 5_000L))
+            assertTrue(tracker.isReplayInFlight())
+
+            tracker.cancelInFlightReplay()
+
+            assertFalse(tracker.isReplayInFlight())
+            assertFalse(tracker.isArmedForHello())
+            assertEquals(mapOf("s1" to 5), tracker.getSeqWatermarks())
+        }
 }

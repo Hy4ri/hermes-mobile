@@ -60,6 +60,7 @@ internal class RpcChannel(
         val deferred: CompletableDeferred<Any?>,
         var timeoutJob: Job? = null,
         val suppressErrorEvent: Boolean = false,
+        val suppressResultEvent: Boolean = false,
     )
 
     private val requestId = AtomicInteger(0)
@@ -145,13 +146,22 @@ internal class RpcChannel(
         if (!isCapabilityResponse) return false
 
         if (event is WsEvent.RpcResult) {
-            val result = event.result as? Map<*, *>
-            declinesNotShown = result?.get("declines_not_shown") == true
-            canonicalClarifyBatch = result?.get("canonical_clarify_batch") == true
-            _clientActivity.value = result?.get("client_activity") == true
+            applyCapabilitiesResult(event.result as? Map<*, *>)
         }
         removeQueuedMessage(id)
         return true
+    }
+
+    /** Apply capability flags from either `client.capabilities` or `client.hello.capabilities_result`. */
+    fun applyCapabilitiesResult(result: Map<*, *>?) {
+        declinesNotShown = result?.get("declines_not_shown") == true
+        canonicalClarifyBatch = result?.get("canonical_clarify_batch") == true
+        _clientActivity.value = result?.get("client_activity") == true
+    }
+
+    /** Apply capability flags from a JSON object (e.g. `SessionResumedResult.capabilitiesResult`). */
+    fun applyCapabilitiesResult(result: JsonObject?) {
+        applyCapabilitiesResult(result?.toAny() as? Map<*, *>)
     }
 
     fun createRequest(
@@ -240,7 +250,15 @@ internal class RpcChannel(
         params: Map<String, Any> = emptyMap(),
         timeoutMs: Long = HermesWsClient.REQUEST_TIMEOUT_MS,
         suppressErrorEvent: Boolean = false,
-    ): CompletableDeferred<Any?> = requestWithSender(method, params, timeoutMs, suppressErrorEvent, sendRequest)
+    ): CompletableDeferred<Any?> =
+        requestWithSender(
+            method = method,
+            params = params,
+            timeoutMs = timeoutMs,
+            suppressErrorEvent = suppressErrorEvent,
+            suppressResultEvent = false,
+            sender = sendRequest,
+        )
 
     /**
      * Send a JSON-RPC request through a caller-supplied [sender] under [outboundLock].
@@ -250,14 +268,17 @@ internal class RpcChannel(
         params: Map<String, Any> = emptyMap(),
         timeoutMs: Long = HermesWsClient.REQUEST_TIMEOUT_MS,
         suppressErrorEvent: Boolean = false,
+        suppressResultEvent: Boolean = false,
         sender: (method: String, params: Map<String, Any>, onSent: (String) -> Unit) -> String,
-    ): CompletableDeferred<Any?> = requestWithSender(method, params, timeoutMs, suppressErrorEvent, sender)
+    ): CompletableDeferred<Any?> =
+        requestWithSender(method, params, timeoutMs, suppressErrorEvent, suppressResultEvent, sender)
 
     private fun requestWithSender(
         method: String,
         params: Map<String, Any>,
         timeoutMs: Long,
         suppressErrorEvent: Boolean,
+        suppressResultEvent: Boolean = false,
         sender: (method: String, params: Map<String, Any>, onSent: (String) -> Unit) -> String,
     ): CompletableDeferred<Any?> =
         synchronized(outboundLock) {
@@ -265,7 +286,13 @@ internal class RpcChannel(
             val deferred = CompletableDeferred<Any?>()
             val id =
                 sender(method, params) { reqId ->
-                    pendingCalls[reqId] = PendingCall(method, deferred, suppressErrorEvent = suppressErrorEvent)
+                    pendingCalls[reqId] =
+                        PendingCall(
+                            method,
+                            deferred,
+                            suppressErrorEvent = suppressErrorEvent,
+                            suppressResultEvent = suppressResultEvent,
+                        )
                 }
             deferred.invokeOnCompletion { cause ->
                 if (cause is CancellationException) {
@@ -566,6 +593,7 @@ internal class RpcChannel(
         replayTracker: ReplayTracker,
         emitEvent: (WsEvent) -> Unit,
     ) {
+        var suppressResultEvent = false
         val event =
             try {
                 val decoded = json.decodeFromString<JsonRpcResponse>(text)
@@ -605,6 +633,7 @@ internal class RpcChannel(
                     }
                 }
                 if (rpcId != null && rpc.error == null && rpc.result != null) {
+                    suppressResultEvent = pendingCalls[rpcId]?.suppressResultEvent == true
                     onResult(rpcId)
                     removeQueuedMessage(rpcId)
                     resolvePending(rpcId, rpc.result, null)
@@ -662,7 +691,9 @@ internal class RpcChannel(
                 desktopCreates.remove(event.id)
                 onResult(event.id)
                 removeQueuedMessage(event.id)
+                val suppress = suppressResultEvent || pendingCalls[event.id]?.suppressResultEvent == true
                 resolvePending(event.id, event.result, null)
+                if (suppress) return
             }
 
             is WsEvent.RpcError -> {

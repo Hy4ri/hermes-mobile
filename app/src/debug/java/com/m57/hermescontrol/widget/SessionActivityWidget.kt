@@ -13,10 +13,9 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockStore
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
-import com.m57.hermescontrol.data.ws.ConnectionStatus
-import com.m57.hermescontrol.data.ws.HermesWsClient
-import com.m57.hermescontrol.data.ws.WsMethods
-import com.m57.hermescontrol.data.ws.contract.RpcMethod
+import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import kotlinx.coroutines.CancellationException
@@ -35,8 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.SerializationException
 
 class SessionActivityWidget : AppWidgetProvider() {
     override fun onUpdate(
@@ -101,16 +99,7 @@ internal object SessionActivityWidgetSettings {
     }
 }
 
-/** Canonical authority form, distinct from the historically stored legacy session.list. */
-@Serializable
-private data class LiveInventoryParams(
-    val profile: String,
-    val scope: String,
-    val limit: Int,
-)
-
 internal object SessionActivityWidgets {
-    private val listLive = RpcMethod(WsMethods.SESSION_LIST, LiveInventoryParams.serializer(), JsonElement.serializer())
     private const val REFRESH_TIMEOUT_MS = 5_000L
     private const val AUTH_WAIT_MS = 1_500L
     private const val FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -144,14 +133,13 @@ internal object SessionActivityWidgets {
                 AuthManager.serverStore.stateFlow
                     .map { it.hiddenProfiles }
                     .distinctUntilChanged(),
-                HermesWsClient.connectionStatus,
-            ) { _, _, _, _, connection -> Triple(currentOwner(context), AuthManager.getHiddenProfiles(), connection) }
+            ) { _, _, _, _ -> currentOwner(context) to AuthManager.getHiddenProfiles() }
                 .distinctUntilChanged()
-                .collect { (current, hidden, connection) ->
+                .collect { (current, hidden) ->
                     adoptOwner(current)
                     snapshots.keys.removeAll(hidden.toSet())
                     render(context)
-                    if (connection == ConnectionStatus.CONNECTED && current != null) update(context)
+                    if (current != null) update(context)
                 }
         }
     }
@@ -160,9 +148,7 @@ internal object SessionActivityWidgets {
         ProfileLock.isLocked || AppLockStore.blocksNotificationReplies(context)
 
     fun currentOwner(context: Context): DataScope? =
-        if (privateOnLauncher(context) ||
-            HermesWsClient.connectionStatus.value == ConnectionStatus.AUTH_EXPIRED
-        ) {
+        if (privateOnLauncher(context)) {
             null
         } else {
             LauncherShortcuts.authenticatedScope()
@@ -223,13 +209,12 @@ internal object SessionActivityWidgets {
         refreshFailed.retainAll(profiles)
         if (profiles.isEmpty()) return
         refreshFailed.addAll(profiles)
-        // Don't start a competing WS connection or borrow the notification service's lease.
-        if (HermesWsClient.connectionStatus.value != ConnectionStatus.CONNECTED) return
         coroutineScope {
             profiles
                 .map { profile ->
                     async {
-                        val result = fetch(profile)
+                        val requestedAt = SystemClock.elapsedRealtime()
+                        val result = fetch(current, profile)
                         if (ownerRevision == revision && currentOwner(context) == current &&
                             !AuthManager.isProfileHidden(profile)
                         ) {
@@ -238,17 +223,18 @@ internal object SessionActivityWidgets {
                                     snapshots[profile] =
                                         SessionActivitySnapshot(
                                             result.value,
-                                            System.currentTimeMillis(),
+                                            requestedAt,
                                             SystemClock.elapsedRealtime(),
                                         )
                                     refreshFailed.remove(profile)
                                 }
 
-                                Refresh.Unsupported -> {
+                                Refresh.Unavailable -> {
                                     snapshots.remove(profile)
+                                    refreshFailed.remove(profile)
                                 }
 
-                                Refresh.Offline -> {} // Keep the same-owner snapshot, marked stale.
+                                Refresh.Offline -> {} // Retain same-generation snapshot, marked stale.
                             }
                         }
                     }
@@ -256,30 +242,59 @@ internal object SessionActivityWidgets {
         }
     }
 
-    private suspend fun fetch(profile: String): Refresh =
+    private suspend fun fetch(
+        current: DataScope,
+        profile: String,
+    ): Refresh =
         try {
-            val payload =
-                HermesWsClient.call(
-                    listLive,
-                    LiveInventoryParams(profile, "live", SESSION_ACTIVITY_LIVE_LIMIT),
+            val token = if (AuthManager.isGatedMode()) null else AuthManager.getToken()
+            val endpoint = ServerEndpoint.parseForBuild(current.baseUrl).baseUrl
+            val url = requireNotNull(endpoint.resolve("api/sessions/activity"))
+            val cookies =
+                if (CookieManager.isInitialized()) {
+                    CookieManager.cookieJar.snapshotForRequest(current.connectionProfileId, url)
+                } else {
+                    emptyList()
+                }
+            val service =
+                ApiClient.createScopedService(
+                    current.copy(activeProfileId = profile),
+                    token,
+                    cookies,
                     REFRESH_TIMEOUT_MS,
-                    suppressErrorEvent = true,
                 )
-            runningSessionCount(payload)?.let { Refresh.Count(it) } ?: Refresh.Unsupported
+            val response = service.getSessionActivity(profile)
+            when {
+                response.isSuccessful -> {
+                    response.body()?.let(::parseSessionActivity)?.let { Refresh.Count(it) } ?: Refresh.Unavailable
+                }
+
+                response.code() == 408 || response.code() == 429 -> {
+                    Refresh.Offline
+                }
+
+                response.code() in 300..499 || response.code() == 501 -> {
+                    Refresh.Unavailable
+                }
+
+                else -> {
+                    Refresh.Offline
+                }
+            }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: HermesWsClient.HermesRpcException) {
-            if (e.code == 0) Refresh.Offline else Refresh.Unsupported
+        } catch (_: SerializationException) {
+            Refresh.Unavailable
         } catch (_: Exception) {
             Refresh.Offline
         }
 
     private sealed interface Refresh {
         data class Count(
-            val value: Int,
+            val value: SessionActivityPayload,
         ) : Refresh
 
-        data object Unsupported : Refresh
+        data object Unavailable : Refresh
 
         data object Offline : Refresh
     }
@@ -287,10 +302,15 @@ internal object SessionActivityWidgets {
     private fun scheduleExpiry(context: Context) {
         expiry?.cancel()
         val now = SystemClock.elapsedRealtime()
+        val wallNow = System.currentTimeMillis()
         val next =
             snapshots.values
-                .map { it.elapsedAt + SESSION_ACTIVITY_REFRESH_MS }
-                .filter { it > now }
+                .flatMap { snapshot ->
+                    listOfNotNull(
+                        snapshot.elapsedAt + SESSION_ACTIVITY_REFRESH_MS,
+                        snapshot.todayExpiry(wallNow, now),
+                    )
+                }.filter { it > now }
                 .minOrNull()
                 ?: return
         expiry =
@@ -346,7 +366,26 @@ internal object SessionActivityWidgets {
                     ).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
                     FLAGS,
                 )
-            manager.updateAppWidget(id, sessionActivityViews(context, snapshot?.running, status, open, config))
+            val payload = snapshot?.payload
+            val today =
+                snapshot
+                    ?.takeIf { it.todayExpiry(System.currentTimeMillis(), SystemClock.elapsedRealtime()) != null }
+                    ?.payload
+                    ?.today
+            manager.updateAppWidget(
+                id,
+                sessionActivityViews(
+                    context,
+                    payload?.running,
+                    status,
+                    open,
+                    config,
+                    waiting = payload?.waiting,
+                    finished = today?.finished,
+                    failed = today?.failed,
+                    displayedDay = if (today == null) null else payload?.dayStart,
+                ),
+            )
         }
     }
 
@@ -364,6 +403,9 @@ internal object SessionActivityWidgets {
             }
         // The launcher can retain this RemoteViews after process death; always show the date.
         val flags = DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH
-        return context.getString(resource, DateUtils.formatDateTime(context, snapshot.updatedAt, flags))
+        return context.getString(
+            resource,
+            DateUtils.formatDateTime(context, snapshot.payload.sampledAt * 1_000L, flags),
+        )
     }
 }

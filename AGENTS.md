@@ -104,6 +104,23 @@ selected tag. Existing releases, including drafts, require manual recovery.
 - Trailing commas required. No trailing whitespace.
 - 120 char max line length.
 
+## Testing Guidelines
+
+Write tests that guard real failure modes, not tests that merely restate the implementation.
+
+### What to test
+- **State machines & concurrency:** WebSocket lifecycle, reconnect/backoff, streaming event ordering, out-of-order/duplicate frames, generation fencing, pending-send recovery, cancellation/race conditions.
+- **Non-trivial parsers, serializers & protocol contracts:** malformed/partial JSON, custom serializers or coercion, markdown/code-fence/tool-call edge cases, URI normalization.
+- **Security, auth & trust boundaries:** TLS/CA pinning, token and profile isolation, app-lock/LAN gates, permission checks, secret redaction/masking.
+- **Boundary, error & persistence paths:** empty/null/oversized inputs, offline/timeout/HTTP error mapping, retry ceilings and mutation no-replay, Room migrations, and named bug regressions (annotate with `#N`).
+
+### What NOT to write
+- **Plain `@Serializable` DTO / wire-type boilerplate:** do not add round-trip, default-value, or field-presence tests for plain `@Serializable` classes. `GatewayContractTest` and `GatewayRouteContractTest` already validate `RpcMethods.all`; only test custom serializers or non-trivial coercion.
+- **Tautologies & cosmetic mappings:** do not test data class constructors/defaults/copy, enum values, hardcoded labels/strings, theme color/contrast tweaks, or trivial 1:1 formatting/mapping helpers with no real branching or invariant.
+- **Mock-echo & trivial delegation tests:** do not write ViewModel or repository tests that mock every collaborator and only assert the stubbed return value or `coVerify` forwarding without testing real state transitions, validation, rollback, or error handling.
+- **Duplicate coverage:** do not re-test the same happy path in both a ViewModel suite (e.g. `ChatViewModelTest`) and its delegate/reducer suite; test once at the narrowest real boundary.
+- **Trivial `androidTest` smoke checks:** reserve `app/src/androidTest/` for real Compose interactions, gestures, layout/crash regressions, and Android/Room/device behavior (do not add emulator tests that only assert a static label or spinner renders).
+
 ## Architecture Conventions
 
 ### Navigation (Navigation3 — NOT Navigation Compose)

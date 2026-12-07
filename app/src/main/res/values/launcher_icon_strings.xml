@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">App icon</string>
+    <string name="settings_launcher_icon_description">Preview an icon, then apply it to your launcher. Your launcher may take a moment to update.</string>
+    <string name="settings_launcher_icon_default">Default</string>
+    <string name="settings_launcher_icon_glacier">Glacier</string>
+    <string name="settings_launcher_icon_dusk">Dusk</string>
+    <string name="settings_launcher_icon_ember">Ember</string>
+    <string name="settings_launcher_icon_active">Current icon</string>
+    <string name="settings_launcher_icon_apply">Apply icon</string>
+    <string name="settings_launcher_icon_reset">Restore default</string>
+    <string name="settings_launcher_icon_error">Could not change the app icon. Try again.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">Icono de la app</string>
+    <string name="settings_launcher_icon_description">Previsualiza un icono y aplícalo al lanzador. Puede tardar un momento en actualizarse.</string>
+    <string name="settings_launcher_icon_default">Predeterminado</string>
+    <string name="settings_launcher_icon_glacier">Glaciar</string>
+    <string name="settings_launcher_icon_dusk">Ocaso</string>
+    <string name="settings_launcher_icon_ember">Brasa</string>
+    <string name="settings_launcher_icon_active">Icono actual</string>
+    <string name="settings_launcher_icon_apply">Aplicar icono</string>
+    <string name="settings_launcher_icon_reset">Restaurar predeterminado</string>
+    <string name="settings_launcher_icon_error">No se pudo cambiar el icono de la app. Inténtalo de nuevo.</string>
+</resources>

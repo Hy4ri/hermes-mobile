@@ -87,6 +87,10 @@ class LauncherShortcutsDeviceTest {
             publisher.publish(scope, rows)
             val actual = manager.dynamicShortcuts
             assertEquals(capacity, actual.size)
+            val launcher =
+                LauncherIconStore(context).selection.active?.component(context)
+                    ?: ComponentName(context, MainActivity::class.java)
+            assertTrue(actual.all { it.activity == launcher })
             assertTrue(
                 actual.all { it.intent?.getStringExtra(LauncherShortcuts.EXTRA_SCOPE) == shortcutScopeId(scope) },
             )

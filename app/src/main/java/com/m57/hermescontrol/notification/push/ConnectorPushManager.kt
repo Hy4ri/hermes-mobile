@@ -78,6 +78,7 @@ object ConnectorPushManager {
         val local = store?.get(owner)
         val localEnrollmentValid =
             local != null && AuthManager.notificationEnrollment(owner) == local.notificationEnrollment
+        val localEndpointRegistered = localEnrollmentValid && local.relayRegistered
 
         return try {
             val api = ApiClient.hermesApi
@@ -89,7 +90,7 @@ object ConnectorPushManager {
                     relayUrl = local?.relayUrl,
                     distributorInstalled = distributors.isNotEmpty(),
                     distributorName = distributor,
-                    endpointRegistered = localEnrollmentValid && local?.relayRegistered == true,
+                    endpointRegistered = localEndpointRegistered,
                 )
             }
             if (!setupResponse.isSuccessful) {
@@ -99,7 +100,7 @@ object ConnectorPushManager {
                     relayUrl = local?.relayUrl,
                     distributorInstalled = distributors.isNotEmpty(),
                     distributorName = distributor,
-                    endpointRegistered = localEnrollmentValid && local?.relayRegistered == true,
+                    endpointRegistered = localEndpointRegistered,
                     errorMessage = "HTTP ${setupResponse.code()}",
                 )
             }
@@ -119,7 +120,7 @@ object ConnectorPushManager {
                 source = pairStatus?.source ?: local?.source,
                 distributorInstalled = distributors.isNotEmpty(),
                 distributorName = distributor,
-                endpointRegistered = localEnrollmentValid && local?.relayRegistered == true,
+                endpointRegistered = localEndpointRegistered,
             )
         } catch (e: CancellationException) {
             throw e
@@ -130,7 +131,7 @@ object ConnectorPushManager {
                 relayUrl = local?.relayUrl,
                 distributorInstalled = distributors.isNotEmpty(),
                 distributorName = distributor,
-                endpointRegistered = localEnrollmentValid && local?.relayRegistered == true,
+                endpointRegistered = localEndpointRegistered,
                 errorMessage = e.message ?: e.javaClass.simpleName,
             )
         }

@@ -217,6 +217,23 @@ class ChatSendStore(
         )
     }
 
+    /** Return rows a Stop parked to the queue; the next drain submits them in order. */
+    @Synchronized
+    fun unpark(
+        scope: String,
+        sessionId: String,
+    ) {
+        replace(
+            rows.map {
+                if (it.scope == scope && it.sessionId == sessionId && it.state == PendingSendState.PARKED) {
+                    it.copy(state = PendingSendState.QUEUED)
+                } else {
+                    it
+                }
+            },
+        )
+    }
+
     private fun replace(next: List<PendingSend>) {
         if (prefs != null && !prefs.edit().putString("rows", json.encodeToString(next)).commit()) {
             error("Could not save chat send queue")

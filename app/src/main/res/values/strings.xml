@@ -338,6 +338,8 @@
     <string name="chat_pending_discard_warning">Remove this message from the device queue? This does not cancel work or delete messages already received by the server.</string>
     <string name="chat_pending_queued">Queued on this device</string>
     <string name="chat_pending_parked">Parked after Stop</string>
+    <string name="chat_queue_paused">Queue paused after Stop</string>
+    <string name="chat_queue_resume">Resume</string>
     <string name="chat_pending_sending">Sending\u2026</string>
     <string name="chat_pending_accepted">Accepted by server; awaiting transcript. Sending again may duplicate it.</string>
     <string name="chat_pending_unknown">Delivery unknown; sending again may duplicate it</string>

@@ -40,6 +40,8 @@ import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopResult
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SessionIdParams
+import com.m57.hermescontrol.data.ws.contract.SessionInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptResult
 import com.m57.hermescontrol.data.ws.contract.SubagentSteerParams
@@ -203,6 +205,8 @@ class ChatViewModelTest {
             mockConnectionStatus.value = ConnectionStatus.CONNECTING
         }
         every { HermesWsClient.disconnect() } returns Unit
+        // Legacy route unless a test opts into the session authority. An unstubbed read throws.
+        every { HermesWsClient.sessionAuthority } returns false
 
         // Default send stub: generates unique IDs and invokes onSent callback
         every { HermesWsClient.send(any(), any(), any()) } answers {
@@ -4764,6 +4768,138 @@ class ChatViewModelTest {
             viewModel.sendQueuedNow(queuedId)
             advanceUntilIdle()
             verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Later", any(), true) }
+        }
+
+    @Test
+    fun stopHoldsTheSharedQueueAndResumeReleasesIt() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+            coEvery {
+                HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any<SessionIdParams>(), any(), any())
+            } returns JsonPrimitive(true)
+
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queueHeld)
+            verify {
+                HermesWsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    match<SessionInterruptParams> { it.holdQueue },
+                    any(),
+                )
+            }
+
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.queueHeld)
+            coVerify { HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any<SessionIdParams>(), any(), any()) }
+        }
+
+    @Test
+    fun refusedHoldRetriesTheStopWithoutHolding() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            val holdId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+
+            mockEventsFlow.emit(WsEvent.RpcError(holdId, JsonRpcError(4001, "invalid_params")))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.queueHeld)
+            verify {
+                HermesWsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    match<SessionInterruptParams> { !it.holdQueue },
+                    any(),
+                )
+            }
+        }
+
+    @Test
+    fun sendNowDoesNotHoldTheSharedQueue() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+
+            viewModel.sendMessage("Urgent", BusySendMode.INTERRUPT)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.queueHeld)
+            verify {
+                HermesWsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    match<SessionInterruptParams> { !it.holdQueue },
+                    any(),
+                )
+            }
+        }
+
+    @Test
+    fun resumeSnapshotCarriesTheOwnersQueueHold() =
+        runTest {
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.switchSession("stored-hold")
+            advanceUntilIdle()
+            val resumeId = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    resumeId,
+                    mapOf(
+                        "session_id" to "runtime-hold",
+                        "resumed" to "stored-hold",
+                        "queue_held" to true,
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queueHeld)
+        }
+
+    @Test
+    fun olderResumeCannotClearAStopHold() =
+        runTest {
+            val viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.switchSession("stored-hold")
+            advanceUntilIdle()
+            val firstResume = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    firstResume,
+                    mapOf("session_id" to "runtime-hold", "resumed" to "stored-hold"),
+                ),
+            )
+            advanceUntilIdle()
+            every { HermesWsClient.sessionAuthority } returns true
+            // A reconnect resume is in flight when Stop holds the queue.
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+            val inflight = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.queueHeld)
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    inflight,
+                    mapOf("session_id" to "runtime-hold", "resumed" to "stored-hold"),
+                ),
+            )
+            advanceUntilIdle()
+            assertTrue(
+                "#1142: a resume that started before Stop must not lift the hold",
+                viewModel.uiState.value.queueHeld,
+            )
         }
 
     @Test

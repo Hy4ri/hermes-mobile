@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.ws.contract.AuthorityWireExtras
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
 import com.m57.hermescontrol.data.ws.contract.GUI_CREATE_SOURCE
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
@@ -356,7 +357,7 @@ internal class RpcChannel(
         require(encoded is JsonObject) {
             "RPC params for ${method.name} must serialize to a JsonObject, got ${encoded::class.simpleName}"
         }
-        return toAuthorityWire(method.name, encoded)
+        return toAuthorityWire(method.name, encoded, (params as? AuthorityWireExtras)?.extras().orEmpty())
     }
 
     /**
@@ -372,6 +373,7 @@ internal class RpcChannel(
     private fun toAuthorityWire(
         method: String,
         params: JsonObject,
+        extras: Map<String, JsonElement> = emptyMap(),
     ): JsonObject {
         if (method == WsMethods.PROMPT_SUBMIT) {
             // Legacy prompts consume queued images instead; the authority rejects an empty list.
@@ -404,6 +406,15 @@ internal class RpcChannel(
             }
         }
         if (!sessionAuthority) return params
+        val wire = authorityWire(method, params)
+        // Authority-only keys (e.g. a Stop's `hold_queue`) ride on top of the rewritten params.
+        return if (extras.isEmpty()) wire else JsonObject(wire + extras)
+    }
+
+    private fun authorityWire(
+        method: String,
+        params: JsonObject,
+    ): JsonObject {
         return when (method) {
             WsMethods.SESSION_TITLE,
             WsMethods.SESSION_ARCHIVE,

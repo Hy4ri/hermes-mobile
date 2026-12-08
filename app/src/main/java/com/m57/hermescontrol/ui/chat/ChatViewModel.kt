@@ -96,6 +96,10 @@ import com.m57.hermescontrol.share.describeFailedShares
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.chat.tool.ToolViewCache
 import com.m57.hermescontrol.ui.common.HermesUpdateController
+import com.m57.hermescontrol.ui.pet.PetActivity
+import com.m57.hermescontrol.ui.pet.PetActivityController
+import com.m57.hermescontrol.ui.pet.PetState
+import com.m57.hermescontrol.ui.pet.toPetSignals
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -1149,7 +1153,24 @@ class ChatViewModel(
             TranscriptUiState.resolve(_uiState.value, _timelineState.value, _streamingState.value, null, null),
         )
 
+    private val petActivityController = PetActivityController(viewModelScope)
+    val petActivity: StateFlow<PetActivity> = petActivityController.activity
+    val petState: StateFlow<PetState> = petActivityController.state
+    val petUnread: StateFlow<Boolean> = petActivityController.unread
+
+    fun setPetChatVisible(visible: Boolean) = petActivityController.setChatVisible(visible)
+
+    fun clearPetUnread() = petActivityController.clearUnread()
+
     init {
+        viewModelScope.launch {
+            combine(_uiState, _streamingState) { chat, streaming ->
+                chat.toPetSignals(streaming)
+            }.distinctUntilChanged().collect { signals ->
+                petActivityController.onChatSnapshot(signals)
+            }
+        }
+
         // Parse tool payloads off the main thread before the transcript
         // composes them (issue #1327); ToolBubble then reads a cache hit.
         viewModelScope.launch(searchDispatcher) {

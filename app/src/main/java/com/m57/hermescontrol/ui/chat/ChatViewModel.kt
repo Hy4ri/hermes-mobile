@@ -2301,13 +2301,20 @@ class ChatViewModel(
         result: Map<String, Any?>,
         runtimeId: String,
     ) {
-        if (_uiState.value.clarifyRequest != null) return
         val prompts = result["prompts"] as? List<*> ?: return
         for (item in prompts) {
             val prompt = item as? Map<*, *> ?: continue
-            if (prompt["kind"] != "clarify") continue
-            surfacePendingClarify(prompt, runtimeId)
-            if (_uiState.value.clarifyRequest != null) return
+            when (prompt["kind"]) {
+                "clarify" -> {
+                    if (_uiState.value.clarifyRequest == null) {
+                        surfacePendingClarify(prompt, runtimeId)
+                    }
+                }
+
+                "approval" -> {
+                    approvalsDelegate.maybeSurfacePendingApproval(prompt, runtimeId)
+                }
+            }
         }
     }
 

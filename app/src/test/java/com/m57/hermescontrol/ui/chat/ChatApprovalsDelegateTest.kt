@@ -92,6 +92,32 @@ class ChatApprovalsDelegateTest {
     }
 
     @Test
+    fun canonicalApprovalPromptMapAndRespondResultAreHandled() =
+        testScope.runTest {
+            val canonicalPrompt =
+                mapOf(
+                    "kind" to "approval",
+                    "prompt_id" to "prompt-canonical-1",
+                    "execution_generation" to 2,
+                    "command" to "rm -rf /tmp/test",
+                    "description" to "delete in root path",
+                    "choices" to listOf("once", "deny"),
+                )
+            val parsed = parseApprovalMap(canonicalPrompt, sessionId = "local-1")
+            assertNotNull(parsed)
+            assertEquals("prompt-canonical-1", parsed!!.requestId)
+            assertEquals("rm -rf /tmp/test", parsed.command)
+
+            delegate.maybeSurfacePendingApproval(canonicalPrompt, "local-1")
+            delegate.maybeSurfacePendingApproval(canonicalPrompt, "local-1")
+            advanceUntilIdle()
+            assertEquals(1, uiState.value.messages.count { it.approvalInfo?.requestId == "prompt-canonical-1" })
+
+            delegate.handleApprovalRespondResult(mapOf("status" to "resolved", "prompt_id" to "prompt-canonical-1"))
+            assertEquals(listOf("Approval submitted"), systemMessages)
+        }
+
+    @Test
     fun handleApprovalRequest_appendsSystemMessageAndSendsAckWithPreferredRuntimeId() =
         testScope.runTest {
             runtimeId = "runtime-session-xyz"

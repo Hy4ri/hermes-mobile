@@ -330,6 +330,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val VAULT_UPDATE: RpcMethod<VaultUpdateParams, VaultUpdateResult> =
+        RpcMethod(
+            WsMethods.VAULT_UPDATE,
+            VaultUpdateParams.serializer(),
+            VaultUpdateResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
     val CONNECTORS_LIST: RpcMethod<ConnectorsListParams, JsonElement> =
         RpcMethod(
@@ -901,6 +908,7 @@ object RpcMethods {
             VAULT_SOURCE_SET,
             VAULT_UNLOCK,
             VAULT_LOCK,
+            VAULT_UPDATE,
             CONNECTORS_LIST,
             CONNECTORS_CONNECT,
             CONNECTORS_OPERATION_STATUS,

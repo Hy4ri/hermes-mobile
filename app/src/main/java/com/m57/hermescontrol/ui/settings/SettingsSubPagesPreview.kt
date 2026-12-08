@@ -250,10 +250,18 @@ private fun SettingsVaultSubPagePreview() {
                         listOf(
                             VaultItem(
                                 id = "1",
+                                backend = "local",
                                 label = "GitHub",
                                 origin = "https://github.com",
                                 identifier = "m57@example.com",
                                 hasOtp = true,
+                            ),
+                            VaultItem(
+                                id = "2",
+                                backend = "bitwarden",
+                                label = "Work email",
+                                origin = "https://mail.example",
+                                identifier = "m57@example.com",
                             ),
                         ),
                 )

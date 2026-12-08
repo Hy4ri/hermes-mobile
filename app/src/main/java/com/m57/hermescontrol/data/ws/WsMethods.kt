@@ -102,6 +102,7 @@ object WsMethods {
     const val VAULT_SOURCE_SET = "vault.source.set"
     const val VAULT_UNLOCK = "vault.unlock"
     const val VAULT_LOCK = "vault.lock"
+    const val VAULT_UPDATE = "vault.update"
 
     // ── Heartbeat & Latency (issue #1017) ──────────────────────────────────
 

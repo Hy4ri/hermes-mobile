@@ -337,9 +337,11 @@ object ChatWsEventReducer {
 
             is WsEvent.MessageReactionUpdated -> onMessageReaction(state, streamingState, event)
 
-            // Change events (issue #784) are consumed by their screens' ViewModels
+            // Change events (issue #784) and pet creation progress (#2005) are consumed by their screens' ViewModels
             is WsEvent.ChangeEvent,
             is WsEvent.GroupsChanged,
+            is WsEvent.PetGenerateProgress,
+            is WsEvent.PetHatchProgress,
             -> ReducerResult(state = state, streamingState = streamingState)
 
             // #1563: ephemeral notifications must never become transcript rows.

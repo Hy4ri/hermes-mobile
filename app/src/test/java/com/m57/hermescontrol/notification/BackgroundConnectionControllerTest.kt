@@ -499,4 +499,40 @@ class BackgroundConnectionControllerTest {
         assertFalse(serviceStopped)
         assertEquals(BackgroundNotificationState.WaitingForReplies, refreshed)
     }
+
+    @Test
+    fun testPetHatchLease_refCountedAcquireAndRelease() {
+        var acquireCount = 0
+        var releaseCount = 0
+        var serviceStopped = false
+        val foregroundSnapshot =
+            BackgroundConnectionSnapshot(
+                appInForeground = true,
+                keepConnectedOptIn = false,
+                pendingReply = false,
+                isEligibleForConnection = true,
+                status = ConnectionStatus.CONNECTED,
+            )
+        val controller =
+            BackgroundConnectionController(
+                snapshotProvider = { foregroundSnapshot },
+                acquireLease = { acquireCount++ },
+                releaseLease = { releaseCount++ },
+                requestServiceStop = { serviceStopped = true },
+            )
+
+        controller.acquirePetHatchLease()
+        controller.acquirePetHatchLease()
+        assertEquals(1, acquireCount)
+        assertTrue(BackgroundConnectionController.hasActivePetHatchLease())
+
+        controller.releasePetHatchLease()
+        assertEquals(0, releaseCount)
+        assertTrue(BackgroundConnectionController.hasActivePetHatchLease())
+
+        controller.releasePetHatchLease()
+        assertEquals(1, releaseCount)
+        assertFalse(BackgroundConnectionController.hasActivePetHatchLease())
+        assertFalse(serviceStopped)
+    }
 }

@@ -4,6 +4,7 @@ import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Coordinates background connection leases and foreground service lifecycle
@@ -29,6 +30,10 @@ class BackgroundConnectionController(
     companion object {
         private const val TAG = "BgConnectionController"
 
+        private val activePetHatchLeases = AtomicInteger(0)
+
+        fun hasActivePetHatchLease(): Boolean = activePetHatchLeases.get() > 0
+
         val default: BackgroundConnectionController by lazy { BackgroundConnectionController() }
 
         fun defaultSnapshot(isDeparting: Boolean = false): BackgroundConnectionSnapshot {
@@ -48,7 +53,8 @@ class BackgroundConnectionController(
                 keepConnectedOptIn = AuthManager.isKeepConnectedInBackground(),
                 pendingReply =
                     HermesWsClient.pendingReply ||
-                        DetachedReplyAdmissions.process.hasPending(AuthManager.currentDataScope()),
+                        DetachedReplyAdmissions.process.hasPending(AuthManager.currentDataScope()) ||
+                        hasActivePetHatchLease(),
                 isEligibleForConnection = isEligible,
                 status = status,
                 isAutoReconnect = AuthManager.isAutoReconnect(),
@@ -69,7 +75,7 @@ class BackgroundConnectionController(
             return
         }
 
-        if (decision.shouldHoldPersistentLease) {
+        if (decision.shouldHoldPersistentLease || hasActivePetHatchLease()) {
             acquireLease()
         }
 
@@ -77,8 +83,32 @@ class BackgroundConnectionController(
             requestServiceStart(startServiceAction)
         } catch (e: Exception) {
             Log.w(TAG, "Failed to start background service, rolling back lease", e)
-            if (decision.shouldHoldPersistentLease) {
+            if (decision.shouldHoldPersistentLease || hasActivePetHatchLease()) {
                 releaseLease()
+            }
+        }
+    }
+
+    /**
+     * Takes a ref-counted background connection lease while a pet hatch is in flight
+     * so backgrounding the app does not drop the socket mid-hatch (issue #2005).
+     */
+    fun acquirePetHatchLease() {
+        if (activePetHatchLeases.incrementAndGet() == 1) {
+            acquireLease()
+            reconcileState()
+        }
+    }
+
+    /** Releases a previously acquired pet hatch lease and reconciles service state. */
+    fun releasePetHatchLease() {
+        val remaining = activePetHatchLeases.updateAndGet { current -> (current - 1).coerceAtLeast(0) }
+        if (remaining == 0) {
+            val snapshot = snapshotProvider(false)
+            if (snapshot.appInForeground) {
+                releaseLease()
+            } else {
+                reconcileState()
             }
         }
     }

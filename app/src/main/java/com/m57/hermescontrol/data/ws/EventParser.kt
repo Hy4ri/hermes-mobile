@@ -510,6 +510,14 @@ object EventParser {
                 )
             }
 
+            "approval.settled" -> {
+                val requestId =
+                    payload?.get("prompt_id") as? String
+                        ?: payload?.get("request_id") as? String
+                        ?: ""
+                WsEvent.ServerRequestCancelled(requestId, "approval", "settled", sessionId)
+            }
+
             "sudo.request" -> {
                 val requestId = payload?.get("request_id") as? String
                 WsEvent.SudoRequest(requestId, sessionId)

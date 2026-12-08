@@ -35,10 +35,12 @@ internal data class ApprovalKindFields(
  * host (desktop `eafc0baff0`). Callers then show no card and send no ack.
  */
 internal fun parseApprovalKindFields(map: Map<*, *>): ApprovalKindFields? {
+    // Canonical session authority (`PendingControls.register`) tags approval prompts
+    // with `kind = "approval"` (vs `"clarify"`); treat it as a command/tool approval (#2012).
     val rawKind = map["kind"]
     val kind =
         when (rawKind) {
-            null -> ApprovalKind.COMMAND
+            null, "approval" -> ApprovalKind.COMMAND
             is String -> ApprovalKind.entries.firstOrNull { it.wire == rawKind } ?: return null
             else -> return null
         }

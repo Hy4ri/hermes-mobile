@@ -144,14 +144,16 @@ class ChatApprovalsDelegate(
         val approvals = (result as? Map<*, *>)?.get("approvals") as? List<*>
         val sessionId = runtimeSessionId() ?: uiState.value.currentSessionId
         // A malformed folder/site entry is not parked and not acknowledged: skip to the next valid one.
-        val (first, event) =
+        val (requestId, event) =
             approvals
                 ?.filterIsInstance<Map<*, *>>()
                 ?.firstNotNullOfOrNull { entry ->
-                    if (entry["request_id"] !is String) return@firstNotNullOfOrNull null
-                    parseApprovalMap(entry, sessionId)?.let { entry to it }
+                    val id =
+                        (entry["request_id"] as? String)
+                            ?: (entry["prompt_id"] as? String)
+                            ?: return@firstNotNullOfOrNull null
+                    parseApprovalMap(entry, sessionId)?.let { id to it }
                 } ?: return
-        val requestId = first["request_id"] as? String ?: return
         val alreadyShown =
             uiState.value.messages.any { it.approvalInfo?.requestId == requestId }
         if (alreadyShown) return
@@ -161,7 +163,8 @@ class ChatApprovalsDelegate(
     fun handleApprovalRespondResult(result: Any?) {
         val map = result as? Map<*, *>
         val resolved = (map?.get("resolved") as? Number)?.toInt() ?: 0
-        if (resolved > 0) {
+        val canonicalResolved = map?.get("status") == "resolved"
+        if (resolved > 0 || canonicalResolved) {
             addSystemMessage("Approval submitted")
         }
     }
@@ -170,7 +173,7 @@ class ChatApprovalsDelegate(
         map: Map<*, *>,
         sessionId: String?,
     ) {
-        val requestId = map["request_id"] as? String
+        val requestId = (map["request_id"] as? String) ?: (map["prompt_id"] as? String)
         val alreadyShown =
             requestId != null &&
                 uiState.value.messages.any { it.approvalInfo?.requestId == requestId }
@@ -312,7 +315,7 @@ internal fun parseApprovalMap(
         description = map["description"] as? String,
         patternKeys = patternKeys,
         sessionId = sessionId,
-        requestId = map["request_id"] as? String,
+        requestId = (map["request_id"] as? String) ?: (map["prompt_id"] as? String),
         serverRequestId = null,
         choices = choices,
         allowPermanent = allowPermanent,

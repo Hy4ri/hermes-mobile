@@ -99,9 +99,18 @@ internal class HermesApprovalTransport(
                 timeoutMs = 5_000L,
                 suppressErrorEvent = true,
             )
-        val resolved = (result as? JsonObject)?.get("resolved") as? JsonPrimitive
-        return resolved?.intOrNull ?: if (resolved?.booleanOrNull == true) 1 else 0
+        return parseApprovalRespondResolvedCount(result)
     }
+}
+
+internal fun parseApprovalRespondResolvedCount(result: JsonElement?): Int {
+    val obj = result as? JsonObject ?: return 0
+    val resolved = obj["resolved"] as? JsonPrimitive
+    resolved?.intOrNull?.let { return it }
+    if (resolved?.booleanOrNull == true) return 1
+    // Canonical session authority answers `approval.respond` with `{status: "resolved"|"already_resolved", prompt_id}`.
+    val status = (obj["status"] as? JsonPrimitive)?.content
+    return if (status == "resolved") 1 else 0
 }
 
 /**

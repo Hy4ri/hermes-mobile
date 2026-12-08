@@ -18,6 +18,40 @@ class ApprovalKindParsingTest {
     }
 
     @Test
+    fun canonicalApprovalWrapperKindParsesAsCommand() {
+        // Hermes 1.0 session authority PendingControls.register tags approval.request with kind="approval" (#2012).
+        val event =
+            live(
+                mapOf(
+                    "kind" to "approval",
+                    "prompt_id" to "5cff4dfaaaf04772aafdf784bde07bd3",
+                    "execution_generation" to 2,
+                    "command" to "rm -rf /tmp/test",
+                    "description" to "delete in root path",
+                    "choices" to listOf("once", "deny", "session", "always"),
+                ),
+            ) as WsEvent.ApprovalRequest
+        assertEquals(ApprovalKind.COMMAND, event.kind)
+        assertEquals("5cff4dfaaaf04772aafdf784bde07bd3", event.requestId)
+        assertEquals("rm -rf /tmp/test", event.command)
+        assertEquals("delete in root path", event.description)
+        assertEquals(listOf("once", "deny", "session", "always"), event.choices)
+
+        val settled =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "approval.settled",
+                    "session_id" to "local-abc",
+                    "payload" to mapOf("prompt_id" to "5cff4dfaaaf04772aafdf784bde07bd3", "execution_generation" to 2),
+                ),
+            ) as WsEvent.ServerRequestCancelled
+        assertEquals("5cff4dfaaaf04772aafdf784bde07bd3", settled.id)
+        assertEquals("approval", settled.method)
+        assertEquals("settled", settled.reason)
+        assertEquals("local-abc", settled.sessionId)
+    }
+
+    @Test
     fun folderAndSiteKindsKeepTheirFields() {
         val folder =
             live(

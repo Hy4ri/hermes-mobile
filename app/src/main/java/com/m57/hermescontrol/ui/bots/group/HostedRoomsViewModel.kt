@@ -3,17 +3,28 @@ package com.m57.hermescontrol.ui.bots.group
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesHostedRoomsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
+import com.m57.hermescontrol.data.ws.HostedRoomsSource
 import com.m57.hermescontrol.data.ws.HostedTask
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+data class HostedMembersEditorLoad(
+    val snapshot: HostedRoomSnapshot,
+    val seatableProfiles: Set<String>?,
+    val profiles: List<ProfileInfo>,
+    val profilesLoadFailed: Boolean = false,
+)
+
 class HostedRoomsViewModel : ViewModel() {
+    private val source: HostedRoomsSource = HermesHostedRoomsSource()
     private val controller =
-        HostedRoomsController(HermesHostedRoomsSource(), ownerProvider = {
+        HostedRoomsController(source, ownerProvider = {
             AuthManager.currentDataScope()?.let {
                 HostedOwner(
                     scopeKey = it.inMemoryKey(),
@@ -71,6 +82,76 @@ class HostedRoomsViewModel : ViewModel() {
             requireContextScope(owner, roomId)
             check(state.value.contextSavedEventId != previousReceipt) {
                 state.value.contextError ?: "Room settings save was not confirmed"
+            }
+        }
+
+    /** Loads fresh room state, capabilities, and local profiles for the Manage members editor. */
+    suspend fun loadMembersEditor(
+        owner: HostedOwner,
+        roomId: String,
+    ): Result<HostedMembersEditorLoad> =
+        contextResult {
+            requireContextScope(owner, roomId)
+            controller.refresh()
+            requireContextScope(owner, roomId)
+            val current = state.value
+            check(current.error == null) { current.error.orEmpty() }
+            val capabilities = current.capabilities
+            check(capabilities?.membersUpdateSupported == true) { "Manage members is unavailable" }
+            val snapshot =
+                requireNotNull(current.snapshot).also {
+                    check(it.room.roomId == roomId && it.room.revision != null) { "Manage members is unavailable" }
+                }
+            val seatable = capabilities.seatableProfiles?.toSet()
+            var profilesLoadFailed = seatable == null
+            val profiles =
+                try {
+                    source.listProfiles()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    profilesLoadFailed = true
+                    emptyList()
+                }
+            requireContextScope(owner, roomId)
+            HostedMembersEditorLoad(
+                snapshot = snapshot,
+                seatableProfiles = seatable,
+                profiles = profiles,
+                profilesLoadFailed = profilesLoadFailed,
+            )
+        }
+
+    suspend fun saveMembers(
+        owner: HostedOwner,
+        roomId: String,
+        expectedRevision: Int,
+        members: List<HostedRoomMemberInput>,
+        retry: Boolean,
+    ): Result<Unit> =
+        contextResult {
+            requireContextScope(owner, roomId)
+            check(state.value.membersWritable) {
+                if (!state.value.roomIdle) {
+                    "Wait for the group chat to finish before editing members"
+                } else {
+                    "Group members cannot be edited right now"
+                }
+            }
+            val previousReceipt = state.value.membersSavedEventId
+            val pending = state.value.pendingMembersUpdate
+            if (
+                retry && pending != null &&
+                pending.expectedRevision == expectedRevision &&
+                pending.members == members
+            ) {
+                controller.retryMembersSave()
+            } else {
+                controller.saveMembers(expectedRevision = expectedRevision, members = members)
+            }
+            requireContextScope(owner, roomId)
+            check(state.value.membersSavedEventId != previousReceipt) {
+                state.value.membersError?.message ?: "Member update was not confirmed"
             }
         }
 

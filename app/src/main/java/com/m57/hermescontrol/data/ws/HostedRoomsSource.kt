@@ -1,19 +1,27 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.model.ProfileInfo
+import com.m57.hermescontrol.data.model.ProfilesResponse
+import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.ws.contract.HostedApproveParams
 import com.m57.hermescontrol.data.ws.contract.HostedCapabilitiesParams
 import com.m57.hermescontrol.data.ws.contract.HostedContextParams
 import com.m57.hermescontrol.data.ws.contract.HostedListParams
 import com.m57.hermescontrol.data.ws.contract.HostedLogParams
+import com.m57.hermescontrol.data.ws.contract.HostedMembersUpdateParams
 import com.m57.hermescontrol.data.ws.contract.HostedRetryParams
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.HostedSendParams
 import com.m57.hermescontrol.data.ws.contract.HostedStateParams
 import com.m57.hermescontrol.data.ws.contract.HostedStopParams
+import com.m57.hermescontrol.data.ws.contract.ProfilesListParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 
 /**
@@ -89,6 +97,17 @@ interface HostedRoomsSource {
         requestId: String,
         choice: String,
     )
+
+    suspend fun updateMembers(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        expectedRevision: Int,
+        members: List<HostedRoomMemberInput>,
+    ): HostedMembersUpdateReceipt =
+        throw UnsupportedOperationException("groups.members.update is not supported by this source")
+
+    suspend fun listProfiles(): List<ProfileInfo> = emptyList()
 }
 
 class HermesHostedRoomsSource(
@@ -107,6 +126,8 @@ class HermesHostedRoomsSource(
                 driver = wire.driver,
                 maxLogLimit = wire.maxLogLimit,
                 contextSupported = RpcMethods.GROUPS_CONTEXT.name in wire.methods,
+                membersUpdateSupported = RpcMethods.GROUPS_MEMBERS_UPDATE.name in wire.methods,
+                seatableProfiles = wire.seatableProfiles,
             )
         } catch (e: CancellationException) {
             throw e
@@ -240,6 +261,33 @@ class HermesHostedRoomsSource(
         if (!receipt.approved) {
             throw HermesWsClient.HermesRpcException("Approval rejected by hosted room")
         }
+    }
+
+    override suspend fun updateMembers(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        expectedRevision: Int,
+        members: List<HostedRoomMemberInput>,
+    ): HostedMembersUpdateReceipt =
+        caller.call(
+            RpcMethods.GROUPS_MEMBERS_UPDATE,
+            HostedMembersUpdateParams(
+                profile = profile,
+                roomId = roomId,
+                eventId = eventId,
+                expectedRevision = expectedRevision,
+                members = members,
+            ),
+        )
+
+    override suspend fun listProfiles(): List<ProfileInfo> {
+        val json = caller.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
+        if (json is JsonNull) return emptyList()
+        return OkHttpProvider.json
+            .decodeFromJsonElement<ProfilesResponse>(json)
+            .profiles
+            .orEmpty()
     }
 
     companion object {

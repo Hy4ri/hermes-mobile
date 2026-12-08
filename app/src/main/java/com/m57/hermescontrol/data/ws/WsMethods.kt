@@ -213,6 +213,7 @@ object WsMethods {
     const val GROUPS_CAPABILITIES = "groups.capabilities"
     const val GROUPS_LIST = "groups.list"
     const val GROUPS_STATE = "groups.state"
+    const val GROUPS_MEMBERS_UPDATE = "groups.members.update"
     const val GROUPS_LOG = "groups.log"
     const val GROUPS_SEND = "groups.send"
     const val GROUPS_STOP = "groups.stop"

@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.ws.HostedApproveReceipt
 import com.m57.hermescontrol.data.ws.HostedCapabilitiesWire
 import com.m57.hermescontrol.data.ws.HostedContextReceipt
 import com.m57.hermescontrol.data.ws.HostedLogPage
+import com.m57.hermescontrol.data.ws.HostedMembersUpdateReceipt
 import com.m57.hermescontrol.data.ws.HostedRetryReceipt
 import com.m57.hermescontrol.data.ws.HostedRoomList
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
@@ -687,6 +688,13 @@ object RpcMethods {
             HostedContextReceipt.serializer(),
         )
 
+    val GROUPS_MEMBERS_UPDATE: RpcMethod<HostedMembersUpdateParams, HostedMembersUpdateReceipt> =
+        RpcMethod(
+            WsMethods.GROUPS_MEMBERS_UPDATE,
+            HostedMembersUpdateParams.serializer(),
+            HostedMembersUpdateReceipt.serializer(),
+        )
+
     val GROUPS_LOG: RpcMethod<HostedLogParams, HostedLogPage> =
         RpcMethod(
             WsMethods.GROUPS_LOG,
@@ -917,6 +925,7 @@ object RpcMethods {
             GROUPS_LIST,
             GROUPS_STATE,
             GROUPS_CONTEXT,
+            GROUPS_MEMBERS_UPDATE,
             GROUPS_LOG,
             GROUPS_SEND,
             GROUPS_STOP,

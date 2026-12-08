@@ -34,6 +34,7 @@ import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.kanban.KanbanModelOverride
+import com.m57.hermescontrol.ui.kanban.resolveKanbanEffortForCapabilities
 import com.m57.hermescontrol.ui.kanban.supportedKanbanReasoningEfforts
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -135,7 +136,12 @@ fun KanbanModelOverrideEditor(
                 ?.get(override.model)
         val reasoningSupported = selectedCapabilities?.reasoningSupport != false
         val canDisableReasoning = selectedCapabilities?.can_disable_reasoning != false
-        val supportedEfforts = supportedKanbanReasoningEfforts(reasoningSupported, canDisableReasoning)
+        val supportedEfforts =
+            supportedKanbanReasoningEfforts(
+                supportsReasoning = reasoningSupported,
+                canDisableReasoning = canDisableReasoning,
+                advertisedEfforts = selectedCapabilities?.reasoning_efforts,
+            )
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier =
@@ -184,7 +190,13 @@ fun KanbanModelOverrideEditor(
                     override.copy(
                         provider = provider,
                         model = model,
-                        effort = if (capabilities?.reasoningSupport == false) "" else override.effort,
+                        effort =
+                            resolveKanbanEffortForCapabilities(
+                                currentEffort = override.effort,
+                                supportsReasoning = capabilities?.reasoningSupport != false,
+                                canDisableReasoning = capabilities?.can_disable_reasoning != false,
+                                advertisedEfforts = capabilities?.reasoning_efforts,
+                            ),
                     ),
                 )
                 showPickerDialog = false

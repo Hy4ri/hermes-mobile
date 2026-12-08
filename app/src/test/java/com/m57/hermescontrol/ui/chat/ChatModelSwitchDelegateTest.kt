@@ -1291,4 +1291,81 @@ class ChatModelSwitchDelegateTest {
             advanceUntilIdle()
             assertEquals(3, sentParams.size)
         }
+
+    @Test
+    fun setReasoningLevel_respectsAdvertisedEffortsAndUpdatesAcrossModelSwitches() =
+        testScope.runTest {
+            val reqParams = mutableListOf<ConfigSetParams>()
+            val catalog =
+                ModelOptionsResponse(
+                    providers =
+                        listOf(
+                            ModelProvider(
+                                slug = "custom",
+                                name = "Custom",
+                                models = listOf("restricted-model", "legacy-model"),
+                                capabilities =
+                                    mapOf(
+                                        "restricted-model" to
+                                            ModelCapabilities(
+                                                reasoning = true,
+                                                reasoning_efforts = listOf("none", "low", "high", "xhigh"),
+                                            ),
+                                        "legacy-model" to ModelCapabilities(reasoning = true),
+                                    ),
+                            ),
+                        ),
+                )
+            val customDelegate =
+                ChatModelSwitchDelegate(
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    uiState = uiState,
+                    runtimeSessionId = { runtimeId },
+                    wsSend = { _, _ -> },
+                    trackRequest = { _, _ -> },
+                    addAssistantMessage = {},
+                    fetchContextUsage = {},
+                    dataScopeFlow = dataScope,
+                    getModelOptionsCall = { NetworkResult.Success(catalog) },
+                    getPinnedModels = { emptyList() },
+                    savePinnedModels = {},
+                    wsRequest = { params ->
+                        reqParams.add(params)
+                        kotlinx.serialization.json.buildJsonObject {
+                            put("key", kotlinx.serialization.json.JsonPrimitive("reasoning"))
+                            put("value", kotlinx.serialization.json.JsonPrimitive(params.value))
+                        }
+                    },
+                )
+
+            uiState.value = uiState.value.copy(currentSessionModel = "custom/restricted-model")
+            customDelegate.preloadModelOptions()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("none", "low", "high", "xhigh"),
+                uiState.value.currentModelCapabilities?.reasoning_efforts,
+            )
+
+            // Disallowed level ("medium") is blocked locally
+            customDelegate.setReasoningLevel("medium")
+            advanceUntilIdle()
+            assertEquals(0, reqParams.size)
+
+            // Advertised level ("high") is sent
+            customDelegate.setReasoningLevel("high")
+            advanceUntilIdle()
+            assertEquals(1, reqParams.size)
+            assertEquals("high", uiState.value.reasoningLevel)
+
+            // Switching to an older/undeclared model restores the full ladder
+            uiState.value = uiState.value.copy(currentSessionModel = "custom/legacy-model")
+            customDelegate.syncCurrentModelCapabilities()
+            assertNull(uiState.value.currentModelCapabilities?.reasoning_efforts)
+
+            customDelegate.setReasoningLevel("medium")
+            advanceUntilIdle()
+            assertEquals(2, reqParams.size)
+            assertEquals("medium", uiState.value.reasoningLevel)
+        }
 }

@@ -2,6 +2,10 @@ package com.m57.hermescontrol.ui.common
 
 import com.m57.hermescontrol.data.model.ActionResponse
 import com.m57.hermescontrol.data.model.ActionStatusResponse
+import com.m57.hermescontrol.data.model.CancelHermesUpdateRequest
+import com.m57.hermescontrol.data.model.CancelUpdateResponse
+import com.m57.hermescontrol.data.model.UpdateActiveWorkResponse
+import com.m57.hermescontrol.data.model.UpdateActiveWorkUnit
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.model.UpdateReceiptSummary
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -344,5 +348,175 @@ class ActionProgressControllerTest {
         repeat(3) { tick() }
 
         assertNull(finishedExitCode)
+    }
+
+    @Test
+    fun `waiting for idle surfaces active work and hides cancel past commit`() {
+        val controller = controller()
+        val blocker =
+            UpdateActiveWorkUnit(
+                kind = "chat",
+                session_id = "sess-42",
+                title = "Long refactor",
+                waiting_for_user = true,
+            )
+        coEvery { mockApi.getActionStatus("hermes-update", actionId = "act-1") } returnsMany
+            listOf(
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-1",
+                        running = true,
+                        waiting_for_idle = true,
+                        can_cancel = true,
+                        wait_remaining_s = 24.2,
+                        active_work = listOf(blocker),
+                    ),
+                ),
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-1",
+                        running = true,
+                        waiting_for_idle = false,
+                        can_cancel = false,
+                    ),
+                ),
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-1",
+                        running = false,
+                        exit_code = 0,
+                    ),
+                ),
+            )
+
+        controller.open()
+        controller.markStarted("hermes-update", actionId = "act-1")
+
+        tick()
+        val waiting = controller.state.value
+        assertEquals(ActionProgressPhase.WAITING_FOR_IDLE, waiting.phase)
+        assertTrue(waiting.canCancel)
+        assertEquals(25, waiting.waitRemainingSeconds)
+        assertEquals(listOf(blocker), waiting.activeWork)
+
+        tick()
+        val applying = controller.state.value
+        assertEquals(ActionProgressPhase.RUNNING, applying.phase)
+        assertFalse(applying.canCancel)
+        assertNull(applying.waitRemainingSeconds)
+        assertTrue(applying.activeWork.isEmpty())
+
+        tick()
+        assertEquals(ActionProgressPhase.SUCCEEDED, controller.state.value.phase)
+        assertFalse(controller.state.value.canCancel)
+    }
+
+    @Test
+    fun `safe pre-commit cancel transitions through cancelling to cancelled`() {
+        val controller = controller()
+        coEvery { mockApi.getActionStatus("hermes-update", actionId = "act-2") } returnsMany
+            listOf(
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-2",
+                        running = true,
+                        waiting_for_idle = true,
+                        can_cancel = true,
+                    ),
+                ),
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-2",
+                        running = true,
+                        cancelling = true,
+                        can_cancel = false,
+                    ),
+                ),
+                Response.success(
+                    ActionStatusResponse(
+                        name = "hermes-update",
+                        action_id = "act-2",
+                        running = false,
+                        cancelled = true,
+                        exit_code = 130,
+                    ),
+                ),
+            )
+        coEvery { mockApi.cancelHermesUpdate(CancelHermesUpdateRequest(action_id = "act-2")) } returns
+            Response.success(CancelUpdateResponse(ok = true, cancelled = true, pending_exit = true))
+
+        controller.open()
+        controller.markStarted("hermes-update", actionId = "act-2")
+        tick()
+        assertEquals(ActionProgressPhase.WAITING_FOR_IDLE, controller.state.value.phase)
+
+        controller.cancelUpdate()
+        scope.runCurrent()
+        assertEquals(ActionProgressPhase.CANCELLING, controller.state.value.phase)
+        assertFalse(controller.state.value.canCancel)
+
+        tick()
+        assertEquals(ActionProgressPhase.CANCELLING, controller.state.value.phase)
+
+        tick()
+        assertEquals(ActionProgressPhase.CANCELLED, controller.state.value.phase)
+        assertFalse(controller.state.value.canCancel)
+    }
+
+    @Test
+    fun `cancel rejected past commit hides cancel and keeps polling`() {
+        val controller = controller()
+        coEvery { mockApi.getActionStatus("hermes-update", actionId = "act-3") } returns
+            Response.success(
+                ActionStatusResponse(
+                    name = "hermes-update",
+                    action_id = "act-3",
+                    running = true,
+                    waiting_for_idle = true,
+                    can_cancel = true,
+                ),
+            )
+        coEvery { mockApi.cancelHermesUpdate(CancelHermesUpdateRequest(action_id = "act-3")) } returns
+            Response.success(CancelUpdateResponse(ok = true, cancelled = false))
+
+        controller.open()
+        controller.markStarted("hermes-update", actionId = "act-3")
+        tick()
+
+        controller.cancelUpdate()
+        scope.runCurrent()
+        assertFalse(controller.state.value.canCancel)
+        assertTrue(
+            controller.state.value.cancelError
+                ?.contains("no longer be cancelled") == true,
+        )
+    }
+
+    @Test
+    fun `preflight loads active work and tolerates legacy 404`() {
+        val updates = HermesUpdateController(scope)
+        val unit = UpdateActiveWorkUnit(kind = "chat", session_id = "s-1", title = "Deploy check")
+        coEvery { mockApi.checkHermesUpdate(force = true) } returns
+            Response.success(UpdateCheckResponse(update_available = true, can_apply = true))
+        coEvery { mockApi.getUpdateActiveWork() } returns
+            Response.success(UpdateActiveWorkResponse(active_work = listOf(unit), count = 1))
+
+        updates.openConfirmation()
+        scope.runCurrent()
+        val checked = updates.confirmation.value as HermesUpdateConfirmation.Checked
+        assertEquals(listOf(unit), checked.activeWork)
+
+        updates.closeConfirmation()
+        coEvery { mockApi.getUpdateActiveWork() } returns
+            Response.error(404, "not found".toResponseBody())
+        updates.openConfirmation()
+        scope.runCurrent()
+        val legacyChecked = updates.confirmation.value as HermesUpdateConfirmation.Checked
+        assertTrue(legacyChecked.activeWork.isEmpty())
     }
 }

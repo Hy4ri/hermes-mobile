@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.common
 
 import com.m57.hermescontrol.data.model.ActionStatusResponse
+import com.m57.hermescontrol.data.model.UpdateActiveWorkUnit
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
@@ -20,6 +21,7 @@ sealed interface HermesUpdateConfirmation {
 
     data class Checked(
         val info: UpdateCheckResponse,
+        val activeWork: List<UpdateActiveWorkUnit> = emptyList(),
     ) : HermesUpdateConfirmation
 }
 
@@ -47,12 +49,29 @@ class HermesUpdateController(
                         api.checkHermesUpdate(force = true)
                     }
                 if (!isActive) return@launch
-                checkedService = service
-                _confirmation.value =
-                    when (result) {
-                        is NetworkResult.Success -> HermesUpdateConfirmation.Checked(result.data)
-                        is NetworkResult.Failure -> HermesUpdateConfirmation.CheckFailed
+                when (result) {
+                    is NetworkResult.Success -> {
+                        val activeWork =
+                            if (result.data.canApply) {
+                                val workResult =
+                                    safeApiRead {
+                                        val api = service ?: ApiClient.hermesApi.also { service = it }
+                                        api.getUpdateActiveWork()
+                                    }
+                                if (!isActive) return@launch
+                                (workResult as? NetworkResult.Success)?.data?.active_work.orEmpty()
+                            } else {
+                                emptyList()
+                            }
+                        checkedService = service
+                        _confirmation.value = HermesUpdateConfirmation.Checked(result.data, activeWork)
                     }
+
+                    is NetworkResult.Failure -> {
+                        checkedService = service
+                        _confirmation.value = HermesUpdateConfirmation.CheckFailed
+                    }
+                }
             }
     }
 

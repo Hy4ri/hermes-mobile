@@ -87,3 +87,23 @@ data class HostedContextParams(
     @SerialName("routing") val routing: String? = null,
     @SerialName("lead_member_id") val leadMemberId: String? = null,
 )
+
+/** One proposed roster row for `groups.members.update`. */
+@Serializable
+data class HostedRoomMemberInput(
+    @SerialName("member_id") val memberId: String? = null,
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("handle") val handle: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("target") val target: JsonObject? = null,
+)
+
+/** Params for `groups.members.update`. Replaces the local roster of an idle hosted room idempotently. */
+@Serializable
+data class HostedMembersUpdateParams(
+    @SerialName("profile") val profile: String,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("event_id") val eventId: String,
+    @SerialName("expected_revision") val expectedRevision: Int,
+    @SerialName("members") val members: List<HostedRoomMemberInput>,
+)

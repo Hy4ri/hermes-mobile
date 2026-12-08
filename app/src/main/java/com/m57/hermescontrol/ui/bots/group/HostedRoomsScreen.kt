@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -48,8 +49,10 @@ import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
 import com.m57.hermescontrol.data.ws.HostedTask
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.bots.group.components.HostedRoomContextDialog
+import com.m57.hermescontrol.ui.bots.group.components.HostedRoomMembersDialog
 import com.m57.hermescontrol.ui.bots.group.components.contextLabel
 import com.m57.hermescontrol.ui.chat.MarkdownText
 import com.m57.hermescontrol.ui.common.EmptyState
@@ -145,6 +148,8 @@ fun HostedRoomsScreen(
         onApprove = viewModel::approve,
         onLoadContext = viewModel::loadContext,
         onSaveContext = viewModel::saveContext,
+        onLoadMembersEditor = viewModel::loadMembersEditor,
+        onSaveMembers = viewModel::saveMembers,
     )
 }
 
@@ -162,6 +167,18 @@ internal fun HostedRoomsContent(
     onApprove: (HostedTask, String) -> Unit,
     onLoadContext: suspend (HostedOwner, String) -> Result<HostedRoomSnapshot>,
     onSaveContext: suspend (HostedOwner, String, String, String, String?, String?, Boolean) -> Result<Unit>,
+    onLoadMembersEditor: suspend (HostedOwner, String) -> Result<HostedMembersEditorLoad> = { _, _ ->
+        Result.failure(IllegalStateException("Manage members is unavailable"))
+    },
+    onSaveMembers: suspend (
+        HostedOwner,
+        String,
+        Int,
+        List<HostedRoomMemberInput>,
+        Boolean,
+    ) -> Result<Unit> = { _, _, _, _, _ ->
+        Result.failure(IllegalStateException("Manage members is unavailable"))
+    },
 ) {
     val spacing = LocalSpacing.current
     val contextScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -173,9 +190,79 @@ internal fun HostedRoomsContent(
     var editorLoading by remember(contextOwner, contextRoom) { mutableStateOf(false) }
     var editorSaving by remember(contextOwner, contextRoom) { mutableStateOf(false) }
     var editorError by remember(contextOwner, contextRoom) { mutableStateOf<String?>(null) }
+    var membersEditorOpen by remember(contextOwner, contextRoom) { mutableStateOf(false) }
+    var membersOpening by remember(contextOwner, contextRoom) { mutableLongStateOf(0L) }
+    var membersLoad by remember(contextOwner, contextRoom) { mutableStateOf<HostedMembersEditorLoad?>(null) }
+    var membersLoading by remember(contextOwner, contextRoom) { mutableStateOf(false) }
+    var membersSaving by remember(contextOwner, contextRoom) { mutableStateOf(false) }
+    var membersLoadError by remember(contextOwner, contextRoom) { mutableStateOf<String?>(null) }
+    var membersSaveError by remember(contextOwner, contextRoom) { mutableStateOf<HostedMembersError?>(null) }
     val contextEnabled =
         contextOwner?.connected == true && state.capabilities?.contextSupported == true &&
-            state.snapshot?.room?.disbandedAt == null && !state.busy && !state.contextSaving
+            state.snapshot?.room?.disbandedAt == null && !state.busy && !state.contextSaving && !state.membersSaving
+    val membersEditorAvailable =
+        contextOwner?.connected == true && state.capabilities?.membersUpdateSupported == true &&
+            state.snapshot?.room?.let { it.disbandedAt == null && it.revision != null } == true
+    val loadMembers: () -> Unit = {
+        if (contextOwner != null && contextRoom != null) {
+            membersEditorOpen = true
+            membersOpening++
+            val opening = membersOpening
+            membersLoad = null
+            membersLoading = true
+            membersLoadError = null
+            membersSaveError = null
+            contextScope.launch {
+                val result = onLoadMembersEditor(contextOwner, contextRoom)
+                if (membersEditorOpen && membersOpening == opening) {
+                    membersLoad = result.getOrNull()
+                    membersLoadError = result.exceptionOrNull()?.message
+                    membersLoading = false
+                }
+            }
+        }
+    }
+    if (membersEditorOpen && contextOwner != null && contextRoom != null) {
+        androidx.compose.runtime.key(contextOwner, contextRoom, membersOpening) {
+            val loaded = membersLoad
+            val activeRoom = loaded?.snapshot?.room
+            val leadMemberId =
+                (state.snapshot?.context ?: loaded?.snapshot?.context)
+                    ?.takeIf { it.routing == "lead" }
+                    ?.leadMemberId
+            HostedRoomMembersDialog(
+                room = activeRoom,
+                leadMemberId = leadMemberId,
+                profiles = loaded?.profiles.orEmpty(),
+                seatableProfiles = loaded?.seatableProfiles,
+                profilesLoadFailed = loaded?.profilesLoadFailed == true,
+                loading = membersLoading,
+                saving = membersSaving,
+                error = membersSaveError ?: state.membersError,
+                loadError = membersLoadError,
+                roomBusy = !state.roomIdle,
+                onDismiss = { if (!membersSaving) membersEditorOpen = false },
+                onReload = loadMembers,
+                onSave = { expectedRevision, members, retry ->
+                    val opening = membersOpening
+                    membersSaving = true
+                    membersSaveError = null
+                    contextScope.launch {
+                        val result = onSaveMembers(contextOwner, contextRoom, expectedRevision, members, retry)
+                        if (membersEditorOpen && membersOpening == opening) {
+                            membersSaving = false
+                            if (result.isSuccess) {
+                                membersEditorOpen = false
+                            } else {
+                                membersSaveError =
+                                    state.membersError ?: result.exceptionOrNull()?.let(::classifyHostedMembersError)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
     val loadEditor: () -> Unit = {
         if (contextOwner != null && contextRoom != null) {
             editorOpen = true
@@ -327,6 +414,14 @@ internal fun HostedRoomsContent(
         onRefresh = onRefresh,
         isRefreshing = state.loading,
         actions = {
+            if (contextRoom != null && membersEditorAvailable) {
+                HermesIconButton(
+                    imageVector = Icons.Default.Group,
+                    label = stringResource(R.string.hosted_members_manage),
+                    onClick = loadMembers,
+                    enabled = !membersEditorOpen && !state.membersSaving && !state.contextSaving,
+                )
+            }
             if (contextRoom != null && state.capabilities?.contextSupported == true) {
                 HermesIconButton(
                     imageVector = Icons.Default.Settings,
@@ -468,10 +563,32 @@ internal fun HostedRoomsContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 val text = (event.payload["text"] as? JsonPrimitive)?.contentOrNull
-                                if (text != null) {
-                                    MarkdownText(text = text, textColor = MaterialTheme.colorScheme.onSurface)
-                                } else {
-                                    Text(event.kind, style = MaterialTheme.typography.bodySmall)
+                                val membersChanged = parseMembersChangedEvent(event)
+                                when {
+                                    text != null -> {
+                                        MarkdownText(text = text, textColor = MaterialTheme.colorScheme.onSurface)
+                                    }
+
+                                    membersChanged != null -> {
+                                        membersChanged.removed.forEach { name ->
+                                            Text(
+                                                stringResource(R.string.hosted_members_removed, name),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        membersChanged.added.forEach { name ->
+                                            Text(
+                                                stringResource(R.string.hosted_members_added, name),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        Text(event.kind, style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                         }

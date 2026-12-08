@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.ws.HostedRoom
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
 import com.m57.hermescontrol.data.ws.HostedRoomsSource
 import com.m57.hermescontrol.data.ws.HostedTask
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +38,13 @@ data class HostedPendingContextSave(
     val leadMemberId: String? = null,
 )
 
+/** Unconfirmed roster update retained only for an explicit retry of an uncertain failure. */
+data class HostedPendingMembersUpdate(
+    val eventId: String,
+    val expectedRevision: Int,
+    val members: List<HostedRoomMemberInput>,
+)
+
 data class HostedRoomsState(
     val owner: HostedOwner? = null,
     val capabilities: HostedCapabilities? = null,
@@ -54,19 +62,43 @@ data class HostedRoomsState(
     val contextError: String? = null,
     val pendingContextSave: HostedPendingContextSave? = null,
     val contextSavedEventId: String? = null,
+    val membersSaving: Boolean = false,
+    val membersError: HostedMembersError? = null,
+    val pendingMembersUpdate: HostedPendingMembersUpdate? = null,
+    val membersSavedEventId: String? = null,
 ) {
     val writable: Boolean
         get() =
             owner?.connected == true && capabilities?.supported == true &&
                 capabilities.driver && snapshot?.driverStatus?.running == true &&
-                snapshot.room.disbandedAt == null && error == null && !loading && !busy && !contextSaving
+                snapshot.room.disbandedAt == null && error == null && !loading && !busy && !contextSaving &&
+                !membersSaving
 
     /** Settings do not require a running discussion driver; the server owns write authorization. */
     val contextWritable: Boolean
         get() =
             owner?.connected == true && capabilities?.supported == true && capabilities.contextSupported &&
                 snapshot?.context != null && snapshot.room.roomId == selectedRoomId &&
-                snapshot.room.disbandedAt == null && !loading && !busy && !contextSaving
+                snapshot.room.disbandedAt == null && !loading && !busy && !contextSaving && !membersSaving
+
+    /** True when the room has no active or pending work that would block a membership edit. */
+    val roomIdle: Boolean
+        get() =
+            !busy && snapshot?.driverStatus?.working != true &&
+                snapshot
+                    ?.driverStatus
+                    ?.pendingActions
+                    .orEmpty()
+                    .isEmpty()
+
+    /** Roster edits require gateway advertisement, a known revision, and an idle room. */
+    val membersWritable: Boolean
+        get() {
+            val room = snapshot?.room ?: return false
+            return owner?.connected == true && capabilities?.supported == true && capabilities.membersUpdateSupported &&
+                room.roomId == selectedRoomId && room.disbandedAt == null &&
+                room.revision != null && !loading && !contextSaving && !membersSaving && roomIdle
+        }
 }
 
 /** No legacy sessions, profile metadata writes, or local discussion driver exist on this route. */
@@ -139,6 +171,10 @@ class HostedRoomsController(
                     contextSaving = false,
                     contextError = null,
                     contextSavedEventId = null,
+                    membersSaving = false,
+                    membersError = null,
+                    pendingMembersUpdate = null,
+                    membersSavedEventId = null,
                 )
             }
     }
@@ -164,6 +200,10 @@ class HostedRoomsController(
                 contextError = null,
                 pendingContextSave = null,
                 contextSavedEventId = null,
+                membersSaving = false,
+                membersError = null,
+                pendingMembersUpdate = null,
+                membersSavedEventId = null,
             )
         }
     }
@@ -367,6 +407,91 @@ class HostedRoomsController(
             }
         } finally {
             if (owns(owner, stamp)) mutableState.update { it.copy(contextSaving = false) }
+            if (locked) refreshLock.unlock()
+        }
+        if (confirmed && owns(owner, stamp)) refresh()
+    }
+
+    /** Each intended roster edit gets a fresh event id and checks expected_revision on the server. */
+    suspend fun saveMembers(
+        expectedRevision: Int,
+        members: List<HostedRoomMemberInput>,
+    ) {
+        syncOwner()
+        val current = state.value
+        if (!current.membersWritable) return
+        val pending =
+            HostedPendingMembersUpdate(
+                eventId = newId(),
+                expectedRevision = expectedRevision,
+                members = members,
+            )
+        submitMembersUpdate(pending)
+    }
+
+    /** Retries an uncertain roster update with its exact original event id and payload. */
+    suspend fun retryMembersSave() {
+        syncOwner()
+        val current = state.value
+        if (!current.membersWritable) return
+        val pending = current.pendingMembersUpdate ?: return
+        submitMembersUpdate(pending)
+    }
+
+    private suspend fun submitMembersUpdate(pending: HostedPendingMembersUpdate) {
+        val owner = state.value.owner ?: return
+        val roomId = state.value.selectedRoomId ?: return
+        val stamp = revision
+        var locked = false
+        var confirmed = false
+        mutableState.update {
+            it.copy(
+                membersSaving = true,
+                membersError = null,
+                pendingMembersUpdate = pending,
+            )
+        }
+        try {
+            refreshLock.lock()
+            locked = true
+            if (!owns(owner, stamp) || !state.value.copy(membersSaving = false).membersWritable) return
+            val receipt =
+                source.updateMembers(
+                    profile = owner.profile,
+                    roomId = roomId,
+                    eventId = pending.eventId,
+                    expectedRevision = pending.expectedRevision,
+                    members = pending.members,
+                )
+            if (!owns(owner, stamp)) return
+            require(receipt.room.roomId == roomId) {
+                "Hosted room members receipt room mismatch"
+            }
+            val updatedRoom = receipt.room
+            mutableState.update { current ->
+                current.copy(
+                    rooms = current.rooms.map { if (it.roomId == roomId) updatedRoom else it },
+                    snapshot = current.snapshot?.copy(room = updatedRoom),
+                    pendingMembersUpdate = null,
+                    membersSavedEventId = pending.eventId,
+                    membersError = null,
+                )
+            }
+            confirmed = true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (owns(owner, stamp)) {
+                val classified = classifyHostedMembersError(e)
+                mutableState.update {
+                    it.copy(
+                        membersError = classified,
+                        pendingMembersUpdate = if (classified.retryableWithSameEventId) pending else null,
+                    )
+                }
+            }
+        } finally {
+            if (owns(owner, stamp)) mutableState.update { it.copy(membersSaving = false) }
             if (locked) refreshLock.unlock()
         }
         if (confirmed && owns(owner, stamp)) refresh()

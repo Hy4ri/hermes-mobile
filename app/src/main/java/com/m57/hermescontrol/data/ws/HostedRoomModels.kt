@@ -1,8 +1,11 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Wire response from `groups.capabilities`. */
 @Serializable
@@ -15,6 +18,7 @@ data class HostedCapabilitiesWire(
     @SerialName("persistent_process") val persistentProcess: Boolean? = null,
     @SerialName("authority_gateway_id") val authorityGatewayId: String? = null,
     @SerialName("room_link") val roomLink: JsonObject? = null,
+    @SerialName("seatable_profiles") val seatableProfiles: List<String>? = null,
 )
 
 /** Domain model for hosted-room protocol capability and driver readiness. */
@@ -24,6 +28,8 @@ data class HostedCapabilities(
     val driver: Boolean,
     val maxLogLimit: Int,
     val contextSupported: Boolean = false,
+    val membersUpdateSupported: Boolean = false,
+    val seatableProfiles: List<String>? = null,
 )
 
 /** Domain list returned by `groups.list`. */
@@ -46,6 +52,7 @@ data class HostedRoom(
     @SerialName("created_at") val createdAt: Double? = null,
     @SerialName("updated_at") val updatedAt: Double? = null,
     @SerialName("idempotent") val idempotent: Boolean? = null,
+    @SerialName("event") val event: HostedEvent? = null,
     @SerialName("members") val members: List<HostedRoomMember> = emptyList(),
 )
 
@@ -57,6 +64,24 @@ data class HostedRoomMember(
     @SerialName("handle") val handle: String? = null,
     @SerialName("display_name") val displayName: String? = null,
     @SerialName("target") val target: JsonObject? = null,
+) {
+    val isPeer: Boolean
+        get() = (target?.get("kind") as? JsonPrimitive)?.contentOrNull == "peer"
+
+    fun toInput(): HostedRoomMemberInput =
+        HostedRoomMemberInput(
+            memberId = memberId,
+            profile = profile,
+            handle = handle,
+            displayName = displayName,
+            target = target,
+        )
+}
+
+/** Receipt for one idempotent `groups.members.update` call (matches GroupsRenameResult). */
+@Serializable
+data class HostedMembersUpdateReceipt(
+    @SerialName("room") val room: HostedRoom,
 )
 
 /** Backend-confirmed settings from groups.state or groups.context. */

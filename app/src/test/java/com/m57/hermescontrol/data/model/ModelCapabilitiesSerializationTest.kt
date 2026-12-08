@@ -3,6 +3,7 @@ package com.m57.hermescontrol.data.model
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import kotlinx.serialization.decodeFromString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ModelCapabilitiesSerializationTest {
@@ -111,5 +112,61 @@ class ModelCapabilitiesSerializationTest {
             )
 
         assertEquals(catalog, catalog.withModelInfoCapabilities(otherProfileInfo))
+    }
+
+    @Test
+    fun reasoningEfforts_decodesWhenPresentAndDefaultsNullWhenAbsent() {
+        val value =
+            json.decodeFromString<ModelOptionsResponse>(
+                """
+                {"providers":[{"slug":"custom","name":"Custom","capabilities":{
+                  "restricted":{"reasoning":true,"reasoning_efforts":["none","low","high","xhigh"]},
+                  "legacy":{"reasoning":true}
+                }}]}
+                """.trimIndent(),
+            )
+        val caps = value.providers.single().capabilities
+        assertEquals(listOf("none", "low", "high", "xhigh"), caps?.get("restricted")?.reasoning_efforts)
+        assertNull(caps?.get("legacy")?.reasoning_efforts)
+    }
+
+    @Test
+    fun mergedWithCanonical_preservesReasoningEffortsAcrossCatalogAndCanonical() {
+        val catalog =
+            ModelCapabilities(
+                fast = true,
+                reasoning = true,
+                reasoning_efforts = listOf("none", "low", "high", "xhigh"),
+            )
+        val canonicalWithoutEfforts =
+            ModelCapabilities(
+                supports_vision = true,
+                context_window = 128_000L,
+            )
+        val mergedFromCatalog = catalog.mergedWithCanonical(canonicalWithoutEfforts)
+        assertEquals(listOf("none", "low", "high", "xhigh"), mergedFromCatalog?.reasoning_efforts)
+
+        val canonicalWithEmpty = ModelCapabilities(reasoning_efforts = emptyList())
+        assertEquals(
+            listOf("none", "low", "high", "xhigh"),
+            catalog.mergedWithCanonical(canonicalWithEmpty)?.reasoning_efforts,
+        )
+
+        val canonicalWithOverride = ModelCapabilities(reasoning_efforts = listOf("low", "high"))
+        assertEquals(
+            listOf("low", "high"),
+            catalog.mergedWithCanonical(canonicalWithOverride)?.reasoning_efforts,
+        )
+    }
+
+    @Test
+    fun normalizeAdvertisedReasoningEfforts_filtersCanonicalOrderAndFallsBackOnEmpty() {
+        assertNull(normalizeAdvertisedReasoningEfforts(null))
+        assertNull(normalizeAdvertisedReasoningEfforts(emptyList()))
+        assertNull(normalizeAdvertisedReasoningEfforts(listOf("bogus", " ")))
+        assertEquals(
+            listOf("none", "low", "high", "xhigh"),
+            normalizeAdvertisedReasoningEfforts(listOf(" XHIGH ", "low", "unknown", "NONE", "High", "low")),
+        )
     }
 }

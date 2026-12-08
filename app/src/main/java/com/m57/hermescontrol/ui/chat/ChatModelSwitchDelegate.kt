@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.mergedWithCanonical
+import com.m57.hermescontrol.data.model.normalizedReasoningEfforts
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
@@ -738,6 +739,8 @@ class ChatModelSwitchDelegate(
             val caps = uiState.value.currentModelCapabilities
             if (caps?.reasoningSupport == false) return
             if (level == "none" && caps?.can_disable_reasoning == false) return
+            val allowedEfforts = caps?.normalizedReasoningEfforts
+            if (allowedEfforts != null && level.trim().lowercase() !in allowedEfforts) return
         }
 
         val opSeq = ++reasoningOpSequence

@@ -215,6 +215,13 @@ private fun appEntryProvider(
         )
     }
 
+    // ── Petdex create & hatch (issue #2005) ────────────────────────────
+    entry<PetCreateScreen> {
+        com.m57.hermescontrol.ui.pet.create.PetCreateScreen(
+            onBack = { NavigationController.goBack() },
+        )
+    }
+
     // ── Toolset detail drill-down (issue #782) ────────────────────────
     entry<ToolsetDetailKey> { key ->
         ToolsetDetailScreen(
@@ -282,6 +289,14 @@ fun MainNavigation(sessionId: String? = null) {
                 NavigationController.navigateTo(CronJobsScreen)
             }
             NavigationController.consumeCronNotification()
+        }
+    }
+
+    val pendingPetCreateNotification = NavigationController.pendingPetCreateNotification
+    LaunchedEffect(pendingPetCreateNotification, hasToken) {
+        if (pendingPetCreateNotification && hasToken) {
+            NavigationController.navigateTo(PetCreateScreen)
+            NavigationController.consumePetCreateNotification()
         }
     }
 

@@ -109,3 +109,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object ConnectionsScreen : NavKey
 
 @Serializable data object ClientCertificatesScreen : NavKey
+
+// ── Petdex (issue #2005) ───────────────────────────────────────────────
+
+@Serializable data object PetCreateScreen : NavKey

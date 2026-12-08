@@ -55,6 +55,8 @@ object NavigationController {
         private set
     internal var pendingCronNotification: PendingCronNavigation? by mutableStateOf(null)
         private set
+    internal var pendingPetCreateNotification: Boolean by mutableStateOf(false)
+        private set
     internal var pendingDetachedReply: DetachedReplyTarget? by mutableStateOf(null)
         private set
 
@@ -152,6 +154,14 @@ object NavigationController {
 
     fun consumeCronNotification() {
         pendingCronNotification = null
+    }
+
+    fun openPetCreateFromNotification() {
+        pendingPetCreateNotification = true
+    }
+
+    fun consumePetCreateNotification() {
+        pendingPetCreateNotification = false
     }
 
     internal fun queueDetachedReplyNotification(target: DetachedReplyTarget) {

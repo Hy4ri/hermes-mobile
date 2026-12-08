@@ -929,4 +929,69 @@ class EventParserTest {
             android.util.Log.w("EventParser", match<String> { it.contains("truly.unknown.type.xyz") })
         }
     }
+
+    @Test
+    fun testParsePetGenerateProgress_initAndDraftFrames() {
+        val initEvent =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "pet.generate.progress",
+                    "payload" to mapOf("token" to "tok-1", "count" to 4),
+                ),
+            )
+        assertEquals(
+            WsEvent.PetGenerateProgress(token = "tok-1", count = 4, index = null, dataUri = null),
+            initEvent,
+        )
+
+        val draftEvent =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "pet.generate.progress",
+                    "payload" to
+                        mapOf(
+                            "token" to "tok-1",
+                            "count" to 4,
+                            "index" to 2,
+                            "dataUri" to "data:image/png;base64,AAA",
+                        ),
+                ),
+            )
+        assertEquals(
+            WsEvent.PetGenerateProgress(
+                token = "tok-1",
+                count = 4,
+                index = 2,
+                dataUri = "data:image/png;base64,AAA",
+            ),
+            draftEvent,
+        )
+    }
+
+    @Test
+    fun testParsePetHatchProgress_numericAndStringCounts() {
+        val rowEvent =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "pet.hatch.progress",
+                    "payload" to
+                        mapOf(
+                            "event" to "row",
+                            "state" to "waving",
+                            "done" to "3",
+                            "total" to 9,
+                        ),
+                ),
+            )
+        assertEquals(
+            WsEvent.PetHatchProgress(
+                event = "row",
+                detail = null,
+                state = "waving",
+                done = 3,
+                total = 9,
+            ),
+            rowEvent,
+        )
+    }
 }

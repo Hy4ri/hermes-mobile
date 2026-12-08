@@ -579,6 +579,30 @@ sealed class WsEvent {
         val sessionId: String,
     ) : WsEvent()
 
+    // ── Pet creation progress (issue #2005) ──────────────────────────────
+
+    /**
+     * `pet.generate.progress`: init frame with `token` and `count` (so Stop can
+     * cancel before any draft arrives), followed by one frame per draft.
+     */
+    data class PetGenerateProgress(
+        val token: String,
+        val count: Int,
+        val index: Int? = null,
+        val dataUri: String? = null,
+    ) : WsEvent()
+
+    /**
+     * `pet.hatch.progress`: streaming row/phase progress while hatching a pet spritesheet.
+     */
+    data class PetHatchProgress(
+        val event: String,
+        val detail: String? = null,
+        val state: String? = null,
+        val done: Int? = null,
+        val total: Int? = null,
+    ) : WsEvent()
+
     // ── Fallback ─────────────────────────────────────────────────────────
 
     data class Unknown(

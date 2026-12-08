@@ -351,6 +351,36 @@ object EventParser {
                 WsEvent.ChangeEvent(eventType, payload)
             }
 
+            "pet.generate.progress" -> {
+                val token = payload?.get("token") as? String ?: ""
+                val count = payload?.get("count").asFlexibleInt() ?: 0
+                val index = payload?.get("index").asFlexibleInt()
+                val dataUri =
+                    (payload?.get("dataUri") as? String)
+                        ?: (payload?.get("data_uri") as? String)
+                WsEvent.PetGenerateProgress(
+                    token = token,
+                    count = count,
+                    index = index,
+                    dataUri = dataUri,
+                )
+            }
+
+            "pet.hatch.progress" -> {
+                val event = payload?.get("event") as? String ?: ""
+                val detail = payload?.get("detail") as? String
+                val state = payload?.get("state") as? String
+                val done = payload?.get("done").asFlexibleInt()
+                val total = payload?.get("total").asFlexibleInt()
+                WsEvent.PetHatchProgress(
+                    event = event,
+                    detail = detail,
+                    state = state,
+                    done = done,
+                    total = total,
+                )
+            }
+
             "groups.changed" -> {
                 WsEvent.GroupsChanged(
                     roomIds = (payload?.get("room_ids") as? List<*>)?.filterIsInstance<String>(),
@@ -620,4 +650,11 @@ object EventParser {
             directiveAttrs = directiveAttrs,
         )
     }
+
+    private fun Any?.asFlexibleInt(): Int? =
+        when (this) {
+            is Number -> toInt()
+            is String -> trim().toIntOrNull()
+            else -> null
+        }
 }

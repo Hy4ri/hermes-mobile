@@ -34,6 +34,12 @@ interface TypedRpcCaller {
         method: RpcMethod<P, R>,
         params: P,
     ): R
+
+    suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+        timeoutMs: Long,
+    ): R = call(method, params)
 }
 
 object HermesRpcCaller : TypedRpcCaller {
@@ -41,6 +47,12 @@ object HermesRpcCaller : TypedRpcCaller {
         method: RpcMethod<P, R>,
         params: P,
     ): R = HermesWsClient.call(method, params)
+
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+        timeoutMs: Long,
+    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs)
 }
 
 object RpcMethods {

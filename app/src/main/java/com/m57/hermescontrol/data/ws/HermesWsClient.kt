@@ -250,6 +250,7 @@ object HermesWsClient {
     }
 
     private fun handleGatewayReady(event: WsEvent.GatewayReady) {
+        ChangeEventHub.setChangeEventsAvailable(event.data?.get("change_events") == true)
         val epoch = event.data?.get("replay_epoch") as? String
         val resumedHandshake = event.data?.get("resumed_handshake") == true
         val generation = transport.currentGeneration

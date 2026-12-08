@@ -703,6 +703,105 @@ object RpcMethods {
             HostedApproveReceipt.serializer(),
         )
 
+    // ── Petdex companion (issue #2005) ──────────────────────────────────
+    val PET_INFO: RpcMethod<PetInfoParams, PetInfoResult> =
+        RpcMethod(
+            WsMethods.PET_INFO,
+            PetInfoParams.serializer(),
+            PetInfoResult.serializer(),
+        )
+
+    val PET_INFO_META: RpcMethod<EmptyParams, PetInfoMetaResult> =
+        RpcMethod(
+            WsMethods.PET_INFO_META,
+            EmptyParams.serializer(),
+            PetInfoMetaResult.serializer(),
+        )
+
+    val PET_GALLERY: RpcMethod<PetGalleryParams, PetGalleryResult> =
+        RpcMethod(
+            WsMethods.PET_GALLERY,
+            PetGalleryParams.serializer(),
+            PetGalleryResult.serializer(),
+        )
+
+    val PET_SELECT: RpcMethod<PetSlugParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_SELECT,
+            PetSlugParams.serializer(),
+            PetSlugResult.serializer(),
+        )
+
+    val PET_REMOVE: RpcMethod<PetSlugParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_REMOVE,
+            PetSlugParams.serializer(),
+            PetSlugResult.serializer(),
+        )
+
+    val PET_RENAME: RpcMethod<PetRenameParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_RENAME,
+            PetRenameParams.serializer(),
+            PetSlugResult.serializer(),
+        )
+
+    val PET_EXPORT: RpcMethod<PetSlugParams, PetExportResult> =
+        RpcMethod(
+            WsMethods.PET_EXPORT,
+            PetSlugParams.serializer(),
+            PetExportResult.serializer(),
+        )
+
+    val PET_THUMB: RpcMethod<PetThumbParams, PetThumbResult> =
+        RpcMethod(
+            WsMethods.PET_THUMB,
+            PetThumbParams.serializer(),
+            PetThumbResult.serializer(),
+        )
+
+    val PET_DISABLE: RpcMethod<EmptyParams, PetOkResult> =
+        RpcMethod(
+            WsMethods.PET_DISABLE,
+            EmptyParams.serializer(),
+            PetOkResult.serializer(),
+        )
+
+    val PET_SCALE: RpcMethod<PetScaleParams, PetScaleResult> =
+        RpcMethod(
+            WsMethods.PET_SCALE,
+            PetScaleParams.serializer(),
+            PetScaleResult.serializer(),
+        )
+
+    val PET_CANCEL: RpcMethod<PetCancelParams, PetOkResult> =
+        RpcMethod(
+            WsMethods.PET_CANCEL,
+            PetCancelParams.serializer(),
+            PetOkResult.serializer(),
+        )
+
+    val PET_GENERATE_STATUS: RpcMethod<EmptyParams, PetGenerateStatusResult> =
+        RpcMethod(
+            WsMethods.PET_GENERATE_STATUS,
+            EmptyParams.serializer(),
+            PetGenerateStatusResult.serializer(),
+        )
+
+    val PET_GENERATE: RpcMethod<PetGenerateParams, PetGenerateResult> =
+        RpcMethod(
+            WsMethods.PET_GENERATE,
+            PetGenerateParams.serializer(),
+            PetGenerateResult.serializer(),
+        )
+
+    val PET_HATCH: RpcMethod<PetHatchParams, PetHatchResult> =
+        RpcMethod(
+            WsMethods.PET_HATCH,
+            PetHatchParams.serializer(),
+            PetHatchResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val IMAGE_ATTACH: RpcMethod<ImageAttachParams, JsonElement> =
         RpcMethod(
@@ -803,6 +902,20 @@ object RpcMethods {
             GROUPS_STOP,
             GROUPS_RETRY,
             GROUPS_APPROVE,
+            PET_INFO,
+            PET_INFO_META,
+            PET_GALLERY,
+            PET_SELECT,
+            PET_REMOVE,
+            PET_RENAME,
+            PET_EXPORT,
+            PET_THUMB,
+            PET_DISABLE,
+            PET_SCALE,
+            PET_CANCEL,
+            PET_GENERATE_STATUS,
+            PET_GENERATE,
+            PET_HATCH,
             IMAGE_ATTACH,
         )
 }

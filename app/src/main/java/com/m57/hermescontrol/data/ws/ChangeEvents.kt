@@ -9,8 +9,6 @@ package com.m57.hermescontrol.data.ws
  * blind polling to a slow backstop. Backends without the feature never
  * broadcast — consumers simply stay quiet.
  *
- * `pet.changed` is deliberately absent: mobile has no pet feature, so it
- * is neither parsed nor consumed.
  */
 object ChangeEvents {
     const val CRON = "cron.changed"
@@ -18,4 +16,5 @@ object ChangeEvents {
     const val PLATFORMS = "platforms.changed"
     const val PAIRING = "pairing.changed"
     const val PROJECTS = "projects.changed"
+    const val PET = "pet.changed"
 }

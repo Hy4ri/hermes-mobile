@@ -34,11 +34,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.Attachment
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.chat.ImageViewerModel
 import com.m57.hermescontrol.ui.chat.InlineAttachment
 import com.m57.hermescontrol.ui.chat.PendingSend
@@ -49,6 +51,44 @@ import com.m57.hermescontrol.ui.chat.needsRecovery
 import com.m57.hermescontrol.ui.chat.pendingSendActivityWarning
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
+
+/** The owner's shared queue is held after a Stop; Resume releases it (or the next send does). */
+@Composable
+private fun QueueHeldBar(onResume: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .heightIn(min = 48.dp)
+                .testTag("queue_held_bar"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Filled.Pause,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                stringResource(R.string.chat_queue_paused),
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = onResume,
+                modifier = Modifier.testTag("queue_resume"),
+            ) {
+                Text(stringResource(R.string.chat_queue_resume))
+            }
+        }
+    }
+}
 
 /** #1427: a compact recovery entry keeps uncertain delivery visible without a floating queue panel. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -64,7 +104,10 @@ fun PendingSendRecovery(
     onOpenAttachment: (Attachment) -> Unit = {},
     onImageClick: (ImageViewerModel) -> Unit = {},
     onNewConversation: (String) -> Unit = {},
+    queueHeld: Boolean = false,
+    onResumeQueue: () -> Unit = {},
 ) {
+    if (queueHeld) QueueHeldBar(onResumeQueue)
     val recoverySends = sends.filter { it.needsRecovery }
     if (recoverySends.isEmpty()) return
     var open by remember { mutableStateOf(false) }
@@ -447,5 +490,16 @@ fun PendingSendRecovery(
                 TextButton(onClick = { discardId = null }) { Text(stringResource(R.string.system_confirm_cancel)) }
             },
         )
+    }
+}
+
+@Preview(name = "Queue held", widthDp = 360, heightDp = 72)
+@Preview(name = "Queue held large", widthDp = 320, heightDp = 96, fontScale = 1.5f, locale = "ar")
+@Composable
+private fun QueueHeldBarPreview() {
+    HermesControlTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            QueueHeldBar(onResume = {})
+        }
     }
 }

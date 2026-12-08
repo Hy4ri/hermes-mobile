@@ -223,6 +223,8 @@ data class ChatUiState(
     val isSending: Boolean = false,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val pendingSends: List<PendingSend> = emptyList(),
+    /** The owner's shared queue is held after a Stop; a Resume or a new prompt releases it. */
+    val queueHeld: Boolean = false,
     val isThinking: Boolean = false,
     val thinkingText: String = "",
     /** True while a recorded voice note uploads for server-side transcription. */
@@ -659,6 +661,12 @@ class ChatViewModel(
         val owner: SendOwner,
     )
 
+    /** A Stop that asked the owner to hold its queue; a refusal retries it without the hold. */
+    private data class HoldInterrupt(
+        val mainTurnEpoch: Long,
+        val agentSessionId: String,
+    )
+
     private data class PendingSendReservation(
         val pending: PendingSend,
         val userMessage: ChatMessage,
@@ -689,11 +697,15 @@ class ChatViewModel(
     private val settledClarifyIds = SettledClarifyIds()
     private val acceptedTurnEpochById = ConcurrentHashMap<String, Long>()
     private val hardInterruptRequestById = ConcurrentHashMap<String, HardInterruptRequest>()
+    private val holdInterruptById = ConcurrentHashMap<String, HoldInterrupt>()
     private val queuedStagingIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingSendReservationLock = Any()
     private val pendingSendReservations = mutableListOf<PendingSendReservation>()
     private var pendingSendReservationJob: Job? = null
     private var queueDrainJob: Job? = null
+
+    /** Resume sequence captured when Stop held the queue. Older snapshots cannot clear it. */
+    private var queueHoldFence = 0L
 
     /** A host plugin paused the reply (`message.complete` `paused`) and will continue it itself. */
     private var replyPaused = false
@@ -2422,6 +2434,7 @@ class ChatViewModel(
                     }
                 }
                 markPendingSend(messageId, PendingSendState.ACCEPTED)
+                if (method == WsMethods.PROMPT_SUBMIT) setQueueHeld(false)
                 if (sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }) {
                     refreshSendReceipts()
                 }
@@ -2488,6 +2501,7 @@ class ChatViewModel(
                 }
                 val storageId = resultMap["stored_session_id"] as? String ?: runtimeId
                 runtimeSessionId = runtimeId
+                applyQueueHeld(resultMap, Long.MAX_VALUE)
                 mintInFlight = null
                 connectionOperationDelegate.bindSession(runtimeId)
                 fetchCommandCatalog()
@@ -2651,6 +2665,7 @@ class ChatViewModel(
                 }
                 runtimeSessionId = runtimeId
                 Log.i(TAG, "session.resume bound runtime after ${resumeElapsedMs()}ms")
+                applyQueueHeld(resultMap, resumeRequest.resumeSequence)
                 connectionOperationDelegate.bindSession(runtimeId)
                 fetchCommandCatalog()
                 val running = resultMap["running"] as? Boolean
@@ -2769,6 +2784,7 @@ class ChatViewModel(
             }
 
             WsMethods.SESSION_INTERRUPT -> {
+                holdInterruptById.remove(id)
                 val hardInterrupt = hardInterruptRequestById.remove(id)
                 val status = rpcResultMap(result)?.get("status")
                 val targetsCurrentTurn = hardInterrupt == null || hardInterrupt.mainTurnEpoch == mainTurnEpoch
@@ -2957,6 +2973,25 @@ class ChatViewModel(
             return
         }
         val method = idToMethod.remove(id) ?: return
+        val errorCode =
+            (error as? JsonRpcError)?.code
+                ?: (error as? Map<*, *>)?.get("code") as? Int
+        holdInterruptById.remove(id)?.let { held ->
+            setQueueHeld(false)
+            // An owner that predates the hold refuses `hold_queue`; still stop the turn.
+            if (errorCode == 4001 &&
+                held.mainTurnEpoch == mainTurnEpoch &&
+                held.agentSessionId == runtimeSessionId
+            ) {
+                viewModelScope.launch(ioDispatcher) {
+                    wsClient.send(
+                        RpcMethods.SESSION_INTERRUPT,
+                        SessionInterruptParams(held.agentSessionId),
+                        onSent = { retryId -> trackRequest(retryId, WsMethods.SESSION_INTERRUPT) },
+                    )
+                }
+            }
+        }
         // A failed catalog fetch releases the coalescing guard so a later trigger can retry.
         if (method == WsMethods.COMMANDS_CATALOG) settleCatalogRequest(id)
         val request = sessionRequestById.remove(id)
@@ -5911,13 +5946,71 @@ class ChatViewModel(
             sendStore.park(sendScope(), storageId)
             publishPendingSends()
         }
+        // Stop holds the owner's shared queue; send-now keeps its plain interrupt.
+        val epoch = mainTurnEpoch
+        val hold = wsClient.sessionAuthority
+        if (hold) {
+            // A resume that started at or before this Stop cannot clear the hold.
+            queueHoldFence = activeResumeRequestSequence
+            setQueueHeld(true)
+        }
         viewModelScope.launch(ioDispatcher) {
             wsClient.send(
                 RpcMethods.SESSION_INTERRUPT,
-                SessionInterruptParams(sessionId),
-                onSent = { id -> trackRequest(id, WsMethods.SESSION_INTERRUPT) },
+                SessionInterruptParams(sessionId, holdQueue = hold),
+                onSent = { id ->
+                    trackRequest(id, WsMethods.SESSION_INTERRUPT)
+                    if (hold) holdInterruptById[id] = HoldInterrupt(epoch, sessionId)
+                },
             )
         }
+    }
+
+    /** Release a Stop's hold on the owner's shared queue and continue this device's parked sends. */
+    fun resumeQueue() {
+        val sessionId = runtimeSessionId ?: return
+        if (!wsClient.sessionAuthority) {
+            setQueueHeld(false)
+            return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                wsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, SessionIdParams(sessionId))
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update {
+                    it.copy(
+                        errorMessage = "Could not resume the queue: ${e.message ?: e.javaClass.simpleName}",
+                    )
+                }
+                return@launch
+            }
+            setQueueHeld(false)
+            _uiState.value.currentSessionId?.let { storageId ->
+                sendStore.unpark(sendScope(), storageId)
+                publishPendingSends()
+                drainPendingQueue()
+            }
+        }
+    }
+
+    private fun setQueueHeld(held: Boolean) {
+        if (_uiState.value.queueHeld == held) return
+        _uiState.update { it.copy(queueHeld = held) }
+    }
+
+    /**
+     * Owner snapshots are the source of truth, except a snapshot that started before this
+     * Stop: that one cannot lift the hold the Stop just set (#1142).
+     */
+    private fun applyQueueHeld(
+        result: Map<String, Any?>?,
+        snapshotSequence: Long,
+    ) {
+        if (result == null) return
+        val held = result.containsKey("queue_held") && result["queue_held"] as? Boolean == true
+        if (!held && _uiState.value.queueHeld && snapshotSequence <= queueHoldFence) return
+        setQueueHeld(held)
     }
 
     /**
@@ -7480,6 +7573,7 @@ class ChatViewModel(
                 chatTitle = title,
                 isAgentTyping = false,
                 isSending = false,
+                queueHeld = false,
                 isThinking = false,
                 thinkingText = "",
                 isLoading = isLoading,

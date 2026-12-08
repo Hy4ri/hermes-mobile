@@ -859,6 +859,29 @@ class RpcChannelTest {
         }
 
     @Test
+    fun stopHoldRidesOnlyOnTheAuthorityRoute() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val tracker = ReplayTracker(this, { SessionEventsSinceResult() }, {})
+
+            fun encode(hold: Boolean) =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams("s1", holdQueue = hold),
+                )
+
+            // Legacy route: the authority-only key is dropped.
+            assertEquals(setOf("session_id"), encode(hold = true).keys)
+
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                tracker,
+            ) {}
+            assertEquals(JsonPrimitive(true), encode(hold = true)["hold_queue"])
+            assertFalse(encode(hold = false).containsKey("hold_queue"))
+        }
+
+    @Test
     fun authorityBranchUsesResumeSnapshotFencesWithoutSessionInfoEvent() =
         runTest {
             val gateway = FakeGateway(this, testJson)

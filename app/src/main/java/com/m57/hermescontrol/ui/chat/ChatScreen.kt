@@ -1231,6 +1231,8 @@ fun ChatScreen(
                     onRemoveAcknowledged = viewModel::removeAcknowledgedPendingSend,
                     onOpenAttachment = viewModel::openAttachment,
                     onImageClick = { viewingImage = it },
+                    queueHeld = state.queueHeld,
+                    onResumeQueue = viewModel::resumeQueue,
                 )
             }
 

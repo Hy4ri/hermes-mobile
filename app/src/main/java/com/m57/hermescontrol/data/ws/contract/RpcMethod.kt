@@ -212,6 +212,14 @@ object RpcMethods {
             PromptBtwResult.serializer(),
         )
 
+    /** Session-authority only: releases the queue a Stop held. */
+    val PROMPT_RESUME_QUEUE: RpcMethod<SessionIdParams, JsonElement> =
+        RpcMethod(
+            WsMethods.PROMPT_RESUME_QUEUE,
+            SessionIdParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
     val APPROVAL_PENDING: RpcMethod<ApprovalPendingParams, JsonElement> =
         RpcMethod(
@@ -862,6 +870,7 @@ object RpcMethods {
             SESSION_ARCHIVE,
             SESSION_TITLE,
             PROMPT_BTW,
+            PROMPT_RESUME_QUEUE,
             APPROVAL_PENDING,
             APPROVAL_RECEIVED,
             APPROVAL_RESPOND,

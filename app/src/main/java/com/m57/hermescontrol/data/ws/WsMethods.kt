@@ -68,6 +68,9 @@ object WsMethods {
     const val PROMPT_CANCEL = "prompt.cancel"
     const val PROMPT_RECEIPT = "prompt.receipt"
     const val PROMPT_BTW = "prompt.btw"
+
+    /** Release the queued input a Stop held (`session.interrupt` with `hold_queue`). */
+    const val PROMPT_RESUME_QUEUE = "prompt.resume_queue"
     const val CLARIFY_RESPOND = "clarify.respond"
     const val CLARIFY_LOCK = "clarify.lock"
     const val APPROVAL_RESPOND = "approval.respond"
@@ -337,6 +340,7 @@ object WsMethods {
             PROMPT_CANCEL,
             PROMPT_RECEIPT,
             PROMPT_BTW,
+            PROMPT_RESUME_QUEUE,
             CLARIFY_RESPOND,
             CLARIFY_LOCK,
             APPROVAL_RESPOND,

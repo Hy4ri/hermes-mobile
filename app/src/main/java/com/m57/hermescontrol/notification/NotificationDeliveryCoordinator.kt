@@ -53,6 +53,7 @@ internal class NotificationDeliveryCoordinator(
         event: NotificationEvent,
         isEligible: () -> Boolean,
         alreadyActive: () -> Boolean = { false },
+        aliasKeys: List<String> = emptyList(),
         post: () -> Boolean,
     ): DeliveryResult =
         dispatch.withLock {
@@ -68,19 +69,39 @@ internal class NotificationDeliveryCoordinator(
                 ) {
                     return@withLock DeliveryResult.SUPPRESSED
                 }
-                dao.insertIgnore(event.toLedgerRow())
+                val allKeys = (listOf(event.sourceKey) + aliasKeys.filter { it.isNotBlank() }).distinct()
+                allKeys.forEach { key ->
+                    dao.insertIgnore(event.copy(sourceKey = key).toLedgerRow())
+                }
 
                 suspend fun transition(
+                    key: String,
                     from: String,
                     to: String,
-                ): Boolean = dao.transitionState(event.scopeKey, event.enrollment, event.sourceKey, from, to) == 1
+                ): Boolean = dao.transitionState(event.scopeKey, event.enrollment, key, from, to) == 1
 
-                if (!transition(NotificationDeliveryState.PENDING, NotificationDeliveryState.CLAIMED)) {
-                    // A previous process might have posted before writing POSTED. Don't re-alert a
-                    // missing card, which might already have been dismissed.
+                val claimedKeys = mutableListOf<String>()
+                val alreadyObservedKeys = mutableListOf<String>()
+                for (key in allKeys) {
+                    if (transition(key, NotificationDeliveryState.PENDING, NotificationDeliveryState.CLAIMED)) {
+                        claimedKeys.add(key)
+                    } else {
+                        alreadyObservedKeys.add(key)
+                    }
+                }
+
+                if (alreadyObservedKeys.isNotEmpty()) {
+                    // A previous process or another transport already claimed/posted one of the
+                    // shared identities. Recover any already-claimed key and suppress newly claimed
+                    // aliases so they don't stay stuck in CLAIMED.
                     val recoveredState =
                         if (alreadyActive()) NotificationDeliveryState.POSTED else NotificationDeliveryState.AMBIGUOUS
-                    transition(NotificationDeliveryState.CLAIMED, recoveredState)
+                    alreadyObservedKeys.forEach { key ->
+                        transition(key, NotificationDeliveryState.CLAIMED, recoveredState)
+                    }
+                    claimedKeys.forEach { key ->
+                        transition(key, NotificationDeliveryState.CLAIMED, NotificationDeliveryState.SUPPRESSED)
+                    }
                     return@withLock DeliveryResult.ALREADY_OBSERVED
                 }
 
@@ -94,10 +115,11 @@ internal class NotificationDeliveryCoordinator(
                             false
                         }
                     }
-                transition(
-                    NotificationDeliveryState.CLAIMED,
-                    if (posted) NotificationDeliveryState.POSTED else NotificationDeliveryState.SUPPRESSED,
-                )
+                val finalState =
+                    if (posted) NotificationDeliveryState.POSTED else NotificationDeliveryState.SUPPRESSED
+                claimedKeys.forEach { key ->
+                    transition(key, NotificationDeliveryState.CLAIMED, finalState)
+                }
                 if (posted) DeliveryResult.POSTED else DeliveryResult.SUPPRESSED
             } catch (e: CancellationException) {
                 throw e
@@ -144,3 +166,8 @@ internal fun replyCompletionSourceKey(
     sessionId: String,
     admissionId: String,
 ): String = "reply:${sessionId.length}:$sessionId:$admissionId"
+
+internal fun replyMessageRowSourceKey(
+    sessionId: String,
+    serverMessageId: Int,
+): String = "reply-row:${sessionId.length}:$sessionId:$serverMessageId"

@@ -1,20 +1,36 @@
 package com.m57.hermescontrol.ui.kanban
 
+import com.m57.hermescontrol.data.model.CANONICAL_REASONING_EFFORTS
 import com.m57.hermescontrol.data.model.UpdateTaskBody
-
-private val ALL_REASONING_EFFORTS = listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+import com.m57.hermescontrol.data.model.normalizeAdvertisedReasoningEfforts
 
 fun supportedKanbanReasoningEfforts(
     supportsReasoning: Boolean,
     canDisableReasoning: Boolean,
-): List<String> =
-    if (!supportsReasoning) {
-        listOf("")
-    } else if (canDisableReasoning) {
-        ALL_REASONING_EFFORTS
-    } else {
-        ALL_REASONING_EFFORTS.filterNot { it == "none" }
-    }
+    advertisedEfforts: List<String>? = null,
+): List<String> {
+    if (!supportsReasoning) return listOf("")
+    val base = normalizeAdvertisedReasoningEfforts(advertisedEfforts) ?: CANONICAL_REASONING_EFFORTS
+    val filtered = if (canDisableReasoning) base else base.filterNot { it == "none" }
+    return filtered.ifEmpty { listOf("") }
+}
+
+fun resolveKanbanEffortForCapabilities(
+    currentEffort: String,
+    supportsReasoning: Boolean,
+    canDisableReasoning: Boolean,
+    advertisedEfforts: List<String>? = null,
+): String {
+    val trimmed = currentEffort.trim()
+    if (trimmed.isEmpty()) return ""
+    val supported =
+        supportedKanbanReasoningEfforts(
+            supportsReasoning = supportsReasoning,
+            canDisableReasoning = canDisableReasoning,
+            advertisedEfforts = advertisedEfforts,
+        )
+    return if (supported.any { it.equals(trimmed, ignoreCase = true) }) trimmed else ""
+}
 
 /**
  * Task model override matching desktop's TaskModelOverride contract:

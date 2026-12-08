@@ -79,4 +79,72 @@ class KanbanModelOverrideTest {
             supportedKanbanReasoningEfforts(supportsReasoning = false, canDisableReasoning = false),
         )
     }
+
+    @Test
+    fun testAdvertisedReasoningEffortsRestrictKanbanChoices() {
+        assertEquals(
+            listOf("none", "low", "high", "xhigh"),
+            supportedKanbanReasoningEfforts(
+                supportsReasoning = true,
+                canDisableReasoning = true,
+                advertisedEfforts = listOf("xhigh", "low", "none", "high"),
+            ),
+        )
+        assertEquals(
+            listOf("low", "high", "xhigh"),
+            supportedKanbanReasoningEfforts(
+                supportsReasoning = true,
+                canDisableReasoning = false,
+                advertisedEfforts = listOf("none", "low", "high", "xhigh"),
+            ),
+        )
+        assertEquals(
+            listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"),
+            supportedKanbanReasoningEfforts(
+                supportsReasoning = true,
+                canDisableReasoning = true,
+                advertisedEfforts = emptyList(),
+            ),
+        )
+    }
+
+    @Test
+    fun testResolveKanbanEffortWhenSwitchingModels() {
+        assertEquals(
+            "",
+            resolveKanbanEffortForCapabilities(
+                currentEffort = "medium",
+                supportsReasoning = true,
+                canDisableReasoning = true,
+                advertisedEfforts = listOf("none", "low", "high", "xhigh"),
+            ),
+        )
+        assertEquals(
+            "high",
+            resolveKanbanEffortForCapabilities(
+                currentEffort = "high",
+                supportsReasoning = true,
+                canDisableReasoning = true,
+                advertisedEfforts = listOf("none", "low", "high", "xhigh"),
+            ),
+        )
+        assertEquals(
+            "",
+            resolveKanbanEffortForCapabilities(
+                currentEffort = "none",
+                supportsReasoning = true,
+                canDisableReasoning = false,
+                advertisedEfforts = listOf("none", "low", "high"),
+            ),
+        )
+        assertEquals(
+            "medium",
+            resolveKanbanEffortForCapabilities(
+                currentEffort = "medium",
+                supportsReasoning = true,
+                canDisableReasoning = true,
+                advertisedEfforts = null,
+            ),
+        )
+    }
 }

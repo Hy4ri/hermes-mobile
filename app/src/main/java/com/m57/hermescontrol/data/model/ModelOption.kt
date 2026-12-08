@@ -54,6 +54,7 @@ data class ModelCapabilities(
      */
     val daybreak: Boolean? = null,
     val can_disable_reasoning: Boolean? = null,
+    val reasoning_efforts: List<String>? = null,
     val supports_tools: Boolean? = null,
     val supports_vision: Boolean? = null,
     val supports_reasoning: Boolean? = null,
@@ -61,6 +62,20 @@ data class ModelCapabilities(
     val max_output_tokens: Long? = null,
     val model_family: String? = null,
 )
+
+val CANONICAL_REASONING_EFFORTS: List<String> =
+    listOf("none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+
+fun normalizeAdvertisedReasoningEfforts(raw: List<String>?): List<String>? {
+    if (raw.isNullOrEmpty()) return null
+    val advertised =
+        raw.mapNotNull { it.trim().lowercase().takeIf(String::isNotEmpty) }.toSet()
+    val filtered = CANONICAL_REASONING_EFFORTS.filter { it in advertised }
+    return filtered.takeIf { it.isNotEmpty() }
+}
+
+val ModelCapabilities.normalizedReasoningEfforts: List<String>?
+    get() = normalizeAdvertisedReasoningEfforts(reasoning_efforts)
 
 val ModelCapabilities.reasoningSupport: Boolean?
     get() = supports_reasoning ?: reasoning
@@ -73,6 +88,7 @@ fun ModelCapabilities?.mergedWithCanonical(canonical: ModelCapabilities?): Model
         reasoning = catalog?.reasoning,
         daybreak = catalog?.daybreak,
         can_disable_reasoning = catalog?.can_disable_reasoning,
+        reasoning_efforts = canonical.reasoning_efforts?.takeIf { it.isNotEmpty() } ?: catalog?.reasoning_efforts,
         supports_tools = canonical.supports_tools ?: catalog?.supports_tools,
         supports_vision = canonical.supports_vision ?: catalog?.supports_vision,
         supports_reasoning = canonical.supports_reasoning ?: catalog?.supports_reasoning,

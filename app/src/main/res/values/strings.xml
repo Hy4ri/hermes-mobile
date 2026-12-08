@@ -37,11 +37,20 @@
     <string name="action_clear">Clear</string>
     <string name="action_ok">OK</string>
     <string name="action_progress_starting">Starting…</string>
+    <string name="action_progress_waiting_for_idle">Waiting for active work to finish…</string>
+    <string name="action_progress_waiting_for_idle_eta">Waiting for active work (%1$ds left)…</string>
+    <string name="action_progress_cancelling">Cancelling update…</string>
+    <string name="action_progress_cancelled">Update cancelled</string>
+    <string name="action_progress_applying_update">Applying update…</string>
     <string name="action_progress_running">Running…</string>
     <string name="action_progress_succeeded">Completed</string>
     <string name="action_progress_unknown">Update outcome unknown</string>
     <string name="action_progress_failed">Failed</string>
     <string name="action_progress_failed_exit">Failed (exit %1$d)</string>
+    <string name="action_progress_cancel_update">Cancel update</string>
+    <string name="action_progress_blocking_work_title">Waiting on</string>
+    <string name="action_progress_needs_answer">Needs your answer</string>
+    <string name="action_progress_open_chat">Open chat</string>
     <string name="action_delete">Delete</string>
 
     <!-- Content Descriptions -->
@@ -972,6 +981,8 @@
     <string name="system_confirm_cancel">Cancel</string>
     <string name="system_confirm_restore">Restore</string>
     <string name="system_confirm_update_now">Update now</string>
+    <string name="system_confirm_update_when_idle">Update when idle</string>
+    <string name="system_update_active_work_notice">Active work will finish before the update applies:</string>
 
     <!-- Model Screen -->
     <string name="model_empty_title">No model providers reported</string>

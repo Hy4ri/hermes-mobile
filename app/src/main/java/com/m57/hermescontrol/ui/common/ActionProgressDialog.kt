@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Warning
@@ -37,51 +38,60 @@ import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as Ci
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 /**
- * Reusable progress popup for backend actions tracked by
- * [ActionProgressController]: spinner while running, the live log tail
- * (monospace, auto-scrolled to the newest lines), then a success or failure
- * state with the exit code when the action finishes.
+ * Shared popup for tracking a long-running backend action (e.g. `hermes update`,
+ * `hermes-migrate`). Observes [controller] and shows live status, blocking work
+ * when waiting for idle, safe pre-commit cancel, a scrollable monospace log tail,
+ * and final outcome.
  *
- * Dismissing is always allowed and is cancel-safe — it stops tracking via
- * [ActionProgressController.dismiss]; the backend action keeps running.
- *
- * @param controller the tracker backing this dialog (e.g. owned by a
- *   ViewModel with `viewModelScope`).
- * @param title short human title for the action being tracked, e.g.
- *   "Software update".
- * @param onDismiss optional override; defaults to [ActionProgressController.dismiss].
+ * Always dismissible — closing the popup only stops polling; the backend action
+ * continues uninterrupted.
  */
 @Composable
 fun ActionProgressDialog(
     controller: ActionProgressController,
     title: String,
     onDismiss: (() -> Unit)? = null,
+    onOpenChat: ((String) -> Unit)? = null,
 ) {
     val state by controller.state.collectAsStateWithLifecycle()
     if (!state.visible) return
 
-    val dismiss = onDismiss ?: controller::dismiss
     val spacing = LocalSpacing.current
     val statusColors = LocalHermesStatusColors.current
+    val dismiss: () -> Unit = onDismiss ?: controller::dismiss
+    val isHermesUpdate = state.actionName == ActionProgressController.HERMES_UPDATE
 
     AlertDialog(
         onDismissRequest = dismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                // Status row: spinner / success / failure + phase text
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                // Status header row
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     when (state.phase) {
                         ActionProgressPhase.STARTING,
+                        ActionProgressPhase.WAITING_FOR_IDLE,
+                        ActionProgressPhase.CANCELLING,
                         ActionProgressPhase.RUNNING,
                         -> {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
+                            )
+                        }
+
+                        ActionProgressPhase.CANCELLED -> {
+                            Icon(
+                                Icons.Filled.Cancel,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
 
@@ -114,6 +124,7 @@ fun ActionProgressDialog(
                     }
                     // Delegated property — capture locally so the smart cast works.
                     val exitCode = state.exitCode
+                    val waitRemaining = state.waitRemainingSeconds
                     Text(
                         text =
                             when (state.phase) {
@@ -121,8 +132,28 @@ fun ActionProgressDialog(
                                     stringResource(R.string.action_progress_starting)
                                 }
 
+                                ActionProgressPhase.WAITING_FOR_IDLE -> {
+                                    if (waitRemaining != null) {
+                                        stringResource(R.string.action_progress_waiting_for_idle_eta, waitRemaining)
+                                    } else {
+                                        stringResource(R.string.action_progress_waiting_for_idle)
+                                    }
+                                }
+
+                                ActionProgressPhase.CANCELLING -> {
+                                    stringResource(R.string.action_progress_cancelling)
+                                }
+
+                                ActionProgressPhase.CANCELLED -> {
+                                    stringResource(R.string.action_progress_cancelled)
+                                }
+
                                 ActionProgressPhase.RUNNING -> {
-                                    stringResource(R.string.action_progress_running)
+                                    if (isHermesUpdate) {
+                                        stringResource(R.string.action_progress_applying_update)
+                                    } else {
+                                        stringResource(R.string.action_progress_running)
+                                    }
                                 }
 
                                 ActionProgressPhase.SUCCEEDED -> {
@@ -144,6 +175,39 @@ fun ActionProgressDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                }
+
+                // Active work holding the drain pause
+                if (state.phase == ActionProgressPhase.WAITING_FOR_IDLE && state.activeWork.isNotEmpty()) {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_progress_blocking_work_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            UpdateActiveWorkList(
+                                activeWork = state.activeWork,
+                                onOpenChat =
+                                    onOpenChat?.let { open ->
+                                        { sessionId ->
+                                            dismiss()
+                                            open(sessionId)
+                                        }
+                                    },
+                            )
+                        }
+                    }
                 }
 
                 // Live log tail (newest lines; backend returns the last `lines=N`)
@@ -181,7 +245,15 @@ fun ActionProgressDialog(
                     }
                 }
 
-                state.error?.let { error ->
+                state.cancelError?.let { cancelError: String ->
+                    Text(
+                        text = cancelError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = statusColors.warning,
+                    )
+                }
+
+                state.error?.let { error: String ->
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
@@ -215,5 +287,21 @@ fun ActionProgressDialog(
                 Text(stringResource(R.string.action_done))
             }
         },
+        dismissButton =
+            if (
+                state.canCancel &&
+                (state.phase == ActionProgressPhase.WAITING_FOR_IDLE || state.phase == ActionProgressPhase.RUNNING)
+            ) {
+                {
+                    TextButton(
+                        onClick = controller::cancelUpdate,
+                        enabled = !state.cancelInFlight,
+                    ) {
+                        Text(stringResource(R.string.action_progress_cancel_update))
+                    }
+                }
+            } else {
+                null
+            },
     )
 }

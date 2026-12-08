@@ -14,6 +14,8 @@ import com.m57.hermescontrol.data.model.AuxiliaryModelsResponse
 import com.m57.hermescontrol.data.model.BackupTriggerRequest
 import com.m57.hermescontrol.data.model.BulkDeleteRequest
 import com.m57.hermescontrol.data.model.BulkDeleteResponse
+import com.m57.hermescontrol.data.model.CancelHermesUpdateRequest
+import com.m57.hermescontrol.data.model.CancelUpdateResponse
 import com.m57.hermescontrol.data.model.ChatImageUploadResponse
 import com.m57.hermescontrol.data.model.CheckpointsResponse
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
@@ -157,6 +159,7 @@ import com.m57.hermescontrol.data.model.ToolsetProviderSelectResponse
 import com.m57.hermescontrol.data.model.ToolsetToggleRequest
 import com.m57.hermescontrol.data.model.TtsSpeakRequest
 import com.m57.hermescontrol.data.model.TtsSpeakResponse
+import com.m57.hermescontrol.data.model.UpdateActiveWorkResponse
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.model.UpdateCronJobRequest
 import com.m57.hermescontrol.data.model.UpdateProfileDescriptionRequest
@@ -944,6 +947,14 @@ interface HermesApiService : KanbanApiService {
 
     @POST("api/hermes/update")
     suspend fun updateHermes(): Response<ActionResponse>
+
+    @GET("api/hermes/update/active-work")
+    suspend fun getUpdateActiveWork(): Response<UpdateActiveWorkResponse>
+
+    @POST("api/hermes/update/cancel")
+    suspend fun cancelHermesUpdate(
+        @Body body: CancelHermesUpdateRequest = CancelHermesUpdateRequest(),
+    ): Response<CancelUpdateResponse>
 
     // ── Admin: Hermes update receipt (issue #958) ──
     // Returns the durable record of the last `hermes update` run. 404 when no

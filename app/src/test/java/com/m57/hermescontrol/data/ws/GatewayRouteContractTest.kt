@@ -324,6 +324,8 @@ class GatewayRouteContractTest {
                     "canonical-only method; sent only when gateway.ready advertises resumed_handshake, with same-socket -32601 fallback",
                 "prompt.cancel|legacy" to "canonical-only method; the app never calls it",
                 "prompt.receipt|legacy" to "canonical-only method; the app never calls it",
+                "prompt.resume_queue|legacy" to
+                    "canonical-only method; resumeQueue returns unless sessionAuthority",
                 "session.account_usage|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
                 "session.export|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
                 "inbox.list|legacy" to "canonical-only method; a legacy gateway answers method-not-found",

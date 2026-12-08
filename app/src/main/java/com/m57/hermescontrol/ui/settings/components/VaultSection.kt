@@ -44,6 +44,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.model.VaultItem
 import com.m57.hermescontrol.data.model.VaultSource
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.ui.settings.vaultItemEditable
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -244,6 +245,8 @@ private fun VaultSourceRow(
 @Composable
 fun VaultItemsSection(
     items: List<VaultItem>,
+    updateSupported: Boolean = true,
+    onEdit: (VaultItem) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -263,6 +266,19 @@ fun VaultItemsSection(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
+            if (updateSupported) {
+                Text(
+                    text = stringResource(R.string.vault_items_edit_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.vault_edit_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             if (items.isEmpty()) {
                 Text(
@@ -278,7 +294,11 @@ fun VaultItemsSection(
                             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                         )
                     }
-                    VaultItemRow(item = item)
+                    VaultItemRow(
+                        item = item,
+                        editable = vaultItemEditable(item, updateSupported),
+                        onEdit = { onEdit(item) },
+                    )
                 }
             }
         }
@@ -286,7 +306,11 @@ fun VaultItemsSection(
 }
 
 @Composable
-private fun VaultItemRow(item: VaultItem) {
+private fun VaultItemRow(
+    item: VaultItem,
+    editable: Boolean,
+    onEdit: () -> Unit,
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -311,6 +335,14 @@ private fun VaultItemRow(item: VaultItem) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        if (editable) {
+            TextButton(
+                onClick = onEdit,
+                modifier = Modifier.testTag("vault_edit_${item.id}"),
+            ) {
+                Text(stringResource(R.string.vault_item_edit))
             }
         }
         Surface(

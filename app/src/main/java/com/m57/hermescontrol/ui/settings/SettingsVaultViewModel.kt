@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.model.VaultItem
 import com.m57.hermescontrol.data.model.VaultSource
+import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.VaultGateway
 import com.m57.hermescontrol.data.ws.VaultRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,11 +23,15 @@ data class SettingsVaultUiState(
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val notice: VaultNotice? = null,
     val unlockDialogSource: VaultSource? = null,
+    val editDraft: VaultEditDraft? = null,
+    /** False after this gateway answers that `vault.update` is unknown. Page load never probes it. */
+    val updateSupported: Boolean = true,
 )
 
 class SettingsVaultViewModel(
-    private val vaultRepo: VaultRepository = VaultRepository,
+    private val vaultRepo: VaultGateway = VaultRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsVaultUiState())
@@ -159,5 +166,96 @@ class SettingsVaultViewModel(
 
     fun clearToast() {
         _uiState.update { it.copy(toastMessage = null) }
+    }
+
+    fun clearNotice() {
+        _uiState.update { it.copy(notice = null) }
+    }
+
+    fun beginEdit(item: VaultItem) {
+        if (!vaultItemEditable(item, _uiState.value.updateSupported)) {
+            _uiState.update { it.copy(notice = VaultNotice.ReadOnly) }
+            return
+        }
+        _uiState.update { it.copy(editDraft = vaultEditDraft(item)) }
+    }
+
+    fun updateEditDraft(draft: VaultEditDraft) {
+        _uiState.update { it.copy(editDraft = draft.copy(error = null)) }
+    }
+
+    fun dismissEdit() {
+        if (_uiState.value.isActionInProgress) return
+        _uiState.update { it.copy(editDraft = null) }
+    }
+
+    fun saveEdit() {
+        val state = _uiState.value
+        val draft = state.editDraft ?: return
+        val item = state.items.firstOrNull { it.id == draft.itemId }
+        if (item == null || !vaultItemEditable(item, state.updateSupported)) {
+            _uiState.update {
+                it.copy(editDraft = draft.copy(error = VaultEditError.ReadOnly), notice = VaultNotice.ReadOnly)
+            }
+            return
+        }
+        when (val built = buildVaultUpdate(item, draft)) {
+            is VaultEditBuild.Invalid -> {
+                _uiState.update { it.copy(editDraft = draft.copy(error = built.error)) }
+            }
+
+            is VaultEditBuild.Ready -> {
+                if (built.params.label == null && built.params.origin == null && built.params.secret == null) {
+                    _uiState.update { it.copy(editDraft = null) }
+                    return
+                }
+                viewModelScope.launch(ioDispatcher) {
+                    _uiState.update { it.copy(isActionInProgress = true, editDraft = draft.copy(error = null)) }
+                    try {
+                        vaultRepo.updateItem(built.params)
+                        val items =
+                            try {
+                                vaultRepo.listItems()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
+                            }
+                        _uiState.update {
+                            it.copy(
+                                items = items ?: it.items,
+                                isActionInProgress = false,
+                                editDraft = null,
+                                notice = VaultNotice.Saved,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val unsupported =
+                            e is HermesWsClient.HermesRpcException && e.code == METHOD_NOT_FOUND
+                        _uiState.update {
+                            it.copy(
+                                isActionInProgress = false,
+                                updateSupported = if (unsupported) false else it.updateSupported,
+                                editDraft =
+                                    draft.copy(
+                                        error =
+                                            if (unsupported) {
+                                                VaultEditError.Unsupported
+                                            } else {
+                                                VaultEditError.Failed(scrubVaultSecrets(e.message, built.secrets))
+                                            },
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        const val METHOD_NOT_FOUND = -32601
     }
 }

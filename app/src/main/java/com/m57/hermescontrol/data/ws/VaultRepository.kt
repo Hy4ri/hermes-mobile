@@ -13,6 +13,8 @@ import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.VaultLockParams
 import com.m57.hermescontrol.data.ws.contract.VaultSourceSetParams
 import com.m57.hermescontrol.data.ws.contract.VaultUnlockParams
+import com.m57.hermescontrol.data.ws.contract.VaultUpdateParams
+import com.m57.hermescontrol.data.ws.contract.VaultUpdateResult
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -20,10 +22,32 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 
+/** Credential vault RPC surface. Tests supply a fake; production uses [VaultRepository]. */
+interface VaultGateway {
+    suspend fun getSources(): List<VaultSource>
+
+    suspend fun setSourceEnabled(
+        name: String,
+        enabled: Boolean,
+    ): Boolean
+
+    suspend fun unlockSource(
+        name: String,
+        password: String,
+    ): Boolean
+
+    suspend fun lockSource(name: String? = null): Boolean
+
+    suspend fun listItems(): List<VaultItem>
+
+    /** Edit one local item. [params] must already omit unchanged fields. Returns the item id. */
+    suspend fun updateItem(params: VaultUpdateParams): String
+}
+
 /**
  * Repository for Credential Vault RPC operations over WebSocket (issue #1090).
  */
-object VaultRepository {
+object VaultRepository : VaultGateway {
     private val json get() = OkHttpProvider.json
 
     @Suppress("UNCHECKED_CAST")
@@ -52,12 +76,12 @@ object VaultRepository {
             else -> JsonPrimitive(value.toString())
         }
 
-    suspend fun getSources(): List<VaultSource> {
+    override suspend fun getSources(): List<VaultSource> {
         val result = HermesWsClient.call(RpcMethods.VAULT_SOURCES, EmptyParams)
         return decode<VaultSourcesResponse>(result)?.sources ?: emptyList()
     }
 
-    suspend fun setSourceEnabled(
+    override suspend fun setSourceEnabled(
         name: String,
         enabled: Boolean,
     ): Boolean {
@@ -69,7 +93,7 @@ object VaultRepository {
         return decode<VaultSourceSetResponse>(result)?.enabled == enabled
     }
 
-    suspend fun unlockSource(
+    override suspend fun unlockSource(
         name: String,
         password: String,
     ): Boolean {
@@ -81,14 +105,20 @@ object VaultRepository {
         return decode<VaultUnlockResponse>(result)?.unlocked == true
     }
 
-    suspend fun lockSource(name: String? = null): Boolean {
+    override suspend fun lockSource(name: String?): Boolean {
         val params = VaultLockParams(name = name)
         val result = HermesWsClient.call(RpcMethods.VAULT_LOCK, params)
         return decode<VaultLockResponse>(result)?.locked == true
     }
 
-    suspend fun listItems(): List<VaultItem> {
+    override suspend fun listItems(): List<VaultItem> {
         val result = HermesWsClient.call(RpcMethods.VAULT_LIST, EmptyParams)
         return decode<VaultListResponse>(result)?.items ?: emptyList()
+    }
+
+    override suspend fun updateItem(params: VaultUpdateParams): String {
+        val result = HermesWsClient.call(RpcMethods.VAULT_UPDATE, params)
+        val id = decode<VaultUpdateResult>(result)?.id?.takeIf { it.isNotBlank() }
+        return id ?: throw HermesWsClient.HermesRpcException("Vault update returned no id")
     }
 }

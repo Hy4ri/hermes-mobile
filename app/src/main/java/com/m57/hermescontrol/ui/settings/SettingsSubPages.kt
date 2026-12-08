@@ -60,6 +60,7 @@ import com.m57.hermescontrol.ui.settings.components.ServerTrustSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 import com.m57.hermescontrol.ui.settings.components.TestConnectionButton
 import com.m57.hermescontrol.ui.settings.components.TestResultCard
+import com.m57.hermescontrol.ui.settings.components.VaultEditDialog
 import com.m57.hermescontrol.ui.settings.components.VaultItemsSection
 import com.m57.hermescontrol.ui.settings.components.VaultSourcesSection
 import com.m57.hermescontrol.ui.settings.components.VaultUnlockDialog
@@ -538,12 +539,24 @@ internal fun SettingsVaultPage(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val savedMessage = stringResource(R.string.vault_edit_saved)
+    val readOnlyMessage = stringResource(R.string.vault_edit_readonly)
 
     LaunchedEffect(state.toastMessage) {
         state.toastMessage?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.clearToast()
         }
+    }
+    LaunchedEffect(state.notice) {
+        val notice = state.notice ?: return@LaunchedEffect
+        val message =
+            when (notice) {
+                VaultNotice.Saved -> savedMessage
+                VaultNotice.ReadOnly -> readOnlyMessage
+            }
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearNotice()
     }
 
     HermesScaffold(
@@ -569,7 +582,21 @@ internal fun SettingsVaultPage(
                 onLockAllClick = { viewModel.lockSource(null) },
             )
 
-            VaultItemsSection(items = state.items)
+            VaultItemsSection(
+                items = state.items,
+                updateSupported = state.updateSupported,
+                onEdit = viewModel::beginEdit,
+            )
+        }
+
+        state.editDraft?.let { draft ->
+            VaultEditDialog(
+                draft = draft,
+                saving = state.isActionInProgress,
+                onDraftChange = viewModel::updateEditDraft,
+                onSave = viewModel::saveEdit,
+                onDismiss = viewModel::dismissEdit,
+            )
         }
 
         state.unlockDialogSource?.let { source ->

@@ -34,14 +34,10 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -73,13 +69,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.ExpressiveButton
+import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.LoadingState
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -191,7 +191,7 @@ internal fun PetGalleryContent(
         else -> {
             Column(modifier = Modifier.fillMaxSize()) {
                 if (state.isLoadingRemote) {
-                    LinearProgressIndicator(
+                    ExpressiveLinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth().height(2.dp),
                     )
                 }
@@ -250,12 +250,11 @@ internal fun PetGalleryContent(
                         trailingIcon =
                             if (state.searchQuery.isNotEmpty()) {
                                 {
-                                    IconButton(onClick = { onSearchChange("") }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Clear,
-                                            contentDescription = stringResource(R.string.pet_gallery_clear_search),
-                                        )
-                                    }
+                                    HermesIconButton(
+                                        imageVector = Icons.Filled.Clear,
+                                        label = stringResource(R.string.pet_gallery_clear_search),
+                                        onClick = { onSearchChange("") },
+                                    )
                                 }
                             } else {
                                 null
@@ -445,7 +444,7 @@ private fun PetGalleryCard(
                     }
 
                     if (isBusy) {
-                        CircularProgressIndicator(
+                        ExpressiveCircularProgressIndicator(
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(24.dp),
                         )
@@ -462,20 +461,16 @@ private fun PetGalleryCard(
                     }
 
                     if (entry.installed && !isBusy) {
-                        IconButton(
+                        HermesIconButton(
+                            imageVector = Icons.Filled.MoreVert,
+                            label = stringResource(R.string.pet_manage_more_actions),
                             onClick = { menuExpanded = true },
                             modifier =
                                 Modifier
                                     .align(Alignment.TopEnd)
                                     .size(28.dp)
                                     .testTag("pet_gallery_menu_${entry.slug}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = stringResource(R.string.pet_manage_more_actions),
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
+                        )
                     }
                 }
 

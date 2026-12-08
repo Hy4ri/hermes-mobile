@@ -22,7 +22,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,8 @@ import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockSettingsSection
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.notification.push.ConnectorPushManager
+import com.m57.hermescontrol.notification.push.ConnectorPushUiStatus
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockCard
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -48,6 +53,7 @@ import com.m57.hermescontrol.ui.settings.components.AppearanceSection
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
 import com.m57.hermescontrol.ui.settings.components.ConnectionSection
+import com.m57.hermescontrol.ui.settings.components.ConnectorPushSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.ServerTrustSection
@@ -57,6 +63,7 @@ import com.m57.hermescontrol.ui.settings.components.TestResultCard
 import com.m57.hermescontrol.ui.settings.components.VaultItemsSection
 import com.m57.hermescontrol.ui.settings.components.VaultSourcesSection
 import com.m57.hermescontrol.ui.settings.components.VaultUnlockDialog
+import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 
 @Composable
@@ -300,6 +307,34 @@ internal fun SettingsNotificationsPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val statusTick by ConnectorPushManager.statusChanges.collectAsStateWithLifecycle()
+    val dataScope = AuthManager.currentDataScope()
+    val profileName = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
+    var connectorStatus by remember { mutableStateOf(ConnectorPushUiStatus()) }
+    var relayUrlInput by remember { mutableStateOf("") }
+
+    fun refreshConnector() {
+        val currentOwner = AuthManager.currentDataScope() ?: return
+        scope.launch {
+            connectorStatus = connectorStatus.copy(isBusy = true, errorMessage = null)
+            val inspected = ConnectorPushManager.inspectStatus(context, currentOwner)
+            connectorStatus = inspected
+            if (relayUrlInput.isBlank() && !inspected.relayUrl.isNullOrBlank()) {
+                relayUrlInput = inspected.relayUrl
+            }
+        }
+    }
+
+    LaunchedEffect(dataScope, statusTick) {
+        val currentOwner = dataScope ?: return@LaunchedEffect
+        val inspected = ConnectorPushManager.inspectStatus(context, currentOwner)
+        connectorStatus = inspected
+        if (relayUrlInput.isBlank() && !inspected.relayUrl.isNullOrBlank()) {
+            relayUrlInput = inspected.relayUrl
+        }
+    }
 
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_notifications)) },
@@ -324,6 +359,46 @@ internal fun SettingsNotificationsPage(
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
                 keepConnectedInBackground = state.keepConnectedInBackground,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_push_connector))
+            ConnectorPushSection(
+                profileName = profileName,
+                status = connectorStatus,
+                relayUrlInput = relayUrlInput,
+                onRelayUrlInputChange = { relayUrlInput = it },
+                onPair = {
+                    val currentOwner = AuthManager.currentDataScope() ?: return@ConnectorPushSection
+                    scope.launch {
+                        connectorStatus = connectorStatus.copy(isBusy = true, errorMessage = null)
+                        val result = ConnectorPushManager.pair(context, currentOwner, relayUrlInput)
+                        val refreshed = ConnectorPushManager.inspectStatus(context, currentOwner)
+                        connectorStatus =
+                            result.fold(
+                                onSuccess = { refreshed },
+                                onFailure = { err ->
+                                    refreshed.copy(errorMessage = err.message ?: err.javaClass.simpleName)
+                                },
+                            )
+                    }
+                },
+                onUnpair = {
+                    val currentOwner = AuthManager.currentDataScope() ?: return@ConnectorPushSection
+                    scope.launch {
+                        connectorStatus = connectorStatus.copy(isBusy = true, errorMessage = null)
+                        val result = ConnectorPushManager.unpair(context, currentOwner)
+                        val refreshed = ConnectorPushManager.inspectStatus(context, currentOwner)
+                        connectorStatus =
+                            result.fold(
+                                onSuccess = { refreshed },
+                                onFailure = { err ->
+                                    refreshed.copy(errorMessage = err.message ?: err.javaClass.simpleName)
+                                },
+                            )
+                    }
+                },
+                onRefresh = ::refreshConnector,
             )
         }
     }

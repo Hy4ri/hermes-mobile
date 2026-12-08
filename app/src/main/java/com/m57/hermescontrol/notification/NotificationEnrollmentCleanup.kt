@@ -74,6 +74,8 @@ internal object NotificationEnrollmentCleanup {
                         NotificationDeliveryCoordinator.process.retireEnrollment(context, epoch) {
                             removeCards { _, _, cardEpoch -> cardEpoch == epoch }
                         }
+                        com.m57.hermescontrol.notification.push.ConnectorPushManager
+                            .retireEnrollment(context, epoch)
                         AuthManager.acknowledgeRetiredNotificationEnrollment(epoch)
                     } catch (e: CancellationException) {
                         throw e

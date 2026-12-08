@@ -1031,6 +1031,22 @@ interface HermesApiService : KanbanApiService {
         @Body body: Map<String, String> = emptyMap(),
     ): Response<ActionResponse>
 
+    // ── Official Hermes Mobile connector (push notifications) ─────────
+    @GET("api/plugins/hermes-mobile-app-connector/setup")
+    suspend fun getMobileConnectorSetup(): Response<com.m57.hermescontrol.notification.push.ConnectorSetupResponse>
+
+    @GET("api/plugins/hermes-mobile-app-connector/pair")
+    suspend fun getMobileConnectorPairStatus():
+        Response<com.m57.hermescontrol.notification.push.ConnectorPairStatusResponse>
+
+    @POST("api/plugins/hermes-mobile-app-connector/pair")
+    suspend fun pairMobileConnector(
+        @Body body: com.m57.hermescontrol.notification.push.ConnectorPairRequest,
+    ): Response<com.m57.hermescontrol.notification.push.ConnectorPairResponse>
+
+    @DELETE("api/plugins/hermes-mobile-app-connector/pair")
+    suspend fun unpairMobileConnector(): Response<com.m57.hermescontrol.notification.push.ConnectorPairStatusResponse>
+
     // ── Admin: Backup download ────────────────────────────────────────
     // @Streaming: backups are 300+ MB — Retrofit's default buffering of
     // ResponseBody OOMs the app (observed crash with a 327MB archive).

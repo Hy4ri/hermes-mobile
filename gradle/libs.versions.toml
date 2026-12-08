@@ -35,6 +35,7 @@ room = "3.0.3"
 sqlcipher = "4.21.0"
 datastore = "1.3.0"
 latex = "1.8.1"
+unifiedpush = "3.3.6"
 
 [libraries]
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidxExif" }
@@ -104,6 +105,9 @@ coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version
 media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "androidxMedia3" }
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "androidxMedia3" }
 media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp", version.ref = "androidxMedia3" }
+
+# Push notifications (F-Droid native, zero Google deps)
+unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

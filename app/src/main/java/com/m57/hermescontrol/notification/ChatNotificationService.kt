@@ -333,11 +333,31 @@ class ChatNotificationService : Service() {
                                                 if (!isCurrent()) return@launch
                                                 val destination = plan.sessionId
                                                 val enrollment = AuthManager.notificationEnrollment(eventOwner)
-                                                val eventKey =
-                                                    if (destination != null && !admissionId.isNullOrBlank()) {
-                                                        replyCompletionSourceKey(destination, admissionId)
+                                                val rowSourceKey =
+                                                    if (destination != null && rowId != null) {
+                                                        replyMessageRowSourceKey(destination, rowId)
                                                     } else {
                                                         null
+                                                    }
+                                                val eventKey =
+                                                    when {
+                                                        destination != null && !admissionId.isNullOrBlank() -> {
+                                                            replyCompletionSourceKey(destination, admissionId)
+                                                        }
+
+                                                        rowSourceKey != null -> {
+                                                            rowSourceKey
+                                                        }
+
+                                                        else -> {
+                                                            null
+                                                        }
+                                                    }
+                                                val aliasKeys =
+                                                    if (rowSourceKey != null && rowSourceKey != eventKey) {
+                                                        listOf(rowSourceKey)
+                                                    } else {
+                                                        emptyList()
                                                     }
                                                 val publish = {
                                                     showReplyNotification(
@@ -365,6 +385,7 @@ class ChatNotificationService : Service() {
                                                                     destination,
                                                                 ),
                                                                 isEligible = ::isCurrent,
+                                                                aliasKeys = aliasKeys,
                                                                 post = publish,
                                                             )
                                                         result == DeliveryResult.POSTED ||

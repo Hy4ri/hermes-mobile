@@ -111,6 +111,14 @@
             android:foregroundServiceType="remoteMessaging"
             android:exported="false" />
 
+        <service
+            android:name=".notification.push.HermesUnifiedPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <!-- Keeps the app responsive while the user completes sign-in in the system
              browser (RFC 8252 loopback callback); see data.remote.LoginKeepAliveService. -->
         <service

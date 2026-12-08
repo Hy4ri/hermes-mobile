@@ -4,6 +4,9 @@ import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,12 +26,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -74,6 +79,7 @@ fun ChatPetCompanion(
     visible: Boolean = true,
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
+    onScaleCommit: ((Float) -> Unit)? = null,
     reduceMotion: Boolean? = null,
     bubbleContent: (@Composable () -> Unit)? = null,
 ) {
@@ -108,8 +114,11 @@ fun ChatPetCompanion(
         val containerH = constraints.maxHeight.toFloat()
         if (containerW <= 0f || containerH <= 0f) return@BoxWithConstraints
 
-        val spriteWidthDp = PetSheetLayout.displayWidthDp(info.frameW, info.scale).dp
-        val spriteHeightDp = PetSheetLayout.displayHeightDp(info.frameW, info.frameH, info.scale).dp
+        var pinchScale by remember { mutableStateOf<Float?>(null) }
+        val effectiveScale = pinchScale ?: info.scale
+        val currentScaleState = rememberUpdatedState(effectiveScale)
+        val spriteWidthDp = PetSheetLayout.displayWidthDp(info.frameW, effectiveScale).dp
+        val spriteHeightDp = PetSheetLayout.displayHeightDp(info.frameW, info.frameH, effectiveScale).dp
         val touchWidthDp = spriteWidthDp.coerceAtLeast(MIN_TOUCH_TARGET_DP)
         val touchHeightDp = spriteHeightDp.coerceAtLeast(MIN_TOUCH_TARGET_DP)
 
@@ -233,13 +242,39 @@ fun ChatPetCompanion(
                                     dragY = next.y
                                 },
                             )
+                        }.pointerInput(onScaleCommit) {
+                            if (onScaleCommit == null) return@pointerInput
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                var pinching = false
+                                var activeScale = currentScaleState.value
+                                do {
+                                    val event = awaitPointerEvent()
+                                    if (event.changes.count { it.pressed } >= 2) {
+                                        val zoom = event.calculateZoom()
+                                        if (!pinching) {
+                                            pinching = true
+                                            activeScale = currentScaleState.value
+                                        }
+                                        if (zoom != 1f) {
+                                            activeScale = PetUiInfo.clampScale(activeScale * zoom)
+                                            pinchScale = activeScale
+                                        }
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
+                                    }
+                                } while (event.changes.any { it.pressed })
+                                if (pinching) {
+                                    pinchScale = null
+                                    onScaleCommit(activeScale)
+                                }
+                            }
                         }.combinedClickable(
                             onClick = onTap,
                             onLongClick = onLongPress,
                         ),
             ) {
                 PetSprite(
-                    info = info,
+                    info = if (pinchScale != null) info.copy(scale = effectiveScale) else info,
                     state = state,
                     mirrored = mirrored,
                     widthDp = spriteWidthDp,

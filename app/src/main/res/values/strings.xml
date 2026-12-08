@@ -2520,4 +2520,29 @@
         <item>hit a snag</item>
         <item>failed</item>
     </string-array>
+    <string name="settings_appearance_group_companion">Companion</string>
+    <string name="settings_item_pet">Pet</string>
+    <string name="settings_desc_pet">Petdex companion, size, and gallery</string>
+    <string name="pet_settings_title">Pet</string>
+    <string name="pet_settings_group_gateway">Gateway</string>
+    <string name="pet_settings_group_device">This device</string>
+    <string name="pet_settings_group_collection">Collection</string>
+    <string name="pet_settings_no_pet">No pet active</string>
+    <string name="pet_settings_enable_title">Enable pet</string>
+    <string name="pet_settings_enable_desc">Synced with desktop and TUI for this profile</string>
+    <string name="pet_settings_scale_title">Size</string>
+    <string name="pet_settings_scale_value">%1$.2f×</string>
+    <string name="pet_settings_scale_min">0.1×</string>
+    <string name="pet_settings_scale_max">3.0×</string>
+    <string name="pet_settings_show_device_title">Show on this device</string>
+    <string name="pet_settings_show_device_desc">Hide the companion on this phone without turning it off on desktop</string>
+    <string name="pet_settings_show_bubble_title">Show pet status bubble</string>
+    <string name="pet_settings_show_bubble_desc">Display short status lines while the agent works</string>
+    <string name="pet_settings_browse_title">Browse pets</string>
+    <string name="pet_settings_browse_desc">Search, adopt, and manage installed pets</string>
+    <string name="pet_settings_create_title">Create a pet</string>
+    <string name="pet_settings_create_desc">Generate a custom pet from a prompt or photo</string>
+    <string name="pet_settings_coming_soon">Coming soon</string>
+    <string name="pet_settings_offline_banner">Gateway offline. Showing cached pet; synced controls are unavailable until reconnected.</string>
+    <string name="pet_settings_dismiss">Dismiss</string>
 </resources>

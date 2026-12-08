@@ -7,10 +7,18 @@ import com.m57.hermescontrol.data.pet.PetRepository
 import com.m57.hermescontrol.data.pet.PetSheetCache
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
+import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoResult
+import com.m57.hermescontrol.data.ws.contract.PetOkResult
+import com.m57.hermescontrol.data.ws.contract.PetScaleParams
+import com.m57.hermescontrol.data.ws.contract.PetScaleResult
+import com.m57.hermescontrol.data.ws.contract.PetSlugParams
+import com.m57.hermescontrol.data.ws.contract.PetSlugResult
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import io.mockk.mockk
@@ -18,6 +26,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -354,5 +363,286 @@ class PetViewModelTest {
             runCurrent()
             assertEquals("fox", vm.petInfo.value.slug)
             assertEquals("Fox", vm.petInfo.value.displayName)
+        }
+
+    @Test
+    fun setPetEnabledFalseCallsDisableAndHidesImmediately() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bitmap = mockk<ImageBitmap>(relaxed = true)
+            val connStatus = MutableStateFlow(ConnectionStatus.CONNECTED)
+            val disableGate = CompletableDeferred<PetOkResult>()
+
+            val rpc =
+                RecordingRpcCaller { method, _ ->
+                    when (method) {
+                        WsMethods.PET_INFO_META -> {
+                            PetInfoMetaResult(
+                                enabled = true,
+                                slug = "boba",
+                                displayName = "Boba",
+                                scale = 0.5,
+                                spritesheetRevision = "1:1",
+                            )
+                        }
+
+                        WsMethods.PET_INFO -> {
+                            fullInfo(slug = "boba", displayName = "Boba", revision = "1:1", scale = 0.5)
+                        }
+
+                        WsMethods.PET_DISABLE -> {
+                            disableGate.await()
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+            val repo = PetRepository(rpc, PetSheetCache(tempFolder.root), dispatcher) { bitmap }
+            val vm =
+                PetViewModel(
+                    repository = repo,
+                    preferences = InMemoryPetPreferencesStore(),
+                    changeEvents = MutableSharedFlow(),
+                    changeEventsAvailable = MutableStateFlow(true),
+                    connectionStatus = connStatus,
+                    scopeProvider = { scopeA },
+                    coroutineScopeOverride = backgroundScope,
+                )
+            runCurrent()
+            assertTrue(vm.petInfo.value.enabled)
+
+            vm.setPetEnabled(false)
+            runCurrent()
+            // Hidden immediately before pet.disable completes.
+            assertFalse(vm.petInfo.value.enabled)
+            assertTrue(WsMethods.PET_DISABLE in rpc.calls)
+
+            disableGate.complete(PetOkResult(ok = true))
+            runCurrent()
+            assertFalse(vm.petInfo.value.enabled)
+            assertNull(vm.actionError.value)
+        }
+
+    @Test
+    fun setPetEnabledTrueSelectsLastActiveSlugOrOpensGallery() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bitmap = mockk<ImageBitmap>(relaxed = true)
+            val connStatus = MutableStateFlow(ConnectionStatus.CONNECTED)
+            var galleryActive = "boba"
+            var selectedSlug: String? = null
+            var petEnabled = false
+
+            val rpc =
+                RecordingRpcCaller { method, params ->
+                    when (method) {
+                        WsMethods.PET_INFO_META -> {
+                            PetInfoMetaResult(
+                                enabled = petEnabled,
+                                slug = if (petEnabled) "boba" else null,
+                                displayName = if (petEnabled) "Boba" else null,
+                                scale = 0.5,
+                                spritesheetRevision = if (petEnabled) "1:1" else null,
+                            )
+                        }
+
+                        WsMethods.PET_INFO -> {
+                            fullInfo(slug = "boba", displayName = "Boba", revision = "1:1", scale = 0.5)
+                        }
+
+                        WsMethods.PET_GALLERY -> {
+                            assertTrue((params as PetGalleryParams).localOnly)
+                            PetGalleryResult(enabled = false, active = galleryActive)
+                        }
+
+                        WsMethods.PET_SELECT -> {
+                            selectedSlug = (params as PetSlugParams).slug
+                            petEnabled = true
+                            PetSlugResult(ok = true, slug = selectedSlug!!, displayName = "Boba")
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+            val repo = PetRepository(rpc, PetSheetCache(tempFolder.root), dispatcher) { bitmap }
+            val vm =
+                PetViewModel(
+                    repository = repo,
+                    preferences = InMemoryPetPreferencesStore(),
+                    changeEvents = MutableSharedFlow(),
+                    changeEventsAvailable = MutableStateFlow(true),
+                    connectionStatus = connStatus,
+                    scopeProvider = { scopeA },
+                    coroutineScopeOverride = backgroundScope,
+                )
+            val openGalleryEvents = mutableListOf<Unit>()
+            val collector =
+                backgroundScope.launch {
+                    vm.openGalleryEvents.collect { openGalleryEvents += it }
+                }
+            runCurrent()
+            assertFalse(vm.petInfo.value.enabled)
+
+            // Last active slug exists -> calls pet.select("boba") and does not open gallery.
+            vm.setPetEnabled(true)
+            runCurrent()
+            assertEquals("boba", selectedSlug)
+            assertTrue(vm.petInfo.value.enabled)
+            assertEquals(0, openGalleryEvents.size)
+
+            // When no active slug exists in gallery -> emits openGalleryEvents instead of pet.select.
+            petEnabled = false
+            galleryActive = ""
+            selectedSlug = null
+            vm.setPetEnabled(true)
+            runCurrent()
+            assertNull(selectedSlug)
+            assertEquals(1, openGalleryEvents.size)
+            collector.cancel()
+        }
+
+    @Test
+    fun scaleSliderDebounces300MsAndRollsBackOnError() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bitmap = mockk<ImageBitmap>(relaxed = true)
+            val connStatus = MutableStateFlow(ConnectionStatus.CONNECTED)
+            val sentScales = mutableListOf<Double>()
+            var failScale = false
+
+            val rpc =
+                RecordingRpcCaller { method, params ->
+                    when (method) {
+                        WsMethods.PET_INFO_META -> {
+                            PetInfoMetaResult(
+                                enabled = true,
+                                slug = "boba",
+                                displayName = "Boba",
+                                scale = 0.5,
+                                spritesheetRevision = "1:1",
+                            )
+                        }
+
+                        WsMethods.PET_INFO -> {
+                            fullInfo(slug = "boba", displayName = "Boba", revision = "1:1", scale = 0.5)
+                        }
+
+                        WsMethods.PET_SCALE -> {
+                            val s = (params as PetScaleParams).scale!!
+                            sentScales += s
+                            if (failScale) {
+                                throw HermesWsClient.HermesRpcException("scale write failed")
+                            }
+                            PetScaleResult(ok = true, scale = s)
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+            val repo = PetRepository(rpc, PetSheetCache(tempFolder.root), dispatcher) { bitmap }
+            val vm =
+                PetViewModel(
+                    repository = repo,
+                    preferences = InMemoryPetPreferencesStore(),
+                    changeEvents = MutableSharedFlow(),
+                    changeEventsAvailable = MutableStateFlow(true),
+                    connectionStatus = connStatus,
+                    scopeProvider = { scopeA },
+                    coroutineScopeOverride = backgroundScope,
+                )
+            runCurrent()
+            assertEquals(0.5f, vm.petInfo.value.scale, 0.001f)
+
+            // Rapid slider drags within 300ms -> only one pet.scale sent after 300ms.
+            vm.onScalePreviewChanged(0.8f)
+            advanceTimeBy(100)
+            vm.onScalePreviewChanged(1.2f)
+            advanceTimeBy(150)
+            vm.onScalePreviewChanged(1.5f)
+            runCurrent()
+            assertEquals(1.5f, vm.pendingScale.value!!, 0.001f)
+            assertEquals(0, sentScales.size)
+
+            advanceTimeBy(299)
+            runCurrent()
+            assertEquals(0, sentScales.size)
+
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(1, sentScales.size)
+            assertEquals(1.5, sentScales.single(), 0.001)
+            assertEquals(1.5f, vm.petInfo.value.scale, 0.001f)
+            assertNull(vm.pendingScale.value)
+
+            // Failure rolls back to server value (1.5f) and surfaces error message.
+            failScale = true
+            vm.onScalePreviewChanged(2.4f)
+            runCurrent()
+            assertEquals(2.4f, vm.pendingScale.value!!, 0.001f)
+            advanceTimeBy(300)
+            runCurrent()
+            assertNull(vm.pendingScale.value)
+            assertEquals(1.5f, vm.petInfo.value.scale, 0.001f)
+            assertEquals("scale write failed", vm.actionError.value)
+        }
+
+    @Test
+    fun profileLockedConfigWriteSurfacesLockMessage() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bitmap = mockk<ImageBitmap>(relaxed = true)
+            val connStatus = MutableStateFlow(ConnectionStatus.CONNECTED)
+
+            val rpc =
+                RecordingRpcCaller { method, _ ->
+                    when (method) {
+                        WsMethods.PET_INFO_META -> {
+                            PetInfoMetaResult(
+                                enabled = true,
+                                slug = "boba",
+                                displayName = "Boba",
+                                scale = 0.5,
+                                spritesheetRevision = "1:1",
+                            )
+                        }
+
+                        WsMethods.PET_INFO -> {
+                            fullInfo(slug = "boba", displayName = "Boba", revision = "1:1", scale = 0.5)
+                        }
+
+                        WsMethods.PET_DISABLE -> {
+                            throw HermesWsClient.HermesRpcException(HermesWsClient.PROFILE_LOCKED_MESSAGE)
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+            val repo = PetRepository(rpc, PetSheetCache(tempFolder.root), dispatcher) { bitmap }
+            val vm =
+                PetViewModel(
+                    repository = repo,
+                    preferences = InMemoryPetPreferencesStore(),
+                    changeEvents = MutableSharedFlow(),
+                    changeEventsAvailable = MutableStateFlow(true),
+                    connectionStatus = connStatus,
+                    scopeProvider = { scopeA },
+                    coroutineScopeOverride = backgroundScope,
+                )
+            runCurrent()
+            assertTrue(vm.petInfo.value.enabled)
+
+            vm.setPetEnabled(false)
+            runCurrent()
+            // Rolled back to enabled and surfaced the ProfileLock message.
+            assertTrue(vm.petInfo.value.enabled)
+            assertEquals(HermesWsClient.PROFILE_LOCKED_MESSAGE, vm.actionError.value)
         }
 }

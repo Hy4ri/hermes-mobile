@@ -175,6 +175,11 @@ private fun appEntryProvider(
             viewModel = viewModel { SettingsViewModel() },
         )
     }
+    entry<PetScreen> {
+        com.m57.hermescontrol.ui.pet.PetSettingsScreen(
+            onBack = { NavigationController.goBack() },
+        )
+    }
     entry<SettingsLanguage> {
         SettingsLanguagePage(
             onBack = { NavigationController.goBack() },

@@ -84,6 +84,7 @@ import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.HistoryScreen
 import com.m57.hermescontrol.LogsScreen
 import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.applock.AlertDialog
@@ -306,6 +307,7 @@ fun ChatScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     val petViewModel: PetViewModel = viewModel(factory = remember(context) { PetViewModel.factory(context) })
     val petInfo by petViewModel.petInfo.collectAsStateWithLifecycle()
+    val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()
     val petShowOnDevice by petViewModel.showOnDevice.collectAsStateWithLifecycle()
     val petShowBubble by petViewModel.showBubble.collectAsStateWithLifecycle()
     val petState by viewModel.petState.collectAsStateWithLifecycle()
@@ -1081,7 +1083,7 @@ fun ChatScreen(
                         !state.showSessionPicker &&
                         !state.showModelPicker
                 ChatPetCompanion(
-                    info = petInfo,
+                    info = if (petPendingScale != null) petInfo.copy(scale = petPendingScale!!) else petInfo,
                     state = petState,
                     preferences = petViewModel.preferences,
                     unread = petUnread,
@@ -1094,7 +1096,8 @@ fun ChatScreen(
                             petViewModel.toggleBubble()
                         }
                     },
-                    onLongPress = { /* Task 7: opens PetSettingsScreen */ },
+                    onLongPress = { NavigationController.navigateTo(PetScreen) },
+                    onScaleCommit = petViewModel::onScalePreviewChanged,
                     bubbleContent =
                         if (petShowBubble) {
                             { PetBubble(state = petState) }

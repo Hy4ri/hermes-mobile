@@ -1,7 +1,53 @@
 package com.m57.hermescontrol.data.ws.contract
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonEncoder
+
+/**
+ * Preserves exact camelCase `@SerialName` keys for `pet.*` RPC payloads when the
+ * shared `OkHttpProvider.json` uses `JsonNamingStrategy.SnakeCase`.
+ */
+internal class PetWireSerializer<T>(
+    private val delegate: KSerializer<T>,
+) : KSerializer<T> {
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun serialize(
+        encoder: Encoder,
+        value: T,
+    ) {
+        val jsonEncoder = encoder as? JsonEncoder
+        if (jsonEncoder != null) {
+            jsonEncoder.encodeJsonElement(plainJson.encodeToJsonElement(delegate, value))
+        } else {
+            delegate.serialize(encoder, value)
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): T {
+        val jsonDecoder = decoder as? JsonDecoder
+        return if (jsonDecoder != null) {
+            plainJson.decodeFromJsonElement(delegate, jsonDecoder.decodeJsonElement())
+        } else {
+            delegate.deserialize(decoder)
+        }
+    }
+
+    private companion object {
+        val plainJson =
+            Json {
+                ignoreUnknownKeys = true
+                encodeDefaults = false
+            }
+    }
+}
 
 @Serializable
 data class PetInfoParams(

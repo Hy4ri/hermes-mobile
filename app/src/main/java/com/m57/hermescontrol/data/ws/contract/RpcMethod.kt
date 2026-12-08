@@ -707,99 +707,99 @@ object RpcMethods {
     val PET_INFO: RpcMethod<PetInfoParams, PetInfoResult> =
         RpcMethod(
             WsMethods.PET_INFO,
-            PetInfoParams.serializer(),
-            PetInfoResult.serializer(),
+            PetWireSerializer(PetInfoParams.serializer()),
+            PetWireSerializer(PetInfoResult.serializer()),
         )
 
     val PET_INFO_META: RpcMethod<EmptyParams, PetInfoMetaResult> =
         RpcMethod(
             WsMethods.PET_INFO_META,
             EmptyParams.serializer(),
-            PetInfoMetaResult.serializer(),
+            PetWireSerializer(PetInfoMetaResult.serializer()),
         )
 
     val PET_GALLERY: RpcMethod<PetGalleryParams, PetGalleryResult> =
         RpcMethod(
             WsMethods.PET_GALLERY,
-            PetGalleryParams.serializer(),
-            PetGalleryResult.serializer(),
+            PetWireSerializer(PetGalleryParams.serializer()),
+            PetWireSerializer(PetGalleryResult.serializer()),
         )
 
     val PET_SELECT: RpcMethod<PetSlugParams, PetSlugResult> =
         RpcMethod(
             WsMethods.PET_SELECT,
-            PetSlugParams.serializer(),
-            PetSlugResult.serializer(),
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
         )
 
     val PET_REMOVE: RpcMethod<PetSlugParams, PetSlugResult> =
         RpcMethod(
             WsMethods.PET_REMOVE,
-            PetSlugParams.serializer(),
-            PetSlugResult.serializer(),
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
         )
 
     val PET_RENAME: RpcMethod<PetRenameParams, PetSlugResult> =
         RpcMethod(
             WsMethods.PET_RENAME,
-            PetRenameParams.serializer(),
-            PetSlugResult.serializer(),
+            PetWireSerializer(PetRenameParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
         )
 
     val PET_EXPORT: RpcMethod<PetSlugParams, PetExportResult> =
         RpcMethod(
             WsMethods.PET_EXPORT,
-            PetSlugParams.serializer(),
-            PetExportResult.serializer(),
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetExportResult.serializer()),
         )
 
     val PET_THUMB: RpcMethod<PetThumbParams, PetThumbResult> =
         RpcMethod(
             WsMethods.PET_THUMB,
-            PetThumbParams.serializer(),
-            PetThumbResult.serializer(),
+            PetWireSerializer(PetThumbParams.serializer()),
+            PetWireSerializer(PetThumbResult.serializer()),
         )
 
     val PET_DISABLE: RpcMethod<EmptyParams, PetOkResult> =
         RpcMethod(
             WsMethods.PET_DISABLE,
             EmptyParams.serializer(),
-            PetOkResult.serializer(),
+            PetWireSerializer(PetOkResult.serializer()),
         )
 
     val PET_SCALE: RpcMethod<PetScaleParams, PetScaleResult> =
         RpcMethod(
             WsMethods.PET_SCALE,
-            PetScaleParams.serializer(),
-            PetScaleResult.serializer(),
+            PetWireSerializer(PetScaleParams.serializer()),
+            PetWireSerializer(PetScaleResult.serializer()),
         )
 
     val PET_CANCEL: RpcMethod<PetCancelParams, PetOkResult> =
         RpcMethod(
             WsMethods.PET_CANCEL,
-            PetCancelParams.serializer(),
-            PetOkResult.serializer(),
+            PetWireSerializer(PetCancelParams.serializer()),
+            PetWireSerializer(PetOkResult.serializer()),
         )
 
     val PET_GENERATE_STATUS: RpcMethod<EmptyParams, PetGenerateStatusResult> =
         RpcMethod(
             WsMethods.PET_GENERATE_STATUS,
             EmptyParams.serializer(),
-            PetGenerateStatusResult.serializer(),
+            PetWireSerializer(PetGenerateStatusResult.serializer()),
         )
 
     val PET_GENERATE: RpcMethod<PetGenerateParams, PetGenerateResult> =
         RpcMethod(
             WsMethods.PET_GENERATE,
-            PetGenerateParams.serializer(),
-            PetGenerateResult.serializer(),
+            PetWireSerializer(PetGenerateParams.serializer()),
+            PetWireSerializer(PetGenerateResult.serializer()),
         )
 
     val PET_HATCH: RpcMethod<PetHatchParams, PetHatchResult> =
         RpcMethod(
             WsMethods.PET_HATCH,
-            PetHatchParams.serializer(),
-            PetHatchResult.serializer(),
+            PetWireSerializer(PetHatchParams.serializer()),
+            PetWireSerializer(PetHatchResult.serializer()),
         )
 
     // Passthrough JsonElement results: callers keep their existing legacy decoders.

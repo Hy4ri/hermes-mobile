@@ -2,16 +2,23 @@ package com.m57.hermescontrol.data.pet
 
 import androidx.compose.ui.graphics.ImageBitmap
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsMethods
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoParams
 import com.m57.hermescontrol.data.ws.contract.PetInfoResult
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import io.mockk.mockk
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -369,4 +376,58 @@ class PetRepositoryTest {
             // Still only 1 pet.info call total.
             assertEquals(1, rpc.calls.count { it.first == WsMethods.PET_INFO })
         }
+
+    @Test
+    fun petRpcSerializersPreserveCamelCaseKeysUnderSnakeCaseJson() {
+        val encodedParams =
+            OkHttpProvider.json.encodeToJsonElement(
+                RpcMethods.PET_INFO.params,
+                PetInfoParams(knownRevision = "rev-42"),
+            ) as JsonObject
+        assertEquals(JsonPrimitive("rev-42"), encodedParams["knownRevision"])
+        assertNull(encodedParams["known_revision"])
+
+        val wireInfo =
+            buildJsonObject {
+                put("enabled", true)
+                put("slug", "boba")
+                put("displayName", "Boba")
+                put("mime", "image/png")
+                put("spritesheetBase64", "AAAA")
+                put("spritesheetRevision", "rev-42")
+                put("spritesheetUnchanged", false)
+                put("frameW", 32)
+                put("frameH", 32)
+                put("framesPerState", 4)
+                put("loopMs", 650)
+                put("scale", 0.45)
+                put(
+                    "stateRows",
+                    buildJsonArray {
+                        add(JsonPrimitive("idle"))
+                        add(JsonPrimitive("run"))
+                    },
+                )
+            }
+        val decodedInfo = OkHttpProvider.json.decodeFromJsonElement(RpcMethods.PET_INFO.result, wireInfo)
+        assertTrue(decodedInfo.enabled)
+        assertEquals("Boba", decodedInfo.displayName)
+        assertEquals("AAAA", decodedInfo.spritesheetBase64)
+        assertEquals("rev-42", decodedInfo.spritesheetRevision)
+        assertEquals(32, decodedInfo.frameW)
+        assertEquals(4, decodedInfo.framesPerState)
+        assertEquals(listOf("idle", "run"), decodedInfo.stateRows)
+
+        val wireMeta =
+            buildJsonObject {
+                put("enabled", true)
+                put("slug", "boba")
+                put("displayName", "Boba")
+                put("scale", 0.45)
+                put("spritesheetRevision", "rev-42")
+            }
+        val decodedMeta = OkHttpProvider.json.decodeFromJsonElement(RpcMethods.PET_INFO_META.result, wireMeta)
+        assertEquals("Boba", decodedMeta.displayName)
+        assertEquals("rev-42", decodedMeta.spritesheetRevision)
+    }
 }

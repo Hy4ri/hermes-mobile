@@ -310,6 +310,7 @@ fun ChatScreen(
     val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()
     val petShowOnDevice by petViewModel.showOnDevice.collectAsStateWithLifecycle()
     val petShowBubble by petViewModel.showBubble.collectAsStateWithLifecycle()
+    val petRoamEnabled by petViewModel.roamEnabled.collectAsStateWithLifecycle()
     val petState by viewModel.petState.collectAsStateWithLifecycle()
     val petUnread by viewModel.petUnread.collectAsStateWithLifecycle()
 
@@ -1088,6 +1089,7 @@ fun ChatScreen(
                     preferences = petViewModel.preferences,
                     unread = petUnread,
                     visible = petOverlayVisible,
+                    roamEnabled = petRoamEnabled,
                     onTap = {
                         if (petUnread) {
                             viewModel.clearPetUnread()

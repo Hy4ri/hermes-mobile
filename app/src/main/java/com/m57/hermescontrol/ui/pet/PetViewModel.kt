@@ -78,6 +78,9 @@ class PetViewModel(
     private val _openGalleryEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val openGalleryEvents: SharedFlow<Unit> = _openGalleryEvents.asSharedFlow()
 
+    private val _roamEnabled = MutableStateFlow(preferences.isRoamEnabled())
+    val roamEnabled: StateFlow<Boolean> = _roamEnabled.asStateFlow()
+
     private val isChatVisibleFlow = MutableStateFlow(false)
 
     private var activeScope: DataScope? = scopeProvider()
@@ -252,6 +255,11 @@ class PetViewModel(
                     }
                 }
             }
+    }
+
+    fun setRoamEnabled(enabled: Boolean) {
+        _roamEnabled.value = enabled
+        preferences.setRoamEnabled(enabled)
     }
 
     /**

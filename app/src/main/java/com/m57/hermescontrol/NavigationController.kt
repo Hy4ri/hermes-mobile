@@ -57,6 +57,8 @@ object NavigationController {
         private set
     internal var pendingPetCreateNotification: Boolean by mutableStateOf(false)
         private set
+    internal var pendingPetCreatePrompt: String? by mutableStateOf(null)
+        private set
     internal var pendingDetachedReply: DetachedReplyTarget? by mutableStateOf(null)
         private set
 
@@ -162,6 +164,17 @@ object NavigationController {
 
     fun consumePetCreateNotification() {
         pendingPetCreateNotification = false
+    }
+
+    fun navigateToPetCreate(initialPrompt: String = "") {
+        pendingPetCreatePrompt = initialPrompt.trim().takeIf { it.isNotEmpty() }
+        navigateTo(PetCreateScreen)
+    }
+
+    fun consumePetCreatePrompt(): String? {
+        val prompt = pendingPetCreatePrompt
+        pendingPetCreatePrompt = null
+        return prompt
     }
 
     internal fun queueDetachedReplyNotification(target: DetachedReplyTarget) {

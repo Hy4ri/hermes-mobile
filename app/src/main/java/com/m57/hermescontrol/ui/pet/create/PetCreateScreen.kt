@@ -84,6 +84,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
+import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.PrivateExposedDropdownMenu
 import com.m57.hermescontrol.data.ws.contract.PetDraft
@@ -117,6 +118,16 @@ fun PetCreateScreen(
     val state by resolvedViewModel.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(resolvedViewModel) {
+        NavigationController.consumePetCreatePrompt()?.let { prefilled ->
+            if (resolvedViewModel.uiState.value.prompt
+                    .isBlank()
+            ) {
+                resolvedViewModel.updatePrompt(prefilled)
+            }
+        }
+    }
 
     ChatKeepScreenAwakeEffect(enabled = state.isKeepScreenAwakeActive)
 

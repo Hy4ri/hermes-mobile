@@ -414,20 +414,14 @@ fun ChatScreen(
         }
     }
 
-    // /hatch [prompt] (issue #2005): open Pet creation screen with prefilled prompt (wired by PR C).
+    // /hatch [prompt] (issue #2005): open Pet creation screen with prefilled prompt.
     LaunchedEffect(state.openPetCreatePrompt) {
         val prompt = state.openPetCreatePrompt
         if (prompt != null) {
             if (onOpenPetCreate != null) {
                 onOpenPetCreate(prompt)
             } else {
-                viewModel.postLocalNotice(
-                    if (prompt.isBlank()) {
-                        "Pet hatch screen is not available in this build yet"
-                    } else {
-                        "Pet hatch screen is not available in this build yet (prompt: $prompt)"
-                    },
-                )
+                NavigationController.navigateToPetCreate(prompt)
             }
             viewModel.consumeOpenPetCreateRequest()
         }

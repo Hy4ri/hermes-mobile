@@ -108,6 +108,50 @@ class ApprovalActionHandlerTest {
     }
 
     @Test
+    fun canonicalApprovalSettledClosesLegacyRequestIdNoticeAndResultStatusParses() {
+        val notices = PendingRequestNotices()
+        val canonical =
+            requestNoticeFor(
+                WsEvent.ApprovalRequest(
+                    command = "rm -rf /tmp/test",
+                    description = "delete in root path",
+                    patternKeys = null,
+                    sessionId = "local-1",
+                    requestId = "prompt-123",
+                    choices = listOf("once", "deny"),
+                ),
+                "default",
+            )!!
+        assertTrue(notices.register(canonical, 1))
+        assertEquals(canonical, notices.closeServerRequest("prompt-123", "default"))
+        assertNull(notices.find(canonical.key))
+        assertFalse(notices.register(canonical, 2))
+
+        assertEquals(
+            1,
+            parseApprovalRespondResolvedCount(
+                JsonObject(
+                    mapOf(
+                        "status" to JsonPrimitive("resolved"),
+                        "prompt_id" to JsonPrimitive("prompt-123"),
+                    ),
+                ),
+            ),
+        )
+        assertEquals(
+            0,
+            parseApprovalRespondResolvedCount(
+                JsonObject(
+                    mapOf(
+                        "status" to JsonPrimitive("already_resolved"),
+                        "prompt_id" to JsonPrimitive("prompt-123"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun cancelBeforeAlertSuppressesIt() {
         val notices = PendingRequestNotices()
         assertNull(notices.closeServerRequest("a"))

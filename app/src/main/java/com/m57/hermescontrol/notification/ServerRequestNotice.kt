@@ -170,10 +170,11 @@ internal class PendingRequestNotices(
             existing.generation = connectionGeneration
             return false
         }
-        if (key in closed || notice.serverRequestId?.let { id ->
+        val closedById =
+            listOfNotNull(notice.serverRequestId, notice.legacyRequestId).any { id ->
                 (notice.scopeId to id) in closedServerIds || (null to id) in closedServerIds
-            } == true
-        ) {
+            }
+        if (key in closed || closedById) {
             return false
         }
         open[key] = Entry(notice, connectionGeneration)
@@ -214,7 +215,8 @@ internal class PendingRequestNotices(
             open.entries
                 .firstOrNull {
                     val notice = it.value.notice
-                    notice.serverRequestId == serverRequestId && (scopeId == null || scopeId == notice.scopeId)
+                    (notice.serverRequestId == serverRequestId || notice.legacyRequestId == serverRequestId) &&
+                        (scopeId == null || scopeId == notice.scopeId)
                 }?.key
         return key?.let { close(it) }
     }

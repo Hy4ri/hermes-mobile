@@ -2442,4 +2442,28 @@
     <string name="pet_state_wave">تم</string>
     <string name="pet_state_jump">يحتفل</string>
     <string name="pet_state_failed">حدث خطأ</string>
+    <string-array name="pet_bubble_run">
+        <item>جارٍ العمل…</item>
+        <item>أعمل عليها…</item>
+    </string-array>
+    <string-array name="pet_bubble_review">
+        <item>أفكر…</item>
+        <item>أراجع…</item>
+    </string-array>
+    <string-array name="pet_bubble_waiting">
+        <item>دورك</item>
+        <item>بانتظارك…</item>
+    </string-array>
+    <string-array name="pet_bubble_wave">
+        <item>تم!</item>
+        <item>جاهز!</item>
+    </string-array>
+    <string-array name="pet_bubble_jump">
+        <item>أحسنت!</item>
+        <item>تم الكل!</item>
+    </string-array>
+    <string-array name="pet_bubble_failed">
+        <item>حدث خطأ</item>
+        <item>تعثر الأمر</item>
+    </string-array>
 </resources>

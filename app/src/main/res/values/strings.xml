@@ -2490,4 +2490,34 @@
     <string name="pet_state_wave">done</string>
     <string name="pet_state_jump">celebrating</string>
     <string name="pet_state_failed">hit an error</string>
+    <string-array name="pet_bubble_run">
+        <item>working…</item>
+        <item>on it…</item>
+        <item>crunching…</item>
+    </string-array>
+    <string-array name="pet_bubble_review">
+        <item>thinking…</item>
+        <item>mulling…</item>
+        <item>reading…</item>
+    </string-array>
+    <string-array name="pet_bubble_waiting">
+        <item>your turn</item>
+        <item>need you</item>
+        <item>waiting…</item>
+    </string-array>
+    <string-array name="pet_bubble_wave">
+        <item>done!</item>
+        <item>all set!</item>
+        <item>finished!</item>
+    </string-array>
+    <string-array name="pet_bubble_jump">
+        <item>nailed it!</item>
+        <item>yay!</item>
+        <item>all done!</item>
+    </string-array>
+    <string-array name="pet_bubble_failed">
+        <item>uh oh</item>
+        <item>hit a snag</item>
+        <item>failed</item>
+    </string-array>
 </resources>

@@ -48,6 +48,7 @@ private fun ChatPetCompanionPreviewHarness(
                         preferences = prefs,
                         unread = unread,
                         reduceMotion = true,
+                        bubbleContent = { PetBubble(state = state) },
                     )
                 }
                 Box(
@@ -84,4 +85,23 @@ private fun ChatPetCompanionPreviewHarness(
 @Composable
 private fun ChatPetCompanionPreview() {
     ChatPetCompanionPreviewHarness()
+}
+
+@Preview(name = "PetBubble States Light", showBackground = true)
+@Preview(name = "PetBubble States Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "PetBubble States Large Font", showBackground = true, fontScale = 1.5f)
+@Preview(name = "PetBubble States Arabic", showBackground = true, locale = "ar")
+@Composable
+private fun PetBubblePreview() {
+    HermesControlTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                listOf(PetState.RUN, PetState.REVIEW, PetState.WAITING, PetState.WAVE, PetState.FAILED).forEach { st ->
+                    Box(modifier = Modifier.padding(vertical = 4.dp)) {
+                        PetBubble(state = st)
+                    }
+                }
+            }
+        }
+    }
 }

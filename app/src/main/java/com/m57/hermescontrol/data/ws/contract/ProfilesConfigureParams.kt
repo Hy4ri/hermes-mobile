@@ -14,3 +14,15 @@ data class ProfilesConfigureParams(
     @SerialName("ui_meta") val uiMeta: JsonObject? = null,
     @SerialName("soul") val soul: String? = null,
 )
+
+/**
+ * `profiles.set_asset` params for storing or clearing a profile avatar image.
+ * Matches desktop `apps/desktop/src/plugins/hermes-bots/profile-ops.ts`.
+ */
+@Serializable
+data class ProfilesSetAssetParams(
+    @SerialName("name") val name: String,
+    @SerialName("asset") val asset: String = "avatar",
+    @SerialName("data") val data: String? = null,
+    @SerialName("clear") val clear: Boolean? = null,
+)

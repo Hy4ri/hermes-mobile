@@ -2537,6 +2537,14 @@
     <string name="pet_hatch_notif_complete_body">Tap to meet and adopt your new pet.</string>
     <string name="pet_hatch_notif_failed_title">Could not finish hatching %1$s</string>
     <string name="pet_hatch_notif_failed_body">Tap to retry.</string>
+    <string name="pet_roam_toggle_title">Let pet wander</string>
+    <string name="pet_roam_toggle_subtitle">Walk along the bottom edge of chat while idle</string>
+    <string name="bots_avatar_pick_pet">Pick a pet</string>
+    <string name="bots_avatar_back_to_shape">Back to shape</string>
+    <string name="bots_avatar_pet_picker_title">Pick a pet avatar</string>
+    <string name="bots_avatar_pet_search_placeholder">Search pets…</string>
+    <string name="bots_avatar_pet_load_failed">Could not load pet</string>
+    <string name="bots_avatar_pet_empty">No pets match</string>
     <string-array name="pet_bubble_run">
         <item>working…</item>
         <item>on it…</item>

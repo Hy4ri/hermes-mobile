@@ -1,5 +1,8 @@
 package com.m57.hermescontrol.ui.common
 
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -27,9 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -89,7 +95,23 @@ fun BotAvatar(
                     .background(bgColor),
             contentAlignment = Alignment.Center,
         ) {
-            if (imageUrl != null) {
+            val inlineBitmap =
+                remember(imageUrl) {
+                    if (imageUrl != null && imageUrl.startsWith("data:")) {
+                        decodeDataUriBitmap(imageUrl)
+                    } else {
+                        null
+                    }
+                }
+            if (inlineBitmap != null) {
+                Image(
+                    bitmap = inlineBitmap,
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    filterQuality = FilterQuality.None,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (imageUrl != null) {
                 AsyncImage(
                     model =
                         ImageRequest
@@ -140,6 +162,18 @@ fun BotAvatar(
 /**
  * Regular pointy-top hexagon inscribed in the largest centered circle of the bounds.
  */
+internal fun decodeDataUriBitmap(dataUri: String): ImageBitmap? {
+    val comma = dataUri.indexOf(',')
+    if (comma <= 0 || comma >= dataUri.lastIndex) return null
+    val header = dataUri.substring(0, comma)
+    if (!header.contains(";base64", ignoreCase = true)) return null
+    val encoded = dataUri.substring(comma + 1)
+    return runCatching {
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+}
+
 object HexagonShape : Shape {
     override fun createOutline(
         size: Size,

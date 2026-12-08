@@ -47,6 +47,7 @@ object WsMethods {
     const val SESSION_ARCHIVE = "session.archive"
     const val PROFILES_CONFIGURE = "profiles.configure"
     const val PROFILES_LIST = "profiles.list"
+    const val PROFILES_SET_ASSET = "profiles.set_asset"
     const val MODEL_OPTIONS = "model.options"
 
     // ── Projects ──────────────────────────────────────────────────────────

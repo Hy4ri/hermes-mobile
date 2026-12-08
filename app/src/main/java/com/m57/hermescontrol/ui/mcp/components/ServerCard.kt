@@ -136,7 +136,6 @@ fun ServerCard(
         toggle =
             ManageableToggle(
                 checked = server.enabled,
-                enabled = !server.isPluginOwned,
                 onCheckedChange = { viewModel.toggleServer(server) },
             ),
         onClick = onClick,

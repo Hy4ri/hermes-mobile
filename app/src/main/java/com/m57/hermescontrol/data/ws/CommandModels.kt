@@ -76,13 +76,52 @@ object CommandBlocklist {
             "/mouse",
         )
 
+    private val SUPPORTED_RELOAD_SUBCOMMANDS: Set<String> = setOf("mcp", "skills")
+
     /**
      * True if [command] (e.g. "/clear" or "/CLEAR arg") is blocked on mobile.
-     * Matches on the exact command name (the token before the first space),
-     * so "/reload" is blocked while "/reload-mcp" (a supported command) is not.
+     * Bare "/reload" (CLI-only .env reload) and unknown "/reload <other>" subcommands
+     * stay blocked, while "/reload mcp [now|always]", "/reload skills", and legacy
+     * "/reload-mcp" / "/reload-skills" pass through.
      */
     fun contains(command: String): Boolean {
-        val name = command.split(" ", limit = 2)[0].lowercase()
+        val tokens = command.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val name = tokens.firstOrNull()?.lowercase() ?: return false
+        if (name == "/reload") {
+            val sub = tokens.getOrNull(1)?.lowercase()
+            return sub !in SUPPORTED_RELOAD_SUBCOMMANDS
+        }
         return name in UNSUPPORTED
     }
+
+    /** Human-readable command label for blocklist refusal messages. */
+    fun blockedLabel(command: String): String {
+        val tokens = command.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val name = tokens.firstOrNull() ?: return command
+        val sub = tokens.getOrNull(1)
+        return if (name.equals("/reload", ignoreCase = true) && sub != null) "$name $sub" else name
+    }
+
+    /**
+     * Expands supported subcommands for partially-supported commands (such as "/reload mcp"
+     * and "/reload skills") and filters out unsupported entries from [catalog].
+     */
+    fun visibleCatalogCommands(catalog: CommandCatalog): List<String> =
+        catalog.pairs
+            .flatMap { pair ->
+                val cmd = pair.firstOrNull() ?: return@flatMap emptyList()
+                if (cmd.equals("/reload", ignoreCase = true)) {
+                    val subs =
+                        catalog.sub[cmd]
+                            ?: catalog.sub["/reload"]
+                            ?: SUPPORTED_RELOAD_SUBCOMMANDS.toList()
+                    subs
+                        .map { "$cmd $it" }
+                        .filterNot(::contains)
+                } else if (contains(cmd)) {
+                    emptyList()
+                } else {
+                    listOf(cmd)
+                }
+            }
 }

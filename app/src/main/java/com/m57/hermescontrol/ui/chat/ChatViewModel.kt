@@ -5038,7 +5038,7 @@ class ChatViewModel(
 
         if (CommandBlocklist.contains(command)) {
             addAssistantMessage(
-                "${command.split(" ", limit = 2)[0]} is not supported on mobile",
+                "${CommandBlocklist.blockedLabel(command)} is not supported on mobile",
             )
             return
         }

@@ -4,10 +4,14 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.McpServer
 import com.m57.hermescontrol.data.model.McpServerTestResponse
+import com.m57.hermescontrol.data.model.McpServerToggleRequest
 import com.m57.hermescontrol.data.model.McpServersResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.remote.OkHttpProvider
+import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.contract.McpServersStatusParams
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -79,10 +83,9 @@ class McpOwnershipTest {
     }
 
     @Test
-    fun `plugin mutations are blocked even for stale callbacks but testing remains available`() {
+    fun `plugin edit and delete mutations stay blocked while toggle and testing remain available`() {
         val vm = loaded(owned)
         val stale = owned.copy(source = "config", plugin = null)
-        vm.toggleServer(stale)
         vm.deleteServer(owned.name)
         vm.startEditingEnv(stale)
         vm.updateEnvKey("KEY")
@@ -97,10 +100,10 @@ class McpOwnershipTest {
                 .enabled,
         )
         assertNull(vm.uiState.value.editingEnvFor)
-        coVerify(exactly = 0) { api.toggleMcpServer(any(), any()) }
         coVerify(exactly = 0) { api.deleteMcpServer(any()) }
         coVerify(exactly = 0) { api.replaceMcpServers(any()) }
         coVerify(exactly = 0) { api.authMcpServer(any()) }
+
         coEvery { api.testMcpServer(owned.name) } returns Response.success(McpServerTestResponse(ok = true))
         vm.testServer(owned.name)
         dispatcher.scheduler.advanceUntilIdle()
@@ -109,6 +112,49 @@ class McpOwnershipTest {
                 .getValue(owned.name)
                 .ok,
         )
+
+        mockkObject(HermesWsClient)
+        coEvery {
+            HermesWsClient.call(RpcMethods.MCP_SERVERS_STATUS, McpServersStatusParams, suppressErrorEvent = true)
+        } returns
+            OkHttpProvider.json.parseToJsonElement(
+                """{"servers":[{"name":"scanner","status":"disconnected","connected":false,"disabled":true,"tools":0}]}""",
+            )
+        coEvery { api.toggleMcpServer(owned.name, McpServerToggleRequest(false)) } returns Response.success(Unit)
+        vm.toggleServer(owned)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertFalse(
+            vm.uiState.value.servers
+                .single()
+                .enabled,
+        )
+        assertNull(vm.uiState.value.serverTestResults[owned.name])
+        assertEquals(
+            0,
+            vm.uiState.value.runtimeStatus
+                ?.get(owned.name)
+                ?.tools,
+        )
+        assertTrue(
+            vm.uiState.value.runtimeStatus
+                ?.get(owned.name)
+                ?.disabled == true,
+        )
+        coVerify(exactly = 1) { api.toggleMcpServer(owned.name, McpServerToggleRequest(false)) }
+    }
+
+    @Test
+    fun `plugin toggle handles older backend 409 conflict honestly and reverts state`() {
+        val vm = loaded(owned)
+        coEvery { api.toggleMcpServer(owned.name, McpServerToggleRequest(false)) } returns conflictResponse()
+        vm.toggleServer(owned)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertTrue(
+            vm.uiState.value.servers
+                .single()
+                .enabled,
+        )
+        assertEquals(conflict, vm.uiState.value.toastMessage)
     }
 
     @Test

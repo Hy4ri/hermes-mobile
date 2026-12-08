@@ -113,6 +113,71 @@ class SlashCommandDispatcherTest {
     }
 
     @Test
+    fun `reload mcp and skills pass through while unsupported reload actions stay blocked`() {
+        val allowed =
+            listOf(
+                "/reload mcp",
+                "/reload mcp now",
+                "/reload mcp always",
+                "/RELOAD   MCP  NOW",
+                "/reload skills",
+                "/RELOAD SKILLS",
+                "/reload-mcp",
+                "/reload_mcp",
+                "/reload-skills",
+                "/reload_skills",
+            )
+        for (input in allowed) {
+            org.junit.Assert.assertFalse(
+                "Expected allowed: $input",
+                com.m57.hermescontrol.data.ws.CommandBlocklist
+                    .contains(input),
+            )
+            assertRoute(input, SlashResult.RpcDispatch)
+        }
+
+        val blocked = listOf("/reload", "/RELOAD", "/reload   ", "/reload env", "/reload config")
+        for (input in blocked) {
+            org.junit.Assert.assertTrue(
+                "Expected blocked: $input",
+                com.m57.hermescontrol.data.ws.CommandBlocklist
+                    .contains(input),
+            )
+        }
+        assertEquals(
+            "/reload",
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .blockedLabel("/reload"),
+        )
+        assertEquals(
+            "/reload env",
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .blockedLabel("/reload env"),
+        )
+
+        val v1Catalog =
+            com.m57.hermescontrol.data.ws.CommandCatalog(
+                pairs = listOf(listOf("/reload", "Reload"), listOf("/clear", "Clear"), listOf("/status", "Status")),
+                sub = mapOf("/reload" to listOf("mcp", "skills", "env")),
+            )
+        assertEquals(
+            listOf("/reload mcp", "/reload skills", "/status"),
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .visibleCatalogCommands(v1Catalog),
+        )
+
+        val legacyCatalog =
+            com.m57.hermescontrol.data.ws.CommandCatalog(
+                pairs = listOf(listOf("/reload-mcp", "Reload MCP"), listOf("/reload-skills", "Reload skills")),
+            )
+        assertEquals(
+            listOf("/reload-mcp", "/reload-skills"),
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .visibleCatalogCommands(legacyCatalog),
+        )
+    }
+
+    @Test
     fun `unhandled commands fall through to the gateway`() {
         for (input in listOf("/foo bar", "/help", "/status", "/", "", "/definitely-not-real")) {
             assertRoute(input, SlashResult.RpcDispatch)

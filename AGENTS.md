@@ -357,8 +357,9 @@ of the `ktlint` job.
 com.m57.hermescontrol/
 ├── data/
 │   ├── config/     ServerStore, ConnectionProfile, migrations
-│   ├── local/      AuthManager, Room (ChatMessageEntity/Dao, HermesDatabase), AnalyticsCacheStore
+│   ├── local/      AuthManager, Room (ChatMessageEntity/Dao, HermesDatabase), AnalyticsCacheStore, PetPreferencesStore
 │   ├── model/      40+ data classes for API responses + requests
+│   ├── pet/        PetRepository, PetSheetCache (revision-cached spritesheets)
 │   ├── remote/     ApiClient, Retrofit service, OkHttp provider, cookie management
 │   ├── repository/ KanbanRepository, KanbanSyncCoordinator, VoiceNoteRepository
 │   ├── session/    ActiveSessionHolder
@@ -369,9 +370,9 @@ com.m57.hermescontrol/
 │   └── presets/    Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet
 ├── ui/
 │   ├── common/     HermesScaffold, StateViews, SharedComponents, DetailDialog, DetailRows
-│   └── 31 feature packages (achievements, analytics, authlogin, billing, bots,
+│   └── 32 feature packages (achievements, analytics, authlogin, billing, bots,
 │       channels, chat, config, connect, connectors, cron, files, gateway, kanban,
-│       keys, landing, logs, mcp, memory, model, pairing, plugins, process,
+│       keys, landing, logs, mcp, memory, model, pairing, pet, plugins, process,
 │       profiles, providers, sessions, settings, skills, system, toolsets,
 │       webhooks)
 ├── util/           CronExpressionFormatter, LocaleContextWrapper

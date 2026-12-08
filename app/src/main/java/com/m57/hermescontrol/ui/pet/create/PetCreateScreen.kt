@@ -45,19 +45,14 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -90,12 +85,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.PrivateExposedDropdownMenu
 import com.m57.hermescontrol.data.ws.contract.PetDraft
 import com.m57.hermescontrol.data.ws.contract.PetGenProvider
 import com.m57.hermescontrol.launchExternalActivityWithLease
 import com.m57.hermescontrol.notification.AndroidPetHatchNotifier
 import com.m57.hermescontrol.ui.chat.ChatKeepScreenAwakeEffect
 import com.m57.hermescontrol.ui.common.EmptyState
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.LoadingState
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -103,6 +100,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Base64
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
+import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 
 @Composable
 fun PetCreateScreen(
@@ -792,15 +792,12 @@ private fun ReferencePhotoSection(
                         )
                     }
 
-                    IconButton(
+                    HermesIconButton(
+                        imageVector = Icons.Filled.Close,
+                        label = stringResource(R.string.pet_create_remove_photo),
                         onClick = onClearPhoto,
                         enabled = enabled,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.pet_create_remove_photo),
-                        )
-                    }
+                    )
                 }
             }
         } else {
@@ -891,7 +888,7 @@ private fun ProviderSelector(
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
                     .fillMaxWidth(),
         )
-        ExposedDropdownMenu(
+        PrivateExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {

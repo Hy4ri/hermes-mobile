@@ -2,7 +2,10 @@ package com.m57.hermescontrol.ui.pet.create
 
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import com.m57.hermescontrol.data.ws.contract.PetDraft
 import com.m57.hermescontrol.data.ws.contract.PetGenProvider
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -27,29 +30,33 @@ private fun PreviewScaffold(
     state: PetCreateUiState,
     theme: ThemePreference = ThemePreference.DARK,
     reduceMotionOverride: Boolean? = null,
+    rtl: Boolean = false,
 ) {
-    HermesControlTheme(themePreference = theme) {
-        Surface {
-            PetCreateScreenContent(
-                state = state,
-                onBack = {},
-                onPromptChange = {},
-                onPetNameChange = {},
-                onPickPhoto = {},
-                onTakePhoto = {},
-                onClearPhoto = {},
-                onSelectStyle = {},
-                onSelectDraftCount = {},
-                onSelectProvider = {},
-                onGenerate = {},
-                onCancelGenerate = {},
-                onSelectDraft = {},
-                onHatch = {},
-                onCancelHatch = {},
-                onAdopt = {},
-                onDiscard = {},
-                reduceMotionOverride = reduceMotionOverride,
-            )
+    val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        HermesControlTheme(themePreference = theme) {
+            Surface {
+                PetCreateScreenContent(
+                    state = state,
+                    onBack = {},
+                    onPromptChange = {},
+                    onPetNameChange = {},
+                    onPickPhoto = {},
+                    onTakePhoto = {},
+                    onClearPhoto = {},
+                    onSelectStyle = {},
+                    onSelectDraftCount = {},
+                    onSelectProvider = {},
+                    onGenerate = {},
+                    onCancelGenerate = {},
+                    onSelectDraft = {},
+                    onHatch = {},
+                    onCancelHatch = {},
+                    onAdopt = {},
+                    onDiscard = {},
+                    reduceMotionOverride = reduceMotionOverride,
+                )
+            }
         }
     }
 }
@@ -198,5 +205,6 @@ private fun PetCreateRtlArabicPreview() {
                     ),
             ),
         theme = ThemePreference.LIGHT,
+        rtl = true,
     )
 }

@@ -36,6 +36,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -47,9 +48,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.PetPreferencesStore
 import com.m57.hermescontrol.data.pet.PetUiInfo
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -77,6 +82,7 @@ fun ChatPetCompanion(
     modifier: Modifier = Modifier,
     unread: Boolean = false,
     visible: Boolean = true,
+    roamEnabled: Boolean = false,
     onTap: () -> Unit = {},
     onLongPress: () -> Unit = {},
     onScaleCommit: ((Float) -> Unit)? = null,
@@ -85,6 +91,9 @@ fun ChatPetCompanion(
 ) {
     if (!visible || !info.isRenderable) return
 
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val effectiveReduceMotion = reduceMotion ?: remember(context) { isReduceMotionEnabled(context) }
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val isRtl = layoutDirection == LayoutDirection.Rtl
@@ -139,15 +148,133 @@ fun ChatPetCompanion(
         var dragX by remember { mutableFloatStateOf(0f) }
         var dragY by remember { mutableFloatStateOf(0f) }
 
+        val minX = marginPx
+        val maxX = (containerW - petWPx - marginPx).coerceAtLeast(minX)
+        val minY = marginPx
+        val maxY = (containerH - petHPx - marginPx).coerceAtLeast(minY)
+        val walkSpeedPxPerSec = with(density) { PetRoamEngine.WALK_SPEED_DP_PER_SEC.dp.toPx() }
+
+        var roamState by remember(isLandscape, isRtl) { mutableStateOf<PetRoamState?>(null) }
+
+        LaunchedEffect(
+            roamEnabled,
+            effectiveReduceMotion,
+            state,
+            isDragging,
+            containerW,
+            containerH,
+            petWPx,
+            petHPx,
+            marginPx,
+            lifecycleOwner,
+        ) {
+            if (!roamEnabled || effectiveReduceMotion) {
+                roamState = null
+                return@LaunchedEffect
+            }
+            val currentRoam =
+                roamState ?: run {
+                    val start =
+                        PetPositionMath.toPixels(
+                            savedFraction,
+                            containerW,
+                            containerH,
+                            petWPx,
+                            petHPx,
+                            marginPx,
+                        )
+                    PetRoamEngine.initial(start.x, start.y, minX, maxX, minY, maxY).also {
+                        roamState = it
+                    }
+                }
+            if (isDragging || state != PetState.IDLE) {
+                if (currentRoam.isWalking) {
+                    roamState =
+                        PetRoamEngine.step(
+                            current = currentRoam,
+                            dtMs = 0L,
+                            petState = state,
+                            roamEnabled = roamEnabled,
+                            reduceMotion = effectiveReduceMotion,
+                            isDragging = isDragging,
+                            minX = minX,
+                            maxX = maxX,
+                            minY = minY,
+                            maxY = maxY,
+                            speedPxPerSec = walkSpeedPxPerSec,
+                        )
+                }
+                return@LaunchedEffect
+            }
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(PetRoamEngine.TICK_MS)
+                    val base = roamState ?: continue
+                    roamState =
+                        PetRoamEngine.step(
+                            current = base,
+                            dtMs = PetRoamEngine.TICK_MS,
+                            petState = state,
+                            roamEnabled = roamEnabled,
+                            reduceMotion = effectiveReduceMotion,
+                            isDragging = isDragging,
+                            minX = minX,
+                            maxX = maxX,
+                            minY = minY,
+                            maxY = maxY,
+                            speedPxPerSec = walkSpeedPxPerSec,
+                        )
+                }
+            }
+        }
+
+        val activeRoam = if (roamEnabled && !effectiveReduceMotion) roamState else null
+
         val resolvedOffset =
-            if (isDragging) {
-                PetPositionMath.clamp(dragX, dragY, containerW, containerH, petWPx, petHPx, marginPx)
-            } else {
-                PetPositionMath.toPixels(savedFraction, containerW, containerH, petWPx, petHPx, marginPx)
+            when {
+                isDragging -> {
+                    PetPositionMath.clamp(dragX, dragY, containerW, containerH, petWPx, petHPx, marginPx)
+                }
+
+                activeRoam != null -> {
+                    PetPositionMath.clamp(
+                        activeRoam.xPx,
+                        activeRoam.yPx,
+                        containerW,
+                        containerH,
+                        petWPx,
+                        petHPx,
+                        marginPx,
+                    )
+                }
+
+                else -> {
+                    PetPositionMath.toPixels(savedFraction, containerW, containerH, petWPx, petHPx, marginPx)
+                }
             }
 
-        val mirrored = PetPositionMath.shouldMirror(resolvedOffset.x, petWPx, containerW)
-        val bubbleAlign = if (mirrored) AbsoluteAlignment.Left else AbsoluteAlignment.Right
+        val walkSpriteChoice =
+            if (activeRoam?.isWalking == true && state == PetState.IDLE && !isDragging) {
+                PetRoamEngine.resolveWalkSprite(
+                    info = info,
+                    sheetHeightPx = info.bitmap?.height ?: 0,
+                    direction = activeRoam.direction,
+                )
+            } else {
+                null
+            }
+        val mirrored = walkSpriteChoice?.mirrored ?: PetPositionMath.shouldMirror(resolvedOffset.x, petWPx, containerW)
+        val bubbleAlign =
+            if (PetPositionMath.shouldMirror(
+                    resolvedOffset.x,
+                    petWPx,
+                    containerW,
+                )
+            ) {
+                AbsoluteAlignment.Left
+            } else {
+                AbsoluteAlignment.Right
+            }
 
         Column(
             horizontalAlignment = bubbleAlign,
@@ -161,17 +288,41 @@ fun ChatPetCompanion(
                         measuredGroupSize = IntSize(placeable.width, placeable.height)
                     }
                     val pos =
-                        if (isDragging) {
-                            PetPositionMath.clamp(dragX, dragY, containerW, containerH, measuredW, measuredH, marginPx)
-                        } else {
-                            PetPositionMath.toPixels(
-                                savedFraction,
-                                containerW,
-                                containerH,
-                                measuredW,
-                                measuredH,
-                                marginPx,
-                            )
+                        when {
+                            isDragging -> {
+                                PetPositionMath.clamp(
+                                    dragX,
+                                    dragY,
+                                    containerW,
+                                    containerH,
+                                    measuredW,
+                                    measuredH,
+                                    marginPx,
+                                )
+                            }
+
+                            activeRoam != null -> {
+                                PetPositionMath.clamp(
+                                    activeRoam.xPx,
+                                    activeRoam.yPx,
+                                    containerW,
+                                    containerH,
+                                    measuredW,
+                                    measuredH,
+                                    marginPx,
+                                )
+                            }
+
+                            else -> {
+                                PetPositionMath.toPixels(
+                                    savedFraction,
+                                    containerW,
+                                    containerH,
+                                    measuredW,
+                                    measuredH,
+                                    marginPx,
+                                )
+                            }
                         }
                     layout(childConstraints.maxWidth, childConstraints.maxHeight) {
                         placeable.place(x = pos.x.roundToInt(), y = pos.y.roundToInt())
@@ -196,16 +347,39 @@ fun ChatPetCompanion(
                             detectDragGestures(
                                 onDragStart = {
                                     val start =
-                                        PetPositionMath.toPixels(
-                                            savedFraction,
-                                            containerW,
-                                            containerH,
-                                            petWPx,
-                                            petHPx,
-                                            marginPx,
-                                        )
+                                        if (activeRoam != null) {
+                                            PetPositionMath.clamp(
+                                                activeRoam.xPx,
+                                                activeRoam.yPx,
+                                                containerW,
+                                                containerH,
+                                                petWPx,
+                                                petHPx,
+                                                marginPx,
+                                            )
+                                        } else {
+                                            PetPositionMath.toPixels(
+                                                savedFraction,
+                                                containerW,
+                                                containerH,
+                                                petWPx,
+                                                petHPx,
+                                                marginPx,
+                                            )
+                                        }
                                     dragX = start.x
                                     dragY = start.y
+                                    if (roamState != null) {
+                                        roamState =
+                                            PetRoamEngine.cancelWalk(
+                                                start.x,
+                                                start.y,
+                                                minX,
+                                                maxX,
+                                                minY,
+                                                maxY,
+                                            )
+                                    }
                                     isDragging = true
                                 },
                                 onDragEnd = {
@@ -221,6 +395,26 @@ fun ChatPetCompanion(
                                         )
                                     savedFraction = snapped
                                     preferences.setPosition(isLandscape, snapped)
+                                    if (roamEnabled && !effectiveReduceMotion) {
+                                        val snappedPx =
+                                            PetPositionMath.toPixels(
+                                                snapped,
+                                                containerW,
+                                                containerH,
+                                                petWPx,
+                                                petHPx,
+                                                marginPx,
+                                            )
+                                        roamState =
+                                            PetRoamEngine.cancelWalk(
+                                                snappedPx.x,
+                                                snappedPx.y,
+                                                minX,
+                                                maxX,
+                                                minY,
+                                                maxY,
+                                            )
+                                    }
                                     isDragging = false
                                 },
                                 onDragCancel = {
@@ -276,6 +470,7 @@ fun ChatPetCompanion(
                 PetSprite(
                     info = if (pinchScale != null) info.copy(scale = effectiveScale) else info,
                     state = state,
+                    rowNameOverride = walkSpriteChoice?.rowNameOverride,
                     mirrored = mirrored,
                     widthDp = spriteWidthDp,
                     reduceMotion = reduceMotion,

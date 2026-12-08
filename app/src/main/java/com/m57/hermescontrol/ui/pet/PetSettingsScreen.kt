@@ -76,6 +76,7 @@ fun PetSettingsScreen(
     val pendingScale by viewModel.pendingScale.collectAsStateWithLifecycle()
     val showOnDevice by viewModel.showOnDevice.collectAsStateWithLifecycle()
     val showBubble by viewModel.showBubble.collectAsStateWithLifecycle()
+    val roamEnabled by viewModel.roamEnabled.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val loadError by viewModel.loadError.collectAsStateWithLifecycle()
     val isMutating by viewModel.isMutating.collectAsStateWithLifecycle()
@@ -103,6 +104,7 @@ fun PetSettingsScreen(
             effectiveScale = pendingScale ?: petInfo.scale,
             showOnDevice = showOnDevice,
             showBubble = showBubble,
+            roamEnabled = roamEnabled,
             isLoading = isLoading,
             loadError = loadError,
             isConnected = connectionStatus == ConnectionStatus.CONNECTED,
@@ -114,6 +116,7 @@ fun PetSettingsScreen(
             onScaleChange = viewModel::onScalePreviewChanged,
             onShowOnDeviceChange = viewModel::setShowOnDevice,
             onShowBubbleChange = viewModel::setShowBubble,
+            onRoamEnabledChange = viewModel::setRoamEnabled,
             onBrowsePets = onBrowsePets,
             onCreatePet = onCreatePet,
         )
@@ -127,6 +130,7 @@ internal fun PetSettingsContent(
     effectiveScale: Float,
     showOnDevice: Boolean,
     showBubble: Boolean,
+    roamEnabled: Boolean = false,
     isLoading: Boolean,
     loadError: String?,
     isConnected: Boolean,
@@ -138,6 +142,7 @@ internal fun PetSettingsContent(
     onScaleChange: (Float) -> Unit,
     onShowOnDeviceChange: (Boolean) -> Unit,
     onShowBubbleChange: (Boolean) -> Unit,
+    onRoamEnabledChange: (Boolean) -> Unit = {},
     onBrowsePets: () -> Unit,
     onCreatePet: (() -> Unit)? = null,
     reduceMotion: Boolean? = null,
@@ -323,7 +328,7 @@ internal fun PetSettingsContent(
                             checked = showOnDevice,
                             onCheckedChange = onShowOnDeviceChange,
                             index = 0,
-                            count = 2,
+                            count = 3,
                             modifier = Modifier.testTag("pet_settings_show_device_switch"),
                         )
                         SettingsSegmentedSwitchItem(
@@ -333,8 +338,18 @@ internal fun PetSettingsContent(
                             onCheckedChange = onShowBubbleChange,
                             enabled = showOnDevice,
                             index = 1,
-                            count = 2,
+                            count = 3,
                             modifier = Modifier.testTag("pet_settings_show_bubble_switch"),
+                        )
+                        SettingsSegmentedSwitchItem(
+                            title = stringResource(R.string.pet_roam_toggle_title),
+                            subtitle = stringResource(R.string.pet_roam_toggle_subtitle),
+                            checked = roamEnabled,
+                            onCheckedChange = onRoamEnabledChange,
+                            enabled = showOnDevice,
+                            index = 2,
+                            count = 3,
+                            modifier = Modifier.testTag("pet_settings_roam_switch"),
                         )
                     }
                 }

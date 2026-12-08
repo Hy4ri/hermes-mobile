@@ -35,9 +35,11 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.model.BotAvatarMeta
+import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.theme.parseHexColor
 import com.m57.hermescontrol.ui.common.BotAvatar
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
+import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 private val AVAILABLE_SHAPES = listOf("circle", "square", "rounded", "hexagon")
@@ -58,13 +60,41 @@ private val PALETTE_COLORS =
 @Composable
 fun CreateBotDialog(
     onDismiss: () -> Unit,
-    onCreate: (name: String, title: String, description: String, shape: String, color: String) -> Unit,
+    onCreate: (
+        name: String,
+        title: String,
+        description: String,
+        shape: String,
+        color: String,
+        imageUrl: String?,
+    ) -> Unit,
+    petPickerState: PetAvatarPickerState = PetAvatarPickerState(),
+    onLoadPetOptions: () -> Unit = {},
+    onRequestPetThumb: (slug: String, url: String?) -> Unit = { _, _ -> },
+    onPickPet: (PetGalleryEntry, (String) -> Unit) -> Unit = { _, _ -> },
 ) {
     var name by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var selectedShape by remember { mutableStateOf("circle") }
     var selectedColor by remember { mutableStateOf(PALETTE_COLORS[0]) }
+    var selectedImageUrl by remember { mutableStateOf<String?>(null) }
+    var showPetPicker by remember { mutableStateOf(false) }
+
+    if (showPetPicker) {
+        BotPetAvatarPickerDialog(
+            state = petPickerState,
+            onLoadPets = onLoadPetOptions,
+            onRequestThumb = onRequestPetThumb,
+            onSelectPet = { pet ->
+                onPickPet(pet) { dataUri ->
+                    selectedImageUrl = dataUri
+                    showPetPicker = false
+                }
+            },
+            onDismiss = { showPetPicker = false },
+        )
+    }
 
     val isValid = name.isNotBlank() && name.trim().matches(Regex("^[a-zA-Z0-9_-]+$"))
 
@@ -92,16 +122,30 @@ fun CreateBotDialog(
                             .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    BotAvatar(
-                        name = name.ifBlank { "bot" },
-                        avatar =
-                            BotAvatarMeta(
-                                shape = selectedShape,
-                                color = selectedColor,
-                            ),
-                        size = 64.dp,
-                        showPresence = false,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        BotAvatar(
+                            name = name.ifBlank { "bot" },
+                            avatar =
+                                BotAvatarMeta(
+                                    shape = selectedShape,
+                                    color = selectedColor,
+                                    image_url = selectedImageUrl,
+                                ),
+                            size = 64.dp,
+                            showPresence = false,
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showPetPicker = true }) {
+                                Text(stringResource(R.string.bots_avatar_pick_pet))
+                            }
+                            if (selectedImageUrl != null) {
+                                TextButton(onClick = { selectedImageUrl = null }) {
+                                    Text(stringResource(R.string.bots_avatar_back_to_shape))
+                                }
+                            }
+                        }
+                    }
                 }
 
                 OutlinedTextField(
@@ -226,7 +270,14 @@ fun CreateBotDialog(
             Button(
                 onClick = {
                     if (isValid) {
-                        onCreate(name.trim(), title.trim(), description.trim(), selectedShape, selectedColor)
+                        onCreate(
+                            name.trim(),
+                            title.trim(),
+                            description.trim(),
+                            selectedShape,
+                            selectedColor,
+                            selectedImageUrl,
+                        )
                     }
                 },
                 enabled = isValid,

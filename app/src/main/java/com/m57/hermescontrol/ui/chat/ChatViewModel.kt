@@ -60,9 +60,12 @@ import com.m57.hermescontrol.data.ws.contract.CommandsCatalogParams
 import com.m57.hermescontrol.data.ws.contract.ConfigGetParams
 import com.m57.hermescontrol.data.ws.contract.ConfigSetParams
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
+import com.m57.hermescontrol.data.ws.contract.EmptyParams
 import com.m57.hermescontrol.data.ws.contract.FileAttachParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachBytesParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachParams
+import com.m57.hermescontrol.data.ws.contract.PetScaleParams
+import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
 import com.m57.hermescontrol.data.ws.contract.PromptBtwParams
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
@@ -278,6 +281,9 @@ data class ChatUiState(
     // Transient nav request from /resume and /history (issue #864): the
     // screen consumes it by navigating to the history tab, then clears it.
     val openHistoryRequested: Boolean = false,
+    // Transient nav requests from /pet and /hatch (issue #2005).
+    val openPetSettingsRequested: Boolean = false,
+    val openPetCreatePrompt: String? = null,
     // In-session model picker (issue #589) — surfaced when the user types /model
     // (or taps the top-bar model chip). Mirror of the global model screen's
     // picker, but the selection hot-swaps the CURRENT session via the slash path.
@@ -5117,6 +5123,14 @@ class ChatViewModel(
                 compressSession(result.focusTopic)
             }
 
+            is SlashResult.Pet -> {
+                handlePetSlashCommand(result.action)
+            }
+
+            is SlashResult.Hatch -> {
+                _uiState.update { it.copy(openPetCreatePrompt = result.prompt) }
+            }
+
             is SlashResult.RpcDispatch -> {
                 dispatchViaRpc(command)
             }
@@ -6231,6 +6245,8 @@ class ChatViewModel(
             SlashResult.Interrupt,
             SlashResult.Stop,
             is SlashResult.QueueManage,
+            is SlashResult.Pet,
+            is SlashResult.Hatch,
             -> false
 
             else -> true
@@ -8671,6 +8687,68 @@ class ChatViewModel(
     /** Consume the /resume · /history navigation request (issue #864). */
     fun consumeOpenHistoryRequest() {
         _uiState.update { it.copy(openHistoryRequested = false) }
+    }
+
+    /** Consume the /pet settings navigation request (issue #2005). */
+    fun consumeOpenPetSettingsRequest() {
+        _uiState.update { it.copy(openPetSettingsRequested = false) }
+    }
+
+    /** Consume the /hatch create navigation request (issue #2005). */
+    fun consumeOpenPetCreateRequest() {
+        _uiState.update { it.copy(openPetCreatePrompt = null) }
+    }
+
+    /** Post a plain local SYSTEM notice (displayKind = null so FullBleedChatList renders it, #1870). */
+    fun postLocalNotice(text: String) {
+        addSystemMessage(text)
+    }
+
+    private fun handlePetSlashCommand(action: PetSlashAction) {
+        when (action) {
+            PetSlashAction.OpenSettings -> {
+                _uiState.update { it.copy(openPetSettingsRequested = true) }
+            }
+
+            PetSlashAction.Disable -> {
+                viewModelScope.launch(ioDispatcher) {
+                    try {
+                        wsClient.call(RpcMethods.PET_DISABLE, EmptyParams)
+                        addSystemMessage("Pet disabled")
+                    } catch (e: Exception) {
+                        addSystemMessage("Could not disable pet: ${e.message ?: "request failed"}")
+                    }
+                }
+            }
+
+            is PetSlashAction.Select -> {
+                viewModelScope.launch(ioDispatcher) {
+                    try {
+                        val res = wsClient.call(RpcMethods.PET_SELECT, PetSlugParams(slug = action.slug))
+                        val label = res.displayName?.takeIf { it.isNotBlank() } ?: res.slug.ifBlank { action.slug }
+                        addSystemMessage("Switched pet to $label")
+                    } catch (e: Exception) {
+                        addSystemMessage("Could not select pet '${action.slug}': ${e.message ?: "request failed"}")
+                    }
+                }
+            }
+
+            is PetSlashAction.SetScale -> {
+                val clamped = action.scale.coerceIn(0.1, 3.0)
+                viewModelScope.launch(ioDispatcher) {
+                    try {
+                        val res = wsClient.call(RpcMethods.PET_SCALE, PetScaleParams(scale = clamped))
+                        addSystemMessage(String.format(java.util.Locale.US, "Pet scale set to %.2fx", res.scale))
+                    } catch (e: Exception) {
+                        addSystemMessage("Could not update pet scale: ${e.message ?: "request failed"}")
+                    }
+                }
+            }
+
+            is PetSlashAction.InvalidScale -> {
+                addSystemMessage("Usage: /pet scale <0.1-3.0>")
+            }
+        }
     }
 
     // ── Approval flow ───────────────────────────────────────────────────

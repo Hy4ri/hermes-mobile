@@ -87,6 +87,7 @@ import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
+import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AgentDisplayName
@@ -210,6 +211,8 @@ fun ChatScreen(
     onOpenDrawer: (() -> Unit)? = null,
     sessionId: String? = null,
     viewModel: ChatViewModel = viewModel(),
+    onOpenPetSettings: (() -> Unit)? = null,
+    onOpenPetCreate: ((initialPrompt: String) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val profileLocked =
@@ -310,6 +313,7 @@ fun ChatScreen(
     val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()
     val petShowOnDevice by petViewModel.showOnDevice.collectAsStateWithLifecycle()
     val petShowBubble by petViewModel.showBubble.collectAsStateWithLifecycle()
+    val petRoamEnabled by petViewModel.roamEnabled.collectAsStateWithLifecycle()
     val petState by viewModel.petState.collectAsStateWithLifecycle()
     val petUnread by viewModel.petUnread.collectAsStateWithLifecycle()
 
@@ -395,6 +399,31 @@ fun ChatScreen(
         if (state.openHistoryRequested) {
             NavigationController.navigateTo(HistoryScreen)
             viewModel.consumeOpenHistoryRequest()
+        }
+    }
+
+    // /pet (issue #2005): open Pet settings.
+    LaunchedEffect(state.openPetSettingsRequested) {
+        if (state.openPetSettingsRequested) {
+            if (onOpenPetSettings != null) {
+                onOpenPetSettings()
+            } else {
+                NavigationController.navigateTo(PetScreen)
+            }
+            viewModel.consumeOpenPetSettingsRequest()
+        }
+    }
+
+    // /hatch [prompt] (issue #2005): open Pet creation screen with prefilled prompt.
+    LaunchedEffect(state.openPetCreatePrompt) {
+        val prompt = state.openPetCreatePrompt
+        if (prompt != null) {
+            if (onOpenPetCreate != null) {
+                onOpenPetCreate(prompt)
+            } else {
+                NavigationController.navigateToPetCreate(prompt)
+            }
+            viewModel.consumeOpenPetCreateRequest()
         }
     }
 
@@ -1088,6 +1117,7 @@ fun ChatScreen(
                     preferences = petViewModel.preferences,
                     unread = petUnread,
                     visible = petOverlayVisible,
+                    roamEnabled = petRoamEnabled,
                     onTap = {
                         if (petUnread) {
                             viewModel.clearPetUnread()
@@ -1096,7 +1126,13 @@ fun ChatScreen(
                             petViewModel.toggleBubble()
                         }
                     },
-                    onLongPress = { NavigationController.navigateTo(PetScreen) },
+                    onLongPress = {
+                        if (onOpenPetSettings != null) {
+                            onOpenPetSettings()
+                        } else {
+                            NavigationController.navigateTo(PetScreen)
+                        }
+                    },
                     onScaleCommit = petViewModel::onScalePreviewChanged,
                     bubbleContent =
                         if (petShowBubble) {

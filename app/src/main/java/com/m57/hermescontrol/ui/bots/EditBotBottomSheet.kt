@@ -41,6 +41,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.BotAvatarMeta
 import com.m57.hermescontrol.data.model.ProfileInfo
+import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.theme.parseHexColor
 import com.m57.hermescontrol.ui.common.BotAvatar
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -67,15 +68,36 @@ private val PALETTE_COLORS =
 fun EditBotBottomSheet(
     bot: ProfileInfo,
     onDismiss: () -> Unit,
-    onSave: (title: String, description: String, shape: String, color: String) -> Unit,
+    onSave: (title: String, description: String, shape: String, color: String, imageUrl: String?) -> Unit,
     onDelete: () -> Unit,
+    petPickerState: PetAvatarPickerState = PetAvatarPickerState(),
+    onLoadPetOptions: () -> Unit = {},
+    onRequestPetThumb: (slug: String, url: String?) -> Unit = { _, _ -> },
+    onPickPet: (PetGalleryEntry, (String) -> Unit) -> Unit = { _, _ -> },
 ) {
     val meta = bot.botMeta()
     var title by remember { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
     var description by remember { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
     var selectedShape by remember { mutableStateOf(meta?.avatar?.shape ?: "circle") }
     var selectedColor by remember { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
+    var selectedImageUrl by remember { mutableStateOf(meta?.avatar?.image_url?.takeIf { it.isNotBlank() }) }
+    var showPetPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    if (showPetPicker) {
+        BotPetAvatarPickerDialog(
+            state = petPickerState,
+            onLoadPets = onLoadPetOptions,
+            onRequestThumb = onRequestPetThumb,
+            onSelectPet = { pet ->
+                onPickPet(pet) { dataUri ->
+                    selectedImageUrl = dataUri
+                    showPetPicker = false
+                }
+            },
+            onDismiss = { showPetPicker = false },
+        )
+    }
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -141,16 +163,30 @@ fun EditBotBottomSheet(
                         .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BotAvatar(
-                    name = bot.name,
-                    avatar =
-                        BotAvatarMeta(
-                            shape = selectedShape,
-                            color = selectedColor,
-                        ),
-                    size = 64.dp,
-                    showPresence = false,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BotAvatar(
+                        name = bot.name,
+                        avatar =
+                            BotAvatarMeta(
+                                shape = selectedShape,
+                                color = selectedColor,
+                                image_url = selectedImageUrl,
+                            ),
+                        size = 64.dp,
+                        showPresence = false,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showPetPicker = true }) {
+                            Text(stringResource(R.string.bots_avatar_pick_pet))
+                        }
+                        if (selectedImageUrl != null) {
+                            TextButton(onClick = { selectedImageUrl = null }) {
+                                Text(stringResource(R.string.bots_avatar_back_to_shape))
+                            }
+                        }
+                    }
+                }
             }
 
             OutlinedTextField(
@@ -261,7 +297,7 @@ fun EditBotBottomSheet(
 
             Button(
                 onClick = {
-                    onSave(title.trim(), description.trim(), selectedShape, selectedColor)
+                    onSave(title.trim(), description.trim(), selectedShape, selectedColor, selectedImageUrl)
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {

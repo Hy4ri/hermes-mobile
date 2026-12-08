@@ -87,6 +87,16 @@ class SlashCommandDispatcher {
                 SlashResult.Compress(focusTopic = arg)
             }
 
+            "/pet" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Pet(parsePetAction(arg))
+            }
+
+            "/hatch" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Hatch(prompt = arg)
+            }
+
             else -> {
                 SlashResult.RpcDispatch
             }
@@ -109,10 +119,51 @@ class SlashCommandDispatcher {
         }
     }
 
+    private fun parsePetAction(arg: String): PetSlashAction {
+        if (arg.isBlank()) return PetSlashAction.OpenSettings
+        if (arg.equals("off", ignoreCase = true)) return PetSlashAction.Disable
+        val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (tokens.first().equals("scale", ignoreCase = true)) {
+            val raw = tokens.getOrNull(1)
+            val parsed = raw?.toDoubleOrNull()
+            return if (parsed != null && parsed.isFinite()) {
+                PetSlashAction.SetScale(parsed)
+            } else {
+                PetSlashAction.InvalidScale(raw.orEmpty())
+            }
+        }
+        // Also accept bare numeric scale shorthand (e.g. "/pet 0.5").
+        if (tokens.size == 1) {
+            val bareScale = tokens[0].toDoubleOrNull()
+            if (bareScale != null && bareScale.isFinite()) {
+                return PetSlashAction.SetScale(bareScale)
+            }
+        }
+        return PetSlashAction.Select(slug = arg)
+    }
+
     private companion object {
         val QUEUE_STANDALONE_VERBS = setOf("list", "ls", "show", "clear")
         val QUEUE_INDEX_VERBS = setOf("edit", "set", "rm", "remove", "delete", "del", "pop", "move")
     }
+}
+
+sealed interface PetSlashAction {
+    data object OpenSettings : PetSlashAction
+
+    data object Disable : PetSlashAction
+
+    data class Select(
+        val slug: String,
+    ) : PetSlashAction
+
+    data class SetScale(
+        val scale: Double,
+    ) : PetSlashAction
+
+    data class InvalidScale(
+        val raw: String,
+    ) : PetSlashAction
 }
 
 /**
@@ -220,5 +271,21 @@ sealed class SlashResult {
      */
     data class Compress(
         val focusTopic: String,
+    ) : SlashResult()
+
+    /**
+     * Client-side Petdex slash command (/pet, /pet <slug>, /pet off, /pet scale <n>).
+     * Dispatched directly via pet.* RPCs or opens Pet settings without hitting prompt.submit.
+     */
+    data class Pet(
+        val action: PetSlashAction,
+    ) : SlashResult()
+
+    /**
+     * Client-side Petdex hatch command (/hatch [prompt]). Opens the pet creation screen
+     * with [prompt] prefilled without hitting prompt.submit.
+     */
+    data class Hatch(
+        val prompt: String,
     ) : SlashResult()
 }

@@ -18,9 +18,15 @@ import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.session.fetchActiveProfile
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
+import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
+import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
+import com.m57.hermescontrol.data.ws.contract.PetThumbParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesConfigureParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesListParams
+import com.m57.hermescontrol.data.ws.contract.ProfilesSetAssetParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import com.m57.hermescontrol.data.ws.toJsonElement
 import com.m57.hermescontrol.ui.common.ToastHost
 import kotlinx.coroutines.CoroutineDispatcher
@@ -47,6 +53,14 @@ data class GroupInfo(
     val name: String,
     val members: List<ProfileInfo>,
     val lastActivity: Long = 0L,
+)
+
+data class PetAvatarPickerState(
+    val isLoading: Boolean = false,
+    val pets: List<PetGalleryEntry> = emptyList(),
+    val thumbs: Map<String, String> = emptyMap(),
+    val pickingSlug: String? = null,
+    val error: String? = null,
 )
 
 data class BotsUiState(
@@ -222,10 +236,16 @@ data class BotsUiState(
 class BotsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     autoLoad: Boolean = true,
+    private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(BotsUiState())
     val uiState: StateFlow<BotsUiState> = _uiState.asStateFlow()
+
+    private val _petPickerState = MutableStateFlow(PetAvatarPickerState())
+    val petPickerState: StateFlow<PetAvatarPickerState> = _petPickerState.asStateFlow()
+
+    private val inflightThumbs = mutableSetOf<String>()
 
     init {
         _uiState.update { it.copy(hiddenProfiles = AuthManager.getHiddenProfiles().toSet()) }
@@ -333,12 +353,117 @@ class BotsViewModel(
         _uiState.update { it.copy(toastMessage = null) }
     }
 
+    fun loadPetAvatarOptions() {
+        if (_petPickerState.value.isLoading) return
+        _petPickerState.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val res =
+                    try {
+                        rpcCaller.call(RpcMethods.PET_GALLERY, PetGalleryParams(localOnly = false))
+                    } catch (_: Exception) {
+                        rpcCaller.call(RpcMethods.PET_GALLERY, PetGalleryParams(localOnly = true))
+                    }
+                val ranked =
+                    res.pets.sortedWith(
+                        compareBy<PetGalleryEntry> {
+                            when {
+                                it.installed -> 0
+                                it.curated == true -> 1
+                                else -> 2
+                            }
+                        }.thenBy { it.displayName.lowercase() },
+                    )
+                _petPickerState.update { it.copy(isLoading = false, pets = ranked, error = null) }
+            } catch (e: Exception) {
+                _petPickerState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = e.message?.takeIf { msg -> msg.isNotBlank() } ?: PET_LOAD_FAILED_MESSAGE,
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadPetAvatarThumb(
+        slug: String,
+        url: String?,
+    ) {
+        if (slug.isBlank()) return
+        if (_petPickerState.value.thumbs.containsKey(slug)) return
+        synchronized(inflightThumbs) {
+            if (!inflightThumbs.add(slug)) return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val res =
+                    rpcCaller.call(
+                        RpcMethods.PET_THUMB,
+                        PetThumbParams(slug = slug, url = url?.takeIf { it.isNotBlank() }),
+                    )
+                val uri = res.dataUri?.takeIf { res.ok && it.isNotBlank() }
+                if (uri != null) {
+                    _petPickerState.update { state ->
+                        state.copy(thumbs = state.thumbs + (slug to uri))
+                    }
+                }
+            } catch (_: Exception) {
+                // Never cache a failure so scrolling back or tapping retries.
+            } finally {
+                synchronized(inflightThumbs) {
+                    inflightThumbs.remove(slug)
+                }
+            }
+        }
+    }
+
+    fun pickPetAvatar(
+        slug: String,
+        url: String?,
+        onPicked: (String) -> Unit,
+    ) {
+        val cached = _petPickerState.value.thumbs[slug]
+        if (!cached.isNullOrBlank()) {
+            onPicked(cached)
+            return
+        }
+        _petPickerState.update { it.copy(pickingSlug = slug, error = null) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val res =
+                    rpcCaller.call(
+                        RpcMethods.PET_THUMB,
+                        PetThumbParams(slug = slug, url = url?.takeIf { it.isNotBlank() }),
+                    )
+                val uri = res.dataUri?.takeIf { res.ok && it.isNotBlank() }
+                if (uri != null) {
+                    _petPickerState.update { state ->
+                        state.copy(
+                            pickingSlug = null,
+                            thumbs = state.thumbs + (slug to uri),
+                            error = null,
+                        )
+                    }
+                    onPicked(uri)
+                } else {
+                    _petPickerState.update { it.copy(pickingSlug = null, error = PET_LOAD_FAILED_MESSAGE) }
+                    _uiState.update { it.copy(toastMessage = PET_LOAD_FAILED_MESSAGE) }
+                }
+            } catch (_: Exception) {
+                _petPickerState.update { it.copy(pickingSlug = null, error = PET_LOAD_FAILED_MESSAGE) }
+                _uiState.update { it.copy(toastMessage = PET_LOAD_FAILED_MESSAGE) }
+            }
+        }
+    }
+
     fun createBot(
         name: String,
         title: String,
         description: String,
         shape: String,
         color: String,
+        imageUrl: String? = null,
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch(ioDispatcher) {
@@ -350,6 +475,7 @@ class BotsViewModel(
                 )
             val result = safeApiCall { ApiClient.hermesApi.createProfile(req) }
             if (result is NetworkResult.Success) {
+                val cleanImage = imageUrl?.takeIf { it.isNotBlank() }
                 // Configure UI metadata (avatar, custom title) and bot SOUL via RPC
                 val botMeta =
                     BotRosterMeta(
@@ -359,6 +485,7 @@ class BotsViewModel(
                             BotAvatarMeta(
                                 shape = shape,
                                 color = color,
+                                image_url = cleanImage,
                             ),
                     )
                 val botSoul = composeBotSoul(name, title, description)
@@ -366,6 +493,7 @@ class BotsViewModel(
                 launch {
                     try {
                         wsClientConfigureBot(name, botMeta, soul = botSoul)
+                        syncAvatarAsset(name = name, imageUrl = cleanImage, hadPreviousImage = false)
                     } catch (_: Exception) {
                     }
                 }
@@ -386,11 +514,14 @@ class BotsViewModel(
         description: String,
         shape: String,
         color: String,
+        imageUrl: String? = null,
         onSuccess: () -> Unit,
     ) {
         viewModelScope.launch(ioDispatcher) {
             val bot = _uiState.value.profiles.find { it.name == name }
             val existingMeta = bot?.botMeta() ?: BotRosterMeta()
+            val hadPreviousImage = !existingMeta.avatar?.image_url.isNullOrBlank()
+            val cleanImage = imageUrl?.takeIf { it.isNotBlank() }
             val updatedMeta =
                 existingMeta.copy(
                     title = title.ifBlank { null },
@@ -399,10 +530,12 @@ class BotsViewModel(
                         BotAvatarMeta(
                             shape = shape,
                             color = color,
+                            image_url = cleanImage,
                         ),
                 )
             try {
                 wsClientConfigureBot(name, updatedMeta)
+                syncAvatarAsset(name = name, imageUrl = cleanImage, hadPreviousImage = hadPreviousImage)
             } catch (_: Exception) {
             }
             loadBots()
@@ -589,21 +722,24 @@ class BotsViewModel(
                 meta.title?.let { put("title", it) }
                 meta.description?.let { put("description", it) }
                 meta.avatar?.let { av ->
+                    val hasImage = !av.image_url.isNullOrBlank()
                     put(
                         "avatar",
                         buildMap<String, Any> {
                             av.shape?.let { put("shape", it) }
                             av.color?.let { put("color", it) }
                             av.icon?.let { put("icon", it) }
+                            av.image_url?.takeIf { it.isNotBlank() }?.let { put("image_url", it) }
                         },
                     )
+                    put("imageKind", if (hasImage) "photo" else "shape")
                 }
                 if (!meta.groups.isNullOrEmpty()) {
                     put("groups", meta.groups)
                 }
             }
 
-        HermesWsClient.call(
+        rpcCaller.call(
             RpcMethods.PROFILES_CONFIGURE,
             ProfilesConfigureParams(
                 name = name,
@@ -613,5 +749,31 @@ class BotsViewModel(
         )
     }
 
+    private suspend fun syncAvatarAsset(
+        name: String,
+        imageUrl: String?,
+        hadPreviousImage: Boolean,
+    ) {
+        when {
+            imageUrl != null && imageUrl.startsWith("data:") -> {
+                rpcCaller.call(
+                    RpcMethods.PROFILES_SET_ASSET,
+                    ProfilesSetAssetParams(name = name, asset = "avatar", data = imageUrl),
+                )
+            }
+
+            imageUrl == null && hadPreviousImage -> {
+                rpcCaller.call(
+                    RpcMethods.PROFILES_SET_ASSET,
+                    ProfilesSetAssetParams(name = name, asset = "avatar", clear = true),
+                )
+            }
+        }
+    }
+
     private fun Map<String, Any?>.toJsonObject(): JsonObject = toJsonElement() as JsonObject
+
+    companion object {
+        const val PET_LOAD_FAILED_MESSAGE = "Could not load pet"
+    }
 }

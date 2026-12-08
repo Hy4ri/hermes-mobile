@@ -645,4 +645,38 @@ class PetViewModelTest {
             assertTrue(vm.petInfo.value.enabled)
             assertEquals(HermesWsClient.PROFILE_LOCKED_MESSAGE, vm.actionError.value)
         }
+
+    @Test
+    fun roamEnabledDefaultsToFalseAndPersistsToPreferences() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bitmap = mockk<ImageBitmap>(relaxed = true)
+            val prefs = InMemoryPetPreferencesStore()
+            val repo =
+                PetRepository(
+                    RecordingRpcCaller { _, _ -> PetInfoMetaResult(enabled = false) },
+                    PetSheetCache(tempFolder.root),
+                    dispatcher,
+                ) { bitmap }
+            val vm =
+                PetViewModel(
+                    repository = repo,
+                    preferences = prefs,
+                    changeEvents = MutableSharedFlow(),
+                    changeEventsAvailable = MutableStateFlow(true),
+                    connectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED),
+                    scopeProvider = { scopeA },
+                    coroutineScopeOverride = backgroundScope,
+                )
+            assertFalse(vm.roamEnabled.value)
+            assertFalse(prefs.isRoamEnabled())
+
+            vm.setRoamEnabled(true)
+            assertTrue(vm.roamEnabled.value)
+            assertTrue(prefs.isRoamEnabled())
+
+            vm.setRoamEnabled(false)
+            assertFalse(vm.roamEnabled.value)
+            assertFalse(prefs.isRoamEnabled())
+        }
 }

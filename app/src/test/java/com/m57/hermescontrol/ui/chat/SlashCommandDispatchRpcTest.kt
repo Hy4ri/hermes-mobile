@@ -590,4 +590,82 @@ class SlashCommandDispatchRpcTest {
                     .lastOrNull()
             assertEquals("Focus view: ON (tool progress pinned off)", last?.content)
         }
+
+    @Test
+    fun `pet and hatch slash commands dispatch client-side RPCs and nav without prompt submit`() =
+        runTest {
+            val (vm, _) = createViewModelWithSession()
+
+            val selectCalls = mutableListOf<com.m57.hermescontrol.data.ws.contract.PetSlugParams>()
+            val scaleCalls = mutableListOf<com.m57.hermescontrol.data.ws.contract.PetScaleParams>()
+            var disableCalls = 0
+
+            coEvery {
+                HermesWsClient.call(RpcMethods.PET_SELECT, capture(selectCalls), any(), any())
+            } returns
+                com.m57.hermescontrol.data.ws.contract
+                    .PetSlugResult(ok = true, slug = "boba", displayName = "Boba")
+            coEvery {
+                HermesWsClient.call(RpcMethods.PET_DISABLE, any(), any(), any())
+            } answers {
+                disableCalls++
+                com.m57.hermescontrol.data.ws.contract
+                    .PetOkResult(ok = true)
+            }
+            coEvery {
+                HermesWsClient.call(RpcMethods.PET_SCALE, capture(scaleCalls), any(), any())
+            } returns
+                com.m57.hermescontrol.data.ws.contract
+                    .PetScaleResult(ok = true, scale = 0.5)
+
+            // /pet -> opens pet settings
+            vm.sendMessage("/pet")
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.openPetSettingsRequested)
+            vm.consumeOpenPetSettingsRequest()
+
+            // /pet boba -> calls pet.select and posts plain SYSTEM notice (displayKind = null)
+            vm.sendMessage("/pet boba")
+            advanceUntilIdle()
+            assertEquals(listOf("boba"), selectCalls.map { it.slug })
+            val selectNotice =
+                vm.uiState.value.messages
+                    .last()
+            assertEquals(MessageRole.SYSTEM, selectNotice.role)
+            assertNull(selectNotice.displayKind)
+            assertTrue(selectNotice.content.contains("Boba"))
+
+            // /pet off -> calls pet.disable
+            vm.sendMessage("/pet off")
+            advanceUntilIdle()
+            assertEquals(1, disableCalls)
+            val disableNotice =
+                vm.uiState.value.messages
+                    .last()
+            assertEquals(MessageRole.SYSTEM, disableNotice.role)
+            assertNull(disableNotice.displayKind)
+
+            // /pet scale 0.5 -> calls pet.scale
+            vm.sendMessage("/pet scale 0.5")
+            advanceUntilIdle()
+            assertEquals(listOf(0.5), scaleCalls.map { it.scale })
+            val scaleNotice =
+                vm.uiState.value.messages
+                    .last()
+            assertEquals(MessageRole.SYSTEM, scaleNotice.role)
+            assertNull(scaleNotice.displayKind)
+
+            // /hatch a red fox -> opens create screen with prompt prefilled
+            vm.sendMessage("/hatch a red fox")
+            advanceUntilIdle()
+            assertEquals("a red fox", vm.uiState.value.openPetCreatePrompt)
+            vm.consumeOpenPetCreateRequest()
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.openPetCreatePrompt)
+
+            // None of these may reach prompt.submit or command.dispatch.
+            verify(exactly = 0) { HermesWsClient.sendMessage(any(), any(), any(), any()) }
+            verify(exactly = 0) { HermesWsClient.send(WsMethods.COMMAND_DISPATCH, any(), any()) }
+            verify(exactly = 0) { HermesWsClient.send(WsMethods.PROMPT_SUBMIT, any(), any()) }
+        }
 }

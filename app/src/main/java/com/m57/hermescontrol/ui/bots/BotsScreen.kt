@@ -89,6 +89,7 @@ fun BotsScreen(
     viewModel: BotsViewModel = viewModel { BotsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val petPickerState by viewModel.petPickerState.collectAsStateWithLifecycle()
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { BotsTab.entries.size }
     var isSearchActive by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -154,8 +155,8 @@ fun BotsScreen(
         EditBotBottomSheet(
             bot = bot,
             onDismiss = { editingBot = null },
-            onSave = { title, description, shape, color ->
-                viewModel.updateBotMeta(bot.name, title, description, shape, color) {
+            onSave = { title, description, shape, color, imageUrl ->
+                viewModel.updateBotMeta(bot.name, title, description, shape, color, imageUrl) {
                     editingBot = null
                 }
             },
@@ -164,16 +165,28 @@ fun BotsScreen(
                     editingBot = null
                 }
             },
+            petPickerState = petPickerState,
+            onLoadPetOptions = viewModel::loadPetAvatarOptions,
+            onRequestPetThumb = viewModel::loadPetAvatarThumb,
+            onPickPet = { pet, onPicked ->
+                viewModel.pickPetAvatar(pet.slug, pet.spritesheetUrl, onPicked)
+            },
         )
     }
 
     if (showCreateDialog) {
         CreateBotDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, title, description, shape, color ->
-                viewModel.createBot(name, title, description, shape, color) {
+            onCreate = { name, title, description, shape, color, imageUrl ->
+                viewModel.createBot(name, title, description, shape, color, imageUrl) {
                     showCreateDialog = false
                 }
+            },
+            petPickerState = petPickerState,
+            onLoadPetOptions = viewModel::loadPetAvatarOptions,
+            onRequestPetThumb = viewModel::loadPetAvatarThumb,
+            onPickPet = { pet, onPicked ->
+                viewModel.pickPetAvatar(pet.slug, pet.spritesheetUrl, onPicked)
             },
         )
     }

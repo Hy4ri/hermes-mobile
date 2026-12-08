@@ -24,6 +24,10 @@ interface PetPreferencesStore {
 
     fun setShowBubble(show: Boolean)
 
+    fun isRoamEnabled(): Boolean
+
+    fun setRoamEnabled(enabled: Boolean)
+
     fun getPosition(isLandscape: Boolean): PetPositionFraction?
 
     fun setPosition(
@@ -48,6 +52,12 @@ class SharedPreferencesPetPreferencesStore(
 
     override fun setShowBubble(show: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_BUBBLE, show).apply()
+    }
+
+    override fun isRoamEnabled(): Boolean = prefs.getBoolean(KEY_ROAM_ENABLED, false)
+
+    override fun setRoamEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ROAM_ENABLED, enabled).apply()
     }
 
     override fun getPosition(isLandscape: Boolean): PetPositionFraction? {
@@ -76,6 +86,7 @@ class SharedPreferencesPetPreferencesStore(
         const val PREFS_NAME = "hermes_pet_prefs"
         const val KEY_SHOW_ON_DEVICE = "show_on_device"
         const val KEY_SHOW_BUBBLE = "show_bubble"
+        const val KEY_ROAM_ENABLED = "roam_enabled"
         const val KEY_PORTRAIT_X = "portrait_x"
         const val KEY_PORTRAIT_Y = "portrait_y"
         const val KEY_LANDSCAPE_X = "landscape_x"
@@ -86,6 +97,7 @@ class SharedPreferencesPetPreferencesStore(
 class InMemoryPetPreferencesStore(
     private var showOnDevice: Boolean = true,
     private var showBubble: Boolean = true,
+    private var roamEnabled: Boolean = false,
     private var portraitPosition: PetPositionFraction? = null,
     private var landscapePosition: PetPositionFraction? = null,
 ) : PetPreferencesStore {
@@ -99,6 +111,12 @@ class InMemoryPetPreferencesStore(
 
     override fun setShowBubble(show: Boolean) {
         showBubble = show
+    }
+
+    override fun isRoamEnabled(): Boolean = roamEnabled
+
+    override fun setRoamEnabled(enabled: Boolean) {
+        roamEnabled = enabled
     }
 
     override fun getPosition(isLandscape: Boolean): PetPositionFraction? =

@@ -58,7 +58,6 @@ import com.m57.hermescontrol.ui.common.rememberControlledSliderState
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 import com.m57.hermescontrol.ui.settings.components.SettingsSegmentedCard
 import com.m57.hermescontrol.ui.settings.components.SettingsSegmentedSwitchItem
-import java.util.Locale
 
 @Composable
 fun PetSettingsScreen(
@@ -271,12 +270,7 @@ internal fun PetSettingsContent(
                                     style = MaterialTheme.typography.bodyLarge,
                                 )
                                 Text(
-                                    text =
-                                        String.format(
-                                            Locale.getDefault(),
-                                            stringResource(R.string.pet_settings_scale_value),
-                                            effectiveScale,
-                                        ),
+                                    text = stringResource(R.string.pet_settings_scale_value, effectiveScale),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,

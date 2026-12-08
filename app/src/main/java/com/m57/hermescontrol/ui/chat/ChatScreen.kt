@@ -1236,67 +1236,85 @@ fun ChatScreen(
                 )
             }
 
-            ChatInputBar(
-                inputState = inputState,
-                receiveContentListener = imagePaste,
-                isReceivingContent = imagePaste.isReceiving,
-                onSend = {
-                    if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
-                        composerDraft.accepted()
-                        // Jump only after an accepted send. A readiness race keeps the draft intact.
-                        scrollController.jumpToBottom(animated = true)
-                    }
-                },
-                onMicTap = mediaLaunchers.onMicTap,
-                onMicHoldStart = mediaLaunchers.onMicHoldStart,
-                onMicHoldEnd = mediaLaunchers.onMicHoldEnd,
-                onMicHoldCancel = mediaLaunchers.onMicHoldCancel,
-                onMicLock = mediaLaunchers.onMicLock,
-                isListening = mediaLaunchers.isListening || state.isTranscribingVoiceNote,
-                isRecordingVoice = mediaLaunchers.isRecordingVoice,
-                isVoiceNoteLocked = mediaLaunchers.isVoiceNoteLocked,
-                amplitudeProvider = mediaLaunchers.amplitudeProvider,
-                onStopGeneration = { viewModel.interruptSession() },
-                isAgentTyping = state.isAgentTyping,
-                canInterrupt = state.canInterrupt,
-                isConnected = state.isConnected,
-                // In a draft the composer is enabled although no server session exists.
-                isSessionReady = (state.isSessionReady || state.isDraftSession) && !timelineState.isHistorical,
-                sessionPreparationFailed = state.resumeError != null,
-                commandCatalog = state.commandCatalog,
-                slashUsageCounts = state.slashUsageCounts,
-                pendingAttachments = state.pendingAttachments,
-                onCameraTap = mediaLaunchers.onCameraTap,
-                onImageTap = mediaLaunchers.onImageTap,
-                onFileTap = mediaLaunchers.onFileTap,
-                onRemoveAttachment = viewModel::removeAttachment,
-                onSendOriginalChange = viewModel::setAttachmentSendOriginal,
-                onPreviewAttachment = { attachment ->
-                    if (attachment.isImage) {
-                        viewingImage =
-                            ImageViewerModel(
-                                model = attachment.uri,
-                                name = attachment.name,
-                                mimeType = attachment.mimeType,
-                            )
-                    }
-                },
-                // Composer toolbar wiring (PR 1)
-                currentSessionModel = state.currentSessionModel,
-                showModelProvider = state.showModelProvider,
-                reasoningLevel = state.reasoningLevel,
-                reasoningWireLevel = state.reasoningWireLevel,
-                pendingReasoningLevel = state.pendingReasoningLevel,
-                onModelTap = { viewModel.openModelPicker() },
-                onReasoningTap = { level -> viewModel.setReasoningLevel(level) },
-                canDisableReasoning = state.currentModelCapabilities?.can_disable_reasoning,
-                supportsReasoning = state.currentModelCapabilities?.reasoningSupport,
-                reasoningEfforts = state.currentModelCapabilities?.reasoning_efforts,
-                fastMode = state.fastMode,
-                fastSupported = state.currentModelCapabilities?.fast == true,
-                isFastModeChanging = state.isFastModeChanging,
-                onToggleFastMode = { viewModel.toggleFastMode() },
-            )
+            if (state.isReadOnlyTranscript) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 2.dp,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("chat_read_only_transcript_banner"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.chat_cron_running_read_only_banner),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+            } else {
+                ChatInputBar(
+                    inputState = inputState,
+                    receiveContentListener = imagePaste,
+                    isReceivingContent = imagePaste.isReceiving,
+                    onSend = {
+                        if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
+                            composerDraft.accepted()
+                            // Jump only after an accepted send. A readiness race keeps the draft intact.
+                            scrollController.jumpToBottom(animated = true)
+                        }
+                    },
+                    onMicTap = mediaLaunchers.onMicTap,
+                    onMicHoldStart = mediaLaunchers.onMicHoldStart,
+                    onMicHoldEnd = mediaLaunchers.onMicHoldEnd,
+                    onMicHoldCancel = mediaLaunchers.onMicHoldCancel,
+                    onMicLock = mediaLaunchers.onMicLock,
+                    isListening = mediaLaunchers.isListening || state.isTranscribingVoiceNote,
+                    isRecordingVoice = mediaLaunchers.isRecordingVoice,
+                    isVoiceNoteLocked = mediaLaunchers.isVoiceNoteLocked,
+                    amplitudeProvider = mediaLaunchers.amplitudeProvider,
+                    onStopGeneration = { viewModel.interruptSession() },
+                    isAgentTyping = state.isAgentTyping,
+                    canInterrupt = state.canInterrupt,
+                    isConnected = state.isConnected,
+                    // In a draft the composer is enabled although no server session exists.
+                    isSessionReady = (state.isSessionReady || state.isDraftSession) && !timelineState.isHistorical,
+                    sessionPreparationFailed = state.resumeError != null,
+                    commandCatalog = state.commandCatalog,
+                    slashUsageCounts = state.slashUsageCounts,
+                    pendingAttachments = state.pendingAttachments,
+                    onCameraTap = mediaLaunchers.onCameraTap,
+                    onImageTap = mediaLaunchers.onImageTap,
+                    onFileTap = mediaLaunchers.onFileTap,
+                    onRemoveAttachment = viewModel::removeAttachment,
+                    onSendOriginalChange = viewModel::setAttachmentSendOriginal,
+                    onPreviewAttachment = { attachment ->
+                        if (attachment.isImage) {
+                            viewingImage =
+                                ImageViewerModel(
+                                    model = attachment.uri,
+                                    name = attachment.name,
+                                    mimeType = attachment.mimeType,
+                                )
+                        }
+                    },
+                    // Composer toolbar wiring (PR 1)
+                    currentSessionModel = state.currentSessionModel,
+                    showModelProvider = state.showModelProvider,
+                    reasoningLevel = state.reasoningLevel,
+                    reasoningWireLevel = state.reasoningWireLevel,
+                    pendingReasoningLevel = state.pendingReasoningLevel,
+                    onModelTap = { viewModel.openModelPicker() },
+                    onReasoningTap = { level -> viewModel.setReasoningLevel(level) },
+                    canDisableReasoning = state.currentModelCapabilities?.can_disable_reasoning,
+                    supportsReasoning = state.currentModelCapabilities?.reasoningSupport,
+                    reasoningEfforts = state.currentModelCapabilities?.reasoning_efforts,
+                    fastMode = state.fastMode,
+                    fastSupported = state.currentModelCapabilities?.fast == true,
+                    isFastModeChanging = state.isFastModeChanging,
+                    onToggleFastMode = { viewModel.toggleFastMode() },
+                )
+            }
         }
 
         ChatTimelineSheet(

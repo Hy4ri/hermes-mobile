@@ -212,6 +212,10 @@ object WsMethods {
     /** Usage bars (token/cost breakdown the legacy credits block rendered). */
     const val USAGE_BARS = "usage.bars"
 
+    // ── Cron Inbox (board #1145) ────────────────────────────────────────
+    const val INBOX_LIST = "inbox.list"
+    const val INBOX_READ = "inbox.read"
+
     // ── Hosted Rooms (issue #416) ───────────────────────────────────────
     const val GROUPS_CAPABILITIES = "groups.capabilities"
     const val GROUPS_LIST = "groups.list"
@@ -282,6 +286,8 @@ object WsMethods {
             SESSION_WORKSPACE_MOVE, // methods_session.py: _profile_home(params) + _profile_db(params, writer=True)
             SESSION_EXPORT,
             SESSION_ARCHIVE, // methods_session.py: _profile_db(params, writer=True)
+            INBOX_LIST, // gateway/session_inbox.py: profile-scoped cron Inbox
+            INBOX_READ, // gateway/session_inbox.py: profile-scoped read watermark
             // session.most_recent uses _profile_db(params) too, but
             // mobile doesn't call it; documented for completeness.
             // Category (a): @_profile_scoped decorator

@@ -262,6 +262,9 @@ internal val PendingSend.needsRecovery: Boolean
 
 internal const val SESSION_NOT_OWNED = "SESSION_NOT_OWNED"
 
+/** Refusal reason when a cron session is still running or cannot be continued from this surface. */
+internal const val CRON_SESSION_READ_ONLY = "cron_session_read_only"
+
 /** The owner did not confirm in time; the message may already be queued there, so delivery is uncertain. */
 internal const val SESSION_OWNER_UNCONFIRMED = "SESSION_OWNER_UNCONFIRMED"
 

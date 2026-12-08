@@ -229,6 +229,8 @@ data class ChatUiState(
     val thinkingText: String = "",
     /** True while a recorded voice note uploads for server-side transcription. */
     val isTranscribingVoiceNote: Boolean = false,
+    /** True when viewing a running Cron Inbox transcript where sending is disabled (board #1145). */
+    val isReadOnlyTranscript: Boolean = false,
     val isLoading: Boolean = false,
     val isLoadingOlder: Boolean = false,
     val hasOlderMessages: Boolean = false,
@@ -4377,7 +4379,8 @@ class ChatViewModel(
     }
 
     private fun canSubmitMessage(): Boolean =
-        _uiState.value.pendingReasoningLevel == null &&
+        !_uiState.value.isReadOnlyTranscript &&
+            _uiState.value.pendingReasoningLevel == null &&
             wsClient.connectionStatus.value == ConnectionStatus.CONNECTED &&
             (
                 (_uiState.value.isSessionReady && runtimeSessionId != null) ||
@@ -6894,8 +6897,16 @@ class ChatViewModel(
         }
     }
 
-    fun switchSession(sessionId: String) {
-        if (sessionId == _uiState.value.currentSessionId) return
+    fun switchSession(
+        sessionId: String,
+        readOnly: Boolean = false,
+    ) {
+        if (sessionId == _uiState.value.currentSessionId) {
+            if (_uiState.value.isReadOnlyTranscript != readOnly) {
+                _uiState.update { it.copy(isReadOnlyTranscript = readOnly) }
+            }
+            return
+        }
 
         // The id came from the gateway's own session list / picker — its row
         // is expected to exist, so resume it optimistically on reconnect even
@@ -6910,7 +6921,7 @@ class ChatViewModel(
                 .find { it.id == sessionId }
                 ?.title
                 .orEmpty()
-        val generation = resetSessionState(sessionId, title, isLoading = true)
+        val generation = resetSessionState(sessionId, title, isLoading = true, isReadOnlyTranscript = readOnly)
         AuthManager.setLastOpenedSessionId(sessionId)
         viewModelScope.launch {
             // Warm-cache fast-path (desktop parity): paint the cached Room
@@ -7508,6 +7519,7 @@ class ChatViewModel(
         sessionId: String?,
         title: String,
         isLoading: Boolean,
+        isReadOnlyTranscript: Boolean = false,
     ): Long {
         val generation = ++sessionGeneration
         replyPauseJob?.cancel()
@@ -7566,6 +7578,7 @@ class ChatViewModel(
                 messages = emptyList(),
                 isSessionReady = false,
                 isDraftSession = false,
+                isReadOnlyTranscript = isReadOnlyTranscript,
                 currentSessionId = sessionId,
                 composerScope = composerScope,
                 composerSessionId = sessionId,

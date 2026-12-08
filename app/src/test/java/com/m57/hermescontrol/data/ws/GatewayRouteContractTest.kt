@@ -326,6 +326,10 @@ class GatewayRouteContractTest {
                 "prompt.receipt|legacy" to "canonical-only method; the app never calls it",
                 "session.account_usage|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
                 "session.export|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
+                "inbox.list|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
+                "inbox.read|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
+                "prompt.resume_queue|legacy" to
+                    "canonical-only method; only sent after a session-authority queue_held interrupt",
             )
     }
 }

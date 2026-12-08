@@ -16,6 +16,7 @@ data class PendingChatNavigation(
     val scrollToBottom: Boolean,
     val requestId: Long,
     val scope: DataScope? = null,
+    val readOnly: Boolean = false,
 )
 
 internal data class PendingCronNavigation(
@@ -124,11 +125,14 @@ object NavigationController {
         stack.add(key)
     }
 
-    fun openChatSession(sessionId: String) {
-        // Opened from a list (History cards, search results, Bots): arm the
+    fun openChatSession(
+        sessionId: String,
+        readOnly: Boolean = false,
+    ) {
+        // Opened from a list (History cards, search results, Bots, Cron Inbox): arm the
         // return so back from the chat lands back on that list instead of
         // exiting the app (Telegram chat-list parity).
-        queueChatNavigation(sessionId, scrollToBottom = false, returnToList = true)
+        queueChatNavigation(sessionId, scrollToBottom = false, returnToList = true, readOnly = readOnly)
     }
 
     /** Queue a Kanban task deep link; MainNavigation applies it once a dashboard credential exists. */
@@ -220,6 +224,7 @@ object NavigationController {
         scrollToBottom: Boolean,
         returnToList: Boolean,
         scope: DataScope? = null,
+        readOnly: Boolean = false,
     ) {
         if (sessionId.isBlank()) return
         pendingNewChatNavigation = null
@@ -238,6 +243,7 @@ object NavigationController {
                 scrollToBottom = scrollToBottom,
                 requestId = ++nextChatNavigationRequestId,
                 scope = scope,
+                readOnly = readOnly,
             )
         navigateTo(ChatScreen)
         // Set after navigateTo so the reset itself does not disarm the return.

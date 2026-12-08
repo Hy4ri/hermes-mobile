@@ -1503,6 +1503,20 @@
     <string name="cron_discard_message">You have unsaved changes. Discard them?</string>
     <string name="cron_delete_title">Delete job?</string>
     <string name="cron_delete_message">Delete \"%1$s\"? This can\'t be undone.</string>
+    <string name="cron_tab_jobs">Jobs</string>
+    <string name="cron_tab_inbox">Inbox</string>
+    <string name="cron_inbox_empty_title">No inbox results yet</string>
+    <string name="cron_inbox_empty_desc">Scheduled jobs that deliver to Inbox will show their run results here.</string>
+    <string name="cron_inbox_action_mark_read">Mark read</string>
+    <string name="cron_inbox_action_mark_unread">Mark unread</string>
+    <string name="cron_inbox_unread_cd">Unread</string>
+    <string name="cron_inbox_running_hint">Running, read-only</string>
+    <string name="cron_inbox_no_preview">No response preview</string>
+    <string name="cron_inbox_read_update_failed">Failed to update read state: %1$s</string>
+    <string name="cron_inbox_just_now">Just now</string>
+    <string name="cron_inbox_minutes_ago">%1$dm ago</string>
+    <string name="cron_inbox_hours_ago">%1$dh ago</string>
+    <string name="cron_inbox_days_ago">%1$dd ago</string>
 
     <!-- Achievements Screen -->
     <string name="achievements_empty_title">No achievements yet</string>
@@ -2361,6 +2375,8 @@
     <string name="db_unavailable_reset">Move aside and start fresh</string>
     <string name="db_unavailable_reset_confirm">The database files will be renamed with a .corrupt suffix, not deleted. Local chat history will start empty.</string>
     <string name="chat_pending_owned_elsewhere">This chat is open in another window. Start a new conversation with this message?</string>
+    <string name="chat_pending_cron_read_only">This scheduled run is read-only and cannot be continued.</string>
+    <string name="chat_cron_running_read_only_banner">This scheduled job is still running. Sending is disabled until it finishes.</string>
     <string name="chat_pending_new_conversation">New conversation</string>
     <string name="chat_pending_attachments_not_carried">Attachments were not carried. Add them again in the new conversation.</string>
 

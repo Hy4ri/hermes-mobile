@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.common.HermesUpdateController
+import com.m57.hermescontrol.ui.pet.PetState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -74,6 +75,8 @@ class ChatScreenTest {
         // A real controller (never started here) stays invisible.
         every { mockViewModel.serverUpdate } returns
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
+        every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
+        every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -125,6 +128,8 @@ class ChatScreenTest {
             MutableStateFlow(ConnectionOperationUiState()).asStateFlow()
         every { mockViewModel.serverUpdate } returns
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
+        every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
+        every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(

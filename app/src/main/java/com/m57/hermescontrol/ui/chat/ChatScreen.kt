@@ -329,9 +329,7 @@ fun ChatScreen(
                         viewModel.setPetChatVisible(false)
                     }
 
-                    else -> {
-                        Unit
-                    }
+                    else -> {}
                 }
             }
         lifecycleOwner.lifecycle.addObserver(petLifecycleObserver)

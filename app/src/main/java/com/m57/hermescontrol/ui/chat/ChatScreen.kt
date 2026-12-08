@@ -1323,11 +1323,13 @@ fun ChatScreen(
                 confirmation = it,
                 onDismiss = viewModel.serverUpdate::closeConfirmation,
                 onConfirm = viewModel.serverUpdate::applyConfirmedUpdate,
+                onOpenChat = NavigationController::openChatSession,
             )
         }
         ActionProgressDialog(
             controller = viewModel.serverUpdate.progress,
             title = stringResource(R.string.system_update_progress_title),
+            onOpenChat = NavigationController::openChatSession,
         )
 
         // In-session model picker (issue #589) — opens on "/model".

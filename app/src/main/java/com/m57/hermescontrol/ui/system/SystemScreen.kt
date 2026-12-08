@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.theme.LocalSpacing
@@ -110,11 +111,13 @@ fun SystemScreen(
             confirmation = it,
             onDismiss = resolvedViewModel.serverUpdate::closeConfirmation,
             onConfirm = resolvedViewModel.serverUpdate::applyConfirmedUpdate,
+            onOpenChat = NavigationController::openChatSession,
         )
     }
     ActionProgressDialog(
         controller = resolvedViewModel.serverUpdate.progress,
         title = stringResource(R.string.system_update_progress_title),
+        onOpenChat = NavigationController::openChatSession,
     )
     ActionProgressDialog(
         controller = resolvedViewModel.migrationProgress,

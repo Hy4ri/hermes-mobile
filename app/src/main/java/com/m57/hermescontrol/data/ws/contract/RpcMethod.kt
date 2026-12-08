@@ -738,6 +738,21 @@ object RpcMethods {
             HostedApproveReceipt.serializer(),
         )
 
+    // ── Cron Inbox (board #1145) ────────────────────────────────────────
+    val INBOX_LIST: RpcMethod<InboxListParams, InboxListResult> =
+        RpcMethod(
+            WsMethods.INBOX_LIST,
+            InboxListParams.serializer(),
+            InboxListResult.serializer(),
+        )
+
+    val INBOX_READ: RpcMethod<InboxReadParams, InboxReadResult> =
+        RpcMethod(
+            WsMethods.INBOX_READ,
+            InboxReadParams.serializer(),
+            InboxReadResult.serializer(),
+        )
+
     // ── Petdex companion (issue #2005) ──────────────────────────────────
     val PET_INFO: RpcMethod<PetInfoParams, PetInfoResult> =
         RpcMethod(
@@ -940,6 +955,8 @@ object RpcMethods {
             GROUPS_STOP,
             GROUPS_RETRY,
             GROUPS_APPROVE,
+            INBOX_LIST,
+            INBOX_READ,
             PET_INFO,
             PET_INFO_META,
             PET_GALLERY,

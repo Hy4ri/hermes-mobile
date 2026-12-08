@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
@@ -68,8 +69,13 @@ import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.update.WhatsNewNotice
+import com.m57.hermescontrol.data.ws.ChangeEventHub
+import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.WsCronInboxSource
+import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockEnforcer
 import com.m57.hermescontrol.shortcuts.LauncherShortcutNavigationEffect
@@ -95,6 +101,8 @@ import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.toolsets.ToolsetDetailScreen
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen as AuthLoginScreenContent
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
@@ -285,6 +293,7 @@ fun MainNavigation(sessionId: String? = null) {
     NavigationController.backStack = backStack
     LauncherShortcutNavigationEffect(hasToken)
     ProfileLockEnforcer(hasToken)
+    CronInboxBadgeEffect(hasToken)
 
     val pendingNewChat = NavigationController.pendingNewChatNavigation
     LaunchedEffect(pendingNewChat, hasToken) {
@@ -550,6 +559,8 @@ private fun NavigationDrawerBody(
 
     // #1643: a profile lock keeps only its allowed destinations; drop now-empty section headers too.
     val lockState by ProfileLock.state.collectAsState()
+    val inboxBadgeState by CronInboxBadgeStore.state.collectAsState()
+    val cronInboxUnread = inboxBadgeState.unreadCountFor(dataScope)
     for (section in DrawerSection.entries) {
         val entries =
             ScreenRegistry.ALL_SCREENS.filter {
@@ -574,6 +585,16 @@ private fun NavigationDrawerBody(
                 NavigationDrawerItem(
                     icon = { Icon(entry.icon, contentDescription = null) },
                     label = { Text(stringResource(entry.labelRes)) },
+                    badge =
+                        if (entry.key == CronJobsScreen && cronInboxUnread > 0) {
+                            {
+                                Badge(modifier = Modifier.testTag("nav_drawer_cron_inbox_badge")) {
+                                    Text(if (cronInboxUnread > 99) "99+" else cronInboxUnread.toString())
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     selected = currentScreen == entry.key,
                     onClick = {
                         onItemClick()
@@ -613,5 +634,49 @@ private fun NavigationDrawerBody(
             Text(stringResource(R.string.nav_drawer_support))
         }
         Spacer(modifier = Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun CronInboxBadgeEffect(hasToken: Boolean) {
+    val dataScope by AuthManager.dataScopeFlow.collectAsState()
+    val wsStatus by HermesWsClient.connectionStatus.collectAsState()
+
+    LaunchedEffect(hasToken, dataScope, wsStatus) {
+        val scope = dataScope
+        if (!hasToken || scope == null) {
+            CronInboxBadgeStore.clear(null)
+            return@LaunchedEffect
+        }
+        CronInboxBadgeStore.clear(scope)
+        if (wsStatus != ConnectionStatus.CONNECTED) return@LaunchedEffect
+
+        val profile = scope.activeProfileId.takeIf { it.isNotBlank() }
+
+        suspend fun refreshBadge(): Boolean =
+            try {
+                val result = WsCronInboxSource.list(profile = profile)
+                if (AuthManager.currentDataScope() == scope) {
+                    CronInboxBadgeStore.publish(scope, supported = true, unreadCount = result.unreadCount)
+                }
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (isInboxMethodUnsupported(e) && AuthManager.currentDataScope() == scope) {
+                    CronInboxBadgeStore.publish(scope, supported = false, unreadCount = 0)
+                }
+                false
+            }
+
+        if (!refreshBadge()) return@LaunchedEffect
+
+        ChangeEventHub.events
+            .filter { it.type == ChangeEvents.CRON || it.type == ChangeEvents.SESSIONS }
+            .collect {
+                if (AuthManager.currentDataScope() == scope) {
+                    refreshBadge()
+                }
+            }
     }
 }

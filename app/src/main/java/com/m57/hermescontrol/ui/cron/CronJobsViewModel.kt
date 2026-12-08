@@ -16,23 +16,36 @@ import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.remote.safeApiRead
+import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
+import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
+import com.m57.hermescontrol.data.ws.CronInboxSource
+import com.m57.hermescontrol.data.ws.WsCronInboxSource
+import com.m57.hermescontrol.data.ws.contract.InboxItem
+import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.data.ws.toJsonElement
 import com.m57.hermescontrol.ui.common.ToastHost
 import com.m57.hermescontrol.ui.common.refreshOnChange
 import com.m57.hermescontrol.ui.common.safeLaunchLoad
 import com.m57.hermescontrol.ui.common.safeLaunchSwrLoad
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+enum class CronSection {
+    JOBS,
+    INBOX,
+}
 
 data class CronJobsUiState(
     val isLoading: Boolean = false,
@@ -44,6 +57,14 @@ data class CronJobsUiState(
     val deleteTarget: CronJob? = null,
     // Editor state
     val editorState: CronJobEditorState = CronJobEditorState(),
+    // Profile-scoped Cron Inbox state (board #1145)
+    val activeSection: CronSection = CronSection.JOBS,
+    val inboxSupported: Boolean = false,
+    val inboxLoading: Boolean = false,
+    val inboxItems: List<InboxItem> = emptyList(),
+    val inboxUnreadCount: Int = 0,
+    val inboxErrorMessage: String? = null,
+    val pendingInboxReadIds: Set<String> = emptySet(),
 )
 
 data class CronJobEditorState(
@@ -86,16 +107,20 @@ data class CronJobEditorState(
     val deliveryTargets: List<DeliveryTarget> = emptyList(),
     val selectedBlueprintKey: String? = null,
     val blueprintValues: Map<String, String> = emptyMap(),
+    val inboxSupported: Boolean = false,
 ) {
     val selectedBlueprint: CronBlueprint?
         get() = blueprints.firstOrNull { it.key == selectedBlueprintKey }
 
-    /** Delivery ids offered by the picker: origin, then local + connected platforms. */
+    /** Delivery ids offered by the picker: origin, inbox (when supported & agent job), then local + connected platforms. */
     val deliveryOptions: List<String>
         get() =
             buildList {
                 add("origin")
-                addAll(deliveryTargets.map { it.id })
+                if (inboxSupported && !no_agent && deliveryTargets.none { it.id == "inbox" }) {
+                    add("inbox")
+                }
+                addAll(deliveryTargets.map { it.id }.filter { !no_agent || it != "inbox" })
                 if (deliveryTargets.none { it.id == "local" }) {
                     add("local")
                 }
@@ -110,10 +135,17 @@ class CronJobsViewModel(
     val uiState: StateFlow<CronJobsUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    private var inboxLoadJob: Job? = null
+    private var inboxGeneration: Long = 0L
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    internal var inboxSource: CronInboxSource = WsCronInboxSource
+    internal var scopeProvider: () -> DataScope? = { runCatching { AuthManager.currentDataScope() }.getOrNull() }
     private val jobsCache = SwrCache<String, List<CronJob>>()
 
     fun clearScopeOwnedState() {
+        inboxLoadJob?.cancel()
+        inboxLoadJob = null
+        inboxGeneration += 1
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -122,6 +154,13 @@ class CronJobsViewModel(
                 stoppingJobIds = emptySet(),
                 deleteTarget = null,
                 editorState = CronJobEditorState(),
+                activeSection = CronSection.JOBS,
+                inboxSupported = false,
+                inboxLoading = false,
+                inboxItems = emptyList(),
+                inboxUnreadCount = 0,
+                inboxErrorMessage = null,
+                pendingInboxReadIds = emptySet(),
             )
         }
     }
@@ -134,11 +173,184 @@ class CronJobsViewModel(
             apiCall = { safeApiRead { ApiClient.hermesApi.getCronJobs() } },
             onSuccess = { data ->
                 val jobs = data.orEmpty()
-                val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val requestScope = scopeProvider()
                 if (requestScope != null) jobsCache.put(requestScope.inMemoryKey("default"), jobs)
                 _uiState.update { it.copy(jobs = jobs) }
             },
         )
+        viewModelScope.launch {
+            ChangeEventHub.events
+                .filter { it.type == ChangeEvents.CRON || it.type == ChangeEvents.SESSIONS }
+                .collect {
+                    if (_uiState.value.inboxSupported) {
+                        loadInbox(silent = true)
+                    }
+                }
+        }
+    }
+
+    fun selectSection(section: CronSection) {
+        if (section == CronSection.INBOX && !_uiState.value.inboxSupported) return
+        _uiState.update { it.copy(activeSection = section) }
+        if (section == CronSection.INBOX) {
+            loadInbox(silent = _uiState.value.inboxItems.isNotEmpty())
+        }
+    }
+
+    fun loadInbox(silent: Boolean = false) {
+        val requestScope = scopeProvider()
+        if (requestScope == null) {
+            _uiState.update {
+                it.copy(
+                    inboxLoading = false,
+                    inboxItems = emptyList(),
+                    inboxUnreadCount = 0,
+                    inboxErrorMessage = null,
+                    inboxSupported = false,
+                    activeSection = CronSection.JOBS,
+                )
+            }
+            return
+        }
+        val generation = ++inboxGeneration
+        inboxLoadJob?.cancel()
+        if (!silent) {
+            _uiState.update { it.copy(inboxLoading = true, inboxErrorMessage = null) }
+        }
+        val profile = requestScope.activeProfileId.takeIf { it.isNotBlank() }
+        inboxLoadJob =
+            viewModelScope.launch {
+                try {
+                    val result = withContext(ioDispatcher) { inboxSource.list(profile = profile) }
+                    if (generation != inboxGeneration || scopeProvider() != requestScope) return@launch
+                    val unreadCount = result.unreadCount.coerceAtLeast(0)
+                    _uiState.update {
+                        it.copy(
+                            inboxSupported = true,
+                            inboxLoading = false,
+                            inboxItems = result.items,
+                            inboxUnreadCount = unreadCount,
+                            inboxErrorMessage = null,
+                            editorState = it.editorState.copy(inboxSupported = true),
+                        )
+                    }
+                    CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = unreadCount)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (generation != inboxGeneration || scopeProvider() != requestScope) return@launch
+                    if (isInboxMethodUnsupported(e)) {
+                        _uiState.update {
+                            it.copy(
+                                inboxSupported = false,
+                                inboxLoading = false,
+                                inboxItems = emptyList(),
+                                inboxUnreadCount = 0,
+                                inboxErrorMessage = null,
+                                activeSection = CronSection.JOBS,
+                                editorState = it.editorState.copy(inboxSupported = false),
+                            )
+                        }
+                        CronInboxBadgeStore.publish(requestScope, supported = false, unreadCount = 0)
+                    } else {
+                        _uiState.update { state ->
+                            state.copy(
+                                inboxLoading = false,
+                                inboxErrorMessage =
+                                    if (!silent || state.inboxSupported) {
+                                        e.message ?: "Failed to load inbox"
+                                    } else {
+                                        state.inboxErrorMessage
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+    }
+
+    fun markInboxItemRead(
+        sessionId: String,
+        read: Boolean,
+    ) {
+        val requestScope = scopeProvider() ?: return
+        val previousItems = _uiState.value.inboxItems
+        val target = previousItems.firstOrNull { it.sessionId == sessionId } ?: return
+        val nextUnread = !read
+        if (target.unread == nextUnread) return
+        val previousUnread = _uiState.value.inboxUnreadCount
+        val optimisticUnread =
+            (previousUnread + if (nextUnread) 1 else -1).coerceAtLeast(0)
+        val optimisticItems =
+            previousItems.map { item ->
+                if (item.sessionId == sessionId) item.copy(unread = nextUnread) else item
+            }
+        _uiState.update {
+            it.copy(
+                inboxItems = optimisticItems,
+                inboxUnreadCount = optimisticUnread,
+                pendingInboxReadIds = it.pendingInboxReadIds + sessionId,
+            )
+        }
+        CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = optimisticUnread)
+        val profile = requestScope.activeProfileId.takeIf { it.isNotBlank() }
+        viewModelScope.launch {
+            try {
+                val receipt =
+                    withContext(ioDispatcher) {
+                        inboxSource.markRead(profile = profile, sessionId = sessionId, read = read)
+                    }
+                if (scopeProvider() != requestScope) return@launch
+                _uiState.update { state ->
+                    val reconciledItems =
+                        state.inboxItems.map { item ->
+                            if (item.sessionId == receipt.sessionId) {
+                                item.copy(unread = receipt.unread)
+                            } else {
+                                item
+                            }
+                        }
+                    val currentItemUnread =
+                        state.inboxItems.firstOrNull { it.sessionId == receipt.sessionId }?.unread
+                    val adjustedCount =
+                        when {
+                            currentItemUnread == null -> state.inboxUnreadCount
+                            currentItemUnread == receipt.unread -> state.inboxUnreadCount
+                            receipt.unread -> state.inboxUnreadCount + 1
+                            else -> (state.inboxUnreadCount - 1).coerceAtLeast(0)
+                        }
+                    CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = adjustedCount)
+                    state.copy(
+                        inboxItems = reconciledItems,
+                        inboxUnreadCount = adjustedCount,
+                        pendingInboxReadIds = state.pendingInboxReadIds - sessionId,
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (scopeProvider() != requestScope) return@launch
+                _uiState.update { state ->
+                    state.copy(
+                        inboxItems = previousItems,
+                        inboxUnreadCount = previousUnread,
+                        pendingInboxReadIds = state.pendingInboxReadIds - sessionId,
+                        toastMessage = "Failed to update read state: ${e.message ?: "Unknown error"}",
+                    )
+                }
+                CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = previousUnread)
+            }
+        }
+    }
+
+    fun openInboxItem(
+        item: InboxItem,
+        onOpenChat: (sessionId: String, readOnly: Boolean) -> Unit,
+    ) {
+        if (item.unread) {
+            markInboxItemRead(item.sessionId, read = true)
+        }
+        onOpenChat(item.sessionId, item.running)
     }
 
     fun loadCronJobs(forceRefresh: Boolean = false) {
@@ -346,6 +558,7 @@ class CronJobsViewModel(
                     CronJobEditorState(
                         isOpen = true,
                         isNew = true,
+                        inboxSupported = it.inboxSupported,
                     ),
             )
         }
@@ -404,6 +617,7 @@ class CronJobsViewModel(
                         isNew = false,
                         jobId = id,
                         isLoading = true,
+                        inboxSupported = it.inboxSupported,
                     ),
             )
         }
@@ -451,6 +665,7 @@ class CronJobsViewModel(
                                         },
                                     monitor_script = job.monitor_script.orEmpty(),
                                     monitor_url = job.monitor_url.orEmpty(),
+                                    inboxSupported = it.inboxSupported,
                                 ),
                         )
                     }
@@ -781,17 +996,24 @@ class CronJobsViewModel(
 
     fun toggleNoAgent() {
         _uiState.update {
+            val enablingNoAgent = !it.editorState.no_agent
             it.copy(
                 editorState =
                     it.editorState.copy(
-                        no_agent = !it.editorState.no_agent,
+                        no_agent = enablingNoAgent,
+                        deliver =
+                            if (enablingNoAgent && it.editorState.deliver == "inbox") {
+                                "local"
+                            } else {
+                                it.editorState.deliver
+                            },
                         // Monitor mode is incompatible with no_agent on the backend
                         // (cron/jobs.py _validate_job_mode_invariants) — clear it so
                         // a stale value can't 400 the save. Clear when turning
                         // no_agent ON (old value false).
-                        monitorMode = if (!it.editorState.no_agent) "off" else it.editorState.monitorMode,
-                        monitor_script = if (!it.editorState.no_agent) "" else it.editorState.monitor_script,
-                        monitor_url = if (!it.editorState.no_agent) "" else it.editorState.monitor_url,
+                        monitorMode = if (enablingNoAgent) "off" else it.editorState.monitorMode,
+                        monitor_script = if (enablingNoAgent) "" else it.editorState.monitor_script,
+                        monitor_url = if (enablingNoAgent) "" else it.editorState.monitor_url,
                     ),
             )
         }

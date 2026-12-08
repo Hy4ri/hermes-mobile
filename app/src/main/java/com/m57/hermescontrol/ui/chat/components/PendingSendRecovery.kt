@@ -41,6 +41,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.chat.CRON_SESSION_READ_ONLY
 import com.m57.hermescontrol.ui.chat.ImageViewerModel
 import com.m57.hermescontrol.ui.chat.InlineAttachment
 import com.m57.hermescontrol.ui.chat.PendingSend
@@ -239,10 +240,10 @@ fun PendingSendRecovery(
                                             }
 
                                             PendingSendState.REJECTED -> {
-                                                if (send.refusalReason == SESSION_NOT_OWNED) {
-                                                    R.string.chat_pending_owned_elsewhere
-                                                } else {
-                                                    R.string.chat_pending_rejected
+                                                when (send.refusalReason) {
+                                                    SESSION_NOT_OWNED -> R.string.chat_pending_owned_elsewhere
+                                                    CRON_SESSION_READ_ONLY -> R.string.chat_pending_cron_read_only
+                                                    else -> R.string.chat_pending_rejected
                                                 }
                                             }
                                         },

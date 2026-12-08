@@ -339,10 +339,15 @@ object EventParser {
                 WsEvent.BackgroundComplete(payload)
             }
 
-            // Change events (issue #784): gateway watches on-disk signatures
-            // and broadcasts these so screens can refresh on change. pet.changed
-            // intentionally absent — mobile has no pet feature.
-            "cron.changed", "sessions.changed", "platforms.changed", "pairing.changed", "projects.changed" -> {
+            // Change events (issue #784, #2005): gateway watches on-disk signatures
+            // and broadcasts these so screens can refresh on change.
+            "cron.changed",
+            "sessions.changed",
+            "platforms.changed",
+            "pairing.changed",
+            "projects.changed",
+            "pet.changed",
+            -> {
                 WsEvent.ChangeEvent(eventType, payload)
             }
 

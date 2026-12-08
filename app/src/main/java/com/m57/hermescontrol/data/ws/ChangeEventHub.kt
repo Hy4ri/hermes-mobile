@@ -2,8 +2,11 @@ package com.m57.hermescontrol.data.ws
 
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Fan-out hub for gateway change events ([WsEvent.ChangeEvent]).
@@ -40,6 +43,15 @@ object ChangeEventHub {
 
     fun emit(event: WsEvent.GroupsChanged) {
         _groupsChanged.tryEmit(event)
+    }
+
+    private val _changeEventsAvailable = MutableStateFlow(false)
+
+    /** True when the active gateway advertised `change_events: true` in `gateway.ready`. */
+    val changeEventsAvailable: StateFlow<Boolean> = _changeEventsAvailable.asStateFlow()
+
+    fun setChangeEventsAvailable(available: Boolean) {
+        _changeEventsAvailable.value = available
     }
 
     /** Non-suspending emit — never blocks the WS event loop. */

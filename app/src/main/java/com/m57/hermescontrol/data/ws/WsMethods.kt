@@ -218,6 +218,24 @@ object WsMethods {
     const val GROUPS_RETRY = "groups.retry"
     const val GROUPS_APPROVE = "groups.approve"
 
+    // ── Petdex companion (issue #2005) ──────────────────────────────────
+    const val PET_INFO = "pet.info"
+    const val PET_INFO_META = "pet.info.meta"
+    const val PET_GALLERY = "pet.gallery"
+    const val PET_SELECT = "pet.select"
+    const val PET_REMOVE = "pet.remove"
+    const val PET_EXPORT = "pet.export"
+    const val PET_RENAME = "pet.rename"
+    const val PET_THUMB = "pet.thumb"
+    const val PET_DISABLE = "pet.disable"
+    const val PET_SCALE = "pet.scale"
+
+    // Non-profile-scoped pet generation/cancel RPCs (gateway scoped=False).
+    const val PET_CANCEL = "pet.cancel"
+    const val PET_GENERATE_STATUS = "pet.generate.status"
+    const val PET_GENERATE = "pet.generate"
+    const val PET_HATCH = "pet.hatch"
+
     // ── Profile-scoped method set ────────────────────────────────────────
     // Methods that the TUI gateway resolves against the per-profile
     // HERMES_HOME / state.db when `params.profile` is present.
@@ -280,17 +298,17 @@ object WsMethods {
             PLUGINS_MANAGE, // methods_tools.py: @_scoped_rpc
             SUBAGENT_ROSTER, // methods_subagents.py: _profile_db(scope) limits rows to the profile's state.db
             MCP_SERVERS_STATUS, // methods_tools.py: @_scoped_rpc("status") — profile-scoped runtime rows (#419)
-            "pet.info", // line 1253
-            "pet.info.meta", // line 1279
-            "pet.cells", // line 1302
-            "pet.gallery", // line 1407
-            "pet.select", // line 1490
-            "pet.remove", // line 1517
-            "pet.export", // line 1547
-            "pet.rename", // line 1574
-            "pet.thumb", // line 1612
-            "pet.disable", // line 1647
-            "pet.scale", // line 1661
+            PET_INFO,
+            PET_INFO_META,
+            "pet.cells", // terminal half-block path; listed for completeness
+            PET_GALLERY,
+            PET_SELECT,
+            PET_REMOVE,
+            PET_EXPORT,
+            PET_RENAME,
+            PET_THUMB,
+            PET_DISABLE,
+            PET_SCALE,
             // Methods bound to a session, process or request. The multi-profile gateway
             // (gateway/session_controls.py) routes a call by `params.profile`; without it the
             // session is looked up in the profile of the WS ticket and may not be found.

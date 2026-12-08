@@ -117,10 +117,9 @@ class EventParserTest {
 
     @Test
     fun testParseChangeEvents_returnsChangeEvent() {
-        // Issue #784: gateway broadcasts change events (pet.changed excluded —
-        // mobile has no pet feature). All four must map to ChangeEvent with the
-        // type preserved and the payload attached.
-        // #1562: projects.changed added
+        // Issue #784: gateway broadcasts change events. All must map to
+        // ChangeEvent with the type preserved and the payload attached.
+        // #1562: projects.changed added; #2005: pet.changed added.
         val cases =
             mapOf(
                 "cron.changed" to mapOf("a" to "1"),
@@ -128,6 +127,7 @@ class EventParserTest {
                 "platforms.changed" to mapOf("c" to "3"),
                 "pairing.changed" to mapOf("d" to "4"),
                 "projects.changed" to mapOf("e" to "5"),
+                "pet.changed" to mapOf("enabled" to true, "slug" to "boba", "spritesheetRevision" to "1:2"),
             )
         cases.forEach { (type, payload) ->
             val response =

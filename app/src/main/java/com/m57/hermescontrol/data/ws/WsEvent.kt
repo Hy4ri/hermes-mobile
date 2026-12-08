@@ -480,8 +480,7 @@ sealed class WsEvent {
      * these when its on-disk signatures move (see [ChangeEvents] for the
      * vocabulary), so screens can refresh on change instead of blind-polling.
      * Backends without the feature simply never broadcast — consumers stay
-     * quiet. `pet.changed` exists on the backend but is intentionally NOT
-     * parsed: mobile has no pet feature.
+     * quiet.
      */
     data class ChangeEvent(
         val type: String,

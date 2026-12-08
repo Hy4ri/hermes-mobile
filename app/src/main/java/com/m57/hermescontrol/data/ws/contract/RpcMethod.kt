@@ -703,6 +703,105 @@ object RpcMethods {
             HostedApproveReceipt.serializer(),
         )
 
+    // ── Petdex companion (issue #2005) ──────────────────────────────────
+    val PET_INFO: RpcMethod<PetInfoParams, PetInfoResult> =
+        RpcMethod(
+            WsMethods.PET_INFO,
+            PetWireSerializer(PetInfoParams.serializer()),
+            PetWireSerializer(PetInfoResult.serializer()),
+        )
+
+    val PET_INFO_META: RpcMethod<EmptyParams, PetInfoMetaResult> =
+        RpcMethod(
+            WsMethods.PET_INFO_META,
+            EmptyParams.serializer(),
+            PetWireSerializer(PetInfoMetaResult.serializer()),
+        )
+
+    val PET_GALLERY: RpcMethod<PetGalleryParams, PetGalleryResult> =
+        RpcMethod(
+            WsMethods.PET_GALLERY,
+            PetWireSerializer(PetGalleryParams.serializer()),
+            PetWireSerializer(PetGalleryResult.serializer()),
+        )
+
+    val PET_SELECT: RpcMethod<PetSlugParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_SELECT,
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
+        )
+
+    val PET_REMOVE: RpcMethod<PetSlugParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_REMOVE,
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
+        )
+
+    val PET_RENAME: RpcMethod<PetRenameParams, PetSlugResult> =
+        RpcMethod(
+            WsMethods.PET_RENAME,
+            PetWireSerializer(PetRenameParams.serializer()),
+            PetWireSerializer(PetSlugResult.serializer()),
+        )
+
+    val PET_EXPORT: RpcMethod<PetSlugParams, PetExportResult> =
+        RpcMethod(
+            WsMethods.PET_EXPORT,
+            PetWireSerializer(PetSlugParams.serializer()),
+            PetWireSerializer(PetExportResult.serializer()),
+        )
+
+    val PET_THUMB: RpcMethod<PetThumbParams, PetThumbResult> =
+        RpcMethod(
+            WsMethods.PET_THUMB,
+            PetWireSerializer(PetThumbParams.serializer()),
+            PetWireSerializer(PetThumbResult.serializer()),
+        )
+
+    val PET_DISABLE: RpcMethod<EmptyParams, PetOkResult> =
+        RpcMethod(
+            WsMethods.PET_DISABLE,
+            EmptyParams.serializer(),
+            PetWireSerializer(PetOkResult.serializer()),
+        )
+
+    val PET_SCALE: RpcMethod<PetScaleParams, PetScaleResult> =
+        RpcMethod(
+            WsMethods.PET_SCALE,
+            PetWireSerializer(PetScaleParams.serializer()),
+            PetWireSerializer(PetScaleResult.serializer()),
+        )
+
+    val PET_CANCEL: RpcMethod<PetCancelParams, PetOkResult> =
+        RpcMethod(
+            WsMethods.PET_CANCEL,
+            PetWireSerializer(PetCancelParams.serializer()),
+            PetWireSerializer(PetOkResult.serializer()),
+        )
+
+    val PET_GENERATE_STATUS: RpcMethod<EmptyParams, PetGenerateStatusResult> =
+        RpcMethod(
+            WsMethods.PET_GENERATE_STATUS,
+            EmptyParams.serializer(),
+            PetWireSerializer(PetGenerateStatusResult.serializer()),
+        )
+
+    val PET_GENERATE: RpcMethod<PetGenerateParams, PetGenerateResult> =
+        RpcMethod(
+            WsMethods.PET_GENERATE,
+            PetWireSerializer(PetGenerateParams.serializer()),
+            PetWireSerializer(PetGenerateResult.serializer()),
+        )
+
+    val PET_HATCH: RpcMethod<PetHatchParams, PetHatchResult> =
+        RpcMethod(
+            WsMethods.PET_HATCH,
+            PetWireSerializer(PetHatchParams.serializer()),
+            PetWireSerializer(PetHatchResult.serializer()),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val IMAGE_ATTACH: RpcMethod<ImageAttachParams, JsonElement> =
         RpcMethod(
@@ -803,6 +902,20 @@ object RpcMethods {
             GROUPS_STOP,
             GROUPS_RETRY,
             GROUPS_APPROVE,
+            PET_INFO,
+            PET_INFO_META,
+            PET_GALLERY,
+            PET_SELECT,
+            PET_REMOVE,
+            PET_RENAME,
+            PET_EXPORT,
+            PET_THUMB,
+            PET_DISABLE,
+            PET_SCALE,
+            PET_CANCEL,
+            PET_GENERATE_STATUS,
+            PET_GENERATE,
+            PET_HATCH,
             IMAGE_ATTACH,
         )
 }

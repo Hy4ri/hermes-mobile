@@ -166,6 +166,9 @@ import com.m57.hermescontrol.ui.common.HermesUpdateConfirmationDialog
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.ReadableContentMaxWidth
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
+import com.m57.hermescontrol.ui.pet.ChatPetCompanion
+import com.m57.hermescontrol.ui.pet.PetBubble
+import com.m57.hermescontrol.ui.pet.PetViewModel
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.util.ConnectorUrlValidator
 import kotlinx.coroutines.delay
@@ -301,6 +304,41 @@ fun ChatScreen(
     val speakingMessageId by speechController.speakingId.collectAsStateWithLifecycle()
     val preparingSpeechId by speechController.preparingId.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val petViewModel: PetViewModel = viewModel(factory = remember(context) { PetViewModel.factory(context) })
+    val petInfo by petViewModel.petInfo.collectAsStateWithLifecycle()
+    val petShowOnDevice by petViewModel.showOnDevice.collectAsStateWithLifecycle()
+    val petShowBubble by petViewModel.showBubble.collectAsStateWithLifecycle()
+    val petState by viewModel.petState.collectAsStateWithLifecycle()
+    val petUnread by viewModel.petUnread.collectAsStateWithLifecycle()
+
+    LaunchedEffect(dataScope) {
+        petViewModel.onScopeChanged(dataScope)
+    }
+
+    DisposableEffect(lifecycleOwner, petViewModel, viewModel) {
+        val petLifecycleObserver =
+            LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> {
+                        petViewModel.setChatVisible(true)
+                        viewModel.setPetChatVisible(true)
+                    }
+
+                    Lifecycle.Event.ON_PAUSE -> {
+                        petViewModel.setChatVisible(false)
+                        viewModel.setPetChatVisible(false)
+                    }
+
+                    else -> {}
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(petLifecycleObserver)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(petLifecycleObserver)
+            petViewModel.setChatVisible(false)
+            viewModel.setPetChatVisible(false)
+        }
+    }
     val activeSessionId by ActiveSessionHolder.activeSessionId.collectAsStateWithLifecycle()
     val listState = rememberChatTimelineListState()
     val scrollScope = rememberCoroutineScope()
@@ -1032,6 +1070,38 @@ fun ChatScreen(
                         )
                     }
                 }
+
+                // In-chat Petdex companion (issue #2005).
+                val petOverlayVisible =
+                    petShowOnDevice &&
+                        !timelineState.isHistorical &&
+                        !searchState.isActive &&
+                        viewingImage == null &&
+                        viewingArtifact == null &&
+                        !state.showSessionPicker &&
+                        !state.showModelPicker
+                ChatPetCompanion(
+                    info = petInfo,
+                    state = petState,
+                    preferences = petViewModel.preferences,
+                    unread = petUnread,
+                    visible = petOverlayVisible,
+                    onTap = {
+                        if (petUnread) {
+                            viewModel.clearPetUnread()
+                            scrollController.resumeFollowing()
+                        } else {
+                            petViewModel.toggleBubble()
+                        }
+                    },
+                    onLongPress = { /* Task 7: opens PetSettingsScreen */ },
+                    bubbleContent =
+                        if (petShowBubble) {
+                            { PetBubble(state = petState) }
+                        } else {
+                            null
+                        },
+                )
             }
 
             // Workspace: pickable until the first message, then a read-only badge (#1527).

@@ -2433,4 +2433,37 @@
     <string name="hosted_context_purpose_count">%1$d / %2$d حرف</string>
     <string name="hosted_context_notes_count">%1$d / %2$d بايت</string>
     <string name="hosted_context_save_failed">لم يتم تأكيد الحفظ. مسودتك لم تتغير. أعد المحاولة لإرسالها مجددًا.</string>
+    <string name="pet_default_name">رفيق</string>
+    <string name="pet_a11y_label">%1$s، %2$s</string>
+    <string name="pet_state_idle">خامل</string>
+    <string name="pet_state_run">يعمل</string>
+    <string name="pet_state_review">يفكر</string>
+    <string name="pet_state_waiting">بانتظارك</string>
+    <string name="pet_state_wave">تم</string>
+    <string name="pet_state_jump">يحتفل</string>
+    <string name="pet_state_failed">حدث خطأ</string>
+    <string-array name="pet_bubble_run">
+        <item>جارٍ العمل…</item>
+        <item>أعمل عليها…</item>
+    </string-array>
+    <string-array name="pet_bubble_review">
+        <item>أفكر…</item>
+        <item>أراجع…</item>
+    </string-array>
+    <string-array name="pet_bubble_waiting">
+        <item>دورك</item>
+        <item>بانتظارك…</item>
+    </string-array>
+    <string-array name="pet_bubble_wave">
+        <item>تم!</item>
+        <item>جاهز!</item>
+    </string-array>
+    <string-array name="pet_bubble_jump">
+        <item>أحسنت!</item>
+        <item>تم الكل!</item>
+    </string-array>
+    <string-array name="pet_bubble_failed">
+        <item>حدث خطأ</item>
+        <item>تعثر الأمر</item>
+    </string-array>
 </resources>

@@ -2513,4 +2513,52 @@
         <item>حدث خطأ</item>
         <item>تعثر الأمر</item>
     </string-array>
+    <string name="settings_appearance_group_companion">الرفيق</string>
+    <string name="settings_item_pet">الرفيق</string>
+    <string name="settings_desc_pet">رفيق Petdex والحجم والمعرض</string>
+    <string name="pet_settings_title">الرفيق</string>
+    <string name="pet_settings_group_gateway">البوابة</string>
+    <string name="pet_settings_group_device">هذا الجهاز</string>
+    <string name="pet_settings_group_collection">المجموعة</string>
+    <string name="pet_settings_no_pet">لا يوجد رفيق نشط</string>
+    <string name="pet_settings_enable_title">تفعيل الرفيق</string>
+    <string name="pet_settings_enable_desc">متزامن مع سطح المكتب والطرفية لهذا الملف الشخصي</string>
+    <string name="pet_settings_scale_title">الحجم</string>
+    <string name="pet_settings_scale_value">%1$.2f×</string>
+    <string name="pet_settings_scale_min">0.1×</string>
+    <string name="pet_settings_scale_max">3.0×</string>
+    <string name="pet_settings_show_device_title">إظهار على هذا الجهاز</string>
+    <string name="pet_settings_show_device_desc">إخفاء الرفيق على هذا الهاتف دون تعطيله على سطح المكتب</string>
+    <string name="pet_settings_show_bubble_title">إظهار فقاعة الحالة</string>
+    <string name="pet_settings_show_bubble_desc">عرض عبارات حالة قصيرة أثناء عمل الوكيل</string>
+    <string name="pet_settings_browse_title">تصفح الرفقاء</string>
+    <string name="pet_settings_browse_desc">البحث والتبني وإدارة الرفقاء المثبتين</string>
+    <string name="pet_settings_create_title">إنشاء رفيق</string>
+    <string name="pet_settings_create_desc">إنشاء رفيق مخصص من وصف أو صورة</string>
+    <string name="pet_settings_coming_soon">قريبًا</string>
+    <string name="pet_settings_offline_banner">البوابة غير متصلة. يتم عرض الرفيق المخزن مؤقتًا؛ عناصر التحكم المتزامنة غير متاحة حتى إعادة الاتصال.</string>
+    <string name="pet_settings_dismiss">إغلاق</string>
+    <string name="pet_gallery_title">معرض الرفقاء</string>
+    <string name="pet_gallery_search_hint">ابحث عن رفيق…</string>
+    <string name="pet_gallery_clear_search">مسح البحث</string>
+    <string name="pet_gallery_filter_all">الكل</string>
+    <string name="pet_gallery_filter_installed">مثبت</string>
+    <string name="pet_gallery_filter_created">منشأ</string>
+    <string name="pet_gallery_active_badge">نشط</string>
+    <string name="pet_gallery_installed_badge">مثبت</string>
+    <string name="pet_gallery_empty_title">لا يوجد رفقاء</string>
+    <string name="pet_gallery_empty_subtitle">جرّب بحثًا أو تصفية أخرى</string>
+    <string name="pet_gallery_offline_banner">يتم عرض الرفقاء المثبتين فقط. تعذر الوصول إلى الفهرس البعيد.</string>
+    <string name="pet_manage_more_actions">إجراءات الرفيق</string>
+    <string name="pet_manage_rename">إعادة التسمية</string>
+    <string name="pet_manage_rename_title">إعادة تسمية الرفيق</string>
+    <string name="pet_manage_rename_label">الاسم المعروض</string>
+    <string name="pet_manage_rename_confirm">حفظ</string>
+    <string name="pet_manage_export">تصدير (.zip)</string>
+    <string name="pet_export_saved">تم تصدير %1$s</string>
+    <string name="pet_manage_delete">حذف</string>
+    <string name="pet_manage_uninstall">إزالة التثبيت</string>
+    <string name="pet_manage_remove_title">%1$s %2$s؟</string>
+    <string name="pet_manage_delete_body">سيؤدي هذا إلى حذف %1$s نهائيًا من ملف البوابة هذا.</string>
+    <string name="pet_manage_uninstall_body">إزالة تثبيت %1$s من هذا الملف؟ يمكنك تبنّيه مجددًا من المعرض في أي وقت.</string>
 </resources>

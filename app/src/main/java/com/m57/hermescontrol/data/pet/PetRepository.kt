@@ -7,9 +7,14 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.EmptyParams
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
+import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
+import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoParams
 import com.m57.hermescontrol.data.ws.contract.PetInfoResult
+import com.m57.hermescontrol.data.ws.contract.PetScaleParams
+import com.m57.hermescontrol.data.ws.contract.PetSlugParams
+import com.m57.hermescontrol.data.ws.contract.PetSlugResult
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CoroutineDispatcher
@@ -148,6 +153,44 @@ class PetRepository(
     fun clearMemory() {
         activeScope = null
         _petInfo.value = PetUiInfo.DISABLED
+    }
+
+    /**
+     * Disables the pet on the gateway. Hides the in-memory pet immediately and
+     * rolls back if the RPC fails.
+     */
+    suspend fun disable() {
+        val previous = _petInfo.value
+        _petInfo.value = PetUiInfo.DISABLED
+        try {
+            rpcCaller.call(RpcMethods.PET_DISABLE, EmptyParams)
+        } catch (e: Exception) {
+            _petInfo.value = previous
+            throw e
+        }
+    }
+
+    suspend fun loadLocalGallery(): PetGalleryResult =
+        rpcCaller.call(RpcMethods.PET_GALLERY, PetGalleryParams(localOnly = true))
+
+    suspend fun select(
+        scope: DataScope,
+        slug: String,
+    ): PetSlugResult {
+        val result = rpcCaller.call(RpcMethods.PET_SELECT, PetSlugParams(slug = slug))
+        refresh(scope)
+        return result
+    }
+
+    suspend fun setScale(scale: Float): Float {
+        val clamped = PetUiInfo.clampScale(scale)
+        val result = rpcCaller.call(RpcMethods.PET_SCALE, PetScaleParams(scale = clamped.toDouble()))
+        val serverScale = PetUiInfo.clampScale(result.scale.toFloat())
+        val current = _petInfo.value
+        if (current.enabled) {
+            _petInfo.value = current.copy(scale = serverScale)
+        }
+        return serverScale
     }
 
     private fun knownRevisionFor(

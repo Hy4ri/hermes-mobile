@@ -2556,4 +2556,16 @@
     <string name="pet_gallery_empty_title">No pets found</string>
     <string name="pet_gallery_empty_subtitle">Try a different search or filter</string>
     <string name="pet_gallery_offline_banner">Showing installed pets only. Could not reach remote catalog.</string>
+    <string name="pet_manage_more_actions">Pet actions</string>
+    <string name="pet_manage_rename">Rename</string>
+    <string name="pet_manage_rename_title">Rename pet</string>
+    <string name="pet_manage_rename_label">Display name</string>
+    <string name="pet_manage_rename_confirm">Save</string>
+    <string name="pet_manage_export">Export (.zip)</string>
+    <string name="pet_export_saved">Exported %1$s</string>
+    <string name="pet_manage_delete">Delete</string>
+    <string name="pet_manage_uninstall">Uninstall</string>
+    <string name="pet_manage_remove_title">%1$s %2$s?</string>
+    <string name="pet_manage_delete_body">This permanently deletes %1$s from this gateway profile.</string>
+    <string name="pet_manage_uninstall_body">Uninstall %1$s from this profile? You can re-adopt it from the gallery anytime.</string>
 </resources>

@@ -2502,4 +2502,16 @@
     <string name="pet_gallery_empty_title">لا يوجد رفقاء</string>
     <string name="pet_gallery_empty_subtitle">جرّب بحثًا أو تصفية أخرى</string>
     <string name="pet_gallery_offline_banner">يتم عرض الرفقاء المثبتين فقط. تعذر الوصول إلى الفهرس البعيد.</string>
+    <string name="pet_manage_more_actions">إجراءات الرفيق</string>
+    <string name="pet_manage_rename">إعادة التسمية</string>
+    <string name="pet_manage_rename_title">إعادة تسمية الرفيق</string>
+    <string name="pet_manage_rename_label">الاسم المعروض</string>
+    <string name="pet_manage_rename_confirm">حفظ</string>
+    <string name="pet_manage_export">تصدير (.zip)</string>
+    <string name="pet_export_saved">تم تصدير %1$s</string>
+    <string name="pet_manage_delete">حذف</string>
+    <string name="pet_manage_uninstall">إزالة التثبيت</string>
+    <string name="pet_manage_remove_title">%1$s %2$s؟</string>
+    <string name="pet_manage_delete_body">سيؤدي هذا إلى حذف %1$s نهائيًا من ملف البوابة هذا.</string>
+    <string name="pet_manage_uninstall_body">إزالة تثبيت %1$s من هذا الملف؟ يمكنك تبنّيه مجددًا من المعرض في أي وقت.</string>
 </resources>

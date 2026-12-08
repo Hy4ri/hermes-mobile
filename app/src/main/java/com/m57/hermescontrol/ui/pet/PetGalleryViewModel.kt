@@ -8,11 +8,14 @@ import com.m57.hermescontrol.data.pet.PetThumbCache
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
+import com.m57.hermescontrol.data.ws.contract.PetRenameParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.Normalizer
 import java.util.Locale
 
@@ -44,16 +48,20 @@ data class PetGalleryUiState(
     val remoteManifestOffline: Boolean = false,
     val busySlugs: Set<String> = emptySet(),
     val actionError: String? = null,
+    val actionNotice: String? = null,
+    val pendingExport: PendingPetExport? = null,
     val thumbs: Map<String, ImageBitmap> = emptyMap(),
 )
 
 /**
  * Drives the Petdex gallery: local-first load + remote manifest merge, ranked
- * case/diacritics-insensitive search, visible-item thumbnail LRU loading, and adoption.
+ * case/diacritics-insensitive search, visible-item thumbnail LRU loading, adoption,
+ * rename, remove/uninstall, and zip export via SAF.
  */
 class PetGalleryViewModel(
     private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
     val thumbCache: PetThumbCache = PetThumbCache(rpcCaller = rpcCaller),
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val coroutineScopeOverride: CoroutineScope? = null,
 ) : ViewModel() {
     private val scope: CoroutineScope
@@ -64,6 +72,9 @@ class PetGalleryViewModel(
 
     private val _adoptedEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val adoptedEvents: SharedFlow<String> = _adoptedEvents.asSharedFlow()
+
+    private val _activePetRemovedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val activePetRemovedEvents: SharedFlow<Unit> = _activePetRemovedEvents.asSharedFlow()
 
     private var loadJob: Job? = null
 
@@ -171,6 +182,10 @@ class PetGalleryViewModel(
         _uiState.update { it.copy(actionError = null) }
     }
 
+    fun clearActionNotice() {
+        _uiState.update { it.copy(actionNotice = null) }
+    }
+
     fun requestThumb(entry: PetGalleryEntry) {
         val slug = entry.slug
         if (_uiState.value.thumbs.containsKey(slug)) return
@@ -193,6 +208,7 @@ class PetGalleryViewModel(
             it.copy(
                 busySlugs = it.busySlugs + slug,
                 actionError = null,
+                actionNotice = null,
             )
         }
         scope.launch {
@@ -237,6 +253,199 @@ class PetGalleryViewModel(
                     )
                 }
             }
+        }
+    }
+
+    fun rename(
+        slug: String,
+        newName: String,
+    ) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) {
+            _uiState.update { it.copy(actionError = "Pet name cannot be blank") }
+            return
+        }
+        if (slug in _uiState.value.busySlugs) return
+        _uiState.update {
+            it.copy(
+                busySlugs = it.busySlugs + slug,
+                actionError = null,
+                actionNotice = null,
+            )
+        }
+        scope.launch {
+            try {
+                val result = rpcCaller.call(RpcMethods.PET_RENAME, PetRenameParams(slug = slug, name = trimmed))
+                val nextSlug = result.slug.ifBlank { slug }
+                val nextName = result.displayName?.takeIf { it.isNotBlank() } ?: trimmed
+                if (nextSlug != slug) {
+                    thumbCache.evict(slug)
+                }
+                _uiState.update { state ->
+                    val wasActive = state.activeSlug == slug
+                    val updatedEntries =
+                        rankEntries(
+                            state.entries.map { entry ->
+                                if (entry.slug == slug) {
+                                    entry.copy(slug = nextSlug, displayName = nextName)
+                                } else {
+                                    entry
+                                }
+                            },
+                        )
+                    val updatedThumbs =
+                        if (nextSlug != slug && state.thumbs.containsKey(slug)) {
+                            val bmp = state.thumbs[slug]!!
+                            (state.thumbs - slug) + (nextSlug to bmp)
+                        } else {
+                            state.thumbs
+                        }
+                    state.copy(
+                        entries = updatedEntries,
+                        filteredEntries = filterEntries(updatedEntries, state.searchQuery, state.filter),
+                        activeSlug = if (wasActive) nextSlug else state.activeSlug,
+                        busySlugs = state.busySlugs - slug,
+                        thumbs = updatedThumbs,
+                        actionError = null,
+                    )
+                }
+                if (_uiState.value.activeSlug == nextSlug) {
+                    _adoptedEvents.tryEmit(nextSlug)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        busySlugs = state.busySlugs - slug,
+                        actionError = e.message ?: "Failed to rename pet",
+                    )
+                }
+            }
+        }
+    }
+
+    fun remove(slug: String) {
+        if (slug in _uiState.value.busySlugs) return
+        _uiState.update {
+            it.copy(
+                busySlugs = it.busySlugs + slug,
+                actionError = null,
+                actionNotice = null,
+            )
+        }
+        scope.launch {
+            try {
+                rpcCaller.call(RpcMethods.PET_REMOVE, PetSlugParams(slug = slug))
+                val wasActive = _uiState.value.activeSlug == slug
+                _uiState.update { state ->
+                    val updatedEntries =
+                        rankEntries(
+                            state.entries.mapNotNull { entry ->
+                                if (entry.slug != slug) {
+                                    entry
+                                } else if (entry.generated || entry.spritesheetUrl.isBlank()) {
+                                    null
+                                } else {
+                                    entry.copy(installed = false)
+                                }
+                            },
+                        )
+                    val stillPresent = updatedEntries.any { it.slug == slug }
+                    if (!stillPresent) {
+                        thumbCache.evict(slug)
+                    }
+                    state.copy(
+                        entries = updatedEntries,
+                        filteredEntries = filterEntries(updatedEntries, state.searchQuery, state.filter),
+                        activeSlug = if (wasActive) "" else state.activeSlug,
+                        enabled = if (wasActive) false else state.enabled,
+                        busySlugs = state.busySlugs - slug,
+                        thumbs = if (stillPresent) state.thumbs else state.thumbs - slug,
+                        actionError = null,
+                    )
+                }
+                if (wasActive) {
+                    _activePetRemovedEvents.tryEmit(Unit)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        busySlugs = state.busySlugs - slug,
+                        actionError = e.message ?: "Failed to remove pet",
+                    )
+                }
+            }
+        }
+    }
+
+    fun prepareExport(slug: String) {
+        if (slug in _uiState.value.busySlugs) return
+        _uiState.update {
+            it.copy(
+                busySlugs = it.busySlugs + slug,
+                actionError = null,
+                actionNotice = null,
+            )
+        }
+        scope.launch {
+            try {
+                val result = rpcCaller.call(RpcMethods.PET_EXPORT, PetSlugParams(slug = slug))
+                if (result.zipBase64.isBlank()) {
+                    _uiState.update { state ->
+                        state.copy(
+                            busySlugs = state.busySlugs - slug,
+                            actionError = "Export returned an empty archive",
+                        )
+                    }
+                    return@launch
+                }
+                val filename = result.filename.ifBlank { "$slug.zip" }
+                _uiState.update { state ->
+                    state.copy(
+                        busySlugs = state.busySlugs - slug,
+                        pendingExport =
+                            PendingPetExport(
+                                slug = slug,
+                                filename = filename,
+                                zipBase64 = result.zipBase64,
+                            ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    state.copy(
+                        busySlugs = state.busySlugs - slug,
+                        actionError = e.message ?: "Failed to export pet",
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelExport() {
+        _uiState.update { it.copy(pendingExport = null) }
+    }
+
+    fun completeExport(
+        export: PendingPetExport,
+        writer: () -> Result<Int>,
+    ) {
+        _uiState.update { it.copy(pendingExport = null, actionError = null, actionNotice = null) }
+        scope.launch {
+            val result = withContext(ioDispatcher) { writer() }
+            result
+                .onSuccess {
+                    _uiState.update { it.copy(actionNotice = export.filename) }
+                }.onFailure { err ->
+                    _uiState.update {
+                        it.copy(actionError = err.message ?: "Failed to save exported pet")
+                    }
+                }
         }
     }
 
@@ -305,6 +514,8 @@ class PetGalleryViewModel(
                     normalizeForSearch(entry.slug).contains(needle)
             }
         }
+
+        fun removeActionLabel(generated: Boolean): String = if (generated) "Delete" else "Uninstall"
 
         fun factory(): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {

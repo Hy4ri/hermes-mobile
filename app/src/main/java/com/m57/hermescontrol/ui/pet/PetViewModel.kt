@@ -165,6 +165,25 @@ class PetViewModel(
         _actionError.value = null
     }
 
+    /** Hides the in-memory companion immediately after the active pet is removed in the gallery. */
+    fun onActivePetRemoved() {
+        scaleDebounceJob?.cancel()
+        scaleDebounceJob = null
+        _pendingScale.value = null
+        repository.clearMemory()
+    }
+
+    /** Triggers a silent background refresh (e.g. after gallery adopt/rename). */
+    fun refreshNow() {
+        val targetScope = activeScope ?: scopeProvider() ?: return
+        activeScope = targetScope
+        launchFenced(targetScope, trackInitialLoad = false) {
+            repository.refresh(targetScope)
+            hasLoadedOnce = true
+            _loadError.value = null
+        }
+    }
+
     fun retryRefresh() {
         val targetScope = activeScope ?: scopeProvider() ?: return
         activeScope = targetScope

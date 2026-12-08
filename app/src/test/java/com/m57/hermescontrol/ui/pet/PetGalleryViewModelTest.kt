@@ -4,9 +4,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.m57.hermescontrol.data.pet.PetThumbCache
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.PetExportResult
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
+import com.m57.hermescontrol.data.ws.contract.PetRenameParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugResult
 import com.m57.hermescontrol.data.ws.contract.PetThumbParams
@@ -19,16 +21,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.Base64
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -399,5 +405,203 @@ class PetGalleryViewModelTest {
                 vm.uiState.value.filteredEntries
                     .map { it.slug },
             )
+        }
+
+    @Test
+    fun renameRekeysCardKeepsActiveAndRejectsBlankName() =
+        runTest {
+            var renameParam: PetRenameParams? = null
+            val rpc =
+                RecordingRpcCaller { method, params ->
+                    when (method) {
+                        WsMethods.PET_GALLERY -> {
+                            PetGalleryResult(
+                                enabled = true,
+                                active = "boba",
+                                pets =
+                                    listOf(
+                                        PetGalleryEntry(slug = "boba", displayName = "Boba", installed = true),
+                                    ),
+                            )
+                        }
+
+                        WsMethods.PET_RENAME -> {
+                            renameParam = params as PetRenameParams
+                            PetSlugResult(ok = true, slug = "super-boba", displayName = "Super Boba")
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+
+            val vm = PetGalleryViewModel(rpcCaller = rpc, coroutineScopeOverride = backgroundScope)
+            vm.load()
+            runCurrent()
+
+            // Blank name rejected client-side without RPC.
+            vm.rename("boba", "   ")
+            runCurrent()
+            assertNull(renameParam)
+            assertNotNull(vm.uiState.value.actionError)
+
+            // Valid rename re-keys card and preserves active state.
+            vm.rename("boba", " Super Boba ")
+            runCurrent()
+            assertEquals(PetRenameParams(slug = "boba", name = "Super Boba"), renameParam)
+            assertEquals("super-boba", vm.uiState.value.activeSlug)
+            assertEquals(
+                listOf("super-boba"),
+                vm.uiState.value.entries
+                    .map { it.slug },
+            )
+            assertEquals(
+                "Super Boba",
+                vm.uiState.value.entries
+                    .single()
+                    .displayName,
+            )
+            assertNull(vm.uiState.value.actionError)
+        }
+
+    @Test
+    fun removeHidesActivePetAndLabelsDeleteVsUninstall() =
+        runTest {
+            val removedSlugs = mutableListOf<String>()
+            val rpc =
+                RecordingRpcCaller { method, params ->
+                    when (method) {
+                        WsMethods.PET_GALLERY -> {
+                            PetGalleryResult(
+                                enabled = true,
+                                active = "custom-fox",
+                                pets =
+                                    listOf(
+                                        PetGalleryEntry(
+                                            slug = "custom-fox",
+                                            displayName = "Custom Fox",
+                                            installed = true,
+                                            generated = true,
+                                        ),
+                                        PetGalleryEntry(
+                                            slug = "boba",
+                                            displayName = "Boba",
+                                            installed = true,
+                                            generated = false,
+                                            spritesheetUrl = "https://example.com/boba.png",
+                                        ),
+                                    ),
+                            )
+                        }
+
+                        WsMethods.PET_REMOVE -> {
+                            val slug = (params as PetSlugParams).slug
+                            removedSlugs += slug
+                            PetSlugResult(ok = true, slug = slug)
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+
+            assertEquals("Delete", PetGalleryViewModel.removeActionLabel(generated = true))
+            assertEquals("Uninstall", PetGalleryViewModel.removeActionLabel(generated = false))
+
+            val vm = PetGalleryViewModel(rpcCaller = rpc, coroutineScopeOverride = backgroundScope)
+            val activeRemovedEvents = mutableListOf<Unit>()
+            val collector = backgroundScope.launch { vm.activePetRemovedEvents.collect { activeRemovedEvents += it } }
+            vm.load()
+            runCurrent()
+
+            // Remove active generated pet -> companion hides and card removed.
+            vm.remove("custom-fox")
+            runCurrent()
+            assertEquals(listOf("custom-fox"), removedSlugs)
+            assertEquals("", vm.uiState.value.activeSlug)
+            assertFalse(vm.uiState.value.enabled)
+            assertEquals(1, activeRemovedEvents.size)
+            assertEquals(
+                listOf("boba"),
+                vm.uiState.value.entries
+                    .map { it.slug },
+            )
+
+            // Uninstall catalog pet -> remains in catalog with installed=false.
+            vm.remove("boba")
+            runCurrent()
+            assertEquals(listOf("custom-fox", "boba"), removedSlugs)
+            assertFalse(
+                vm.uiState.value.entries
+                    .single()
+                    .installed,
+            )
+            collector.cancel()
+        }
+
+    @Test
+    fun exportDecodesZipBase64WritesBytesAndReportsWriteFailure() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val rawZip = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x01, 0x02, 0x03)
+            val encodedZip = Base64.getEncoder().encodeToString(rawZip)
+            val rpc =
+                RecordingRpcCaller { method, params ->
+                    when (method) {
+                        WsMethods.PET_GALLERY -> {
+                            PetGalleryResult(
+                                enabled = true,
+                                active = "boba",
+                                pets =
+                                    listOf(
+                                        PetGalleryEntry(slug = "boba", displayName = "Boba", installed = true),
+                                    ),
+                            )
+                        }
+
+                        WsMethods.PET_EXPORT -> {
+                            assertEquals("boba", (params as PetSlugParams).slug)
+                            PetExportResult(ok = true, filename = "boba-pet.zip", zipBase64 = encodedZip)
+                        }
+
+                        else -> {
+                            error("unexpected: $method")
+                        }
+                    }
+                }
+
+            val vm =
+                PetGalleryViewModel(
+                    rpcCaller = rpc,
+                    ioDispatcher = dispatcher,
+                    coroutineScopeOverride = backgroundScope,
+                )
+            vm.load()
+            runCurrent()
+
+            vm.prepareExport("boba")
+            runCurrent()
+            val pending = vm.uiState.value.pendingExport
+            assertNotNull(pending)
+            assertEquals("boba-pet.zip", pending!!.filename)
+
+            // Write succeeds with exact decoded zip bytes.
+            val out = ByteArrayOutputStream()
+            vm.completeExport(pending) {
+                PetExport.decodeAndWrite(pending.zipBase64) { out }
+            }
+            runCurrent()
+            assertArrayEquals(rawZip, out.toByteArray())
+            assertEquals("boba-pet.zip", vm.uiState.value.actionNotice)
+            assertNull(vm.uiState.value.actionError)
+
+            // Write failure surfaces error message.
+            vm.completeExport(pending) {
+                PetExport.decodeAndWrite(pending.zipBase64) { throw IOException("disk full") }
+            }
+            runCurrent()
+            assertEquals("disk full", vm.uiState.value.actionError)
         }
 }

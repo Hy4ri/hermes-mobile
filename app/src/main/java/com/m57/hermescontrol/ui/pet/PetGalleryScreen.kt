@@ -1,8 +1,12 @@
 package com.m57.hermescontrol.ui.pet
 
 import android.content.res.Configuration
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +27,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -39,13 +49,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -59,10 +73,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
+import com.m57.hermescontrol.ui.common.ExpressiveButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.LoadingState
@@ -74,8 +90,28 @@ fun PetGalleryScreen(
     viewModel: PetGalleryViewModel =
         viewModel(factory = remember { PetGalleryViewModel.factory() }),
 ) {
+    val context = LocalContext.current
+    val petViewModel: PetViewModel =
+        viewModel(factory = remember(context) { PetViewModel.factory(context) })
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
+
+    var exportPayloadForLauncher by remember { mutableStateOf<PendingPetExport?>(null) }
+    val createDocumentLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument(PetExport.MIME_TYPE_ZIP),
+        ) { uri ->
+            val payload = exportPayloadForLauncher
+            exportPayloadForLauncher = null
+            if (payload == null) return@rememberLauncherForActivityResult
+            if (uri == null) {
+                viewModel.cancelExport()
+            } else {
+                viewModel.completeExport(payload) {
+                    PetExport.writeToUri(context, uri, payload.zipBase64)
+                }
+            }
+        }
 
     LaunchedEffect(Unit) {
         viewModel.load()
@@ -84,7 +120,20 @@ fun PetGalleryScreen(
     LaunchedEffect(viewModel) {
         viewModel.adoptedEvents.collect {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            petViewModel.refreshNow()
         }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.activePetRemovedEvents.collect {
+            petViewModel.onActivePetRemoved()
+        }
+    }
+
+    LaunchedEffect(state.pendingExport) {
+        val pending = state.pendingExport ?: return@LaunchedEffect
+        exportPayloadForLauncher = pending
+        createDocumentLauncher.launch(pending.filename)
     }
 
     HermesScaffold(
@@ -98,8 +147,12 @@ fun PetGalleryScreen(
             onSearchChange = viewModel::setSearchQuery,
             onFilterChange = viewModel::setFilter,
             onAdopt = viewModel::adopt,
+            onRename = viewModel::rename,
+            onRemove = viewModel::remove,
+            onExport = viewModel::prepareExport,
             onRequestThumb = viewModel::requestThumb,
             onDismissActionError = viewModel::clearActionError,
+            onDismissActionNotice = viewModel::clearActionNotice,
         )
     }
 }
@@ -112,9 +165,16 @@ internal fun PetGalleryContent(
     onSearchChange: (String) -> Unit,
     onFilterChange: (PetGalleryFilter) -> Unit,
     onAdopt: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onRemove: (String) -> Unit,
+    onExport: (String) -> Unit,
     onRequestThumb: (PetGalleryEntry) -> Unit,
     onDismissActionError: () -> Unit,
+    onDismissActionNotice: () -> Unit = {},
 ) {
+    var renameTarget by remember { mutableStateOf<PetGalleryEntry?>(null) }
+    var removeTarget by remember { mutableStateOf<PetGalleryEntry?>(null) }
+
     when {
         state.isLoadingInitial -> {
             LoadingState(modifier = Modifier.fillMaxSize())
@@ -159,6 +219,16 @@ internal fun PetGalleryContent(
                             isError = true,
                             onDismiss = onDismissActionError,
                             modifier = Modifier.testTag("pet_gallery_action_error"),
+                        )
+                    }
+
+                    if (state.actionNotice != null) {
+                        GalleryBanner(
+                            icon = Icons.Filled.CheckCircle,
+                            message = stringResource(R.string.pet_export_saved, state.actionNotice),
+                            isError = false,
+                            onDismiss = onDismissActionNotice,
+                            modifier = Modifier.testTag("pet_gallery_action_notice"),
                         )
                     }
 
@@ -249,6 +319,9 @@ internal fun PetGalleryContent(
                                 isActive = state.enabled && state.activeSlug == entry.slug,
                                 isBusy = entry.slug in state.busySlugs,
                                 onClick = { onAdopt(entry.slug) },
+                                onRenameRequest = { renameTarget = entry },
+                                onExportRequest = { onExport(entry.slug) },
+                                onRemoveRequest = { removeTarget = entry },
                             )
                         }
                     }
@@ -256,8 +329,31 @@ internal fun PetGalleryContent(
             }
         }
     }
+
+    renameTarget?.let { target ->
+        RenamePetDialog(
+            entry = target,
+            onDismiss = { renameTarget = null },
+            onConfirm = { nextName ->
+                renameTarget = null
+                onRename(target.slug, nextName)
+            },
+        )
+    }
+
+    removeTarget?.let { target ->
+        RemovePetDialog(
+            entry = target,
+            onDismiss = { removeTarget = null },
+            onConfirm = {
+                removeTarget = null
+                onRemove(target.slug)
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PetGalleryCard(
     entry: PetGalleryEntry,
@@ -265,7 +361,12 @@ private fun PetGalleryCard(
     isActive: Boolean,
     isBusy: Boolean,
     onClick: () -> Unit,
+    onRenameRequest: () -> Unit,
+    onExportRequest: () -> Unit,
+    onRemoveRequest: () -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     val activeSuffix =
         if (isActive) {
             stringResource(R.string.pet_gallery_active_badge)
@@ -281,95 +382,253 @@ private fun PetGalleryCard(
             entry.displayName
         }
 
-    Surface(
-        onClick = onClick,
-        enabled = !isBusy,
-        shape = RoundedCornerShape(14.dp),
-        color =
-            if (isActive) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
-        border =
-            if (isActive) {
-                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-            } else {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            },
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .testTag("pet_gallery_card_${entry.slug}")
-                .semantics(mergeDescendants = true) {
-                    contentDescription = cardDescription
-                },
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (thumb != null) {
-                    Image(
-                        bitmap = thumb,
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.None,
-                        modifier = Modifier.fillMaxSize().padding(4.dp),
-                    )
+    val shape = RoundedCornerShape(14.dp)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            shape = shape,
+            color =
+                if (isActive) {
+                    MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    Icon(
-                        imageVector = Icons.Filled.Pets,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-
-                if (isBusy) {
-                    CircularProgressIndicator(
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(24.dp),
-                    )
-                } else if (isActive) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .size(18.dp),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = entry.displayName,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                color =
-                    if (isActive) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+            border =
+                if (isActive) {
+                    BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                } else {
+                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .combinedClickable(
+                        enabled = !isBusy,
+                        onClick = onClick,
+                        onLongClick =
+                            if (entry.installed) {
+                                { menuExpanded = true }
+                            } else {
+                                null
+                            },
+                    ).testTag("pet_gallery_card_${entry.slug}")
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = cardDescription
                     },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.None,
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.Pets,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+
+                    if (isBusy) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    } else if (isActive) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopStart)
+                                    .size(18.dp),
+                        )
+                    }
+
+                    if (entry.installed && !isBusy) {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(28.dp)
+                                    .testTag("pet_gallery_menu_${entry.slug}"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.pet_manage_more_actions),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = entry.displayName,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                    color =
+                        if (isActive) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (entry.installed) {
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.pet_manage_rename)) },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Filled.Edit, contentDescription = null)
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onRenameRequest()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.pet_manage_export)) },
+                    leadingIcon = {
+                        Icon(imageVector = Icons.Filled.Download, contentDescription = null)
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onExportRequest()
+                    },
+                )
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text =
+                                if (entry.generated) {
+                                    stringResource(R.string.pet_manage_delete)
+                                } else {
+                                    stringResource(R.string.pet_manage_uninstall)
+                                },
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onRemoveRequest()
+                    },
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun RenamePetDialog(
+    entry: PetGalleryEntry,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var name by remember(entry.slug) { mutableStateOf(entry.displayName) }
+    val trimmed = name.trim()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pet_manage_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.pet_manage_rename_label)) },
+                isError = trimmed.isEmpty(),
+                modifier = Modifier.fillMaxWidth().testTag("pet_rename_input"),
+            )
+        },
+        confirmButton = {
+            ExpressiveButton(
+                onClick = { onConfirm(trimmed) },
+                enabled = trimmed.isNotEmpty(),
+                modifier = Modifier.testTag("pet_rename_confirm"),
+            ) {
+                Text(stringResource(R.string.pet_manage_rename_confirm))
+            }
+        },
+        dismissButton = {
+            ExpressiveTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun RemovePetDialog(
+    entry: PetGalleryEntry,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val actionLabel =
+        if (entry.generated) {
+            stringResource(R.string.pet_manage_delete)
+        } else {
+            stringResource(R.string.pet_manage_uninstall)
+        }
+    val body =
+        if (entry.generated) {
+            stringResource(R.string.pet_manage_delete_body, entry.displayName)
+        } else {
+            stringResource(R.string.pet_manage_uninstall_body, entry.displayName)
+        }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.pet_manage_remove_title, actionLabel, entry.displayName)) },
+        text = { Text(body) },
+        confirmButton = {
+            ExpressiveButton(
+                onClick = onConfirm,
+                modifier = Modifier.testTag("pet_remove_confirm"),
+            ) {
+                Text(actionLabel)
+            }
+        },
+        dismissButton = {
+            ExpressiveTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }
 
 @Composable
@@ -454,6 +713,9 @@ private fun PetGalleryPreviewHarness(remoteOffline: Boolean = false) {
                 onSearchChange = {},
                 onFilterChange = {},
                 onAdopt = {},
+                onRename = { _, _ -> },
+                onRemove = {},
+                onExport = {},
                 onRequestThumb = {},
                 onDismissActionError = {},
             )

@@ -2433,4 +2433,13 @@
     <string name="hosted_context_purpose_count">%1$d / %2$d حرف</string>
     <string name="hosted_context_notes_count">%1$d / %2$d بايت</string>
     <string name="hosted_context_save_failed">لم يتم تأكيد الحفظ. مسودتك لم تتغير. أعد المحاولة لإرسالها مجددًا.</string>
+    <string name="pet_default_name">رفيق</string>
+    <string name="pet_a11y_label">%1$s، %2$s</string>
+    <string name="pet_state_idle">خامل</string>
+    <string name="pet_state_run">يعمل</string>
+    <string name="pet_state_review">يفكر</string>
+    <string name="pet_state_waiting">بانتظارك</string>
+    <string name="pet_state_wave">تم</string>
+    <string name="pet_state_jump">يحتفل</string>
+    <string name="pet_state_failed">حدث خطأ</string>
 </resources>

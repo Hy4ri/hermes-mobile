@@ -83,6 +83,36 @@ class SlashCommandDispatcherTest {
     }
 
     @Test
+    fun `pet and hatch commands route client-side and are not blocklisted`() {
+        org.junit.Assert.assertFalse(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .contains("/pet"),
+        )
+        org.junit.Assert.assertFalse(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .contains("/hatch"),
+        )
+        val cases =
+            mapOf(
+                "/pet" to SlashResult.Pet(PetSlashAction.OpenSettings),
+                "/pet   " to SlashResult.Pet(PetSlashAction.OpenSettings),
+                "/PET" to SlashResult.Pet(PetSlashAction.OpenSettings),
+                "/pet boba" to SlashResult.Pet(PetSlashAction.Select("boba")),
+                "/pet off" to SlashResult.Pet(PetSlashAction.Disable),
+                "/PET OFF" to SlashResult.Pet(PetSlashAction.Disable),
+                "/pet scale 0.5" to SlashResult.Pet(PetSlashAction.SetScale(0.5)),
+                "/pet SCALE 1.25" to SlashResult.Pet(PetSlashAction.SetScale(1.25)),
+                "/pet 0.75" to SlashResult.Pet(PetSlashAction.SetScale(0.75)),
+                "/pet scale nope" to SlashResult.Pet(PetSlashAction.InvalidScale("nope")),
+                "/pet scale" to SlashResult.Pet(PetSlashAction.InvalidScale("")),
+                "/hatch" to SlashResult.Hatch(""),
+                "/hatch a red fox" to SlashResult.Hatch("a red fox"),
+                "/HATCH   a sleepy owl  " to SlashResult.Hatch("a sleepy owl"),
+            )
+        for ((input, expected) in cases) assertRoute(input, expected)
+    }
+
+    @Test
     fun `unhandled commands fall through to the gateway`() {
         for (input in listOf("/foo bar", "/help", "/status", "/", "", "/definitely-not-real")) {
             assertRoute(input, SlashResult.RpcDispatch)

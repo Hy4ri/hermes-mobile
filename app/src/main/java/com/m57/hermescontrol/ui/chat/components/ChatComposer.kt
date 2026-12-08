@@ -264,7 +264,7 @@ fun ChatInputBar(
                     val commandNames =
                         (
                             commandCatalog.pairs.map { it[0] } +
-                                listOf("/btw", "/queue", "/fork", "/model", "/new", "/stop")
+                                listOf("/btw", "/queue", "/fork", "/model", "/new", "/stop", "/pet", "/hatch")
                         ).distinct()
                             .filter { it.lowercase() !in hiddenSlashDisplay }
 

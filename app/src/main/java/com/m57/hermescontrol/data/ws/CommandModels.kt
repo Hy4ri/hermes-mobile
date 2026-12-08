@@ -60,8 +60,7 @@ object CommandBlocklist {
             "/tools",
             "/toolsets",
             "/skills",
-            "/pet",
-            "/hatch",
+            // "/pet" and "/hatch" are NOT blocked — handled client-side (#2005).
             "/cron",
             "/reload",
             "/browser",

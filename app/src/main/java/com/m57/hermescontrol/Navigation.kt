@@ -178,6 +178,12 @@ private fun appEntryProvider(
     entry<PetScreen> {
         com.m57.hermescontrol.ui.pet.PetSettingsScreen(
             onBack = { NavigationController.goBack() },
+            onBrowsePets = { NavigationController.navigateTo(PetGalleryScreen) },
+        )
+    }
+    entry<PetGalleryScreen> {
+        com.m57.hermescontrol.ui.pet.PetGalleryScreen(
+            onBack = { NavigationController.goBack() },
         )
     }
     entry<SettingsLanguage> {

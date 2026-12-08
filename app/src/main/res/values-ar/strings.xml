@@ -2491,4 +2491,15 @@
     <string name="pet_settings_coming_soon">قريبًا</string>
     <string name="pet_settings_offline_banner">البوابة غير متصلة. يتم عرض الرفيق المخزن مؤقتًا؛ عناصر التحكم المتزامنة غير متاحة حتى إعادة الاتصال.</string>
     <string name="pet_settings_dismiss">إغلاق</string>
+    <string name="pet_gallery_title">معرض الرفقاء</string>
+    <string name="pet_gallery_search_hint">ابحث عن رفيق…</string>
+    <string name="pet_gallery_clear_search">مسح البحث</string>
+    <string name="pet_gallery_filter_all">الكل</string>
+    <string name="pet_gallery_filter_installed">مثبت</string>
+    <string name="pet_gallery_filter_created">منشأ</string>
+    <string name="pet_gallery_active_badge">نشط</string>
+    <string name="pet_gallery_installed_badge">مثبت</string>
+    <string name="pet_gallery_empty_title">لا يوجد رفقاء</string>
+    <string name="pet_gallery_empty_subtitle">جرّب بحثًا أو تصفية أخرى</string>
+    <string name="pet_gallery_offline_banner">يتم عرض الرفقاء المثبتين فقط. تعذر الوصول إلى الفهرس البعيد.</string>
 </resources>

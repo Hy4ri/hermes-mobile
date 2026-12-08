@@ -2545,4 +2545,15 @@
     <string name="pet_settings_coming_soon">Coming soon</string>
     <string name="pet_settings_offline_banner">Gateway offline. Showing cached pet; synced controls are unavailable until reconnected.</string>
     <string name="pet_settings_dismiss">Dismiss</string>
+    <string name="pet_gallery_title">Pet gallery</string>
+    <string name="pet_gallery_search_hint">Search pets…</string>
+    <string name="pet_gallery_clear_search">Clear search</string>
+    <string name="pet_gallery_filter_all">All</string>
+    <string name="pet_gallery_filter_installed">Installed</string>
+    <string name="pet_gallery_filter_created">Created</string>
+    <string name="pet_gallery_active_badge">Active</string>
+    <string name="pet_gallery_installed_badge">Installed</string>
+    <string name="pet_gallery_empty_title">No pets found</string>
+    <string name="pet_gallery_empty_subtitle">Try a different search or filter</string>
+    <string name="pet_gallery_offline_banner">Showing installed pets only. Could not reach remote catalog.</string>
 </resources>

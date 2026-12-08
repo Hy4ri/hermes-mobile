@@ -94,6 +94,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object PetScreen : NavKey
 
+@Serializable data object PetGalleryScreen : NavKey
+
 @Serializable data object SettingsLanguage : NavKey
 
 @Serializable data object SettingsChat : NavKey

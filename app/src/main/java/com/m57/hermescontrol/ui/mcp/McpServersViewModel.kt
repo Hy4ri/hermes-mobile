@@ -134,25 +134,7 @@ class McpServersViewModel(
     // ── Data loading ──────────────────────────────────────────
 
     fun loadServers(forceRefresh: Boolean = false) {
-        // #419: refresh the authoritative runtime rows alongside the config list.
-        // The read is best-effort: a gateway without the method or a dropped
-        // socket must not fail the config list, and missing evidence never
-        // reads as healthy.
-        viewModelScope.launch {
-            val rows =
-                runCatching {
-                    val raw =
-                        HermesWsClient.call(
-                            RpcMethods.MCP_SERVERS_STATUS,
-                            McpServersStatusParams,
-                            suppressErrorEvent = true,
-                        )
-                    McpRuntimeStatusDecoder.decode(raw)
-                }.getOrNull()
-            if (rows != null) {
-                _uiState.update { it.copy(runtimeStatus = rows) }
-            }
-        }
+        refreshRuntimeStatus()
         safeLaunchSwrLoad(
             cache = mcpCache,
             forceRefresh = forceRefresh,
@@ -192,8 +174,29 @@ class McpServersViewModel(
 
     // ── Server toggle ────────────────────────────────────────
 
+    private fun refreshRuntimeStatus() {
+        // #419: refresh the authoritative runtime rows alongside the config list.
+        // The read is best-effort: a gateway without the method or a dropped
+        // socket must not fail the config list, and missing evidence never
+        // reads as healthy.
+        viewModelScope.launch {
+            val rows =
+                runCatching {
+                    val raw =
+                        HermesWsClient.call(
+                            RpcMethods.MCP_SERVERS_STATUS,
+                            McpServersStatusParams,
+                            suppressErrorEvent = true,
+                        )
+                    McpRuntimeStatusDecoder.decode(raw)
+                }.getOrNull()
+            if (rows != null) {
+                _uiState.update { it.copy(runtimeStatus = rows) }
+            }
+        }
+    }
+
     fun toggleServer(server: McpServer) {
-        if (server.isPluginOwned || isPluginOwned(server.name)) return
         val originalEnabled = server.enabled
         val targetEnabled = !originalEnabled
 
@@ -218,11 +221,14 @@ class McpServersViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
+                    mcpCache.clear()
                     _uiState.update {
                         it.copy(
+                            serverTestResults = it.serverTestResults - server.name,
                             toastMessage = "Server '${server.name}' ${if (targetEnabled) "enabled" else "disabled"}",
                         )
                     }
+                    refreshRuntimeStatus()
                 }
 
                 is NetworkResult.Failure -> {

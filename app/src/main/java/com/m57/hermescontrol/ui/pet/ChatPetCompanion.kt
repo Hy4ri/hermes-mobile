@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
@@ -25,10 +24,12 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -38,7 +39,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
@@ -112,9 +113,13 @@ fun ChatPetCompanion(
         val touchWidthDp = spriteWidthDp.coerceAtLeast(MIN_TOUCH_TARGET_DP)
         val touchHeightDp = spriteHeightDp.coerceAtLeast(MIN_TOUCH_TARGET_DP)
 
-        val petWPx = with(density) { touchWidthDp.toPx() }
-        val petHPx = with(density) { touchHeightDp.toPx() }
+        val basePetWPx = with(density) { touchWidthDp.toPx() }
+        val basePetHPx = with(density) { touchHeightDp.toPx() }
         val marginPx = with(density) { EDGE_MARGIN_DP.toPx() }
+
+        var measuredGroupSize by remember { mutableStateOf(IntSize.Zero) }
+        val petWPx = maxOf(basePetWPx, measuredGroupSize.width.toFloat())
+        val petHPx = maxOf(basePetHPx, measuredGroupSize.height.toFloat())
 
         var savedFraction by remember(isLandscape, isRtl) {
             mutableStateOf(
@@ -133,18 +138,36 @@ fun ChatPetCompanion(
             }
 
         val mirrored = PetPositionMath.shouldMirror(resolvedOffset.x, petWPx, containerW)
-        val bubbleAlign = if (mirrored) Alignment.Start else Alignment.End
+        val bubbleAlign = if (mirrored) AbsoluteAlignment.Left else AbsoluteAlignment.Right
 
         Column(
             horizontalAlignment = bubbleAlign,
             modifier =
-                Modifier
-                    .offset {
-                        IntOffset(
-                            x = resolvedOffset.x.roundToInt(),
-                            y = resolvedOffset.y.roundToInt(),
-                        )
-                    },
+                Modifier.layout { measurable, childConstraints ->
+                    val placeable =
+                        measurable.measure(childConstraints.copy(minWidth = 0, minHeight = 0))
+                    val measuredW = maxOf(basePetWPx, placeable.width.toFloat())
+                    val measuredH = maxOf(basePetHPx, placeable.height.toFloat())
+                    if (measuredGroupSize.width != placeable.width || measuredGroupSize.height != placeable.height) {
+                        measuredGroupSize = IntSize(placeable.width, placeable.height)
+                    }
+                    val pos =
+                        if (isDragging) {
+                            PetPositionMath.clamp(dragX, dragY, containerW, containerH, measuredW, measuredH, marginPx)
+                        } else {
+                            PetPositionMath.toPixels(
+                                savedFraction,
+                                containerW,
+                                containerH,
+                                measuredW,
+                                measuredH,
+                                marginPx,
+                            )
+                        }
+                    layout(childConstraints.maxWidth, childConstraints.maxHeight) {
+                        placeable.place(x = pos.x.roundToInt(), y = pos.y.roundToInt())
+                    }
+                },
         ) {
             if (bubbleContent != null) {
                 Box(modifier = Modifier.padding(bottom = 4.dp)) {

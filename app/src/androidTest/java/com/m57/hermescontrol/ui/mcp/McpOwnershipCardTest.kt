@@ -23,10 +23,10 @@ class McpOwnershipCardTest {
     @get:Rule val composeRule = createComposeRule()
 
     @Test
-    fun pluginRowExplainsOwnershipAndDisablesMutations() {
+    fun pluginRowExplainsOwnershipAllowsToggleAndDisablesOtherMutations() {
         showServer("plugin", "security")
         composeRule.onNodeWithText("From plugin security · Read-only", useUnmergedTree = true).assertExists()
-        composeRule.onNode(isToggleable()).assertIsNotEnabled()
+        composeRule.onNode(isToggleable()).assertIsEnabled()
         composeRule.onNodeWithContentDescription("Delete").assertIsNotEnabled()
         composeRule.onNodeWithText("Authorize").assertIsNotEnabled()
         composeRule.onNodeWithText("Test").assertIsEnabled()

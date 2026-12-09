@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,11 +35,11 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.PrivateExposedDropdownMenu
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.settings.VAULT_IDENTIFIER_TYPES
 import com.m57.hermescontrol.ui.settings.VaultEditDraft
 import com.m57.hermescontrol.ui.settings.VaultEditError
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
-import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -352,19 +351,18 @@ private fun SecretField(
                 null
             } else {
                 {
-                    IconButton(onClick = { visible = !visible }) {
-                        Icon(
-                            imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription =
-                                stringResource(
-                                    if (visible) {
-                                        R.string.auth_add_gateway_hide_password
-                                    } else {
-                                        R.string.auth_add_gateway_show_password
-                                    },
-                                ),
-                        )
-                    }
+                    HermesIconButton(
+                        imageVector = if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        label =
+                            stringResource(
+                                if (visible) {
+                                    R.string.auth_add_gateway_hide_password
+                                } else {
+                                    R.string.auth_add_gateway_show_password
+                                },
+                            ),
+                        onClick = { visible = !visible },
+                    )
                 }
             },
     )

@@ -10,7 +10,6 @@ import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.m57.hermescontrol.data.model.Attachment
-import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.common.HermesUpdateController
@@ -78,8 +77,6 @@ class ChatScreenTest {
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
-        every { mockViewModel.agentProfiles } returns MutableStateFlow(emptyList<ProfileInfo>()).asStateFlow()
-        every { mockViewModel.agentSwitchLoading } returns MutableStateFlow(false).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -133,8 +130,6 @@ class ChatScreenTest {
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
-        every { mockViewModel.agentProfiles } returns MutableStateFlow(emptyList<ProfileInfo>()).asStateFlow()
-        every { mockViewModel.agentSwitchLoading } returns MutableStateFlow(false).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(

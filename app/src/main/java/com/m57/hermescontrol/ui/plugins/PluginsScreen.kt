@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -135,6 +136,58 @@ fun PluginsScreen(
         }
 
     ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+
+    state.installConsent?.let { consent ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelPluginInstall,
+            title = { Text(stringResource(R.string.plugins_install_consent_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(stringResource(R.string.plugins_install_consent_text, consent.displayName))
+                    consent.disclosure.declared.forEach { capability ->
+                        val description = consent.disclosure.descriptions[capability]
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = capability,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (!description.isNullOrBlank()) {
+                                Text(
+                                    text = description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    consent.warnings.forEach { warning ->
+                        Text(
+                            text = warning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = viewModel::confirmPluginInstall,
+                    enabled = !state.installBusy && state.catalogInstallingName == null,
+                ) {
+                    Text(stringResource(R.string.plugins_install_consent_accept))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::cancelPluginInstall) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
 
     state.updateConsent?.let { consent ->
         AlertDialog(

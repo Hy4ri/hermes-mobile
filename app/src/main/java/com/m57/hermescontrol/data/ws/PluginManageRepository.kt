@@ -61,6 +61,27 @@ class PluginManageRepository(
         return OkHttpProvider.json.decodeFromJsonElement<PluginAutoUpdateState>(result)
     }
 
+    /** Inspect a plugin source before install to read its commit SHA and declared capabilities. */
+    suspend fun inspectPlugin(
+        identifier: String,
+        catalogName: String? = null,
+        ref: String? = null,
+        profile: String? = null,
+    ): PluginInspectResult {
+        val result =
+            caller.call(
+                RpcMethods.PLUGINS_MANAGE,
+                PluginsManageParams(
+                    action = "inspect",
+                    identifier = identifier.orNullIfBlank(),
+                    catalogName = catalogName.orNullIfBlank(),
+                    ref = ref.orNullIfBlank(),
+                    profile = profile.orNullIfBlank(),
+                ),
+            )
+        return OkHttpProvider.json.decodeFromJsonElement<PluginInspectResult>(result)
+    }
+
     /** Write `plugins.auto_apply` for the profile and return the state the backend reports. */
     suspend fun setAutoUpdate(
         enabled: Boolean,

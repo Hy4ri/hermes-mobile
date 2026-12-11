@@ -1,4 +1,5 @@
 package com.m57.hermescontrol.data.model
+import com.m57.hermescontrol.data.ws.contract.PluginCapabilityConsent
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -102,12 +103,21 @@ data class PluginUpdateResult(
 }
 
 @Serializable
+data class PluginCapabilityDisclosure(
+    val declared: List<String> = emptyList(),
+    val hash: String = "",
+    val descriptions: Map<String, String> = emptyMap(),
+)
+
+@Serializable
 data class AgentPluginInstallBody(
     val identifier: String = "",
     val force: Boolean = false,
     val enable: Boolean = true,
     @SerialName("catalog_name") val catalogName: String? = null,
     val ref: String? = null,
+    @SerialName("inspected_sha") val inspectedSha: String? = null,
+    @SerialName("capability_consent") val capabilityConsent: PluginCapabilityConsent? = null,
 )
 
 @Serializable

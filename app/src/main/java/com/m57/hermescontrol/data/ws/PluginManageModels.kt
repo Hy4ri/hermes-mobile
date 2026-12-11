@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.model.PluginCapabilityDisclosure
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -135,4 +136,15 @@ data class PluginUpdateAllResult(
 data class PluginAutoUpdateState(
     @SerialName("auto_apply") val autoApply: Boolean = false,
     @SerialName("check_hours") val checkHours: Int = 24,
+)
+
+/** Result of `plugins.manage` `action="inspect"`: commit SHA and declared capabilities before install. */
+@Serializable
+data class PluginInspectResult(
+    val ok: Boolean = false,
+    val sha: String? = null,
+    @SerialName("agent_name") val agentName: String? = null,
+    val warnings: List<String> = emptyList(),
+    val capabilities: PluginCapabilityDisclosure? = null,
+    val error: String? = null,
 )

@@ -32,6 +32,12 @@ data class ConnectionOperationTarget(
     val hint: String?,
     /** Catalog facts for [ConnectionTargetKind.PLUGIN] / [ConnectionTargetKind.SKILL] rows only. */
     val catalog: ConnectionCatalogInfo? = null,
+    val toolCount: Int? = null,
+    val toolsListing: String? = null,
+    val serverInstructions: String? = null,
+    val update: Boolean? = null,
+    val disabled: Boolean? = null,
+    val removed: Boolean? = null,
 ) {
     /** Safe validated browser URL. OAuth query parameters stay redacted from [toString]. */
     val safeConnectUrl: String?
@@ -91,9 +97,11 @@ enum class ConnectionTargetKind {
 enum class ConnectionTargetAction {
     AUTHORIZE,
     CONNECT,
+    DISABLE,
     ENABLE,
     INSTALL,
     RECONNECT,
+    REMOVE,
     UNKNOWN,
 }
 

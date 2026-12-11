@@ -2814,4 +2814,6 @@
     <string name="settings_custom_accent_teal">Teal</string>
     <string name="settings_custom_accent_amber">Amber</string>
     <string name="settings_custom_accent_rose">Rose</string>
+    <string name="agent_switcher_label">Switch agent</string>
+    <string name="agent_switcher_no_profiles">No agents available</string>
 </resources>

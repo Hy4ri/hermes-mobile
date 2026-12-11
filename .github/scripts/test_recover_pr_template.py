@@ -13,6 +13,27 @@ class CommentTests(unittest.TestCase):
         report = template.render([], "owner/repo")
         self.assertNotIn("CI is unblocked", report)
 
+    def test_incomplete_report_offers_ci_apk_and_android_cli_without_emulator(self):
+        report = template.render([("problem", "fix")], "owner/repo")
+        self.assertIn("hermescontrol-debug-apk", report)
+        self.assertIn("Android CI/CD", report)
+        self.assertIn("No emulator/device", report)
+        self.assertIn("android-cli", report)
+        self.assertIn("preview render app", report)
+        self.assertIn("not a device test", report)
+
+    def test_missing_screenshot_fix_offers_ci_apk_and_android_cli(self):
+        ui_file = "app/src/main/java/com/m57/hermescontrol/ui/chat/Chat.kt"
+        problems = template.validate(
+            BODY, [ui_file], "ci: recover template gate", "main"
+        )
+        self.assertEqual(len(problems), 1)
+        fix = problems[0][1]
+        self.assertIn("hermescontrol-debug-apk", fix)
+        self.assertIn("android-cli", fix)
+        self.assertIn("preview render app", fix)
+        self.assertIn("preview renders", fix)
+
 
 BODY = """## Summary
 Recover CI after a description fix.

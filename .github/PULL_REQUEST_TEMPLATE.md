@@ -19,7 +19,7 @@ Fixes #
 
 ## How to test
 
-<!-- Record steps AND observed results. For UI: screen, device/emulator, API level, and behavior exercised. For WS: RPC and observed response. Name any verification that could not be run. Building/downloading a CI APK is not a device test. -->
+<!-- Record steps AND observed results. For UI: screen, device/emulator, API level, and behavior exercised. For WS: RPC and observed response. Name any verification that could not be run. Building/downloading a CI APK is not a device test: no emulator or device? Download hermescontrol-debug-apk from the Android CI/CD run's Artifacts and install it on a device to test, or render @Preview composables with android-cli (see Screenshots). -->
 
 1.
 2.
@@ -27,7 +27,7 @@ Fixes #
 
 ## Screenshots
 
-<!-- REQUIRED if this PR changes UI (anything under ui/, theme/ or drawables): drag in before/after screenshots or a screen recording. No UI change? Write N/A. -->
+<!-- REQUIRED if this PR changes UI (anything under ui/, theme/ or drawables): drag in before/after screenshots or a screen recording. No UI change? Write N/A. No emulator/device to capture from? Either (1) download hermescontrol-debug-apk from the Android CI/CD run's Artifacts, install it on a device, and capture there, or (2) render stateless @Preview composables headless with android-cli and attach the PNGs: `nix develop -c android --no-metrics preview list app`, then `nix develop -c android --no-metrics preview render app --fqn=com.m57.hermescontrol.ui.<pkg>.<File>Kt.<PreviewFn> -o /tmp/hm-preview-out` (label them as preview renders; they check layout/theme only and are not a device test). -->
 
 ## Checklist
 
@@ -43,7 +43,7 @@ Fixes #
 - [ ] Navigation goes through `NavigationController.navigateTo()` (not `backStack.add`)
 - [ ] Icon-only actions and meaningful images have localized accessible labels (decorative ones use `contentDescription = null`)
 - [ ] New screens use `HermesScaffold` and implement Loading/Error/Empty states
-- [ ] For UI changes, exercised the changed behavior on a device/emulator and recorded the result above (or explicitly documented the unverified gate)
+- [ ] For UI changes, exercised the changed behavior on a device/emulator (CI debug APK installed on a device counts; android-cli preview renders do not) and recorded the result above (or explicitly documented the unverified gate)
 - [ ] UI changes follow DESIGN.md (contrast, touch targets, font scaling, RTL) and match similar existing screens
 - [ ] Documentation matches changed behavior
 - [ ] Commits follow Conventional Commits and are atomic (subject + max 2 lines of body)

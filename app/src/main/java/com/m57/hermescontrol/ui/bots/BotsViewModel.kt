@@ -17,8 +17,13 @@ import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.session.fetchActiveProfile
+import com.m57.hermescontrol.data.ws.HermesHostedRoomsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.HostedCapabilities
+import com.m57.hermescontrol.data.ws.HostedRoom
+import com.m57.hermescontrol.data.ws.HostedRoomsSource
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetThumbParams
@@ -29,6 +34,7 @@ import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import com.m57.hermescontrol.data.ws.toJsonElement
 import com.m57.hermescontrol.ui.common.ToastHost
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -38,11 +44,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import java.util.UUID
 
 enum class BotsTab {
     BOTS,
@@ -72,11 +80,41 @@ data class BotsUiState(
     val showHidden: Boolean = false,
     val hiddenProfiles: Set<String> = emptySet(),
     val selectedTab: BotsTab = BotsTab.BOTS,
+    val hostedCapabilities: HostedCapabilities? = null,
+    val hostedRooms: List<HostedRoom> = emptyList(),
+    val hostedRoomsLoading: Boolean = false,
+    val hostedRoomsError: String? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
 ) {
     val hasHiddenBots: Boolean
         get() = profiles.any { it.isHidden || it.name in hiddenProfiles }
+
+    val activeHostedRooms: List<HostedRoom>
+        get() = hostedRooms.filter { it.disbandedAt == null }
+
+    val displayHostedRooms: List<HostedRoom>
+        get() {
+            val query = searchQuery.trim().lowercase()
+            return activeHostedRooms.filter { room ->
+                if (query.isBlank()) return@filter true
+                room.name.lowercase().contains(query) ||
+                    room.members.any { member ->
+                        member.displayName?.lowercase()?.contains(query) == true ||
+                            member.profile?.lowercase()?.contains(query) == true ||
+                            member.handle?.lowercase()?.contains(query) == true
+                    }
+            }
+        }
+
+    val totalGroupsCount: Int
+        get() = activeHostedRooms.size + allGroups.size
+
+    val canCreateHostedRooms: Boolean
+        get() = hostedCapabilities?.supported == true && hostedCapabilities.createSupported
+
+    val canDisbandHostedRooms: Boolean
+        get() = hostedCapabilities?.supported == true && hostedCapabilities.disbandSupported
 
     val allGroups: List<GroupInfo>
         get() {
@@ -237,6 +275,8 @@ class BotsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     autoLoad: Boolean = true,
     private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
+    private val hostedRoomsSource: HostedRoomsSource = HermesHostedRoomsSource(),
+    private val hostedRoomIdFactory: () -> String = { UUID.randomUUID().toString() },
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(BotsUiState())
@@ -265,6 +305,7 @@ class BotsViewModel(
         viewModelScope.launch(ioDispatcher) {
             coroutineScope {
                 val activeDeferred = async(ioDispatcher) { fetchActiveProfile() }
+                val hostedDeferred = async(ioDispatcher) { fetchHostedRoomsState() }
 
                 // First try fetching profiles via WebSocket RPC (profiles.list) which includes ui_meta (groups, custom avatars).
                 var profilesWithMeta: List<ProfileInfo>? = null
@@ -287,6 +328,7 @@ class BotsViewModel(
                         safeApiRead { ApiClient.hermesApi.getProfiles() }
                     }
                 val activeResult = activeDeferred.await()
+                val hostedResult = hostedDeferred.await()
 
                 if (profilesWithMeta != null) {
                     val activeName = (activeResult as? NetworkResult.Success)?.data?.active
@@ -297,6 +339,10 @@ class BotsViewModel(
                             profiles = profilesWithMeta,
                             activeProfileName = activeName ?: it.activeProfileName,
                             hiddenProfiles = AuthManager.getHiddenProfiles().toSet(),
+                            hostedCapabilities = hostedResult.capabilities ?: it.hostedCapabilities,
+                            hostedRooms = hostedResult.rooms ?: it.hostedRooms,
+                            hostedRoomsLoading = false,
+                            hostedRoomsError = hostedResult.error,
                             errorMessage = null,
                         )
                     }
@@ -309,6 +355,10 @@ class BotsViewModel(
                             profiles = profilesResult.data.profiles.orEmpty(),
                             activeProfileName = activeName ?: it.activeProfileName,
                             hiddenProfiles = AuthManager.getHiddenProfiles().toSet(),
+                            hostedCapabilities = hostedResult.capabilities ?: it.hostedCapabilities,
+                            hostedRooms = hostedResult.rooms ?: it.hostedRooms,
+                            hostedRoomsLoading = false,
+                            hostedRoomsError = hostedResult.error,
                             errorMessage = null,
                         )
                     }
@@ -320,10 +370,70 @@ class BotsViewModel(
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
+                            hostedCapabilities = hostedResult.capabilities ?: it.hostedCapabilities,
+                            hostedRooms = hostedResult.rooms ?: it.hostedRooms,
+                            hostedRoomsLoading = false,
+                            hostedRoomsError = hostedResult.error,
                             errorMessage = err,
                         )
                     }
                 }
+            }
+        }
+    }
+
+    private data class HostedRoomsFetchResult(
+        val capabilities: HostedCapabilities? = null,
+        val rooms: List<HostedRoom>? = null,
+        val error: String? = null,
+    )
+
+    private fun currentHostedProfile(): String =
+        AuthManager.currentDataScope()?.activeProfileId
+            ?: _uiState.value.activeProfileName
+            ?: "default"
+
+    private suspend fun fetchHostedRoomsState(): HostedRoomsFetchResult =
+        try {
+            val profile = currentHostedProfile()
+            val caps = hostedRoomsSource.capabilities(profile)
+            if (!caps.supported) {
+                HostedRoomsFetchResult(capabilities = caps, rooms = emptyList(), error = null)
+            } else {
+                val collected = mutableListOf<HostedRoom>()
+                var offset = 0
+                var pages = 0
+                while (pages < 20) {
+                    val page = hostedRoomsSource.list(profile = profile, offset = offset)
+                    collected += page.rooms
+                    val next = page.nextOffset
+                    if (next == null || next <= offset) break
+                    offset = next
+                    pages++
+                }
+                HostedRoomsFetchResult(
+                    capabilities = caps,
+                    rooms = collected.filter { it.disbandedAt == null },
+                    error = null,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            HostedRoomsFetchResult(error = e.message)
+        }
+
+    fun refreshHostedRooms() {
+        _uiState.update { it.copy(hostedRoomsLoading = true, hostedRoomsError = null) }
+        viewModelScope.launch(ioDispatcher) {
+            val hostedResult = fetchHostedRoomsState()
+            _uiState.update {
+                it.copy(
+                    hostedCapabilities = hostedResult.capabilities ?: it.hostedCapabilities,
+                    hostedRooms = hostedResult.rooms ?: it.hostedRooms,
+                    hostedRoomsLoading = false,
+                    hostedRoomsError = hostedResult.error,
+                )
             }
         }
     }
@@ -564,19 +674,71 @@ class BotsViewModel(
     fun createGroupChat(
         groupName: String,
         botNames: List<String>,
-        onSuccess: () -> Unit,
+        onSuccess: (createdHostedRoomId: String?) -> Unit,
     ) {
         viewModelScope.launch(ioDispatcher) {
+            val trimmedName = groupName.trim()
+            if (trimmedName.isBlank()) return@launch
             val currentProfiles = _uiState.value.profiles
+            val profile = currentHostedProfile()
+            val caps =
+                _uiState.value.hostedCapabilities
+                    ?: try {
+                        hostedRoomsSource.capabilities(profile).also { probed ->
+                            _uiState.update { it.copy(hostedCapabilities = probed) }
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+
+            if (caps?.supported == true && caps.createSupported) {
+                try {
+                    val members =
+                        botNames.map { botName ->
+                            val bot = currentProfiles.find { it.name == botName }
+                            HostedRoomMemberInput(
+                                profile = botName,
+                                displayName = bot?.effectiveTitle?.takeIf { it.isNotBlank() },
+                            )
+                        }
+                    val receipt =
+                        hostedRoomsSource.create(
+                            profile = profile,
+                            roomId = hostedRoomIdFactory(),
+                            name = trimmedName,
+                            members = members,
+                        )
+                    val created = receipt.room
+                    _uiState.update { state ->
+                        val updated =
+                            listOf(created) + state.hostedRooms.filterNot { it.roomId == created.roomId }
+                        state.copy(hostedRooms = updated, hostedRoomsError = null)
+                    }
+                    refreshHostedRooms()
+                    withContext(Dispatchers.Main) {
+                        onSuccess(created.roomId)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val msg = e.message ?: "Failed to create hosted room"
+                    _uiState.update { it.copy(errorMessage = msg, toastMessage = msg) }
+                }
+                return@launch
+            }
+
+            // Legacy fallback for pre-1.0 gateways without groups.create
             // 1. Update bot metadata on each member bot
             for (name in botNames) {
                 val bot = currentProfiles.find { it.name == name } ?: continue
                 val existingGroups = bot.botMeta()?.allGroups.orEmpty()
-                if (!existingGroups.any { it.equals(groupName, ignoreCase = true) }) {
+                if (!existingGroups.any { it.equals(trimmedName, ignoreCase = true) }) {
                     val updatedMeta =
                         (bot.botMeta() ?: BotRosterMeta()).copy(
-                            groups = existingGroups + groupName,
-                            group = existingGroups.firstOrNull() ?: groupName,
+                            groups = existingGroups + trimmedName,
+                            group = existingGroups.firstOrNull() ?: trimmedName,
                         )
                     try {
                         wsClientConfigureBot(name, updatedMeta)
@@ -594,10 +756,10 @@ class BotsViewModel(
                     val existingSnapshot =
                         defaultProfile.groupChatSyncSnapshot()
                             ?: GroupChatSyncSnapshot(version = 3, rooms = emptyMap())
-                    val roomKey = "name:$groupName"
+                    val roomKey = "name:$trimmedName"
                     val newRoom =
                         GroupChatRoomMeta(
-                            name = groupName,
+                            name = trimmedName,
                             members = botNames.map { JsonPrimitive(it) },
                             updatedAt = System.currentTimeMillis(),
                             createdAt = System.currentTimeMillis(),
@@ -605,7 +767,7 @@ class BotsViewModel(
                     val updatedRooms = existingSnapshot.rooms.orEmpty() + (roomKey to newRoom)
                     val updatedDeleted =
                         existingSnapshot.deleted.orEmpty().filterKeys {
-                            !it.equals(roomKey, ignoreCase = true) && !it.equals(groupName, ignoreCase = true)
+                            !it.equals(roomKey, ignoreCase = true) && !it.equals(trimmedName, ignoreCase = true)
                         }
                     val newSnapshot =
                         existingSnapshot.copy(
@@ -626,7 +788,39 @@ class BotsViewModel(
             }
 
             loadBots()
-            onSuccess()
+            withContext(Dispatchers.Main) {
+                onSuccess(null)
+            }
+        }
+    }
+
+    fun disbandHostedRoom(
+        roomId: String,
+        onSuccess: () -> Unit,
+    ) {
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                hostedRoomsSource.disband(
+                    profile = currentHostedProfile(),
+                    roomId = roomId,
+                    cancelId = hostedRoomIdFactory(),
+                )
+                _uiState.update { state ->
+                    state.copy(
+                        hostedRooms = state.hostedRooms.filterNot { it.roomId == roomId },
+                        hostedRoomsError = null,
+                    )
+                }
+                refreshHostedRooms()
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val msg = e.message ?: "Failed to disband hosted room"
+                _uiState.update { it.copy(errorMessage = msg, toastMessage = msg) }
+            }
         }
     }
 

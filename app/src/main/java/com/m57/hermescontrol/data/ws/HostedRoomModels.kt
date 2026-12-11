@@ -29,6 +29,11 @@ data class HostedCapabilities(
     val maxLogLimit: Int,
     val contextSupported: Boolean = false,
     val membersUpdateSupported: Boolean = false,
+    val createSupported: Boolean = false,
+    val disbandSupported: Boolean = false,
+    val renameSupported: Boolean = false,
+    val continueSupported: Boolean = false,
+    val attachmentsSupported: Boolean = false,
     val seatableProfiles: List<String>? = null,
 )
 
@@ -82,6 +87,91 @@ data class HostedRoomMember(
 @Serializable
 data class HostedMembersUpdateReceipt(
     @SerialName("room") val room: HostedRoom,
+)
+
+/** Receipt for one idempotent `groups.create` call. */
+@Serializable
+data class HostedCreateReceipt(
+    @SerialName("room") val room: HostedRoom,
+)
+
+/** Tombstone returned when a hosted room is disbanded via `groups.disband`. */
+@Serializable
+data class HostedRoomTombstone(
+    @SerialName("room_id") val roomId: String,
+    @SerialName("disbanded_at") val disbandedAt: Double,
+    @SerialName("idempotent") val idempotent: Boolean,
+    @SerialName("history_expired") val historyExpired: Boolean? = null,
+    @SerialName("event") val event: HostedEvent? = null,
+)
+
+/** Receipt for one idempotent `groups.disband` call. */
+@Serializable
+data class HostedDisbandReceipt(
+    @SerialName("tombstone") val tombstone: HostedRoomTombstone,
+)
+
+/** Receipt for one idempotent `groups.rename` call. */
+@Serializable
+data class HostedRenameReceipt(
+    @SerialName("room") val room: HostedRoom,
+)
+
+/** Receipt for one `groups.continue` call. */
+@Serializable
+data class HostedContinueReceipt(
+    @SerialName("continued") val continued: Boolean = true,
+    @SerialName("event") val event: HostedEvent,
+)
+
+/** Exact 5-field attachment manifest entry required by `groups.send` payload.attachments. */
+@Serializable
+data class HostedAttachmentManifestEntry(
+    @SerialName("attachment_id") val attachmentId: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("name") val name: String,
+    @SerialName("size") val size: Long,
+    @SerialName("mime") val mime: String,
+)
+
+/** Receipt returned by `groups.attachment.upload`. */
+@Serializable
+data class HostedAttachmentReceipt(
+    @SerialName("attachment_id") val attachmentId: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("name") val name: String,
+    @SerialName("size") val size: Long,
+    @SerialName("mime") val mime: String,
+    @SerialName("sha256") val sha256: String,
+    @SerialName("state") val state: String,
+    @SerialName("created_at") val createdAt: Double,
+    @SerialName("idempotent") val idempotent: Boolean,
+    @SerialName("event_id") val eventId: String? = null,
+) {
+    fun toManifestEntry(): HostedAttachmentManifestEntry =
+        HostedAttachmentManifestEntry(
+            attachmentId = attachmentId,
+            kind = kind,
+            name = name,
+            size = size,
+            mime = mime,
+        )
+}
+
+/** Response returned by `groups.attachment.download`. */
+@Serializable
+data class HostedAttachmentBytes(
+    @SerialName("attachment_id") val attachmentId: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("name") val name: String,
+    @SerialName("size") val size: Long,
+    @SerialName("mime") val mime: String,
+    @SerialName("sha256") val sha256: String,
+    @SerialName("state") val state: String,
+    @SerialName("created_at") val createdAt: Double,
+    @SerialName("idempotent") val idempotent: Boolean,
+    @SerialName("event_id") val eventId: String? = null,
+    @SerialName("data_base64") val dataBase64: String,
 )
 
 /** Backend-confirmed settings from groups.state or groups.context. */

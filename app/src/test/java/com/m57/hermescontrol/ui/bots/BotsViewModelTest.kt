@@ -8,7 +8,20 @@ import com.m57.hermescontrol.data.model.ProfilesResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.HostedCapabilities
+import com.m57.hermescontrol.data.ws.HostedContextReceipt
+import com.m57.hermescontrol.data.ws.HostedCreateReceipt
+import com.m57.hermescontrol.data.ws.HostedDisbandReceipt
+import com.m57.hermescontrol.data.ws.HostedLogPage
+import com.m57.hermescontrol.data.ws.HostedRoom
+import com.m57.hermescontrol.data.ws.HostedRoomList
+import com.m57.hermescontrol.data.ws.HostedRoomMember
+import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
+import com.m57.hermescontrol.data.ws.HostedRoomTombstone
+import com.m57.hermescontrol.data.ws.HostedRoomsSource
+import com.m57.hermescontrol.data.ws.HostedTask
 import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
@@ -56,6 +69,7 @@ class BotsViewModelTest {
         mockkObject(ApiClient)
         mockkObject(HermesWsClient)
         every { AuthManager.getHiddenProfiles() } returns emptyList()
+        every { AuthManager.currentDataScope() } returns null
         api = mockk(relaxed = true)
         every { ApiClient.hermesApi } returns api
         coEvery { api.getProfiles() } returns Response.success(ProfilesResponse(profiles = emptyList()))
@@ -257,5 +271,238 @@ class BotsViewModelTest {
                     .map { it.slug },
             )
             assertNull(vm.petPickerState.value.error)
+        }
+
+    private class FakeHostedRoomsSource(
+        var caps: HostedCapabilities =
+            HostedCapabilities(
+                supported = true,
+                driver = true,
+                maxLogLimit = 100,
+                createSupported = true,
+                disbandSupported = true,
+            ),
+        val rooms: MutableList<HostedRoom> = mutableListOf(),
+        var createError: Throwable? = null,
+    ) : HostedRoomsSource {
+        val createdCalls = mutableListOf<Triple<String, String, List<HostedRoomMemberInput>>>()
+        val disbandedRoomIds = mutableListOf<String>()
+
+        override suspend fun capabilities(profile: String): HostedCapabilities = caps
+
+        override suspend fun list(
+            profile: String,
+            offset: Int,
+        ): HostedRoomList = HostedRoomList(rooms = rooms.toList(), nextOffset = null)
+
+        override suspend fun state(
+            profile: String,
+            roomId: String,
+        ): HostedRoomSnapshot = error("unused")
+
+        override suspend fun context(
+            profile: String,
+            roomId: String,
+            eventId: String,
+            purpose: String,
+            notes: String,
+            routing: String?,
+            leadMemberId: String?,
+        ): HostedContextReceipt = error("unused")
+
+        override suspend fun log(
+            profile: String,
+            roomId: String,
+            sinceSeq: Long,
+            limit: Int,
+        ): HostedLogPage = error("unused")
+
+        override suspend fun send(
+            profile: String,
+            roomId: String,
+            eventId: String,
+            text: String,
+        ) = error("unused")
+
+        override suspend fun stop(
+            profile: String,
+            roomId: String,
+            cancelId: String,
+        ) = error("unused")
+
+        override suspend fun retry(
+            profile: String,
+            roomId: String,
+            task: HostedTask,
+        ) = error("unused")
+
+        override suspend fun approve(
+            profile: String,
+            roomId: String,
+            task: HostedTask,
+            requestId: String,
+            choice: String,
+        ) = error("unused")
+
+        override suspend fun create(
+            profile: String,
+            roomId: String,
+            name: String,
+            members: List<HostedRoomMemberInput>,
+        ): HostedCreateReceipt {
+            createError?.let { throw it }
+            createdCalls += Triple(roomId, name, members)
+            val room =
+                HostedRoom(
+                    roomId = roomId,
+                    name = name,
+                    members = members.map { HostedRoomMember(profile = it.profile, displayName = it.displayName) },
+                )
+            rooms.add(0, room)
+            return HostedCreateReceipt(room = room)
+        }
+
+        override suspend fun disband(
+            profile: String,
+            roomId: String,
+            cancelId: String?,
+        ): HostedDisbandReceipt {
+            disbandedRoomIds += roomId
+            rooms.removeAll { it.roomId == roomId }
+            return HostedDisbandReceipt(
+                tombstone =
+                    HostedRoomTombstone(
+                        roomId = roomId,
+                        disbandedAt = 100.0,
+                        idempotent = false,
+                    ),
+            )
+        }
+    }
+
+    @Test
+    fun createGroupChatUsesHostedRoomWhenGatewaySupportsGroupsCreate() =
+        runTest(testDispatcher) {
+            val hosted = FakeHostedRoomsSource()
+            val rpc = FakeRpcCaller { method, _ -> error("legacy RPC should not be called: $method") }
+            val vm =
+                BotsViewModel(
+                    ioDispatcher = testDispatcher,
+                    autoLoad = false,
+                    rpcCaller = rpc,
+                    hostedRoomsSource = hosted,
+                    hostedRoomIdFactory = { "room-2027" },
+                )
+
+            var createdRoomId: String? = null
+            vm.createGroupChat("Packaging Team", listOf("default", "lead")) { createdRoomId = it }
+            advanceUntilIdle()
+
+            assertEquals("room-2027", createdRoomId)
+            assertEquals(1, hosted.createdCalls.size)
+            assertEquals("room-2027", hosted.createdCalls.single().first)
+            assertEquals("Packaging Team", hosted.createdCalls.single().second)
+            assertEquals(
+                listOf("default", "lead"),
+                hosted.createdCalls
+                    .single()
+                    .third
+                    .map { it.profile },
+            )
+            assertEquals(
+                listOf("room-2027"),
+                vm.uiState.value.displayHostedRooms
+                    .map { it.roomId },
+            )
+            assertTrue(rpc.calls.isEmpty())
+        }
+
+    @Test
+    fun createGroupChatDoesNotFallbackToLegacyWhenHostedCreateFails() =
+        runTest(testDispatcher) {
+            val hosted = FakeHostedRoomsSource(createError = RuntimeException("driver unavailable"))
+            val rpc = FakeRpcCaller { method, _ -> error("legacy RPC should not be called: $method") }
+            val vm =
+                BotsViewModel(
+                    ioDispatcher = testDispatcher,
+                    autoLoad = false,
+                    rpcCaller = rpc,
+                    hostedRoomsSource = hosted,
+                    hostedRoomIdFactory = { "room-err" },
+                )
+
+            var callbackCalled = false
+            vm.createGroupChat("Packaging Team", listOf("default", "lead")) { callbackCalled = true }
+            advanceUntilIdle()
+
+            assertFalse(callbackCalled)
+            assertEquals("driver unavailable", vm.uiState.value.toastMessage)
+            assertTrue(rpc.calls.isEmpty())
+        }
+
+    @Test
+    fun disbandHostedRoomRemovesRoomAndCallsDisbandRpc() =
+        runTest(testDispatcher) {
+            val hosted =
+                FakeHostedRoomsSource(
+                    rooms =
+                        mutableListOf(
+                            HostedRoom(roomId = "room-1", name = "Packaging Team"),
+                            HostedRoom(roomId = "room-2", name = "Ops"),
+                        ),
+                )
+            val vm =
+                BotsViewModel(
+                    ioDispatcher = testDispatcher,
+                    autoLoad = false,
+                    hostedRoomsSource = hosted,
+                )
+            vm.refreshHostedRooms()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("room-1", "room-2"),
+                vm.uiState.value.displayHostedRooms
+                    .map { it.roomId },
+            )
+
+            var disbanded = false
+            vm.disbandHostedRoom("room-1") { disbanded = true }
+            advanceUntilIdle()
+
+            assertTrue(disbanded)
+            assertEquals(listOf("room-1"), hosted.disbandedRoomIds)
+            assertEquals(
+                listOf("room-2"),
+                vm.uiState.value.displayHostedRooms
+                    .map { it.roomId },
+            )
+        }
+
+    @Test
+    fun refreshHostedRoomsFiltersDisbandedRooms() =
+        runTest(testDispatcher) {
+            val hosted =
+                FakeHostedRoomsSource(
+                    rooms =
+                        mutableListOf(
+                            HostedRoom(roomId = "live-1", name = "Live Room"),
+                            HostedRoom(roomId = "dead-1", name = "Disbanded Room", disbandedAt = 1234.0),
+                        ),
+                )
+            val vm =
+                BotsViewModel(
+                    ioDispatcher = testDispatcher,
+                    autoLoad = false,
+                    hostedRoomsSource = hosted,
+                )
+            vm.refreshHostedRooms()
+            advanceUntilIdle()
+
+            assertEquals(
+                listOf("live-1"),
+                vm.uiState.value.displayHostedRooms
+                    .map { it.roomId },
+            )
+            assertEquals(1, vm.uiState.value.totalGroupsCount)
         }
 }

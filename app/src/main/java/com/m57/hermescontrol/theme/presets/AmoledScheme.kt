@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.theme.presets
 
 import androidx.compose.ui.graphics.Color
-import com.m57.hermescontrol.theme.HermesStatusColors
 import com.m57.hermescontrol.theme.PaletteColors
 import com.m57.hermescontrol.theme.buildThemeDarkOnly
 
@@ -13,15 +12,14 @@ import com.m57.hermescontrol.theme.buildThemeDarkOnly
 
 private val AmoledFloor = Color(0xFF000000) // background/surface/lowest — nothing darker exists
 private val AmoledContainer = Color(0xFF0D0D0D) // surfaceContainer
-private val AmoledContainerHigh = Color(0xFF1A1A1A) // surfaceContainerHigh, surfaceVariant, status containers
+private val AmoledContainerHigh = Color(0xFF1A1A1A) // surfaceContainerHigh, surfaceVariant
 private val AmoledContainerHighest = Color(0xFF262626) // surfaceContainerHighest, primaryContainer
 private val AmoledOutline = Color(0xFF808080)
 private val AmoledOutlineVariant = Color(0xFF404040)
 private val AmoledTextDim = Color(0xFFB3B3B3) // onSurfaceVariant
-private val AmoledTextBright = Color(0xFFFFFFFF) // pure white — max contrast on black; primary, error, text
-private val AmoledSecondary = Color(0xFFCCCCCC) // secondary accent + warning
-private val AmoledTertiary = Color(0xFF999999) // tertiary accent + success
-private val AmoledInfo = Color(0xFF808080) // info — same value as outline, distinct role
+private val AmoledTextBright = Color(0xFFFFFFFF) // pure white for primary and text
+private val AmoledSecondary = Color(0xFFCCCCCC) // secondary accent
+private val AmoledTertiary = Color(0xFF999999) // tertiary accent
 private val AmoledInversePrimary = Color(0xFF121212) // dark tone on the (light, fallback) inverseSurface
 
 /**
@@ -33,9 +31,8 @@ private val AmoledInversePrimary = Color(0xFF121212) // dark tone on the (light,
  * (a light AMOLED theme is a contradiction); the dispatcher falls back
  * to the default theme.
  *
- * Same accessibility note as MonochromeTheme: status colors are pure
- * grayscale, separated only by lightness, so don't rely on them alone
- * to convey success/warning/error/info — pair with an icon or label.
+ * Surfaces and accents stay grayscale, but semantic indicators retain Default's
+ * green/red/yellow/blue so connectivity states are recognizable on black.
  */
 val AmoledTheme =
     buildThemeDarkOnly(
@@ -84,21 +81,6 @@ val AmoledTheme =
                 outline = AmoledOutline,
                 outlineVariant = AmoledOutlineVariant,
                 scrim = Color.Black,
-                status =
-                    HermesStatusColors(
-                        success = AmoledTertiary,
-                        successContainer = AmoledContainerHigh,
-                        onSuccess = AmoledFloor,
-                        warning = AmoledSecondary,
-                        warningContainer = AmoledContainerHigh,
-                        onWarning = AmoledFloor,
-                        error = AmoledTextBright,
-                        errorContainer = AmoledContainerHigh,
-                        onError = AmoledFloor,
-                        onErrorContainer = AmoledTextBright,
-                        info = AmoledInfo,
-                        infoContainer = AmoledContainerHigh,
-                        onInfo = AmoledFloor,
-                    ),
+                status = requireNotNull(DefaultTheme.darkStatus),
             ),
     )

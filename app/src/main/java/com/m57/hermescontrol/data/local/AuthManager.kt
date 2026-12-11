@@ -26,8 +26,10 @@ import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.tunnel.SshTunnelStore
 import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
 import com.m57.hermescontrol.profilelock.ProfileLock
+import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
+import com.m57.hermescontrol.theme.isAccentRgb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +88,9 @@ object AuthManager {
 
     private val _themePresetFlow = MutableStateFlow<ThemePreset>(ThemePreset.DEFAULT)
     val themePresetFlow: StateFlow<ThemePreset> = _themePresetFlow.asStateFlow()
+
+    private val _customThemeFlow = MutableStateFlow(CustomThemeOptions())
+    val customThemeFlow: StateFlow<CustomThemeOptions> = _customThemeFlow.asStateFlow()
 
     private val _chatFontScaleFlow = MutableStateFlow<Float>(1.0f)
     val chatFontScaleFlow: StateFlow<Float> = _chatFontScaleFlow.asStateFlow()
@@ -258,6 +263,7 @@ object AuthManager {
                         _themePreferenceFlow.value = state.themePreference
                         _useDynamicColorsFlow.value = state.useDynamicColors
                         _themePresetFlow.value = state.themePreset
+                        _customThemeFlow.value = state.customTheme
                         _chatFontScaleFlow.value = state.chatFontScale
                         _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
                         scope.launch {
@@ -265,6 +271,7 @@ object AuthManager {
                                 _themePreferenceFlow.value = latest.themePreference
                                 _useDynamicColorsFlow.value = latest.useDynamicColors
                                 _themePresetFlow.value = latest.themePreset
+                                _customThemeFlow.value = latest.customTheme
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
                                 syncCookieStoreForProfile(latest.selectedProfileId)
@@ -970,6 +977,18 @@ object AuthManager {
 
     fun setThemePreset(preset: ThemePreset) {
         serverStore.update { it.copy(themePreset = preset) }
+    }
+
+    internal fun setCustomTheme(options: CustomThemeOptions) {
+        require(options.accentRgb == null || isAccentRgb(options.accentRgb))
+        require(options.backgroundRgb == null || isAccentRgb(options.backgroundRgb))
+        serverStore.update {
+            it.copy(
+                customAccentRgb = options.accentRgb,
+                chatBubbleStyle = options.bubbleStyle,
+                customBackgroundRgb = options.backgroundRgb,
+            )
+        }
     }
 
     /** Canonical build-allowed Retrofit base URL. */

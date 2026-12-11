@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -39,9 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,9 +51,10 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.Attachment
-import com.m57.hermescontrol.theme.DarkOnSurface
-import com.m57.hermescontrol.theme.LightOnSurface
+import com.m57.hermescontrol.theme.LocalChatBubbleStyle
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.theme.UserMessageBubbleShape
+import com.m57.hermescontrol.theme.userBubbleColors
 import com.m57.hermescontrol.ui.chat.components.rememberCopyFeedback
 import com.m57.hermescontrol.ui.chat.tool.ToolJson
 import com.m57.hermescontrol.util.BidiUtils
@@ -142,36 +139,13 @@ fun UserBubble(
                     .padding(horizontal = 8.dp, vertical = 2.dp),
             contentAlignment = Alignment.CenterEnd,
         ) {
-            val primary = MaterialTheme.colorScheme.primary
-            val userBubbleTextColor =
-                if (primary.luminance() > 0.5f) {
-                    if (MaterialTheme.colorScheme.onPrimary.luminance() < 0.5f) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        LightOnSurface
-                    }
-                } else {
-                    if (MaterialTheme.colorScheme.onPrimary.luminance() > 0.5f) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        DarkOnSurface
-                    }
-                }
+            val bubbleColors = userBubbleColors(MaterialTheme.colorScheme, LocalChatBubbleStyle.current)
+            val userBubbleTextColor = bubbleColors.content
             Box {
                 Surface(
-                    modifier =
-                        Modifier
-                            .widthIn(max = maxBubbleWidth)
-                            .clip(
-                                RoundedCornerShape(
-                                    topStart = 16.dp,
-                                    topEnd = 16.dp,
-                                    bottomStart = 16.dp,
-                                    bottomEnd = 4.dp,
-                                ),
-                            ).background(color = primary)
-                            .testTag("chat_bubble_user"),
-                    color = Color.Transparent,
+                    modifier = Modifier.widthIn(max = maxBubbleWidth).testTag("chat_bubble_user"),
+                    shape = UserMessageBubbleShape,
+                    color = bubbleColors.container,
                     tonalElevation = 0.dp,
                 ) {
                     val isRtl = remember(displayContent) { BidiUtils.isRtlText(displayContent) }

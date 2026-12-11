@@ -16,11 +16,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,10 +35,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.BotAvatar
+import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator
+import com.m57.hermescontrol.ui.common.HermesIconButton
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -111,7 +111,7 @@ fun AgentSwitcherDropdown(
                 modifier = Modifier.widthIn(max = 96.dp),
             )
             if (isLoading) {
-                CircularProgressIndicator(
+                ExpressiveCircularProgressIndicator(
                     modifier = Modifier.size(18.dp),
                     strokeWidth = 2.dp,
                 )
@@ -223,9 +223,11 @@ private fun AgentSwitcherPreviewBar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
             ) {
-                IconButton(onClick = {}) {
-                    Icon(imageVector = Icons.Filled.Menu, contentDescription = null)
-                }
+                HermesIconButton(
+                    imageVector = Icons.Filled.Menu,
+                    label = "Menu",
+                    onClick = {},
+                )
                 Box(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Fix the failing build",
@@ -241,12 +243,16 @@ private fun AgentSwitcherPreviewBar(
                     onSelect = {},
                     initiallyExpanded = initiallyExpanded,
                 )
-                IconButton(onClick = {}) {
-                    Icon(imageVector = Icons.Filled.Add, contentDescription = null)
-                }
-                IconButton(onClick = {}) {
-                    Icon(imageVector = Icons.Filled.MoreVert, contentDescription = null)
-                }
+                HermesIconButton(
+                    imageVector = Icons.Filled.Add,
+                    label = "New chat",
+                    onClick = {},
+                )
+                HermesIconButton(
+                    imageVector = Icons.Filled.MoreVert,
+                    label = "More options",
+                    onClick = {},
+                )
             }
             Text(
                 text = "Chat messages appear below the top bar...",

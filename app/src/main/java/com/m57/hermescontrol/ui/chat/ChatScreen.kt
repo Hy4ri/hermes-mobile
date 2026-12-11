@@ -732,13 +732,16 @@ fun ChatScreen(
             }
         },
         actions = {
-            AgentSwitcherDropdown(
-                profiles = agentProfiles,
-                activeProfileId = activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID,
-                connectionProfileId = dataScope?.connectionProfileId,
-                isLoading = agentSwitchLoading,
-                onSelect = viewModel::onAgentSelected,
-            )
+            // Only offer switching when there is somewhere to switch to.
+            if (agentProfiles.size > 1) {
+                AgentSwitcherDropdown(
+                    profiles = agentProfiles,
+                    activeProfileId = activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID,
+                    connectionProfileId = dataScope?.connectionProfileId,
+                    isLoading = agentSwitchLoading,
+                    onSelect = viewModel::onAgentSelected,
+                )
+            }
 
             HermesIconButton(
                 imageVector = Icons.Filled.Add,

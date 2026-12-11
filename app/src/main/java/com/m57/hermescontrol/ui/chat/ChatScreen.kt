@@ -112,6 +112,7 @@ import com.m57.hermescontrol.theme.chatFontScaleForIndex
 import com.m57.hermescontrol.theme.chatFontScaleIndex
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
+import com.m57.hermescontrol.ui.chat.components.AgentSwitcherDropdown
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
 import com.m57.hermescontrol.ui.chat.components.ChatConnectionBanner
 import com.m57.hermescontrol.ui.chat.components.ChatFooterRow
@@ -309,6 +310,10 @@ fun ChatScreen(
     val speakingMessageId by speechController.speakingId.collectAsStateWithLifecycle()
     val preparingSpeechId by speechController.preparingId.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val activeProfileId by AuthManager.activeProfileId.collectAsStateWithLifecycle()
+    val agentProfiles by viewModel.agentProfiles.collectAsStateWithLifecycle()
+    val agentSwitchLoading by viewModel.agentSwitchLoading.collectAsStateWithLifecycle()
+    LaunchedEffect(dataScope) { viewModel.loadAgents() }
     val petViewModel: PetViewModel = viewModel(factory = remember(context) { PetViewModel.factory(context) })
     val petInfo by petViewModel.petInfo.collectAsStateWithLifecycle()
     val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()
@@ -728,6 +733,17 @@ fun ChatScreen(
             }
         },
         actions = {
+            // Only offer switching when there is somewhere to switch to.
+            if (agentProfiles.size > 1) {
+                AgentSwitcherDropdown(
+                    profiles = agentProfiles,
+                    activeProfileId = activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID,
+                    connectionProfileId = dataScope?.connectionProfileId,
+                    isLoading = agentSwitchLoading,
+                    onSelect = viewModel::onAgentSelected,
+                )
+            }
+
             HermesIconButton(
                 imageVector = Icons.Filled.Add,
                 label = stringResource(R.string.content_desc_new_chat),

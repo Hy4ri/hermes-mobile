@@ -18,6 +18,7 @@ import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.data.model.SessionCompressResponse
 import com.m57.hermescontrol.data.model.SessionMessagesResponse
@@ -612,6 +613,63 @@ class ChatViewModel(
     fun connectionBrowserReturned(): String? = connectionBrowserReturnTracker.onResume()?.operationId
 
     fun abandonConnectionBrowser(): Boolean = connectionBrowserReturnTracker.abandon()
+
+    // Agent switcher for the chat top bar: lists the Hermes profiles
+    // (agents) reachable from the server and re-scopes the whole chat to the
+    // selected profile via ProfileSwitchCoordinator.
+    private val _agentProfiles = MutableStateFlow<List<ProfileInfo>>(emptyList())
+    val agentProfiles: StateFlow<List<ProfileInfo>> = _agentProfiles.asStateFlow()
+
+    private val _agentSwitchLoading = MutableStateFlow(false)
+    val agentSwitchLoading: StateFlow<Boolean> = _agentSwitchLoading.asStateFlow()
+
+    /** Loads the Hermes profiles (agents) shown in the chat top-bar switcher. */
+    fun loadAgents() {
+        if (_agentSwitchLoading.value) return
+        _agentSwitchLoading.value = true
+        // Clear first so a connection switch never shows the previous server's agents.
+        _agentProfiles.value = emptyList()
+        viewModelScope.launch {
+            try {
+                val result = withContext(ioDispatcher) { safeApiRead { ApiClient.hermesApi.getProfiles() } }
+                if (result is NetworkResult.Success) {
+                    // Match the profiles screen: user-hidden and bot-hidden profiles stay out.
+                    val hidden = AuthManager.getHiddenProfiles().toSet()
+                    _agentProfiles.value =
+                        result.data.profiles.filter { it.name !in hidden && !it.isHidden }
+                }
+            } finally {
+                _agentSwitchLoading.value = false
+            }
+        }
+    }
+
+    /**
+     * Switches the active Hermes agent to [name]. The switch re-scopes the
+     * connection and opens a fresh session, matching the profiles screen. The
+     * active-profile checkmark updates reactively via AuthManager.activeProfileId.
+     */
+    fun onAgentSelected(name: String) {
+        val active =
+            AuthManager.activeProfileId.value?.takeIf { it.isNotBlank() }
+                ?: AuthManager.DEFAULT_PROFILE_ID
+        // Re-selecting the active agent must not wipe the conversation via a redundant switch.
+        if (name.isBlank() || _agentSwitchLoading.value || name == active) return
+        _agentSwitchLoading.value = true
+        viewModelScope.launch {
+            try {
+                // switchProfile self-dispatches its blocking reconnect to ioDispatcher.
+                val result = ProfileSwitchCoordinator.switchProfile(name)
+                if (result is NetworkResult.Failure) {
+                    _uiState.update {
+                        it.copy(openError = "Failed to switch agent: ${result.error.message}")
+                    }
+                }
+            } finally {
+                _agentSwitchLoading.value = false
+            }
+        }
+    }
 
     private val _streamingState = MutableStateFlow(StreamingState())
 

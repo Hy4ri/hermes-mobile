@@ -68,6 +68,7 @@ fun BotAvatar(
     size: Dp = 40.dp,
     isActive: Boolean = false,
     showPresence: Boolean = true,
+    contentDescription: String? = name,
 ) {
     val shape = remember(avatar?.shape, size) { resolveAvatarShape(avatar?.shape, size) }
     val fallbackColor = MaterialTheme.colorScheme.primaryContainer
@@ -106,7 +107,7 @@ fun BotAvatar(
             if (inlineBitmap != null) {
                 Image(
                     bitmap = inlineBitmap,
-                    contentDescription = name,
+                    contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
                     filterQuality = FilterQuality.None,
                     modifier = Modifier.fillMaxSize(),
@@ -119,14 +120,14 @@ fun BotAvatar(
                             .data(imageUrl)
                             .crossfade(true)
                             .build(),
-                    contentDescription = name,
+                    contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (iconVector != null) {
                 Icon(
                     imageVector = iconVector,
-                    contentDescription = name,
+                    contentDescription = contentDescription,
                     tint = contentColor,
                     modifier = Modifier.size(size * 0.55f),
                 )

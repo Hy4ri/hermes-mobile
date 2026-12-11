@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.ModalBottomSheet
@@ -76,6 +77,10 @@ fun ProjectPickerChip(
             Text(
                 selected?.displayName() ?: stringResource(R.string.chat_project_default),
                 style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+                // #2030: the footer caps this chip's width; stay on one ellipsized
+                // line instead of wrapping per character in the leftover sliver.
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         },
         trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
@@ -192,6 +197,10 @@ fun ProjectBadge(
             project?.displayName() ?: stringResource(R.string.chat_project_default),
             style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Content),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // #2030: single-line ellipsized badge, never one character per line
+            // when the footer row leaves it a narrow share.
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -114,6 +114,7 @@ import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
 import com.m57.hermescontrol.ui.chat.components.ChatConnectionBanner
+import com.m57.hermescontrol.ui.chat.components.ChatFooterRow
 import com.m57.hermescontrol.ui.chat.components.ChatHistoryWindowBanner
 import com.m57.hermescontrol.ui.chat.components.ChatInputBar
 import com.m57.hermescontrol.ui.chat.components.ChatLifecycleEffects
@@ -1160,12 +1161,10 @@ fun ChatScreen(
                     viewModel.refreshAccountUsage()
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
+            // #2030: equal weighted shares so the long provider chip cannot starve
+            // the workspace label into a per-character vertical wrap.
+            ChatFooterRow(
+                workspace = {
                     if (!state.hasConversation && !timelineState.isHistorical) {
                         ProjectPickerChip(
                             projects = state.startableProjects,
@@ -1198,13 +1197,15 @@ fun ChatScreen(
                             )
                         }
                     }
-                }
-                ProviderUsageChip(
-                    accountUsage = state.accountUsage,
-                    sessionUsage = state.sessionUsage,
-                    modifier = Modifier.padding(end = 12.dp),
-                )
-            }
+                },
+                providerUsage = {
+                    ProviderUsageChip(
+                        accountUsage = state.accountUsage,
+                        sessionUsage = state.sessionUsage,
+                        modifier = Modifier.padding(end = 12.dp),
+                    )
+                },
+            )
 
             // Context-window meter (used / full) — sits above the composer so it
             // stays visible while the session is active, grouped with the model

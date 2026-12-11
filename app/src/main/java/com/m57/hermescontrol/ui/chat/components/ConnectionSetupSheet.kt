@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,11 +23,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.ModalBottomSheet
+import com.m57.hermescontrol.data.model.ConnectionOperationSnapshot
 import com.m57.hermescontrol.data.model.ConnectionOperationTarget
+import com.m57.hermescontrol.data.model.ConnectionTargetAction
+import com.m57.hermescontrol.data.model.ConnectionTargetKind
 import com.m57.hermescontrol.data.model.ConnectionTargetState
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.chat.ChatConnectionOperationDelegate
 import com.m57.hermescontrol.ui.chat.ConnectionOperationUiState
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -108,10 +115,22 @@ internal fun ConnectionSetupContent(
         val catalog = target.catalog
         Text(
             text =
-                if (catalog != null) {
-                    stringResource(R.string.connection_catalog_title, catalog.display)
-                } else {
-                    stringResource(R.string.connection_setup_target_title, target.name)
+                when {
+                    target.action == ConnectionTargetAction.DISABLE -> {
+                        stringResource(R.string.connection_setup_disable_title, target.name)
+                    }
+
+                    target.action == ConnectionTargetAction.REMOVE -> {
+                        stringResource(R.string.connection_setup_remove_title, target.name)
+                    }
+
+                    catalog != null -> {
+                        stringResource(R.string.connection_catalog_title, catalog.display)
+                    }
+
+                    else -> {
+                        stringResource(R.string.connection_setup_target_title, target.name)
+                    }
                 },
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.testTag("connection_setup_title"),
@@ -151,12 +170,20 @@ internal fun ConnectionSetupContent(
 
             isTerminalTarget(target) -> {
                 Text(
-                    text = stringResource(R.string.connection_setup_target_resolved),
+                    text =
+                        stringResource(
+                            when {
+                                target.removed == true -> R.string.connection_setup_target_removed
+                                target.disabled == true -> R.string.connection_setup_target_disabled
+                                else -> R.string.connection_setup_target_resolved
+                            },
+                        ),
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (target.tools.isNotEmpty()) {
+                val availableToolsCount = target.toolCount ?: target.tools.size
+                if (availableToolsCount > 0) {
                     Text(
-                        text = stringResource(R.string.connection_setup_tools_available, target.tools.size),
+                        text = stringResource(R.string.connection_setup_tools_available, availableToolsCount),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -265,6 +292,8 @@ internal fun ConnectionSetupContent(
                     Text(
                         stringResource(
                             when {
+                                target.action == ConnectionTargetAction.DISABLE -> R.string.connection_setup_disable
+                                target.action == ConnectionTargetAction.REMOVE -> R.string.connection_setup_remove
                                 catalog == null -> R.string.connection_setup_connect
                                 target.state == ConnectionTargetState.FAILED -> R.string.connection_catalog_retry
                                 else -> R.string.connection_catalog_install
@@ -357,3 +386,51 @@ private fun isTerminalTarget(target: ConnectionOperationTarget): Boolean =
         target.state == ConnectionTargetState.SKIPPED ||
         target.state == ConnectionTargetState.EXPIRED ||
         target.state == ConnectionTargetState.UNAVAILABLE
+
+@Preview(name = "Light", widthDp = 360)
+@Preview(name = "Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ConnectionSetupDisablePreview() {
+    HermesControlTheme {
+        Surface {
+            ConnectionSetupContent(
+                state =
+                    ConnectionOperationUiState(
+                        operation =
+                            ConnectionOperationSnapshot(
+                                sessionId = "s-1",
+                                opId = "op-1",
+                                seq = 1L,
+                                deadlineAt = 1_700_000_000.0,
+                                timeoutSeconds = 120.0,
+                                toolCallId = null,
+                                settled = false,
+                                settledBy = null,
+                                targets =
+                                    listOf(
+                                        ConnectionOperationTarget(
+                                            name = "filesystem",
+                                            kind = ConnectionTargetKind.MCP,
+                                            action = ConnectionTargetAction.DISABLE,
+                                            state = ConnectionTargetState.PENDING,
+                                            detail = "Disabling stops this MCP server for this profile.",
+                                            instructions = "Confirm disabling filesystem MCP server.",
+                                            discoveryError = null,
+                                            connectUrl = null,
+                                            connectionId = null,
+                                            attempt = null,
+                                            requiredEnv = emptyList(),
+                                            tools = emptyList(),
+                                            hint = null,
+                                            toolCount = 4,
+                                        ),
+                                    ),
+                            ),
+                    ),
+                onRespond = { _, _, _ -> },
+                onContinue = {},
+                onOpenBrowser = { _, _ -> },
+            )
+        }
+    }
+}

@@ -2,6 +2,11 @@ package com.m57.hermescontrol.data.model
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class UpdateChannelRequest(
+    val channel: String,
+)
+
+@Serializable
 data class UpdateCheckResponse(
     val install_method: String? = null,
     val current_version: String? = null,
@@ -12,7 +17,11 @@ data class UpdateCheckResponse(
     val message: String? = null,
     val rollback_to: String? = null,
     val held: String? = null,
+    val channel: String? = null,
+    val channel_selectable: Boolean? = null,
 ) {
+    val canSelectChannel: Boolean
+        get() = channel_selectable == true
     val offer: HermesUpdateOffer
         get() =
             when {

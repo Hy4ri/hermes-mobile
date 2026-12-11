@@ -96,6 +96,12 @@ object ConnectionOperationParser {
             tools = (map["tools"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
             hint = map["hint"] as? String,
             catalog = if (kind.isCatalog) parseCatalog(map, name) else null,
+            toolCount = map["tool_count"].toLongOrNull()?.toInt()?.takeIf { it >= 0 },
+            toolsListing = map.text("tools_listing"),
+            serverInstructions = map.text("server_instructions"),
+            update = map["update"] as? Boolean,
+            disabled = map["disabled"] as? Boolean,
+            removed = map["removed"] as? Boolean,
         )
     }
 

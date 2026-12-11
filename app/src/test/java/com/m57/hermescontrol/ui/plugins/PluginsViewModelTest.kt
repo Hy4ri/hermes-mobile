@@ -1,5 +1,7 @@
 package com.m57.hermescontrol.ui.plugins
 
+import com.m57.hermescontrol.data.model.AgentPluginInstallBody
+import com.m57.hermescontrol.data.model.PluginCapabilityDisclosure
 import com.m57.hermescontrol.data.model.PluginCatalogCapabilities
 import com.m57.hermescontrol.data.model.PluginCatalogEntry
 import com.m57.hermescontrol.data.model.PluginInfo
@@ -9,11 +11,13 @@ import com.m57.hermescontrol.data.model.PluginsHubResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.ws.PluginAutoUpdateState
+import com.m57.hermescontrol.data.ws.PluginInspectResult
 import com.m57.hermescontrol.data.ws.PluginManageRepository
 import com.m57.hermescontrol.data.ws.PluginRemovalRepository
 import com.m57.hermescontrol.data.ws.PluginRemovalResult
 import com.m57.hermescontrol.data.ws.PluginUpdateAllResult
 import com.m57.hermescontrol.data.ws.PluginUpdateAllRow
+import com.m57.hermescontrol.data.ws.contract.PluginCapabilityConsent
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -413,6 +417,63 @@ class PluginsViewModelTest {
         assertNull(viewModel.uiState.value.autoUpdate)
         assertFalse(viewModel.uiState.value.autoUpdateBusy)
         assertNull(viewModel.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun `install pauses for capability consent and submits sha and hash on confirm`() {
+        val manage = mockk<PluginManageRepository>()
+        val disclosure =
+            PluginCapabilityDisclosure(
+                declared = listOf("network"),
+                hash = "hash-abc",
+                descriptions = mapOf("network" to "Make outbound HTTP requests"),
+            )
+        coEvery { manage.inspectPlugin(any(), any(), any(), any()) } returns
+            PluginInspectResult(
+                ok = true,
+                sha = "deadbeef",
+                agentName = "weather-plugin",
+                capabilities = disclosure,
+            )
+        val installedBodies = mutableListOf<AgentPluginInstallBody>()
+        coEvery { mockApi.installPlugin(capture(installedBodies)) } returns Response.success(Unit)
+        coEvery { mockApi.getPlugins() } returns Response.success(PluginsHubResponse(plugins = emptyList()))
+
+        val viewModel = PluginsViewModel(pluginManage = manage)
+        viewModel.updateInstallUrl("owner/weather-plugin")
+        viewModel.installPluginFromUrl()
+        settleRealIo { viewModel.uiState.value.installConsent != null }
+
+        assertEquals(0, installedBodies.size)
+        val consent = viewModel.uiState.value.installConsent!!
+        assertEquals("weather-plugin", consent.displayName)
+        assertEquals("deadbeef", consent.sha)
+
+        viewModel.confirmPluginInstall()
+        settleRealIo { installedBodies.isNotEmpty() && !viewModel.uiState.value.installBusy }
+
+        assertEquals("deadbeef", installedBodies.single().inspectedSha)
+        assertEquals(
+            PluginCapabilityConsent(sha = "deadbeef", hash = "hash-abc"),
+            installedBodies.single().capabilityConsent,
+        )
+    }
+
+    @Test
+    fun `install falls back directly when inspect fails on older gateway`() {
+        val manage = mockk<PluginManageRepository>()
+        coEvery { manage.inspectPlugin(any(), any(), any(), any()) } throws RuntimeException("unsupported")
+        val installedBodies = mutableListOf<AgentPluginInstallBody>()
+        coEvery { mockApi.installPlugin(capture(installedBodies)) } returns Response.success(Unit)
+        coEvery { mockApi.getPlugins() } returns Response.success(PluginsHubResponse(plugins = emptyList()))
+
+        val viewModel = PluginsViewModel(pluginManage = manage)
+        viewModel.updateInstallUrl("owner/legacy-plugin")
+        viewModel.installPluginFromUrl()
+        settleRealIo { installedBodies.isNotEmpty() && !viewModel.uiState.value.installBusy }
+
+        assertNull(viewModel.uiState.value.installConsent)
+        assertNull(installedBodies.single().capabilityConsent)
     }
 
     private fun settleRealIo(condition: () -> Boolean) {

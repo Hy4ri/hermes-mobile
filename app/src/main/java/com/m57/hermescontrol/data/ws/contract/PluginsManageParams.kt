@@ -4,6 +4,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
+@Serializable
+data class PluginCapabilityConsent(
+    @SerialName("sha") val sha: String,
+    @SerialName("hash") val hash: String,
+)
+
 /**
  * `plugins.manage` params. [action] has no default so it is always encoded; every other field is
  * omitted when null. [profile] is an explicit override only; otherwise WsProfileParams injects it.
@@ -21,5 +27,6 @@ data class PluginsManageParams(
     @SerialName("force") val force: Boolean? = null,
     @SerialName("ref") val ref: String? = null,
     @SerialName("accept_capabilities") val acceptCapabilities: Boolean? = null,
+    @SerialName("capability_consent") val capabilityConsent: PluginCapabilityConsent? = null,
     @SerialName("values") val values: JsonObject? = null,
 )

@@ -28,6 +28,7 @@ import com.m57.hermescontrol.data.model.HookResponse
 import com.m57.hermescontrol.data.model.PortalResponse
 import com.m57.hermescontrol.data.model.StatusResponse
 import com.m57.hermescontrol.data.model.SystemStatsResponse
+import com.m57.hermescontrol.data.model.UpdateChannelRequest
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
@@ -101,6 +102,7 @@ data class SystemUiState(
     val sharing: Boolean = false,
     // Update
     val checkingUpdate: Boolean = false,
+    val changingUpdateChannel: Boolean = false,
 )
 
 class SystemViewModel(
@@ -118,6 +120,7 @@ class SystemViewModel(
         // exists (up to ~3 minutes, 328MB backups took ~70s in testing).
         private const val DOWNLOAD_RETRY_DELAY_MS = 5_000L
         private const val MAX_DOWNLOAD_ATTEMPTS = 36
+        private val ALLOWED_UPDATE_CHANNELS = setOf("stable", "canary", "main")
     }
 
     private val _uiState = MutableStateFlow(SystemUiState())
@@ -376,6 +379,42 @@ class SystemViewModel(
     // ── Update actions ─────────────────────────────────────────────────
 
     fun checkForUpdate() = refreshUpdateInfo(force = true, userRequested = true)
+
+    fun setUpdateChannel(channel: String) {
+        val normalized = channel.trim().lowercase()
+        if (normalized !in ALLOWED_UPDATE_CHANNELS) return
+        val current = _uiState.value
+        if (current.changingUpdateChannel || current.checkingUpdate) return
+        if (current.updateInfo?.channel.equals(normalized, ignoreCase = true)) return
+        updateCheckJob?.cancel()
+        _uiState.update { it.copy(changingUpdateChannel = true) }
+        viewModelScope.launch {
+            val result =
+                withContext(ioDispatcher) {
+                    safeApiCall { ApiClient.hermesApi.setHermesUpdateChannel(UpdateChannelRequest(normalized)) }
+                }
+            when (result) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            changingUpdateChannel = false,
+                            updateInfo = result.data,
+                            toastMessage = "Update channel set to $normalized",
+                        )
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            changingUpdateChannel = false,
+                            toastMessage = "Failed to change update channel: ${result.error.message}",
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     private fun refreshUpdateInfo(
         force: Boolean,

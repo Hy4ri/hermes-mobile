@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.AgentPluginInstallBody
 import com.m57.hermescontrol.data.model.EnvVarUpdate
+import com.m57.hermescontrol.data.model.PluginCapabilityDisclosure
 import com.m57.hermescontrol.data.model.PluginCatalogEntry
 import com.m57.hermescontrol.data.model.PluginInfo
 import com.m57.hermescontrol.data.model.PluginProvidersPutRequest
@@ -25,6 +26,7 @@ import com.m57.hermescontrol.data.ws.PluginRemovalRepository
 import com.m57.hermescontrol.data.ws.PluginSettingField
 import com.m57.hermescontrol.data.ws.PluginSettingFieldType
 import com.m57.hermescontrol.data.ws.PluginUpdateAllResult
+import com.m57.hermescontrol.data.ws.contract.PluginCapabilityConsent
 import com.m57.hermescontrol.ui.common.ToastHost
 import com.m57.hermescontrol.ui.common.safeLaunchAction
 import com.m57.hermescontrol.ui.common.safeLaunchLoad
@@ -52,6 +54,17 @@ enum class PluginsTab {
 data class PluginUpdateConsent(
     val name: String,
     val result: PluginUpdateResult,
+    val scope: DataScope?,
+)
+
+data class PluginInstallConsent(
+    val displayName: String,
+    val body: AgentPluginInstallBody,
+    val sha: String,
+    val disclosure: PluginCapabilityDisclosure,
+    val warnings: List<String> = emptyList(),
+    val isCatalog: Boolean = false,
+    val catalogName: String? = null,
     val scope: DataScope?,
 )
 
@@ -92,6 +105,7 @@ data class PluginsUiState(
     // Confirm remove dialog
     val removeConfirmPlugin: String? = null,
     val updateConsent: PluginUpdateConsent? = null,
+    val installConsent: PluginInstallConsent? = null,
     // Update all sweep + the profile's auto-update switch
     val updateAllBusy: Boolean = false,
     val updateAllSummary: PluginUpdateAllSummary? = null,
@@ -149,6 +163,7 @@ class PluginsViewModel(
                 rowBusy = null,
                 removeConfirmPlugin = null,
                 updateConsent = null,
+                installConsent = null,
                 updateAllBusy = false,
                 updateAllSummary = null,
                 autoUpdate = null,
@@ -245,37 +260,171 @@ class PluginsViewModel(
             _uiState.update { it.copy(toastMessage = "Please enter a plugin identifier") }
             return
         }
+        val body =
+            AgentPluginInstallBody(
+                identifier = url,
+                force = _uiState.value.installForce,
+                enable = _uiState.value.installEnable,
+            )
+        inspectAndInstall(
+            displayName = url,
+            body = body,
+            isCatalog = false,
+            catalogName = null,
+        )
+    }
+
+    fun cancelPluginInstall() {
+        _uiState.update { it.copy(installConsent = null) }
+    }
+
+    fun confirmPluginInstall() {
+        val consent = _uiState.value.installConsent ?: return
+        if (_uiState.value.installBusy || _uiState.value.catalogInstallingName != null) return
+        cancelPluginInstall()
+        if (consent.scope != runCatching { AuthManager.currentDataScope() }.getOrNull()) return
+        val consentedBody =
+            consent.body.copy(
+                inspectedSha = consent.sha,
+                capabilityConsent =
+                    PluginCapabilityConsent(
+                        sha = consent.sha,
+                        hash = consent.disclosure.hash,
+                    ),
+            )
+        performPluginInstall(
+            displayName = consent.displayName,
+            body = consentedBody,
+            isCatalog = consent.isCatalog,
+            catalogName = consent.catalogName,
+        )
+    }
+
+    private fun inspectAndInstall(
+        displayName: String,
+        body: AgentPluginInstallBody,
+        isCatalog: Boolean,
+        catalogName: String?,
+    ) {
+        val generation = scopeGeneration
+        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val profile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
         viewModelScope.launch {
-            _uiState.update { it.copy(installBusy = true) }
-            val result =
-                withContext(Dispatchers.IO) {
-                    safeApiCall {
-                        ApiClient.hermesApi.installPlugin(
-                            com.m57.hermescontrol.data.model.AgentPluginInstallBody(
-                                identifier = url,
-                                force = _uiState.value.installForce,
-                                enable = _uiState.value.installEnable,
-                            ),
+            _uiState.update {
+                if (isCatalog) {
+                    it.copy(catalogInstallingName = catalogName)
+                } else {
+                    it.copy(installBusy = true)
+                }
+            }
+            val inspect =
+                try {
+                    withContext(Dispatchers.IO) {
+                        pluginManage.inspectPlugin(
+                            identifier = body.identifier,
+                            catalogName = body.catalogName,
+                            ref = body.ref,
+                            profile = profile,
                         )
                     }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
+            if (generation != scopeGeneration ||
+                requestScope != runCatching { AuthManager.currentDataScope() }.getOrNull()
+            ) {
+                return@launch
+            }
+            val disclosure = inspect?.capabilities
+            val sha = inspect?.sha?.takeIf { it.isNotBlank() }
+            if (inspect?.ok == true && sha != null && disclosure != null && disclosure.declared.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        installBusy = false,
+                        catalogInstallingName = null,
+                        installConsent =
+                            PluginInstallConsent(
+                                displayName = inspect.agentName?.takeIf { n -> n.isNotBlank() } ?: displayName,
+                                body = body,
+                                sha = sha,
+                                disclosure = disclosure,
+                                warnings = inspect.warnings,
+                                isCatalog = isCatalog,
+                                catalogName = catalogName,
+                                scope = requestScope,
+                            ),
+                    )
+                }
+                return@launch
+            }
+            performPluginInstall(
+                displayName = displayName,
+                body = if (sha != null) body.copy(inspectedSha = sha) else body,
+                isCatalog = isCatalog,
+                catalogName = catalogName,
+            )
+        }
+    }
+
+    private fun performPluginInstall(
+        displayName: String,
+        body: AgentPluginInstallBody,
+        isCatalog: Boolean,
+        catalogName: String?,
+    ) {
+        val generation = scopeGeneration
+        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        viewModelScope.launch {
+            _uiState.update {
+                if (isCatalog) {
+                    it.copy(catalogInstallingName = catalogName)
+                } else {
+                    it.copy(installBusy = true)
+                }
+            }
+            val result =
+                withContext(Dispatchers.IO) {
+                    safeApiCall { ApiClient.hermesApi.installPlugin(body) }
+                }
+            if (generation != scopeGeneration ||
+                requestScope != runCatching { AuthManager.currentDataScope() }.getOrNull()
+            ) {
+                return@launch
+            }
             when (result) {
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            installUrl = "",
+                            installUrl = if (isCatalog) it.installUrl else "",
                             installBusy = false,
-                            toastMessage = "Plugin installed successfully",
+                            catalogInstallingName = null,
+                            toastMessage =
+                                if (isCatalog) {
+                                    "Plugin \"$displayName\" installed successfully"
+                                } else {
+                                    "Plugin installed successfully"
+                                },
                         )
                     }
                     loadPlugins(forceRefresh = true)
+                    if (isCatalog) {
+                        loadCatalog(isRefresh = true)
+                    }
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
                             installBusy = false,
-                            toastMessage = "Failed to install plugin: ${result.error.message}",
+                            catalogInstallingName = null,
+                            toastMessage =
+                                if (isCatalog) {
+                                    "Failed to install \"$displayName\": ${result.error.message}"
+                                } else {
+                                    "Failed to install plugin: ${result.error.message}"
+                                },
                         )
                     }
                 }
@@ -807,39 +956,17 @@ class PluginsViewModel(
         force: Boolean = false,
     ) {
         val catalogName = entry.name
-        safeLaunchAction(
-            onStart = { _uiState.update { it.copy(catalogInstallingName = catalogName) } },
-            apiCall = {
-                safeApiCall {
-                    ApiClient.hermesApi.installPlugin(
-                        AgentPluginInstallBody(
-                            identifier = entry.repo ?: "",
-                            catalogName = catalogName,
-                            force = force,
-                            enable = true,
-                        ),
-                    )
-                }
-            },
-            onSuccess = {
-                _uiState.update {
-                    it.copy(
-                        toastMessage = "Plugin \"${entry.displayName}\" installed successfully",
-                    )
-                }
-                loadPlugins(forceRefresh = true)
-                loadCatalog(isRefresh = true)
-            },
-            onError = { errorMsg ->
-                _uiState.update {
-                    it.copy(
-                        toastMessage = "Failed to install \"${entry.displayName}\": $errorMsg",
-                    )
-                }
-            },
-            onComplete = {
-                _uiState.update { it.copy(catalogInstallingName = null) }
-            },
+        inspectAndInstall(
+            displayName = entry.displayName,
+            body =
+                AgentPluginInstallBody(
+                    identifier = entry.repo ?: "",
+                    catalogName = catalogName,
+                    force = force,
+                    enable = true,
+                ),
+            isCatalog = true,
+            catalogName = catalogName,
         )
     }
 

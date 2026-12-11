@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.model.MemoryResponse
 import com.m57.hermescontrol.data.model.PortalResponse
 import com.m57.hermescontrol.data.model.StatusResponse
 import com.m57.hermescontrol.data.model.SystemStatsResponse
+import com.m57.hermescontrol.data.model.UpdateChannelRequest
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
@@ -234,5 +235,46 @@ class SystemViewModelTest {
 
         coVerify(exactly = 1) { mockApi.triggerBackup(any()) }
         assertEquals("Backup triggered", viewModel.uiState.value.toastMessage)
+    }
+
+    @Test
+    fun `setUpdateChannel persists allowed channel and surfaces conflict error`() {
+        val updated =
+            UpdateCheckResponse(
+                install_method = "git",
+                channel = "canary",
+                channel_selectable = true,
+                update_available = false,
+                behind = 0,
+            )
+        coEvery { mockApi.setHermesUpdateChannel(any()) } returns Response.success(updated)
+
+        val viewModel = newViewModel()
+        viewModel.setUpdateChannel("invalid")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 0) { mockApi.setHermesUpdateChannel(any()) }
+
+        viewModel.setUpdateChannel("canary")
+        testDispatcher.scheduler.advanceUntilIdle()
+        coVerify(exactly = 1) {
+            mockApi.setHermesUpdateChannel(UpdateChannelRequest("canary"))
+        }
+        assertEquals(
+            "canary",
+            viewModel.uiState.value.updateInfo
+                ?.channel,
+        )
+        assertEquals(false, viewModel.uiState.value.changingUpdateChannel)
+
+        coEvery { mockApi.setHermesUpdateChannel(any()) } returns
+            Response.error(409, "Cannot change the update channel while an update is running.".toResponseBody())
+        viewModel.setUpdateChannel("main")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(false, viewModel.uiState.value.changingUpdateChannel)
+        assertEquals(
+            true,
+            viewModel.uiState.value.toastMessage
+                ?.contains("Failed to change update channel"),
+        )
     }
 }

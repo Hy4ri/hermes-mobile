@@ -202,6 +202,47 @@ class ConnectionOperationParserTest {
                 ),
         )
 
+    @Test
+    fun `parses mcp disable and remove actions with server metadata`() {
+        val snapshot =
+            ConnectionOperationParser.parse(
+                mapOf(
+                    "op_id" to "op-mcp-1",
+                    "seq" to 2,
+                    "deadline_at" to 1700000000.0,
+                    "targets" to
+                        listOf(
+                            mapOf(
+                                "name" to "filesystem",
+                                "kind" to "mcp",
+                                "action" to "disable",
+                                "state" to "connected",
+                                "disabled" to true,
+                                "tool_count" to 4,
+                                "server_instructions" to "Read-only workspace access",
+                            ),
+                            mapOf(
+                                "name" to "legacy",
+                                "kind" to "mcp",
+                                "action" to "remove",
+                                "state" to "connected",
+                                "removed" to true,
+                                "update" to false,
+                            ),
+                        ),
+                ),
+            )
+
+        assertNotNull(snapshot)
+        assertEquals(ConnectionTargetAction.DISABLE, snapshot!!.targets[0].action)
+        assertEquals(true, snapshot.targets[0].disabled)
+        assertEquals(4, snapshot.targets[0].toolCount)
+        assertEquals("Read-only workspace access", snapshot.targets[0].serverInstructions)
+        assertEquals(ConnectionTargetAction.REMOVE, snapshot.targets[1].action)
+        assertEquals(true, snapshot.targets[1].removed)
+        assertEquals(false, snapshot.targets[1].update)
+    }
+
     private fun targetPayload(): Map<String, Any?> =
         mapOf(
             "name" to "reports",

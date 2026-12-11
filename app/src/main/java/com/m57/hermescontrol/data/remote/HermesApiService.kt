@@ -160,6 +160,7 @@ import com.m57.hermescontrol.data.model.ToolsetToggleRequest
 import com.m57.hermescontrol.data.model.TtsSpeakRequest
 import com.m57.hermescontrol.data.model.TtsSpeakResponse
 import com.m57.hermescontrol.data.model.UpdateActiveWorkResponse
+import com.m57.hermescontrol.data.model.UpdateChannelRequest
 import com.m57.hermescontrol.data.model.UpdateCheckResponse
 import com.m57.hermescontrol.data.model.UpdateCronJobRequest
 import com.m57.hermescontrol.data.model.UpdateProfileDescriptionRequest
@@ -943,6 +944,11 @@ interface HermesApiService : KanbanApiService {
     @GET("api/hermes/update/check")
     suspend fun checkHermesUpdate(
         @Query("force") force: Boolean = false,
+    ): Response<UpdateCheckResponse>
+
+    @POST("api/hermes/update/channel")
+    suspend fun setHermesUpdateChannel(
+        @Body body: UpdateChannelRequest,
     ): Response<UpdateCheckResponse>
 
     @POST("api/hermes/update")

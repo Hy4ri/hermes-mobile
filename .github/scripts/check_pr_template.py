@@ -130,7 +130,11 @@ def validate(body, ui_files=(), title=None, base=None):
                 (
                     f"This PR changes UI ({shown}) but **Screenshots** has no image or recording.",
                     "Add a `## Screenshots` section and drag in before/after screenshots or a screen recording. "
-                    "A link without an image does not count.",
+                    "No emulator/device? Download `hermescontrol-debug-apk` from the *Android CI/CD* run's Artifacts "
+                    "and install it on a device to capture screenshots, or render stateless `@Preview` composables "
+                    "with android-cli (`nix develop -c android --no-metrics preview render app "
+                    "--fqn=com.m57.hermescontrol.ui.<pkg>.<File>Kt.<PreviewFn> -o /tmp/hm-preview-out`) and attach "
+                    "the PNGs, labelled as preview renders. A link without an image does not count.",
                 )
             )
 
@@ -158,7 +162,12 @@ def render(problems, repo):
         "",
         "Lint and tests are **paused** until this is fixed, so no runner minutes are wasted on an unreviewable PR. "
         "The debug APK still builds: download `hermescontrol-debug-apk` from the *Android CI/CD* run's Artifacts "
-        "and install it to take your screenshots.",
+        "and install it on a device to test and take your screenshots. No emulator/device to test from? That CI "
+        "debug build is the way to get the app on a device. For stateless UI only, you can instead render "
+        "`@Preview` composables headless with android-cli "
+        "(`nix develop -c android --no-metrics preview render app "
+        "--fqn=com.m57.hermescontrol.ui.<pkg>.<File>Kt.<PreviewFn> -o /tmp/hm-preview-out`) and attach those "
+        "PNGs, labelled as preview renders (layout/theme check only, not a device test).",
         "",
     ]
     for i, (problem, fix) in enumerate(problems, 1):

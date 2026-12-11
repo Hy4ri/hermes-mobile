@@ -312,7 +312,7 @@ fun ChatScreen(
     val activeProfileId by AuthManager.activeProfileId.collectAsStateWithLifecycle()
     val agentProfiles by viewModel.agentProfiles.collectAsStateWithLifecycle()
     val agentSwitchLoading by viewModel.agentSwitchLoading.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.loadAgents() }
+    LaunchedEffect(dataScope) { viewModel.loadAgents() }
     val petViewModel: PetViewModel = viewModel(factory = remember(context) { PetViewModel.factory(context) })
     val petInfo by petViewModel.petInfo.collectAsStateWithLifecycle()
     val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()

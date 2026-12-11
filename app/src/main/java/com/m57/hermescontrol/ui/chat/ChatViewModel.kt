@@ -627,11 +627,19 @@ class ChatViewModel(
     fun loadAgents() {
         if (_agentSwitchLoading.value) return
         _agentSwitchLoading.value = true
+        // Clear first so a connection switch never shows the previous server's agents.
+        _agentProfiles.value = emptyList()
         viewModelScope.launch {
-            val result = withContext(ioDispatcher) { safeApiRead { ApiClient.hermesApi.getProfiles() } }
-            _agentSwitchLoading.value = false
-            if (result is NetworkResult.Success) {
-                _agentProfiles.value = result.data.profiles
+            try {
+                val result = withContext(ioDispatcher) { safeApiRead { ApiClient.hermesApi.getProfiles() } }
+                if (result is NetworkResult.Success) {
+                    // Match the profiles screen: user-hidden and bot-hidden profiles stay out.
+                    val hidden = AuthManager.getHiddenProfiles().toSet()
+                    _agentProfiles.value =
+                        result.data.profiles.filter { it.name !in hidden && !it.isHidden }
+                }
+            } finally {
+                _agentSwitchLoading.value = false
             }
         }
     }
@@ -642,12 +650,24 @@ class ChatViewModel(
      * active-profile checkmark updates reactively via AuthManager.activeProfileId.
      */
     fun onAgentSelected(name: String) {
-        if (name.isBlank() || _agentSwitchLoading.value) return
+        val active =
+            AuthManager.activeProfileId.value?.takeIf { it.isNotBlank() }
+                ?: AuthManager.DEFAULT_PROFILE_ID
+        // Re-selecting the active agent must not wipe the conversation via a redundant switch.
+        if (name.isBlank() || _agentSwitchLoading.value || name == active) return
         _agentSwitchLoading.value = true
         viewModelScope.launch {
-            // switchProfile self-dispatches its blocking reconnect to ioDispatcher.
-            ProfileSwitchCoordinator.switchProfile(name)
-            _agentSwitchLoading.value = false
+            try {
+                // switchProfile self-dispatches its blocking reconnect to ioDispatcher.
+                val result = ProfileSwitchCoordinator.switchProfile(name)
+                if (result is NetworkResult.Failure) {
+                    _uiState.update {
+                        it.copy(openError = "Failed to switch agent: ${result.error.message}")
+                    }
+                }
+            } finally {
+                _agentSwitchLoading.value = false
+            }
         }
     }
 

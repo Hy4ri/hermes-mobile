@@ -102,8 +102,9 @@ with the official pairing’s measured contrast and why a derived role is needed
   without neon saturation. Single-accent-set themes (Nord) instead keep dark
   "on" text in both modes — pastel accents stay light, so Snow-Storm-style
   light text would fail contrast.
-- **Grayscale status colors** (Monochrome, AMOLED) separate success/warning/
-  error/info by lightness only — consumers must pair with icons or labels.
+- **Monochrome status colors** separate success/warning/error/info by lightness
+  only; pair indicators with icons or labels. AMOLED keeps black surfaces and
+  grayscale accents, but uses Default's semantic status colors.
 - Normal-text foreground/background pairs, including accent containers, fixed
   accents, semantic status fills, errors, and the surface ladder, are enforced at **>= 4.5:1 contrast**
   by `ThemePaletteTest`. The separate full-bleed header guard remains >= 3:1.
@@ -167,11 +168,43 @@ Dynamic (Material You) color on API 31+ can optionally override the preset schem
 active preset via `LocalHermesStatusColors`. The preset selector stays enabled
 and explains that it controls status colors while Material You supplies app colors.
 
+### Custom theme
+
+Appearance > Custom theme offers one optional accent, one optional background,
+and a sent-message bubble style over the selected preset. The Accent and Background
+rows show the requested colors and expand one at a time. Either editor offers
+a six-digit RGB field and hue, saturation, and brightness sliders; Accent also
+has ready-to-use swatches. Switching rows drops incomplete HEX input and keeps
+the previous valid draft. Nothing changes outside the editor until Apply.
+Each color can reset without changing any other choice.
+
+ChatBubbleStyle.kt defines Solid (the default primary fill), Soft (a tint of the
+current accent), and Neutral (the high surface container). Chat and both mode
+previews use the same resolver and contrast-checked foreground. Changing only
+the bubble style cannot apply an accent or change the semantic status palette.
+
+CustomAccent.kt derives readable primary colors and matching text for each mode.
+When a custom color cannot be used as the exact primary tone, the picker
+explains which mode needs adjustment and previews the actual resolved result. Secondary accents stay with the preset; semantic status colors and Material
+error roles use Default's mode-specific palette, not the accent.
+
+CustomBackground.kt resolves the chosen seed separately for light and dark.
+It only changes background and surface, leaving elevated cards, other palette
+roles, and status colors alone. It chooses an adjusted tone when the requested
+color would compromise text or indicator contrast against the active preset
+and accent. The previews use the same resolver as the root theme and label
+adjusted colors per mode, with a visible notice on a changed draft.
+
+The preference is device-wide. Material You takes precedence on supported
+devices without clearing either saved color, and bubble style still works with
+wallpaper colors.
+
 ## Adding a new theme
 
 1. **Create** `presets/<Name>Scheme.kt` as a template fill (see above) —
    `buildTheme` for a full theme, `buildThemeDarkOnly` / `buildThemeLightOnly`
-   for single-mode themes. Every status color must be bespoke — no aliasing.
+   for single-mode themes. Define the semantic palette explicitly; reuse Default
+   when the same status colors are intended (as in AMOLED).
 2. **Register** the new palette in `ThemeRegistry.kt`.
 3. **Add the enum entry** `MY_THEME` to `ThemePreset` in `Theme.kt`.
 4. **Wire the UI**: add the exhaustive label mapping in

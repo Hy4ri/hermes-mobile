@@ -1,6 +1,8 @@
 package com.m57.hermescontrol.ui.bots.group
 
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.HostedAttachmentBytes
+import com.m57.hermescontrol.data.ws.HostedAttachmentManifestEntry
 import com.m57.hermescontrol.data.ws.HostedCapabilities
 import com.m57.hermescontrol.data.ws.HostedEvent
 import com.m57.hermescontrol.data.ws.HostedRoom
@@ -13,7 +15,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
 
 /** A socket generation is transient; the authenticated connection/profile key owns the room and retry key. */
@@ -27,6 +32,7 @@ data class HostedOwner(
 data class HostedPendingSend(
     val eventId: String,
     val text: String,
+    val attachments: List<HostedAttachmentManifestEntry> = emptyList(),
 )
 
 /** Unconfirmed save retained only for an explicit retry, never sent during refresh or reconnect. */
@@ -66,20 +72,48 @@ data class HostedRoomsState(
     val membersError: HostedMembersError? = null,
     val pendingMembersUpdate: HostedPendingMembersUpdate? = null,
     val membersSavedEventId: String? = null,
+    val renaming: Boolean = false,
+    val stagedAttachments: List<HostedAttachmentManifestEntry> = emptyList(),
+    val uploadingAttachment: Boolean = false,
+    val downloadingAttachmentIds: Set<String> = emptySet(),
 ) {
     val writable: Boolean
         get() =
             owner?.connected == true && capabilities?.supported == true &&
                 capabilities.driver && snapshot?.driverStatus?.running == true &&
                 snapshot.room.disbandedAt == null && error == null && !loading && !busy && !contextSaving &&
-                !membersSaving
+                !membersSaving && !renaming
 
     /** Settings do not require a running discussion driver; the server owns write authorization. */
     val contextWritable: Boolean
         get() =
             owner?.connected == true && capabilities?.supported == true && capabilities.contextSupported &&
                 snapshot?.context != null && snapshot.room.roomId == selectedRoomId &&
-                snapshot.room.disbandedAt == null && !loading && !busy && !contextSaving && !membersSaving
+                snapshot.room.disbandedAt == null && !loading && !busy && !contextSaving && !membersSaving && !renaming
+
+    /** Renaming does not require a running discussion driver; the server owns write authorization. */
+    val renameWritable: Boolean
+        get() {
+            val room = snapshot?.room ?: return false
+            return owner?.connected == true && capabilities?.supported == true && capabilities.renameSupported &&
+                room.roomId == selectedRoomId && room.disbandedAt == null &&
+                !loading && !busy && !contextSaving && !membersSaving && !renaming
+        }
+
+    /** Latest discussion_event_id paused at its round cap (room.activity bounded) and still continuable. */
+    val pausedDiscussionEventId: String?
+        get() = findPausedDiscussionEventId(events)
+
+    /** True when the room has a bounded discussion that can be granted another round budget via groups.continue. */
+    val canContinueDiscussion: Boolean
+        get() = writable && capabilities?.continueSupported == true && pausedDiscussionEventId != null
+
+    /** True when the room supports uploading attachments and has capacity for another staged attachment. */
+    val attachmentsWritable: Boolean
+        get() =
+            writable && capabilities?.attachmentsSupported == true &&
+                !uploadingAttachment && pendingSend == null &&
+                stagedAttachments.size < MAX_HOSTED_ATTACHMENTS_PER_MESSAGE
 
     /** True when the room has no active or pending work that would block a membership edit. */
     val roomIdle: Boolean
@@ -204,6 +238,10 @@ class HostedRoomsController(
                 membersError = null,
                 pendingMembersUpdate = null,
                 membersSavedEventId = null,
+                renaming = false,
+                stagedAttachments = emptyList(),
+                uploadingAttachment = false,
+                downloadingAttachmentIds = emptySet(),
             )
         }
     }
@@ -498,12 +536,19 @@ class HostedRoomsController(
     }
 
     suspend fun send(text: String) {
-        if (text.isBlank() || state.value.pendingSend != null) return
+        val attachments = state.value.stagedAttachments
+        if ((text.isBlank() && attachments.isEmpty()) || state.value.pendingSend != null) return
         mutate { owner, roomId ->
-            val pending = HostedPendingSend(newId(), text)
+            val pending = HostedPendingSend(newId(), text, attachments)
             mutableState.update { it.copy(pendingSend = pending) }
-            source.send(owner.profile, roomId, pending.eventId, pending.text)
-            mutableState.update { if (it.owner == owner) it.copy(pendingSend = null) else it }
+            source.send(owner.profile, roomId, pending.eventId, pending.text, pending.attachments)
+            mutableState.update {
+                if (it.owner == owner) {
+                    it.copy(pendingSend = null, stagedAttachments = emptyList())
+                } else {
+                    it
+                }
+            }
         }
     }
 
@@ -511,8 +556,14 @@ class HostedRoomsController(
     suspend fun retryPendingSend() {
         val pending = state.value.pendingSend ?: return
         mutate { owner, roomId ->
-            source.send(owner.profile, roomId, pending.eventId, pending.text)
-            mutableState.update { if (it.owner == owner) it.copy(pendingSend = null) else it }
+            source.send(owner.profile, roomId, pending.eventId, pending.text, pending.attachments)
+            mutableState.update {
+                if (it.owner == owner) {
+                    it.copy(pendingSend = null, stagedAttachments = emptyList())
+                } else {
+                    it
+                }
+            }
         }
     }
 
@@ -528,6 +579,175 @@ class HostedRoomsController(
     }
 
     suspend fun stop() = mutate { owner, roomId -> source.stop(owner.profile, roomId, newId()) }
+
+    suspend fun continueDiscussion() {
+        val discussionEventId = state.value.pausedDiscussionEventId ?: return
+        if (!state.value.canContinueDiscussion) return
+        mutate { owner, roomId ->
+            source.continueDiscussion(owner.profile, roomId, discussionEventId)
+        }
+    }
+
+    suspend fun rename(newName: String): Result<Unit> {
+        syncOwner()
+        val trimmed = newName.trim()
+        if (trimmed.isBlank()) return Result.failure(IllegalArgumentException("Room name cannot be empty"))
+        val current = state.value
+        if (!current.renameWritable) return Result.failure(IllegalStateException("Room rename is unavailable"))
+        val owner = requireNotNull(current.owner)
+        val roomId = current.selectedRoomId ?: return Result.failure(IllegalStateException("No room selected"))
+        val stamp = revision
+        var locked = false
+        var confirmed = false
+        mutableState.update { it.copy(renaming = true, error = null) }
+        val result =
+            try {
+                refreshLock.lock()
+                locked = true
+                if (!owns(owner, stamp) || !state.value.copy(renaming = false).renameWritable) {
+                    return Result.failure(IllegalStateException("The hosted room connection changed"))
+                }
+                val receipt =
+                    source.rename(
+                        profile = owner.profile,
+                        roomId = roomId,
+                        eventId = newId(),
+                        name = trimmed,
+                    )
+                if (!owns(owner, stamp)) {
+                    return Result.failure(IllegalStateException("The hosted room connection changed"))
+                }
+                require(receipt.room.roomId == roomId) { "Hosted room rename receipt room mismatch" }
+                val updatedRoom = receipt.room
+                mutableState.update { state ->
+                    state.copy(
+                        rooms = state.rooms.map { if (it.roomId == roomId) updatedRoom else it },
+                        snapshot = state.snapshot?.copy(room = updatedRoom),
+                        error = null,
+                    )
+                }
+                confirmed = true
+                Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            } finally {
+                if (owns(owner, stamp)) mutableState.update { it.copy(renaming = false) }
+                if (locked) refreshLock.unlock()
+            }
+        if (confirmed && owns(owner, stamp)) refresh()
+        return result
+    }
+
+    suspend fun uploadAttachment(
+        name: String,
+        mime: String?,
+        bytes: ByteArray,
+    ): Result<HostedAttachmentManifestEntry> {
+        syncOwner()
+        val current = state.value
+        if (!current.attachmentsWritable) {
+            return Result.failure(IllegalStateException("Attachments are unavailable"))
+        }
+        if (bytes.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Attachment is empty"))
+        }
+        if (bytes.size > MAX_HOSTED_ATTACHMENT_BYTES) {
+            return Result.failure(IllegalArgumentException("Attachment exceeds 15 MB limit"))
+        }
+        val existingBytes = current.stagedAttachments.sumOf { it.size }
+        if (existingBytes + bytes.size > MAX_HOSTED_MESSAGE_ATTACHMENT_BYTES) {
+            return Result.failure(IllegalArgumentException("Attachments exceed 25 MB per-message limit"))
+        }
+        val owner = requireNotNull(current.owner)
+        val roomId = current.selectedRoomId ?: return Result.failure(IllegalStateException("No room selected"))
+        val stamp = revision
+        val (kind, resolvedMime) = classifyHostedAttachment(bytes, mime)
+        val safeName = name.trim().ifBlank { "attachment" }.take(255)
+        mutableState.update { it.copy(uploadingAttachment = true, error = null) }
+        return try {
+            val encoded = Base64.getEncoder().encodeToString(bytes)
+            val receipt =
+                source.uploadAttachment(
+                    profile = owner.profile,
+                    roomId = roomId,
+                    uploadId = newId(),
+                    kind = kind,
+                    name = safeName,
+                    mime = resolvedMime,
+                    dataBase64 = encoded,
+                )
+            if (!owns(owner, stamp)) {
+                Result.failure(IllegalStateException("The hosted room connection changed"))
+            } else {
+                val entry = receipt.toManifestEntry()
+                mutableState.update { state ->
+                    if (state.stagedAttachments.any { it.attachmentId == entry.attachmentId }) {
+                        state
+                    } else {
+                        state.copy(stagedAttachments = state.stagedAttachments + entry)
+                    }
+                }
+                Result.success(entry)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (owns(owner, stamp)) {
+                mutableState.update { it.copy(error = e.message ?: "Attachment upload failed") }
+            }
+            Result.failure(e)
+        } finally {
+            if (owns(owner, stamp)) mutableState.update { it.copy(uploadingAttachment = false) }
+        }
+    }
+
+    fun removeStagedAttachment(attachmentId: String) {
+        mutableState.update { state ->
+            state.copy(stagedAttachments = state.stagedAttachments.filterNot { it.attachmentId == attachmentId })
+        }
+    }
+
+    suspend fun downloadAttachment(
+        eventId: String,
+        attachmentId: String,
+    ): Result<HostedAttachmentBytes> {
+        syncOwner()
+        val current = state.value
+        val owner = current.owner
+        val roomId = current.selectedRoomId
+        if (owner?.connected != true || roomId == null || current.capabilities?.attachmentsSupported != true) {
+            return Result.failure(IllegalStateException("Attachment download is unavailable"))
+        }
+        val stamp = revision
+        mutableState.update { it.copy(downloadingAttachmentIds = it.downloadingAttachmentIds + attachmentId) }
+        return try {
+            val bytes =
+                source.downloadAttachment(
+                    profile = owner.profile,
+                    roomId = roomId,
+                    eventId = eventId,
+                    attachmentId = attachmentId,
+                )
+            if (!owns(owner, stamp)) {
+                Result.failure(IllegalStateException("The hosted room connection changed"))
+            } else {
+                Result.success(bytes)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (owns(owner, stamp)) {
+                mutableState.update { it.copy(error = e.message ?: "Attachment download failed") }
+            }
+            Result.failure(e)
+        } finally {
+            if (owns(owner, stamp)) {
+                mutableState.update { it.copy(downloadingAttachmentIds = it.downloadingAttachmentIds - attachmentId) }
+            }
+        }
+    }
 
     suspend fun retry(task: HostedTask) {
         syncOwner()
@@ -617,3 +837,130 @@ class HostedRoomsController(
                 .digest(id.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
 }
+
+internal const val MAX_HOSTED_ATTACHMENTS_PER_MESSAGE = 8
+internal const val MAX_HOSTED_ATTACHMENT_BYTES = 15_000_000
+internal const val MAX_HOSTED_MESSAGE_ATTACHMENT_BYTES = 25_000_000
+
+/**
+ * Mirrors gateway `hosted_room_router.paused_discussion`: returns the latest `discussion_event_id`
+ * whose latest `room.activity` outcome is `bounded` (after any prior `room.continued`) and which
+ * has not been fenced by a subsequent `room.stop_requested`, `room.members_changed`, or newer
+ * `message.user` on the same `thread_id`.
+ */
+internal fun findPausedDiscussionEventId(events: List<HostedEvent>): String? {
+    val boundedByDiscussion = linkedMapOf<String, HostedEvent>()
+    for (event in events) {
+        val discussionId = (event.payload["discussion_event_id"] as? JsonPrimitive)?.contentOrNull ?: continue
+        when (event.kind) {
+            "room.continued" -> {
+                boundedByDiscussion.remove(discussionId)
+            }
+
+            "room.activity" -> {
+                val status = (event.payload["status"] as? JsonPrimitive)?.contentOrNull
+                if (status == "bounded") {
+                    boundedByDiscussion[discussionId] = event
+                } else {
+                    boundedByDiscussion.remove(discussionId)
+                }
+            }
+        }
+    }
+    val candidate = boundedByDiscussion.entries.lastOrNull() ?: return null
+    val discussionId = candidate.key
+    val boundedEvent = candidate.value
+    val threadId = (boundedEvent.payload["thread_id"] as? JsonPrimitive)?.contentOrNull
+    val sourceSeq = events.firstOrNull { it.eventId == discussionId }?.seq ?: boundedEvent.seq
+    val fenced =
+        events.any { event ->
+            event.seq > sourceSeq &&
+                (
+                    event.kind == "room.stop_requested" ||
+                        event.kind == "room.members_changed" ||
+                        (
+                            event.kind == "message.user" &&
+                                (event.payload["thread_id"] as? JsonPrimitive)?.contentOrNull == threadId
+                        )
+                )
+        }
+    return if (fenced) null else discussionId
+}
+
+/**
+ * Classifies attachment bytes into gateway `(kind, mime)` matching `hosted_room_attachments._sniff_known_mime`.
+ * For images, the gateway requires the declared MIME to match the sniffed magic bytes.
+ */
+internal fun classifyHostedAttachment(
+    bytes: ByteArray,
+    declaredMime: String?,
+): Pair<String, String> {
+    val sniffed = sniffHostedMime(bytes)
+    return when {
+        sniffed.startsWith("image/") -> {
+            "image" to sniffed
+        }
+
+        sniffed == "application/pdf" -> {
+            "pdf" to "application/pdf"
+        }
+
+        else -> {
+            val clean =
+                declaredMime
+                    ?.trim()
+                    ?.lowercase()
+                    ?.takeIf { it.contains("/") && !it.startsWith("image/") && it.length <= 127 }
+            "file" to (clean ?: sniffed)
+        }
+    }
+}
+
+private fun sniffHostedMime(bytes: ByteArray): String =
+    when {
+        bytes.size >= 8 &&
+            bytes[0] == 0x89.toByte() &&
+            bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() &&
+            bytes[3] == 0x47.toByte() &&
+            bytes[4] == 0x0D.toByte() &&
+            bytes[5] == 0x0A.toByte() &&
+            bytes[6] == 0x1A.toByte() &&
+            bytes[7] == 0x0A.toByte() -> "image/png"
+
+        bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() &&
+            bytes[1] == 0xD8.toByte() &&
+            bytes[2] == 0xFF.toByte() -> "image/jpeg"
+
+        bytes.size >= 6 &&
+            bytes[0] == 'G'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == '8'.code.toByte() &&
+            (bytes[4] == '7'.code.toByte() || bytes[4] == '9'.code.toByte()) &&
+            bytes[5] == 'a'.code.toByte() -> "image/gif"
+
+        bytes.size >= 2 &&
+            bytes[0] == 'B'.code.toByte() &&
+            bytes[1] == 'M'.code.toByte() -> "image/bmp"
+
+        bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() &&
+            bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() &&
+            bytes[11] == 'P'.code.toByte() -> "image/webp"
+
+        bytes.size >= 5 &&
+            bytes[0] == '%'.code.toByte() &&
+            bytes[1] == 'P'.code.toByte() &&
+            bytes[2] == 'D'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[4] == '-'.code.toByte() -> "application/pdf"
+
+        else -> "application/octet-stream"
+    }

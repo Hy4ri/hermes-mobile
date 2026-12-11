@@ -2,12 +2,17 @@ package com.m57.hermescontrol.ui.bots.group
 
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedApproval
+import com.m57.hermescontrol.data.ws.HostedAttachmentBytes
+import com.m57.hermescontrol.data.ws.HostedAttachmentManifestEntry
+import com.m57.hermescontrol.data.ws.HostedAttachmentReceipt
 import com.m57.hermescontrol.data.ws.HostedCapabilities
 import com.m57.hermescontrol.data.ws.HostedContextReceipt
+import com.m57.hermescontrol.data.ws.HostedContinueReceipt
 import com.m57.hermescontrol.data.ws.HostedDriverStatus
 import com.m57.hermescontrol.data.ws.HostedEvent
 import com.m57.hermescontrol.data.ws.HostedLogPage
 import com.m57.hermescontrol.data.ws.HostedMemberActivity
+import com.m57.hermescontrol.data.ws.HostedRenameReceipt
 import com.m57.hermescontrol.data.ws.HostedRoom
 import com.m57.hermescontrol.data.ws.HostedRoomContext
 import com.m57.hermescontrol.data.ws.HostedRoomList
@@ -60,10 +65,14 @@ class HostedRoomsControllerTest {
         var retryDeferred: CompletableDeferred<Unit>? = null
 
         var sendCalls: MutableList<List<String>> = mutableListOf()
+        var sendAttachmentsCalls: MutableList<List<HostedAttachmentManifestEntry>> = mutableListOf()
         var sendError: Exception? = null
         var stopCalls: MutableList<Pair<String, String>> = mutableListOf()
         var retryCalls: MutableList<Triple<String, String, HostedTask>> = mutableListOf()
         var approveCalls: MutableList<List<Any>> = mutableListOf()
+        var continueCalls: MutableList<Pair<String, String>> = mutableListOf()
+        var renameCalls: MutableList<Triple<String, String, String>> = mutableListOf()
+        var uploadCalls: MutableList<Triple<String, String, String>> = mutableListOf()
 
         var onLogCall: ((roomId: String, sinceSeq: Long) -> Unit)? = null
         var logDeferred: CompletableDeferred<HostedLogPage>? = null
@@ -74,6 +83,97 @@ class HostedRoomsControllerTest {
             capabilitiesError?.let { throw it }
             return capabilitiesResult
         }
+
+        override suspend fun send(
+            profile: String,
+            roomId: String,
+            eventId: String,
+            text: String,
+            attachments: List<HostedAttachmentManifestEntry>,
+        ) {
+            sendAttachmentsCalls.add(attachments)
+            send(profile, roomId, eventId, text)
+        }
+
+        override suspend fun continueDiscussion(
+            profile: String,
+            roomId: String,
+            discussionEventId: String,
+        ): HostedContinueReceipt {
+            continueCalls.add(roomId to discussionEventId)
+            return HostedContinueReceipt(
+                continued = true,
+                event =
+                    HostedEvent(
+                        roomId = roomId,
+                        seq = 99L,
+                        eventId = "cont-1",
+                        kind = "room.continued",
+                        actor = JsonObject(emptyMap()),
+                        payload = JsonObject(mapOf("discussion_event_id" to JsonPrimitive(discussionEventId))),
+                        createdAt = 1.0,
+                    ),
+            )
+        }
+
+        override suspend fun rename(
+            profile: String,
+            roomId: String,
+            eventId: String,
+            name: String,
+        ): HostedRenameReceipt {
+            renameCalls.add(Triple(roomId, eventId, name))
+            val updated = (snapshots[roomId]?.room ?: HostedRoom(roomId = roomId, name = name)).copy(name = name)
+            snapshots[roomId] =
+                (
+                    snapshots[roomId]
+                        ?: HostedRoomSnapshot(room = updated, driverStatus = HostedDriverStatus(running = true))
+                ).copy(room = updated)
+            return HostedRenameReceipt(room = updated)
+        }
+
+        override suspend fun uploadAttachment(
+            profile: String,
+            roomId: String,
+            uploadId: String,
+            kind: String,
+            name: String,
+            mime: String,
+            dataBase64: String,
+        ): HostedAttachmentReceipt {
+            uploadCalls.add(Triple(kind, name, mime))
+            return HostedAttachmentReceipt(
+                attachmentId = "att_${uploadCalls.size.toString().padStart(32, '0')}",
+                kind = kind,
+                name = name,
+                size = 4L,
+                mime = mime,
+                sha256 = "0".repeat(64),
+                state = "staged",
+                createdAt = 1.0,
+                idempotent = false,
+            )
+        }
+
+        override suspend fun downloadAttachment(
+            profile: String,
+            roomId: String,
+            eventId: String,
+            attachmentId: String,
+        ): HostedAttachmentBytes =
+            HostedAttachmentBytes(
+                attachmentId = attachmentId,
+                kind = "file",
+                name = "note.txt",
+                size = 4L,
+                mime = "text/plain",
+                sha256 = "0".repeat(64),
+                state = "committed",
+                createdAt = 1.0,
+                idempotent = false,
+                eventId = eventId,
+                dataBase64 = "dGVzdA==",
+            )
 
         override suspend fun list(
             profile: String,
@@ -1869,5 +1969,204 @@ class HostedRoomsControllerTest {
             controller.cancelPendingSend()
 
             assertEquals(before, controller.state.value)
+        }
+
+    @Test
+    fun `findPausedDiscussionEventId detects bounded discussion and respects continue and fences`() {
+        val userMsg =
+            HostedEvent(
+                roomId = "r1",
+                seq = 1L,
+                eventId = "disc-1",
+                kind = "message.user",
+                actor = JsonObject(emptyMap()),
+                payload = JsonObject(mapOf("thread_id" to JsonPrimitive("t1"))),
+                createdAt = 1.0,
+            )
+        val bounded =
+            HostedEvent(
+                roomId = "r1",
+                seq = 2L,
+                eventId = "act-1",
+                kind = "room.activity",
+                actor = JsonObject(emptyMap()),
+                payload =
+                    JsonObject(
+                        mapOf(
+                            "discussion_event_id" to JsonPrimitive("disc-1"),
+                            "thread_id" to JsonPrimitive("t1"),
+                            "status" to JsonPrimitive("bounded"),
+                        ),
+                    ),
+                createdAt = 2.0,
+            )
+        val continued =
+            HostedEvent(
+                roomId = "r1",
+                seq = 3L,
+                eventId = "cont-1",
+                kind = "room.continued",
+                actor = JsonObject(emptyMap()),
+                payload = JsonObject(mapOf("discussion_event_id" to JsonPrimitive("disc-1"))),
+                createdAt = 3.0,
+            )
+        val stop =
+            HostedEvent(
+                roomId = "r1",
+                seq = 4L,
+                eventId = "stop-1",
+                kind = "room.stop_requested",
+                actor = JsonObject(emptyMap()),
+                payload = JsonObject(emptyMap()),
+                createdAt = 4.0,
+            )
+
+        assertEquals("disc-1", findPausedDiscussionEventId(listOf(userMsg, bounded)))
+        assertNull(findPausedDiscussionEventId(listOf(userMsg, bounded, continued)))
+        assertNull(findPausedDiscussionEventId(listOf(userMsg, bounded, stop)))
+    }
+
+    @Test
+    fun `classifyHostedAttachment sniffs image and pdf magic bytes and rejects spoofed image mime`() {
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00)
+        assertEquals("image" to "image/png", classifyHostedAttachment(pngBytes, "application/octet-stream"))
+
+        val pdfBytes = "%PDF-1.7\n".toByteArray()
+        assertEquals("pdf" to "application/pdf", classifyHostedAttachment(pdfBytes, "application/pdf"))
+
+        val plainBytes = "hello".toByteArray()
+        assertEquals("file" to "application/octet-stream", classifyHostedAttachment(plainBytes, "image/png"))
+        assertEquals("file" to "text/plain", classifyHostedAttachment(plainBytes, "text/plain"))
+    }
+
+    @Test
+    fun `continueDiscussion calls groups continue for bounded discussion`() =
+        runTest {
+            val source =
+                FakeHostedRoomsSource().apply {
+                    capabilitiesResult =
+                        HostedCapabilities(
+                            supported = true,
+                            driver = true,
+                            maxLogLimit = 100,
+                            continueSupported = true,
+                        )
+                    listPages.add(HostedRoomList(listOf(HostedRoom("r1", "Room"))))
+                    logPages["r1"] =
+                        mutableListOf(
+                            HostedLogPage(
+                                events =
+                                    listOf(
+                                        HostedEvent(
+                                            roomId = "r1",
+                                            seq = 1L,
+                                            eventId = "disc-1",
+                                            kind = "message.user",
+                                            actor = JsonObject(emptyMap()),
+                                            payload = JsonObject(mapOf("thread_id" to JsonPrimitive("t1"))),
+                                            createdAt = 1.0,
+                                        ),
+                                        HostedEvent(
+                                            roomId = "r1",
+                                            seq = 2L,
+                                            eventId = "act-1",
+                                            kind = "room.activity",
+                                            actor = JsonObject(emptyMap()),
+                                            payload =
+                                                JsonObject(
+                                                    mapOf(
+                                                        "discussion_event_id" to JsonPrimitive("disc-1"),
+                                                        "thread_id" to JsonPrimitive("t1"),
+                                                        "status" to JsonPrimitive("bounded"),
+                                                    ),
+                                                ),
+                                            createdAt = 2.0,
+                                        ),
+                                    ),
+                                cursor = 2L,
+                                latestSeq = 2L,
+                                hasMore = false,
+                            ),
+                        )
+                }
+            val controller = HostedRoomsController(source, { testOwner() })
+            controller.refresh()
+            controller.select("r1")
+            controller.refresh()
+
+            assertTrue(controller.state.value.canContinueDiscussion)
+            controller.continueDiscussion()
+
+            assertEquals(listOf("r1" to "disc-1"), source.continueCalls)
+        }
+
+    @Test
+    fun `rename updates room name and rejects blank names`() =
+        runTest {
+            val source =
+                FakeHostedRoomsSource().apply {
+                    capabilitiesResult =
+                        HostedCapabilities(
+                            supported = true,
+                            driver = true,
+                            maxLogLimit = 100,
+                            renameSupported = true,
+                        )
+                    listPages.add(HostedRoomList(listOf(HostedRoom("r1", "Old Name"))))
+                }
+            val controller = HostedRoomsController(source, { testOwner() })
+            controller.refresh()
+            controller.select("r1")
+            controller.refresh()
+
+            assertTrue(controller.rename("   ").isFailure)
+            assertTrue(controller.rename("New Name").isSuccess)
+            assertEquals(
+                "New Name",
+                controller.state.value.snapshot
+                    ?.room
+                    ?.name,
+            )
+            assertEquals(1, source.renameCalls.size)
+        }
+
+    @Test
+    fun `uploadAttachment stages manifest and send transmits and clears staged attachments`() =
+        runTest {
+            val source =
+                FakeHostedRoomsSource().apply {
+                    capabilitiesResult =
+                        HostedCapabilities(
+                            supported = true,
+                            driver = true,
+                            maxLogLimit = 100,
+                            attachmentsSupported = true,
+                        )
+                    listPages.add(HostedRoomList(listOf(HostedRoom("r1", "Room"))))
+                }
+            val controller = HostedRoomsController(source, { testOwner() })
+            controller.refresh()
+            controller.select("r1")
+            controller.refresh()
+
+            val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+            val uploaded = controller.uploadAttachment("shot.png", "image/png", pngBytes)
+            assertTrue(uploaded.isSuccess)
+            assertEquals(1, controller.state.value.stagedAttachments.size)
+
+            controller.send("")
+
+            assertTrue(
+                controller.state.value.stagedAttachments
+                    .isEmpty(),
+            )
+            assertEquals(1, source.sendAttachmentsCalls.size)
+            assertEquals(
+                "shot.png",
+                source.sendAttachmentsCalls
+                    .single()
+                    .single()
+                    .name,
+            )
         }
 }

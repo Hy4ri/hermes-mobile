@@ -4,11 +4,17 @@ import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.model.ProfilesResponse
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.ws.contract.HostedApproveParams
+import com.m57.hermescontrol.data.ws.contract.HostedAttachmentDownloadParams
+import com.m57.hermescontrol.data.ws.contract.HostedAttachmentUploadParams
 import com.m57.hermescontrol.data.ws.contract.HostedCapabilitiesParams
 import com.m57.hermescontrol.data.ws.contract.HostedContextParams
+import com.m57.hermescontrol.data.ws.contract.HostedContinueParams
+import com.m57.hermescontrol.data.ws.contract.HostedCreateParams
+import com.m57.hermescontrol.data.ws.contract.HostedDisbandParams
 import com.m57.hermescontrol.data.ws.contract.HostedListParams
 import com.m57.hermescontrol.data.ws.contract.HostedLogParams
 import com.m57.hermescontrol.data.ws.contract.HostedMembersUpdateParams
+import com.m57.hermescontrol.data.ws.contract.HostedRenameParams
 import com.m57.hermescontrol.data.ws.contract.HostedRetryParams
 import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.HostedSendParams
@@ -19,6 +25,7 @@ import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -78,6 +85,14 @@ interface HostedRoomsSource {
         text: String,
     )
 
+    suspend fun send(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        text: String,
+        attachments: List<HostedAttachmentManifestEntry>,
+    ) = send(profile, roomId, eventId, text)
+
     suspend fun stop(
         profile: String,
         roomId: String,
@@ -107,6 +122,51 @@ interface HostedRoomsSource {
     ): HostedMembersUpdateReceipt =
         throw UnsupportedOperationException("groups.members.update is not supported by this source")
 
+    suspend fun create(
+        profile: String,
+        roomId: String,
+        name: String,
+        members: List<HostedRoomMemberInput>,
+    ): HostedCreateReceipt = throw UnsupportedOperationException("groups.create is not supported by this source")
+
+    suspend fun disband(
+        profile: String,
+        roomId: String,
+        cancelId: String? = null,
+    ): HostedDisbandReceipt = throw UnsupportedOperationException("groups.disband is not supported by this source")
+
+    suspend fun rename(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        name: String,
+    ): HostedRenameReceipt = throw UnsupportedOperationException("groups.rename is not supported by this source")
+
+    suspend fun continueDiscussion(
+        profile: String,
+        roomId: String,
+        discussionEventId: String,
+    ): HostedContinueReceipt = throw UnsupportedOperationException("groups.continue is not supported by this source")
+
+    suspend fun uploadAttachment(
+        profile: String,
+        roomId: String,
+        uploadId: String,
+        kind: String,
+        name: String,
+        mime: String,
+        dataBase64: String,
+    ): HostedAttachmentReceipt =
+        throw UnsupportedOperationException("groups.attachment.upload is not supported by this source")
+
+    suspend fun downloadAttachment(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        attachmentId: String,
+    ): HostedAttachmentBytes =
+        throw UnsupportedOperationException("groups.attachment.download is not supported by this source")
+
     suspend fun listProfiles(): List<ProfileInfo> = emptyList()
 }
 
@@ -127,6 +187,13 @@ class HermesHostedRoomsSource(
                 maxLogLimit = wire.maxLogLimit,
                 contextSupported = RpcMethods.GROUPS_CONTEXT.name in wire.methods,
                 membersUpdateSupported = RpcMethods.GROUPS_MEMBERS_UPDATE.name in wire.methods,
+                createSupported = RpcMethods.GROUPS_CREATE.name in wire.methods,
+                disbandSupported = RpcMethods.GROUPS_DISBAND.name in wire.methods,
+                renameSupported = RpcMethods.GROUPS_RENAME.name in wire.methods,
+                continueSupported = RpcMethods.GROUPS_CONTINUE.name in wire.methods,
+                attachmentsSupported =
+                    RpcMethods.GROUPS_ATTACHMENT_UPLOAD.name in wire.methods &&
+                        RpcMethods.GROUPS_ATTACHMENT_DOWNLOAD.name in wire.methods,
                 seatableProfiles = wire.seatableProfiles,
             )
         } catch (e: CancellationException) {
@@ -192,9 +259,35 @@ class HermesHostedRoomsSource(
         eventId: String,
         text: String,
     ) {
+        send(profile, roomId, eventId, text, emptyList())
+    }
+
+    override suspend fun send(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        text: String,
+        attachments: List<HostedAttachmentManifestEntry>,
+    ) {
         val payload =
             buildJsonObject {
                 put("text", text)
+                if (attachments.isNotEmpty()) {
+                    put(
+                        "attachments",
+                        JsonArray(
+                            attachments.map { entry ->
+                                buildJsonObject {
+                                    put("attachment_id", entry.attachmentId)
+                                    put("kind", entry.kind)
+                                    put("name", entry.name)
+                                    put("size", entry.size)
+                                    put("mime", entry.mime)
+                                }
+                            },
+                        ),
+                    )
+                }
             }
         val receipt =
             caller.call(
@@ -278,6 +371,104 @@ class HermesHostedRoomsSource(
                 eventId = eventId,
                 expectedRevision = expectedRevision,
                 members = members,
+            ),
+        )
+
+    override suspend fun create(
+        profile: String,
+        roomId: String,
+        name: String,
+        members: List<HostedRoomMemberInput>,
+    ): HostedCreateReceipt =
+        caller.call(
+            RpcMethods.GROUPS_CREATE,
+            HostedCreateParams(
+                profile = profile,
+                roomId = roomId,
+                name = name,
+                members = members,
+            ),
+        )
+
+    override suspend fun disband(
+        profile: String,
+        roomId: String,
+        cancelId: String?,
+    ): HostedDisbandReceipt =
+        caller.call(
+            RpcMethods.GROUPS_DISBAND,
+            HostedDisbandParams(
+                profile = profile,
+                roomId = roomId,
+                cancelId = cancelId,
+            ),
+        )
+
+    override suspend fun rename(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        name: String,
+    ): HostedRenameReceipt =
+        caller.call(
+            RpcMethods.GROUPS_RENAME,
+            HostedRenameParams(
+                profile = profile,
+                roomId = roomId,
+                eventId = eventId,
+                name = name,
+            ),
+        )
+
+    override suspend fun continueDiscussion(
+        profile: String,
+        roomId: String,
+        discussionEventId: String,
+    ): HostedContinueReceipt =
+        caller.call(
+            RpcMethods.GROUPS_CONTINUE,
+            HostedContinueParams(
+                profile = profile,
+                roomId = roomId,
+                discussionEventId = discussionEventId,
+            ),
+        )
+
+    override suspend fun uploadAttachment(
+        profile: String,
+        roomId: String,
+        uploadId: String,
+        kind: String,
+        name: String,
+        mime: String,
+        dataBase64: String,
+    ): HostedAttachmentReceipt =
+        caller.call(
+            RpcMethods.GROUPS_ATTACHMENT_UPLOAD,
+            HostedAttachmentUploadParams(
+                profile = profile,
+                roomId = roomId,
+                uploadId = uploadId,
+                kind = kind,
+                name = name,
+                mime = mime,
+                dataBase64 = dataBase64,
+            ),
+        )
+
+    override suspend fun downloadAttachment(
+        profile: String,
+        roomId: String,
+        eventId: String,
+        attachmentId: String,
+    ): HostedAttachmentBytes =
+        caller.call(
+            RpcMethods.GROUPS_ATTACHMENT_DOWNLOAD,
+            HostedAttachmentDownloadParams(
+                profile = profile,
+                roomId = roomId,
+                eventId = eventId,
+                attachmentId = attachmentId,
             ),
         )
 

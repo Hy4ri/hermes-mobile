@@ -1,25 +1,57 @@
 package com.m57.hermescontrol.ui.bots.group
 
+import android.content.Intent
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,14 +61,25 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +90,10 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.HostedAttachmentManifestEntry
+import com.m57.hermescontrol.data.ws.HostedEvent
+import com.m57.hermescontrol.data.ws.HostedRoom
+import com.m57.hermescontrol.data.ws.HostedRoomMember
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
 import com.m57.hermescontrol.data.ws.HostedTask
 import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
@@ -59,27 +106,86 @@ import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.LoadingState
 import com.m57.hermescontrol.ui.common.NavIcon
+import com.m57.hermescontrol.ui.common.extractInitials
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import java.io.File
+import java.util.Base64
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 fun HostedRoomsScreen(
     onBack: () -> Unit,
+    initialRoomId: String? = null,
     viewModel: HostedRoomsViewModel = viewModel { HostedRoomsViewModel() },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val pickAttachmentLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val read =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val cr = context.contentResolver
+                            val mime = cr.getType(uri)
+                            var name = "attachment"
+                            cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                                if (cursor.moveToFirst()) {
+                                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                    if (idx >= 0) {
+                                        cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { name = it }
+                                    }
+                                }
+                            }
+                            val bytes =
+                                cr.openInputStream(uri)?.use { it.readBytes() }
+                                    ?: error("Could not read file")
+                            Triple(name, mime, bytes)
+                        }
+                    }
+                read.fold(
+                    onSuccess = { (name, mime, bytes) ->
+                        viewModel.uploadAttachment(name, mime, bytes).onFailure { err ->
+                            Toast
+                                .makeText(
+                                    context,
+                                    err.message ?: "Attachment upload failed",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                        }
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(context, err.message ?: "Could not read file", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
+    var appliedInitialRoom by remember(initialRoomId) { mutableStateOf(false) }
+    LaunchedEffect(initialRoomId, state.rooms) {
+        if (initialRoomId != null && !appliedInitialRoom && state.rooms.any { it.roomId == initialRoomId }) {
+            appliedInitialRoom = true
+            viewModel.select(initialRoomId)
+        }
+    }
     LaunchedEffect(lifecycle, viewModel) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             combine(AuthManager.dataScopeFlow, HermesWsClient.connectionStatus) { dataScope, connection ->
@@ -113,10 +219,14 @@ fun HostedRoomsScreen(
         when {
             state.selectedRoomId == null -> onBack()
             state.pendingSend != null -> confirmLeave = true
+            initialRoomId != null -> onBack()
             else -> viewModel.select(null)
         }
     }
-    BackHandler(enabled = state.selectedRoomId != null, onBack = requestBack)
+    BackHandler(
+        enabled = state.selectedRoomId != null && (initialRoomId == null || state.pendingSend != null),
+        onBack = requestBack,
+    )
     if (confirmLeave) {
         AlertDialog(
             onDismissRequest = { confirmLeave = false },
@@ -144,6 +254,63 @@ fun HostedRoomsScreen(
         onRetrySend = viewModel::retrySend,
         onDiscardSend = viewModel::cancelPendingSend,
         onStop = viewModel::stop,
+        onContinueDiscussion = viewModel::continueDiscussion,
+        onRenameRoom = viewModel::renameRoom,
+        onPickAttachment = { pickAttachmentLauncher.launch(arrayOf("*/*")) },
+        onRemoveStagedAttachment = viewModel::removeStagedAttachment,
+        onDownloadAttachment = { eventId, entry ->
+            scope.launch {
+                viewModel.downloadAttachment(eventId, entry.attachmentId).fold(
+                    onSuccess = { downloaded ->
+                        val openResult =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val dir = File(context.cacheDir, "hosted-attachments").apply { mkdirs() }
+                                    val safeName =
+                                        downloaded.name
+                                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                                            .ifBlank { downloaded.attachmentId }
+                                    val file = File(dir, "${downloaded.attachmentId}_$safeName")
+                                    file.writeBytes(Base64.getDecoder().decode(downloaded.dataBase64))
+                                    FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file,
+                                    )
+                                }
+                            }
+                        openResult.fold(
+                            onSuccess = { contentUri ->
+                                val intent =
+                                    Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(contentUri, downloaded.mime)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            context.getString(R.string.hosted_attachment_no_viewer, downloaded.name),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            },
+                            onFailure = { err ->
+                                Toast
+                                    .makeText(
+                                        context,
+                                        err.message ?: "Could not open attachment",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                            },
+                        )
+                    },
+                    onFailure = { err ->
+                        Toast.makeText(context, err.message ?: "Attachment download failed", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        },
         onRetry = viewModel::retry,
         onApprove = viewModel::approve,
         onLoadContext = viewModel::loadContext,
@@ -179,6 +346,13 @@ internal fun HostedRoomsContent(
     ) -> Result<Unit> = { _, _, _, _, _ ->
         Result.failure(IllegalStateException("Manage members is unavailable"))
     },
+    onContinueDiscussion: () -> Unit = {},
+    onRenameRoom: suspend (HostedOwner, String, String) -> Result<Unit> = { _, _, _ ->
+        Result.failure(IllegalStateException("Room rename is unavailable"))
+    },
+    onPickAttachment: () -> Unit = {},
+    onRemoveStagedAttachment: (String) -> Unit = {},
+    onDownloadAttachment: (eventId: String, entry: HostedAttachmentManifestEntry) -> Unit = { _, _ -> },
 ) {
     val spacing = LocalSpacing.current
     val contextScope = androidx.compose.runtime.rememberCoroutineScope()
@@ -197,6 +371,10 @@ internal fun HostedRoomsContent(
     var membersSaving by remember(contextOwner, contextRoom) { mutableStateOf(false) }
     var membersLoadError by remember(contextOwner, contextRoom) { mutableStateOf<String?>(null) }
     var membersSaveError by remember(contextOwner, contextRoom) { mutableStateOf<HostedMembersError?>(null) }
+    var renameDialogOpen by remember(contextOwner, contextRoom) { mutableStateOf(false) }
+    var renameDraft by remember(contextOwner, contextRoom) { mutableStateOf("") }
+    var renameError by remember(contextOwner, contextRoom) { mutableStateOf<String?>(null) }
+    var renameSaving by remember(contextOwner, contextRoom) { mutableStateOf(false) }
     val contextEnabled =
         contextOwner?.connected == true && state.capabilities?.contextSupported == true &&
             state.snapshot?.room?.disbandedAt == null && !state.busy && !state.contextSaving && !state.membersSaving
@@ -407,6 +585,58 @@ internal fun HostedRoomsContent(
             },
         )
     }
+    if (renameDialogOpen && contextOwner != null && contextRoom != null) {
+        AlertDialog(
+            onDismissRequest = { if (!renameSaving) renameDialogOpen = false },
+            title = { Text(stringResource(R.string.hosted_rename_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    OutlinedTextField(
+                        value = renameDraft,
+                        onValueChange = {
+                            renameDraft = it
+                            renameError = null
+                        },
+                        label = { Text(stringResource(R.string.hosted_rename_label)) },
+                        singleLine = true,
+                        enabled = !renameSaving,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    renameError?.let { err ->
+                        Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        renameSaving = true
+                        renameError = null
+                        contextScope.launch {
+                            onRenameRoom(contextOwner, contextRoom, renameDraft).fold(
+                                onSuccess = {
+                                    renameSaving = false
+                                    renameDialogOpen = false
+                                },
+                                onFailure = { err ->
+                                    renameSaving = false
+                                    renameError = err.message ?: "Could not rename room"
+                                },
+                            )
+                        }
+                    },
+                    enabled = !renameSaving && renameDraft.isNotBlank(),
+                ) {
+                    Text(stringResource(R.string.hosted_rename_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameDialogOpen = false }, enabled = !renameSaving) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
     HermesScaffold(
         title = { Text(state.snapshot?.room?.name ?: stringResource(R.string.hosted_rooms_title)) },
         navigationIcon = NavIcon.Back(onBack),
@@ -414,6 +644,22 @@ internal fun HostedRoomsContent(
         onRefresh = onRefresh,
         isRefreshing = state.loading,
         actions = {
+            if (contextRoom != null && state.capabilities?.renameSupported == true) {
+                HermesIconButton(
+                    imageVector = Icons.Default.Edit,
+                    label = stringResource(R.string.hosted_rename_title),
+                    onClick = {
+                        renameDraft =
+                            state.snapshot
+                                ?.room
+                                ?.name
+                                .orEmpty()
+                        renameError = null
+                        renameDialogOpen = true
+                    },
+                    enabled = state.renameWritable && !renameDialogOpen,
+                )
+            }
             if (contextRoom != null && membersEditorAvailable) {
                 HermesIconButton(
                     imageVector = Icons.Default.Group,
@@ -479,12 +725,7 @@ internal fun HostedRoomsContent(
                             verticalArrangement = Arrangement.spacedBy(spacing.sm),
                         ) {
                             items(state.rooms, key = { it.roomId }) { room ->
-                                Card(Modifier.fillMaxWidth().clickable { onSelect(room.roomId) }) {
-                                    Column(Modifier.padding(spacing.md)) {
-                                        Text(room.name, style = MaterialTheme.typography.titleMedium)
-                                        Text(room.roomId, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
+                                HostedRoomListRow(room = room, onClick = { onSelect(room.roomId) })
                             }
                         }
                     }
@@ -556,41 +797,12 @@ internal fun HostedRoomsContent(
                             item { Text(stringResource(R.string.hosted_log_empty)) }
                         }
                         items(state.events, key = { it.seq }) { event ->
-                            Column {
-                                Text(
-                                    "${event.seq} · ${(event.actor["id"] as? JsonPrimitive)?.contentOrNull ?: event.kind}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                val text = (event.payload["text"] as? JsonPrimitive)?.contentOrNull
-                                val membersChanged = parseMembersChangedEvent(event)
-                                when {
-                                    text != null -> {
-                                        MarkdownText(text = text, textColor = MaterialTheme.colorScheme.onSurface)
-                                    }
-
-                                    membersChanged != null -> {
-                                        membersChanged.removed.forEach { name ->
-                                            Text(
-                                                stringResource(R.string.hosted_members_removed, name),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        membersChanged.added.forEach { name ->
-                                            Text(
-                                                stringResource(R.string.hosted_members_added, name),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-
-                                    else -> {
-                                        Text(event.kind, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                            }
+                            HostedTimelineEvent(
+                                event = event,
+                                downloadingAttachmentIds = state.downloadingAttachmentIds,
+                                attachmentsSupported = state.capabilities?.attachmentsSupported == true,
+                                onDownloadAttachment = onDownloadAttachment,
+                            )
                         }
                         items(
                             state.snapshot
@@ -601,89 +813,49 @@ internal fun HostedRoomsContent(
                                 "action:${it.kind}:${it.memberId}:${it.taskId}:${it.executionGeneration}:${it.requestId}"
                             },
                         ) { task ->
-                            Column {
-                                Text(task.memberId, style = MaterialTheme.typography.labelLarge)
-                                when (task.kind) {
-                                    "retry" -> {
-                                        TextButton(
-                                            onClick = { confirmation = task to null },
-                                            enabled = state.writable,
-                                        ) {
-                                            Text(stringResource(R.string.hosted_retry_title))
-                                        }
-                                    }
+                            HostedPendingActionCard(
+                                task = task,
+                                writable = state.writable,
+                                onRetry = { confirmation = task to null },
+                                onApprove = { choice -> confirmation = task to choice },
+                            )
+                        }
+                    }
 
-                                    "approval" -> {
-                                        Text(task.approval?.command.orEmpty())
-                                        Row(Modifier.horizontalScroll(rememberScrollState())) {
-                                            task.approval
-                                                ?.choices
-                                                .orEmpty()
-                                                .filter { it == "once" || it == "deny" }
-                                                .forEach { choice ->
-                                                    TextButton(
-                                                        onClick = { confirmation = task to choice },
-                                                        enabled = state.writable,
-                                                    ) {
-                                                        Text(
-                                                            stringResource(
-                                                                if (choice ==
-                                                                    "once"
-                                                                ) {
-                                                                    R.string.hosted_allow_once
-                                                                } else {
-                                                                    R.string.hosted_deny
-                                                                },
-                                                            ),
-                                                        )
-                                                    }
-                                                }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                     state.pendingSend?.let { pending ->
-                        Column(Modifier.padding(horizontal = spacing.md)) {
-                            Text(stringResource(R.string.hosted_send_uncertain))
-                            Text(pending.text)
-                            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                TextButton(onClick = onRetrySend, enabled = state.writable) {
-                                    Text(stringResource(R.string.hosted_resend_same))
-                                }
-                                TextButton(onClick = { confirmDiscard = true }) {
-                                    Text(stringResource(R.string.hosted_discard_send))
-                                }
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = spacing.md),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                    ) {
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it },
-                            label = { Text(stringResource(R.string.hosted_message)) },
-                            modifier = Modifier.weight(1f),
-                            enabled = state.writable && state.pendingSend == null,
+                        HostedPendingSendCard(
+                            text = pending.text,
+                            attachmentCount = pending.attachments.size,
+                            writable = state.writable,
+                            onRetry = onRetrySend,
+                            onDiscard = { confirmDiscard = true },
                         )
-                        Button(
-                            onClick = {
-                                onSend(draft)
-                                draft = ""
-                            },
-                            enabled =
-                                state.writable && state.pendingSend == null && draft.isNotBlank(),
-                        ) {
-                            Text(stringResource(R.string.hosted_send))
-                        }
                     }
-                    TextButton(
-                        onClick = { confirmStop = true },
-                        enabled = state.writable && target?.canCancel == true,
-                    ) { Text(stringResource(R.string.hosted_stop)) }
+                    if (state.canContinueDiscussion) {
+                        HostedContinueCard(
+                            enabled = state.canContinueDiscussion,
+                            onContinue = onContinueDiscussion,
+                        )
+                    }
+
+                    HostedComposer(
+                        draft = draft,
+                        onDraftChange = { draft = it },
+                        stagedAttachments = state.stagedAttachments,
+                        uploading = state.uploadingAttachment,
+                        writable = state.writable,
+                        pendingSend = state.pendingSend != null,
+                        attachmentsSupported = state.capabilities?.attachmentsSupported == true,
+                        attachmentsWritable = state.attachmentsWritable,
+                        onPickAttachment = onPickAttachment,
+                        onRemoveStagedAttachment = onRemoveStagedAttachment,
+                        onSend = {
+                            onSend(draft)
+                            draft = ""
+                        },
+                        canStop = state.writable && target?.canCancel == true,
+                        onStop = { confirmStop = true },
+                    )
                 }
             }
         }
@@ -747,6 +919,754 @@ private fun HostedRoomTargetLine(
     }
 }
 
+private fun hostedActorKind(event: HostedEvent): String =
+    (event.actor["kind"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+private fun hostedActorId(event: HostedEvent): String = (event.actor["id"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+
+@Composable
+private fun hostedActorLabel(event: HostedEvent): String {
+    val kind = hostedActorKind(event)
+    return when (kind) {
+        "user" -> {
+            stringResource(R.string.hosted_actor_you)
+        }
+
+        "gateway" -> {
+            stringResource(R.string.hosted_actor_gateway)
+        }
+
+        "system" -> {
+            stringResource(R.string.hosted_actor_system)
+        }
+
+        "member" -> {
+            (event.actor["display_name"] as? JsonPrimitive)?.contentOrNull
+                ?: (event.actor["profile"] as? JsonPrimitive)?.contentOrNull
+                ?: hostedActorId(event).ifBlank { stringResource(R.string.hosted_actor_member) }
+        }
+
+        else -> {
+            kind.replaceFirstChar { it.uppercase() }.ifBlank { stringResource(R.string.hosted_actor_member) }
+        }
+    }
+}
+
+@Composable
+private fun hostedEventSummary(event: HostedEvent): String {
+    val actor = hostedActorLabel(event)
+    return when (event.kind) {
+        "room.created" -> {
+            stringResource(R.string.hosted_event_room_created)
+        }
+
+        "room.renamed" -> {
+            val renamedTo = (event.payload["name"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            stringResource(R.string.hosted_event_renamed, renamedTo)
+        }
+
+        "room.continued" -> {
+            stringResource(R.string.hosted_event_continued)
+        }
+
+        "room.activity" -> {
+            when ((event.payload["status"] as? JsonPrimitive)?.contentOrNull) {
+                "bounded" -> stringResource(R.string.hosted_event_bounded)
+                "settled" -> stringResource(R.string.hosted_event_settled)
+                else -> event.kind
+            }
+        }
+
+        "room.stop_requested" -> {
+            stringResource(R.string.hosted_event_stop_requested)
+        }
+
+        "turn.started" -> {
+            stringResource(R.string.hosted_event_turn_started, actor)
+        }
+
+        "turn.settled" -> {
+            stringResource(R.string.hosted_event_turn_settled, actor)
+        }
+
+        "turn.failed" -> {
+            stringResource(R.string.hosted_event_turn_failed, actor)
+        }
+
+        "turn.cancelled" -> {
+            stringResource(R.string.hosted_event_turn_cancelled, actor)
+        }
+
+        "turn.deferred" -> {
+            stringResource(R.string.hosted_event_turn_deferred, actor)
+        }
+
+        "member.unavailable" -> {
+            stringResource(R.string.hosted_event_member_unavailable, actor)
+        }
+
+        "room.routed", "room.assignment" -> {
+            stringResource(R.string.hosted_event_routed)
+        }
+
+        "authority.claimed" -> {
+            stringResource(R.string.hosted_event_authority_claimed)
+        }
+
+        "authority.lost" -> {
+            stringResource(R.string.hosted_event_authority_lost)
+        }
+
+        else -> {
+            event.kind
+        }
+    }
+}
+
+private fun hostedStatusIcon(event: HostedEvent): ImageVector =
+    when {
+        event.kind == "room.activity" &&
+            (event.payload["status"] as? JsonPrimitive)?.contentOrNull == "bounded" -> {
+            Icons.Filled.PauseCircle
+        }
+
+        event.kind == "room.activity" -> {
+            Icons.Filled.CheckCircle
+        }
+
+        event.kind == "turn.started" || event.kind == "room.continued" -> {
+            Icons.Filled.PlayArrow
+        }
+
+        event.kind == "turn.settled" -> {
+            Icons.Filled.CheckCircle
+        }
+
+        event.kind == "turn.failed" || event.kind == "member.unavailable" || event.kind == "authority.lost" -> {
+            Icons.Filled.ErrorOutline
+        }
+
+        event.kind == "room.stop_requested" || event.kind == "turn.cancelled" -> {
+            Icons.Filled.StopCircle
+        }
+
+        else -> {
+            Icons.Filled.Info
+        }
+    }
+
+@Composable
+private fun hostedStatusTint(event: HostedEvent): Color =
+    when {
+        event.kind == "turn.failed" || event.kind == "member.unavailable" || event.kind == "authority.lost" -> {
+            MaterialTheme.colorScheme.error
+        }
+
+        event.kind == "turn.started" || event.kind == "room.continued" -> {
+            MaterialTheme.colorScheme.primary
+        }
+
+        event.kind == "room.activity" &&
+            (event.payload["status"] as? JsonPrimitive)?.contentOrNull == "bounded" -> {
+            MaterialTheme.colorScheme.tertiary
+        }
+
+        else -> {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    }
+
+/** Small initials chip that survives large font scales because the text is sized from dp. */
+@Composable
+private fun MemberInitials(
+    name: String,
+    size: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val fontSize = with(LocalDensity.current) { (size * 0.36f).toSp() }
+    Box(
+        modifier =
+            modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = extractInitials(name),
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            fontSize = fontSize,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun HostedRoomListRow(
+    room: HostedRoom,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalSpacing.current
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(42.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Filled.Group,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(spacing.md))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = room.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (room.members.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.bots_group_members_count, room.members.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HostedTimelineEvent(
+    event: HostedEvent,
+    downloadingAttachmentIds: Set<String>,
+    attachmentsSupported: Boolean,
+    onDownloadAttachment: (String, HostedAttachmentManifestEntry) -> Unit,
+) {
+    val text = (event.payload["text"] as? JsonPrimitive)?.contentOrNull
+    val attachments = parseHostedEventAttachments(event)
+    val membersChanged = parseMembersChangedEvent(event)
+    when {
+        event.kind == "message.user" || event.kind == "message.member" -> {
+            HostedMessageBubble(
+                event = event,
+                text = text,
+                attachments = attachments,
+                own = event.kind == "message.user",
+                downloadingAttachmentIds = downloadingAttachmentIds,
+                attachmentsSupported = attachmentsSupported,
+                onDownloadAttachment = onDownloadAttachment,
+            )
+        }
+
+        membersChanged != null -> {
+            HostedMembersChangedNote(membersChanged)
+        }
+
+        else -> {
+            HostedStatusEvent(event)
+        }
+    }
+}
+
+@Composable
+private fun HostedMessageBubble(
+    event: HostedEvent,
+    text: String?,
+    attachments: List<HostedAttachmentManifestEntry>,
+    own: Boolean,
+    downloadingAttachmentIds: Set<String>,
+    attachmentsSupported: Boolean,
+    onDownloadAttachment: (String, HostedAttachmentManifestEntry) -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    val label = hostedActorLabel(event)
+    val bubbleColor =
+        if (own) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor =
+        if (own) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val shape =
+        if (own) {
+            RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
+        } else {
+            RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
+        }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (own) Alignment.End else Alignment.Start,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            if (!own) MemberInitials(name = label, size = 24.dp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        Surface(
+            shape = shape,
+            color = bubbleColor,
+            modifier = Modifier.fillMaxWidth(0.92f),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                if (!text.isNullOrBlank()) {
+                    MarkdownText(text = text, textColor = contentColor)
+                }
+                if (attachments.isNotEmpty()) {
+                    HostedAttachmentChips(
+                        eventId = event.eventId,
+                        attachments = attachments,
+                        downloadingAttachmentIds = downloadingAttachmentIds,
+                        enabled = attachmentsSupported,
+                        onDownloadAttachment = onDownloadAttachment,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostedAttachmentChips(
+    eventId: String,
+    attachments: List<HostedAttachmentManifestEntry>,
+    downloadingAttachmentIds: Set<String>,
+    enabled: Boolean,
+    onDownloadAttachment: (String, HostedAttachmentManifestEntry) -> Unit,
+) {
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(LocalSpacing.current.xs),
+    ) {
+        attachments.forEach { entry ->
+            val downloading = entry.attachmentId in downloadingAttachmentIds
+            AssistChip(
+                onClick = { if (!downloading && enabled) onDownloadAttachment(eventId, entry) },
+                enabled = !downloading && enabled,
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.AttachFile,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text =
+                            if (downloading) {
+                                stringResource(R.string.hosted_attachment_downloading)
+                            } else {
+                                entry.name
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HostedStatusEvent(event: HostedEvent) {
+    val tint = hostedStatusTint(event)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = hostedStatusIcon(event),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = hostedEventSummary(event),
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun HostedMembersChangedNote(summary: HostedMembersChangedSummary) {
+    val lines =
+        summary.removed.map { stringResource(R.string.hosted_members_removed, it) } +
+            summary.added.map { stringResource(R.string.hosted_members_added, it) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        lines.forEach { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HostedPendingActionCard(
+    task: HostedTask,
+    writable: Boolean,
+    onRetry: () -> Unit,
+    onApprove: (String) -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    val approval = task.kind == "approval"
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    if (approval) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    },
+            ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Icon(
+                    imageVector = if (approval) Icons.Filled.ErrorOutline else Icons.Filled.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = task.memberId,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text =
+                        stringResource(
+                            if (approval) {
+                                R.string.hosted_pending_approval
+                            } else {
+                                R.string.hosted_pending_retry
+                            },
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            when (task.kind) {
+                "retry" -> {
+                    Text(
+                        text = stringResource(R.string.hosted_retry_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = onRetry, enabled = writable) {
+                        Text(stringResource(R.string.hosted_retry_title))
+                    }
+                }
+
+                "approval" -> {
+                    task.approval
+                        ?.command
+                        ?.takeIf(String::isNotBlank)
+                        ?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    task.approval
+                        ?.reason
+                        ?.takeIf(String::isNotBlank)
+                        ?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall)
+                        }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        task.approval
+                            ?.choices
+                            .orEmpty()
+                            .filter { it == "once" || it == "deny" }
+                            .forEach { choice ->
+                                TextButton(onClick = { onApprove(choice) }, enabled = writable) {
+                                    Text(
+                                        stringResource(
+                                            if (choice == "once") {
+                                                R.string.hosted_allow_once
+                                            } else {
+                                                R.string.hosted_deny
+                                            },
+                                        ),
+                                    )
+                                }
+                            }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostedPendingSendCard(
+    text: String,
+    attachmentCount: Int,
+    writable: Boolean,
+    onRetry: () -> Unit,
+    onDiscard: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.hosted_send_uncertain),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (text.isNotBlank()) {
+                Text(text = text, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (attachmentCount > 0) {
+                Text(
+                    text = stringResource(R.string.hosted_attach_file) + " × $attachmentCount",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                TextButton(onClick = onRetry, enabled = writable) {
+                    Text(stringResource(R.string.hosted_resend_same))
+                }
+                TextButton(onClick = onDiscard) {
+                    Text(stringResource(R.string.hosted_discard_send))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostedContinueCard(
+    enabled: Boolean,
+    onContinue: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PauseCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.hosted_continue_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onContinue, enabled = enabled) {
+                Text(stringResource(R.string.hosted_continue_action))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HostedComposer(
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    stagedAttachments: List<HostedAttachmentManifestEntry>,
+    uploading: Boolean,
+    writable: Boolean,
+    pendingSend: Boolean,
+    attachmentsSupported: Boolean,
+    attachmentsWritable: Boolean,
+    onPickAttachment: () -> Unit,
+    onRemoveStagedAttachment: (String) -> Unit,
+    onSend: () -> Unit,
+    canStop: Boolean,
+    onStop: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        if (stagedAttachments.isNotEmpty()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                stagedAttachments.forEach { entry ->
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemoveStagedAttachment(entry.attachmentId) },
+                        label = {
+                            Text(
+                                text = entry.name,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.hosted_attachment_remove),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.sm, vertical = spacing.xs),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (attachmentsSupported) {
+                    HermesIconButton(
+                        imageVector = Icons.Filled.AttachFile,
+                        label = stringResource(R.string.hosted_attach_file),
+                        onClick = onPickAttachment,
+                        enabled = attachmentsWritable,
+                    )
+                }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = onDraftChange,
+                    placeholder = { Text(stringResource(R.string.hosted_composer_hint)) },
+                    modifier = Modifier.weight(1f),
+                    enabled = writable && !pendingSend,
+                    maxLines = 5,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                HermesTooltip(stringResource(R.string.hosted_send)) {
+                    FilledIconButton(
+                        onClick = onSend,
+                        enabled =
+                            writable && !pendingSend && !uploading &&
+                                (draft.isNotBlank() || stagedAttachments.isNotEmpty()),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.hosted_send),
+                        )
+                    }
+                }
+            }
+        }
+        if (canStop) {
+            TextButton(
+                onClick = onStop,
+                modifier = Modifier.align(Alignment.End),
+            ) {
+                Text(
+                    text = stringResource(R.string.hosted_stop),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+internal fun parseHostedEventAttachments(event: HostedEvent): List<HostedAttachmentManifestEntry> {
+    val array = event.payload["attachments"] as? JsonArray ?: return emptyList()
+    return array.mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val id = (obj["attachment_id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+        val kind = (obj["kind"] as? JsonPrimitive)?.contentOrNull ?: "file"
+        val name = (obj["name"] as? JsonPrimitive)?.contentOrNull ?: id
+        val size = (obj["size"] as? JsonPrimitive)?.longOrNull ?: 0L
+        val mime = (obj["mime"] as? JsonPrimitive)?.contentOrNull ?: "application/octet-stream"
+        HostedAttachmentManifestEntry(
+            attachmentId = id,
+            kind = kind,
+            name = name,
+            size = size,
+            mime = mime,
+        )
+    }
+}
+
 @Preview(showBackground = true, widthDp = 360)
 @Composable
 private fun HostedRoomsUnsupportedPreview() {
@@ -792,8 +1712,142 @@ private fun HostedRoomComposerPreview() {
                         owner = HostedOwner("preview", "default", 1, true),
                         capabilities =
                             com.m57.hermescontrol.data.ws
-                                .HostedCapabilities(true, true, 100),
+                                .HostedCapabilities(
+                                    supported = true,
+                                    driver = true,
+                                    maxLogLimit = 100,
+                                    continueSupported = true,
+                                    attachmentsSupported = true,
+                                ),
                         selectedRoomId = "room-preview",
+                        events =
+                            listOf(
+                                HostedEvent(
+                                    roomId = "room-preview",
+                                    seq = 1L,
+                                    eventId = "evt-user-1",
+                                    kind = "message.user",
+                                    actor =
+                                        JsonObject(
+                                            mapOf(
+                                                "kind" to JsonPrimitive("user"),
+                                                "id" to JsonPrimitive("m57"),
+                                            ),
+                                        ),
+                                    payload =
+                                        JsonObject(
+                                            mapOf(
+                                                "text" to
+                                                    JsonPrimitive(
+                                                        "Package the release notes and attach the changelog screenshot.",
+                                                    ),
+                                            ),
+                                        ),
+                                    createdAt = 1.0,
+                                ),
+                                HostedEvent(
+                                    roomId = "room-preview",
+                                    seq = 2L,
+                                    eventId = "evt-member-1",
+                                    kind = "message.member",
+                                    actor =
+                                        JsonObject(
+                                            mapOf(
+                                                "kind" to JsonPrimitive("member"),
+                                                "id" to JsonPrimitive("Researcher"),
+                                                "display_name" to JsonPrimitive("Researcher"),
+                                            ),
+                                        ),
+                                    payload =
+                                        JsonObject(
+                                            mapOf(
+                                                "text" to
+                                                    JsonPrimitive(
+                                                        "On it. I'll verify the version numbers before packaging.",
+                                                    ),
+                                                "attachments" to
+                                                    JsonArray(
+                                                        listOf(
+                                                            JsonObject(
+                                                                mapOf(
+                                                                    "attachment_id" to JsonPrimitive("att-preview"),
+                                                                    "kind" to JsonPrimitive("image"),
+                                                                    "name" to JsonPrimitive("changelog.png"),
+                                                                    "size" to JsonPrimitive(48_000),
+                                                                    "mime" to JsonPrimitive("image/png"),
+                                                                ),
+                                                            ),
+                                                        ),
+                                                    ),
+                                            ),
+                                        ),
+                                    createdAt = 2.0,
+                                ),
+                                HostedEvent(
+                                    roomId = "room-preview",
+                                    seq = 3L,
+                                    eventId = "evt-activity-1",
+                                    kind = "room.activity",
+                                    actor =
+                                        JsonObject(
+                                            mapOf(
+                                                "kind" to JsonPrimitive("gateway"),
+                                                "id" to JsonPrimitive("gateway"),
+                                            ),
+                                        ),
+                                    payload =
+                                        JsonObject(
+                                            mapOf(
+                                                "status" to JsonPrimitive("bounded"),
+                                                "discussion_event_id" to JsonPrimitive("evt-user-1"),
+                                                "thread_id" to JsonPrimitive("thread-1"),
+                                            ),
+                                        ),
+                                    createdAt = 3.0,
+                                ),
+                                HostedEvent(
+                                    roomId = "room-preview",
+                                    seq = 4L,
+                                    eventId = "evt-turn-1",
+                                    kind = "turn.started",
+                                    actor =
+                                        JsonObject(
+                                            mapOf(
+                                                "kind" to JsonPrimitive("member"),
+                                                "id" to JsonPrimitive("Reviewer"),
+                                                "display_name" to JsonPrimitive("Reviewer"),
+                                            ),
+                                        ),
+                                    payload = JsonObject(emptyMap()),
+                                    createdAt = 4.0,
+                                ),
+                                HostedEvent(
+                                    roomId = "room-preview",
+                                    seq = 5L,
+                                    eventId = "evt-turn-2",
+                                    kind = "turn.failed",
+                                    actor =
+                                        JsonObject(
+                                            mapOf(
+                                                "kind" to JsonPrimitive("member"),
+                                                "id" to JsonPrimitive("Reviewer"),
+                                                "display_name" to JsonPrimitive("Reviewer"),
+                                            ),
+                                        ),
+                                    payload = JsonObject(emptyMap()),
+                                    createdAt = 5.0,
+                                ),
+                            ),
+                        stagedAttachments =
+                            listOf(
+                                HostedAttachmentManifestEntry(
+                                    attachmentId = "att-staged",
+                                    kind = "file",
+                                    name = "release-notes.pdf",
+                                    size = 120_000,
+                                    mime = "application/pdf",
+                                ),
+                            ),
                         snapshot =
                             com.m57.hermescontrol.data.ws.HostedRoomSnapshot(
                                 room =

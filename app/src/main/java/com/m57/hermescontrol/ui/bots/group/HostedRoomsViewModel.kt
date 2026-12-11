@@ -7,6 +7,8 @@ import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesHostedRoomsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.HostedAttachmentBytes
+import com.m57.hermescontrol.data.ws.HostedAttachmentManifestEntry
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
 import com.m57.hermescontrol.data.ws.HostedRoomsSource
 import com.m57.hermescontrol.data.ws.HostedTask
@@ -205,4 +207,33 @@ class HostedRoomsViewModel : ViewModel() {
     ) {
         viewModelScope.launch { controller.approve(task, choice) }
     }
+
+    fun continueDiscussion() {
+        viewModelScope.launch { controller.continueDiscussion() }
+    }
+
+    suspend fun renameRoom(
+        owner: HostedOwner,
+        roomId: String,
+        newName: String,
+    ): Result<Unit> =
+        contextResult {
+            requireContextScope(owner, roomId)
+            controller.rename(newName).getOrThrow()
+        }
+
+    suspend fun uploadAttachment(
+        name: String,
+        mime: String?,
+        bytes: ByteArray,
+    ): Result<HostedAttachmentManifestEntry> = controller.uploadAttachment(name, mime, bytes)
+
+    fun removeStagedAttachment(attachmentId: String) {
+        controller.removeStagedAttachment(attachmentId)
+    }
+
+    suspend fun downloadAttachment(
+        eventId: String,
+        attachmentId: String,
+    ): Result<HostedAttachmentBytes> = controller.downloadAttachment(eventId, attachmentId)
 }

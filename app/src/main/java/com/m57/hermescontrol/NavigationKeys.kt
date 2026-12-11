@@ -27,7 +27,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object BotsScreen : NavKey
 
-@Serializable data object HostedRoomsKey : NavKey
+@Serializable data class HostedRoomsKey(
+    val roomId: String? = null,
+) : NavKey
 
 @Serializable data class GroupChatKey(
     val groupName: String,

@@ -107,3 +107,58 @@ data class HostedMembersUpdateParams(
     @SerialName("expected_revision") val expectedRevision: Int,
     @SerialName("members") val members: List<HostedRoomMemberInput>,
 )
+
+/** Params for `groups.create`. Creates a hosted room idempotently on this gateway. */
+@Serializable
+data class HostedCreateParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("name") val name: String,
+    @SerialName("members") val members: List<HostedRoomMemberInput>,
+)
+
+/** Params for `groups.disband`. Permanently tombstones a hosted room id. */
+@Serializable
+data class HostedDisbandParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("cancel_id") val cancelId: String? = null,
+)
+
+/** Params for `groups.rename`. Renames one hosted room atomically with its replay event. */
+@Serializable
+data class HostedRenameParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("event_id") val eventId: String,
+    @SerialName("name") val name: String,
+)
+
+/** Params for `groups.continue`. Grants a bounded discussion one more round budget. */
+@Serializable
+data class HostedContinueParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("discussion_event_id") val discussionEventId: String,
+)
+
+/** Params for `groups.attachment.upload`. Stores one attachment idempotently for a later groups.send manifest. */
+@Serializable
+data class HostedAttachmentUploadParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("upload_id") val uploadId: String,
+    @SerialName("kind") val kind: String,
+    @SerialName("name") val name: String,
+    @SerialName("mime") val mime: String,
+    @SerialName("data_base64") val dataBase64: String,
+)
+
+/** Params for `groups.attachment.download`. Reads one committed attachment for a live room viewer. */
+@Serializable
+data class HostedAttachmentDownloadParams(
+    @SerialName("profile") val profile: String? = null,
+    @SerialName("room_id") val roomId: String,
+    @SerialName("event_id") val eventId: String,
+    @SerialName("attachment_id") val attachmentId: String,
+)

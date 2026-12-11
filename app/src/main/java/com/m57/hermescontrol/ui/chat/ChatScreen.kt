@@ -128,6 +128,7 @@ import com.m57.hermescontrol.ui.chat.components.ConnectionQuickSwitcherSheet
 import com.m57.hermescontrol.ui.chat.components.ConnectionSetupSheet
 import com.m57.hermescontrol.ui.chat.components.ContextDetailSheet
 import com.m57.hermescontrol.ui.chat.components.ContextUsageChip
+import com.m57.hermescontrol.ui.chat.components.McpQuickToggleSheet
 import com.m57.hermescontrol.ui.chat.components.MediaViewerDialog
 import com.m57.hermescontrol.ui.chat.components.PendingSendRecovery
 import com.m57.hermescontrol.ui.chat.components.ProjectBadge
@@ -309,6 +310,7 @@ fun ChatScreen(
     val speakingMessageId by speechController.speakingId.collectAsStateWithLifecycle()
     val preparingSpeechId by speechController.preparingId.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val mcpState by viewModel.mcpState.collectAsStateWithLifecycle()
     val petViewModel: PetViewModel = viewModel(factory = remember(context) { PetViewModel.factory(context) })
     val petInfo by petViewModel.petInfo.collectAsStateWithLifecycle()
     val petPendingScale by petViewModel.pendingScale.collectAsStateWithLifecycle()
@@ -518,9 +520,15 @@ fun ChatScreen(
     val reloginState by viewModel.reloginState.collectAsStateWithLifecycle()
     var showSubagentInspectionSheet by rememberSaveable { mutableStateOf(false) }
     var showConnectionSwitcher by rememberSaveable { mutableStateOf(false) }
+    var showMcpToggle by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(showSubagentInspectionSheet) {
         if (showSubagentInspectionSheet) {
             viewModel.hydrateSubagents()
+        }
+    }
+    LaunchedEffect(showMcpToggle) {
+        if (showMcpToggle) {
+            viewModel.openMcpToggle()
         }
     }
     // Issue #1503: the gateway has no push event for background process start/exit,
@@ -612,6 +620,7 @@ fun ChatScreen(
             !showContextSheet &&
             !showSubagentInspectionSheet &&
             !showConnectionSwitcher &&
+            !showMcpToggle &&
             state.btwState == null &&
             viewingImage == null &&
             !connectorsState.isVisible &&
@@ -771,6 +780,10 @@ fun ChatScreen(
                         onOpenConnectionSwitcher = {
                             showSessionMenu = false
                             showConnectionSwitcher = true
+                        },
+                        onOpenMcpToggle = {
+                            showSessionMenu = false
+                            showMcpToggle = true
                         },
                         onOpenTimeline = {
                             showSessionMenu = false
@@ -1519,6 +1532,20 @@ fun ChatScreen(
                     NavigationController.navigateTo(SettingsConnection)
                 },
                 onDismiss = { showConnectionSwitcher = false },
+            )
+        }
+
+        if (showMcpToggle && !profileLocked) {
+            McpQuickToggleSheet(
+                toolsets = mcpState.toolsets,
+                mcpServers = mcpState.mcpServers,
+                isLoading = mcpState.isLoading,
+                errorMessage = mcpState.errorMessage,
+                onToggleToolset = viewModel::toggleMcpToolset,
+                onToggleMcpServer = viewModel::toggleMcpServer,
+                onDismiss = {
+                    showMcpToggle = false
+                },
             )
         }
     }

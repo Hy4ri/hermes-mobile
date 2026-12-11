@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +138,7 @@ fun HostedRoomsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val pickAttachmentLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -290,7 +292,7 @@ fun HostedRoomsScreen(
                                     Toast
                                         .makeText(
                                             context,
-                                            context.getString(R.string.hosted_attachment_no_viewer, downloaded.name),
+                                            resources.getString(R.string.hosted_attachment_no_viewer, downloaded.name),
                                             Toast.LENGTH_SHORT,
                                         ).show()
                                 }

@@ -50,6 +50,7 @@ class ModelCatalogStore(
     private val inFlightFetches = mutableListOf<Job>()
     private var activeIsForced: Boolean = false
     private var activeGeneration: Long = 0L
+    private var activeIncludeUnconfigured: Boolean = false
 
     fun attachScopeObserver(
         externalScope: CoroutineScope,
@@ -97,6 +98,7 @@ class ModelCatalogStore(
      */
     private fun startFetchLocked(
         refresh: Boolean,
+        includeUnconfigured: Boolean,
         requestScope: DataScope?,
         generation: Long,
         resultGate: CompletableDeferred<NetworkResult<ModelOptionsResponse>>,
@@ -106,7 +108,7 @@ class ModelCatalogStore(
             scope.launch {
                 val result =
                     try {
-                        repository.load(refresh = refresh)
+                        repository.load(refresh = refresh, includeUnconfigured = includeUnconfigured)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (t: Throwable) {
@@ -158,14 +160,22 @@ class ModelCatalogStore(
             }
     }
 
-    suspend fun ensureLoaded(forceRefresh: Boolean = false): NetworkResult<ModelOptionsResponse> {
+    suspend fun ensureLoaded(
+        forceRefresh: Boolean = false,
+        includeUnconfigured: Boolean? = null,
+    ): NetworkResult<ModelOptionsResponse> {
         val currentScope = getCurrentScope()
+
+        // null means "keep the last requested value", so callers that omit the
+        // flag (chat picker, pull-to-refresh) no longer silently reset it.
+        val requestedIncludeUnconfigured = includeUnconfigured ?: activeIncludeUnconfigured
 
         val resultGate =
             mutex.withLock {
-                // Scope switch check
-                if (_state.value.scope != currentScope) {
+                // A scope switch or an include_unconfigured change invalidates the cache.
+                if (_state.value.scope != currentScope || requestedIncludeUnconfigured != activeIncludeUnconfigured) {
                     resetForScopeLocked(currentScope)
+                    activeIncludeUnconfigured = requestedIncludeUnconfigured
                 }
 
                 val now = clock()
@@ -186,6 +196,7 @@ class ModelCatalogStore(
                         _state.update { it.copy(isRefreshing = true) }
                         startFetchLocked(
                             refresh = true,
+                            includeUnconfigured = requestedIncludeUnconfigured,
                             requestScope = currentScope,
                             generation = generation,
                             resultGate = existing,
@@ -203,6 +214,7 @@ class ModelCatalogStore(
 
                     startFetchLocked(
                         refresh = forceRefresh,
+                        includeUnconfigured = requestedIncludeUnconfigured,
                         requestScope = currentScope,
                         generation = generation,
                         resultGate = newResult,

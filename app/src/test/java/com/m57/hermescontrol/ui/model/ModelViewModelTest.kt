@@ -36,6 +36,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -47,6 +48,7 @@ class ModelViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private var storedPinnedModels: MutableList<PinnedModel> = mutableListOf()
+    private var storedShowUnconfiguredProviders: Boolean = false
 
     private fun createViewModel(): ModelViewModel {
         val vm = ModelViewModel()
@@ -65,6 +67,13 @@ class ModelViewModelTest {
         every { AuthManager.getPinnedModels() } answers { storedPinnedModels.toList() }
         every { AuthManager.savePinnedModels(any()) } answers {
             storedPinnedModels = firstArg<List<PinnedModel>>().toMutableList()
+        }
+
+        storedShowUnconfiguredProviders = false
+
+        every { AuthManager.getShowUnconfiguredProviders() } answers { storedShowUnconfiguredProviders }
+        every { AuthManager.saveShowUnconfiguredProviders(any()) } answers {
+            storedShowUnconfiguredProviders = firstArg<Boolean>()
         }
     }
 
@@ -116,7 +125,7 @@ class ModelViewModelTest {
                     repository =
                         ModelOptionsRepository(
                             connected = { false },
-                            rest = { NetworkResult.Success(response) },
+                            rest = { _, _ -> NetworkResult.Success(response) },
                         ),
                     getCurrentScope = { currentScope },
                     scope = this,
@@ -165,7 +174,7 @@ class ModelViewModelTest {
                     repository =
                         ModelOptionsRepository(
                             connected = { false },
-                            rest = { NetworkResult.Success(response) },
+                            rest = { _, _ -> NetworkResult.Success(response) },
                         ),
                     getCurrentScope = { currentScope },
                     scope = this,
@@ -305,5 +314,48 @@ class ModelViewModelTest {
                     .toList()
                     .forEach { it.cancelAndJoin() }
             }
+        }
+
+    @Test
+    fun `setShowUnconfiguredProviders persists and reloads catalog with flag`() =
+        runTest(testDispatcher) {
+            var currentScope =
+                DataScope(
+                    connectionProfileId = "conn-1",
+                    baseUrl = "http://localhost:9119",
+                    activeProfileId = "default",
+                    inMemoryAuthGeneration = 1L,
+                )
+
+            val includeFlags = mutableListOf<Boolean>()
+            val response =
+                ModelOptionsResponse(
+                    providers = emptyList(),
+                )
+
+            val store =
+                ModelCatalogStore(
+                    repository =
+                        ModelOptionsRepository(
+                            connected = { false },
+                            rest = { _, includeUnconfigured ->
+                                includeFlags += includeUnconfigured
+                                NetworkResult.Success(response)
+                            },
+                        ),
+                    getCurrentScope = { currentScope },
+                    scope = this,
+                )
+
+            val viewModel = ModelViewModel(catalogStore = store)
+
+            assertFalse(viewModel.uiState.value.showUnconfiguredProviders)
+
+            viewModel.setShowUnconfiguredProviders(true)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.showUnconfiguredProviders)
+            assertTrue(storedShowUnconfiguredProviders)
+            assertEquals(listOf(true), includeFlags)
         }
 }

@@ -52,7 +52,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = {
+                    rest = { _, _ ->
                         loadCalls++
                         gate.await()
                         NetworkResult.Success(fakeResponse)
@@ -91,7 +91,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = {
+                    rest = { _, _ ->
                         loadCalls++
                         NetworkResult.Success(fakeResponse)
                     },
@@ -142,7 +142,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { refresh ->
+                    rest = { refresh, _ ->
                         requests += refresh
                         if (refresh) {
                             forcedGate.await()
@@ -196,7 +196,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { NetworkResult.Success(fakeResponse) },
+                    rest = { _, _ -> NetworkResult.Success(fakeResponse) },
                 )
 
             val store =
@@ -218,5 +218,46 @@ class ModelCatalogStoreTest {
             assertEquals(0, store.state.value.providers.size)
             assertFalse(store.state.value.hasLoaded)
             assertEquals(otherScope, store.state.value.scope)
+        }
+
+    @Test
+    fun `include unconfigured toggle invalidates cache and survives plain reload`() =
+        testScope.runTest {
+            var loadCalls = 0
+            var now = 1000L
+            val includeFlags = mutableListOf<Boolean>()
+
+            val repo =
+                ModelOptionsRepository(
+                    connected = { false },
+                    rest = { _, includeUnconfigured ->
+                        loadCalls++
+                        includeFlags += includeUnconfigured
+                        NetworkResult.Success(fakeResponse)
+                    },
+                )
+
+            val store =
+                ModelCatalogStore(
+                    repository = repo,
+                    getCurrentScope = { sampleScope },
+                    clock = { now },
+                    scope = testScope,
+                    ttlMs = 60_000L,
+                )
+
+            // Plain load defaults to configured-only.
+            store.ensureLoaded(forceRefresh = false)
+            assertEquals(listOf(false), includeFlags)
+
+            // Toggling include_unconfigured on forces a refresh with the flag set.
+            store.ensureLoaded(forceRefresh = true, includeUnconfigured = true)
+            assertEquals(listOf(false, true), includeFlags)
+
+            // Expire the TTL, then a plain reload (like pull-to-refresh) must keep
+            // the last requested flag instead of resetting to configured-only.
+            now += 60_001L
+            store.ensureLoaded(forceRefresh = false)
+            assertEquals(listOf(false, true, true), includeFlags)
         }
 }

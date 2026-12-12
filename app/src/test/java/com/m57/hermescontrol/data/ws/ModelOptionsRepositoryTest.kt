@@ -25,7 +25,7 @@ class ModelOptionsRepositoryTest {
                         assertEquals(ModelOptionsParams(refresh = true, includeUnconfigured = false), params)
                         Json.parseToJsonElement("""{"providers":[{"slug":"test","name":"Test","models":["a"]}]}""")
                     },
-                    rest = { error("REST must not run") },
+                    rest = { _, _ -> error("REST must not run") },
                 )
             val result = repository.load(true) as NetworkResult.Success
             assertEquals(
@@ -44,7 +44,7 @@ class ModelOptionsRepositoryTest {
                 ModelOptionsRepository(
                     connected = { false },
                     request = { error("RPC must not run") },
-                    rest = { refresh ->
+                    rest = { refresh, _ ->
                         assertTrue(refresh)
                         fallback
                     },
@@ -61,7 +61,7 @@ class ModelOptionsRepositoryTest {
                     ModelOptionsRepository(
                         connected = { true },
                         request = { if (wire == null) error("Unsupported method") else Json.parseToJsonElement(wire) },
-                        rest = {
+                        rest = { _, _ ->
                             restCalls++
                             fallback
                         },
@@ -83,7 +83,7 @@ class ModelOptionsRepositoryTest {
                         started.complete(Unit)
                         awaitCancellation()
                     },
-                    rest = {
+                    rest = { _, _ ->
                         restCalls++
                         fallback
                     },
@@ -93,5 +93,36 @@ class ModelOptionsRepositoryTest {
             job.cancel()
             job.join()
             assertEquals(0, restCalls)
+        }
+
+    @Test
+    fun `include unconfigured flag is propagated to RPC and REST`() =
+        runTest {
+            val rpcRepository =
+                ModelOptionsRepository(
+                    connected = { true },
+                    request = { params ->
+                        assertEquals(
+                            ModelOptionsParams(refresh = false, includeUnconfigured = true),
+                            params,
+                        )
+                        Json.parseToJsonElement("""{"providers":[]}""")
+                    },
+                    rest = { _, _ -> error("REST must not run") },
+                )
+            assertTrue(rpcRepository.load(includeUnconfigured = true) is NetworkResult.Success)
+
+            var restIncludeUnconfigured: Boolean? = null
+            val restRepository =
+                ModelOptionsRepository(
+                    connected = { false },
+                    request = { error("RPC must not run") },
+                    rest = { _, includeUnconfigured ->
+                        restIncludeUnconfigured = includeUnconfigured
+                        fallback
+                    },
+                )
+            assertEquals(fallback, restRepository.load(includeUnconfigured = true))
+            assertEquals(true, restIncludeUnconfigured)
         }
 }

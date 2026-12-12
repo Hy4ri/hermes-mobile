@@ -486,6 +486,12 @@ object AuthManager {
         serverStore.update { it.copy(pinnedModels = pinned) }
     }
 
+    fun getShowUnconfiguredProviders(): Boolean = serverStore.getLatestState().showUnconfiguredProviders
+
+    fun saveShowUnconfiguredProviders(enabled: Boolean) {
+        serverStore.update { it.copy(showUnconfiguredProviders = enabled) }
+    }
+
     // ── Hidden Profiles (Local On-Device Filtering) ──────────────────────
 
     fun getHiddenProfiles(): List<String> = serverStore.getLatestState().hiddenProfiles

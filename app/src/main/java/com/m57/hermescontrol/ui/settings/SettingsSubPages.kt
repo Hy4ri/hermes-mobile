@@ -57,6 +57,7 @@ import com.m57.hermescontrol.ui.settings.components.ConnectionSection
 import com.m57.hermescontrol.ui.settings.components.ConnectorPushSection
 import com.m57.hermescontrol.ui.settings.components.CustomThemeSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
+import com.m57.hermescontrol.ui.settings.components.LauncherIconSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.ServerTrustSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
@@ -227,6 +228,13 @@ internal fun SettingsAppearancePage(
                 usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
                 onThemeChange = AuthManager::setCustomTheme,
             )
+            CustomThemeSection(
+                preset = state.themePreset,
+                saved = customTheme,
+                usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                onThemeChange = AuthManager::setCustomTheme,
+            )
+            LauncherIconSection()
         }
     }
 }

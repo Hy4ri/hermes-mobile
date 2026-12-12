@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_tokens_title">Tokens</string>
+    <string name="widget_tokens_edit_range_cd">Change token range</string>
+    <string name="widget_tokens_in_label">In</string>
+    <string name="widget_tokens_out_label">Out</string>
+    <string name="widget_tokens_empty_value">--</string>
+    <string name="widget_tokens_no_data">No token data</string>
+
+    <string name="widget_activity_title">Daily activity</string>
+    <string name="widget_activity_subtitle">%1$dw · API calls</string>
+    <string name="widget_activity_active_days">%1$d active</string>
+    <string name="widget_activity_no_snapshot">No activity snapshot</string>
+    <string name="widget_activity_less">Less</string>
+    <string name="widget_activity_more">More</string>
+    <string name="widget_activity_date_range_cd">%1$s to %2$s, Gateway API calls</string>
+    <string name="widget_activity_grid_cd">%1$d-week gateway activity grid, %2$d active days</string>
+    <string name="widget_sessions_title">Session activity</string>
+    <string name="widget_sessions_heading">Sessions</string>
+    <string name="widget_sessions_now">Now</string>
+    <string name="widget_sessions_running">Running</string>
+    <string name="widget_sessions_waiting">Waiting</string>
+    <string name="widget_sessions_today">Today (UTC)</string>
+    <string name="widget_sessions_day">%1$s (UTC)</string>
+    <string name="widget_sessions_finished">Finished</string>
+    <string name="widget_sessions_failed">Failed</string>
+    <string name="widget_sessions_unknown">–</string>
+    <string name="widget_sessions_unknown_cd">Unavailable</string>
+    <string name="widget_sessions_choose_profile">Choose a Hermes profile</string>
+    <string name="widget_sessions_edit_profile">Change Hermes profile</string>
+    <string name="widget_sessions_profile">Profile</string>
+    <string name="widget_sessions_no_snapshot">Activity unavailable</string>
+    <string name="widget_sessions_no_profiles">No visible profiles</string>
+    <string name="widget_sessions_locked">Hidden by privacy lock</string>
+    <string name="widget_sessions_profile_privacy">Only counts appear on your home screen. Activity is refreshed when the app updates the widget.</string>
+</resources>

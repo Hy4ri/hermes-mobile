@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">应用图标</string>
+    <string name="settings_launcher_icon_description">预览图标，再将其应用到启动器。启动器可能需要一点时间更新。</string>
+    <string name="settings_launcher_icon_default">默认</string>
+    <string name="settings_launcher_icon_glacier">冰川</string>
+    <string name="settings_launcher_icon_dusk">暮色</string>
+    <string name="settings_launcher_icon_ember">余烬</string>
+    <string name="settings_launcher_icon_active">当前图标</string>
+    <string name="settings_launcher_icon_apply">应用图标</string>
+    <string name="settings_launcher_icon_reset">恢复默认</string>
+    <string name="settings_launcher_icon_error">无法更改应用图标。请重试。</string>
+</resources>

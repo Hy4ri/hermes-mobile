@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_launcher_icon_title">Ícone do app</string>
+    <string name="settings_launcher_icon_description">Veja a prévia do ícone e aplique-o ao iniciador. A atualização pode demorar um pouco.</string>
+    <string name="settings_launcher_icon_default">Padrão</string>
+    <string name="settings_launcher_icon_glacier">Geleira</string>
+    <string name="settings_launcher_icon_dusk">Crepúsculo</string>
+    <string name="settings_launcher_icon_ember">Brasa</string>
+    <string name="settings_launcher_icon_active">Ícone atual</string>
+    <string name="settings_launcher_icon_apply">Aplicar ícone</string>
+    <string name="settings_launcher_icon_reset">Restaurar padrão</string>
+    <string name="settings_launcher_icon_error">Não foi possível mudar o ícone do app. Tente novamente.</string>
+</resources>

@@ -168,7 +168,7 @@ Dynamic (Material You) color on API 31+ can optionally override the preset schem
 active preset via `LocalHermesStatusColors`. The preset selector stays enabled
 and explains that it controls status colors while Material You supplies app colors.
 
-### Custom theme
+### Supporter custom theme
 
 Appearance > Custom theme offers one optional accent, one optional background,
 and a sent-message bubble style over the selected preset. The Accent and Background
@@ -197,7 +197,9 @@ adjusted colors per mode, with a visible notice on a changed draft.
 
 The preference is device-wide. Material You takes precedence on supported
 devices without clearing either saved color, and bubble style still works with
-wallpaper colors.
+wallpaper colors. MainActivity provides verified
+Supporter Pack access above HermesControlTheme so the resolver and editor use
+the same entitlement.
 
 ## Adding a new theme
 

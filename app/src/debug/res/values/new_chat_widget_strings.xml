@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_new_chat_title">New chat</string>
+    <string name="widget_new_chat_choose">Choose profile</string>
+    <string name="widget_new_chat_open">Open Hermes</string>
+    <string name="widget_new_chat_sign_in">Sign in</string>
+    <string name="widget_new_chat_supporter">Supporter Pack</string>
+    <string name="widget_new_chat_restore">Restore access</string>
+    <string name="widget_new_chat_retry">Retry</string>
+    <string name="widget_new_chat_privacy">Your profile name won’t appear on the home screen.</string>
+    <string name="widget_new_chat_rebind">This widget needs a visible Hermes profile. Pick one to use for new chats.</string>
+    <string name="widget_new_chat_wrong_connection">This widget belongs to another connection. Switch back in Hermes or choose a profile on the current connection.</string>
+    <string name="widget_new_chat_sign_in_help">Sign in to the widget’s Hermes connection, then tap the widget again.</string>
+    <string name="widget_new_chat_setup_sign_in">Open Hermes and sign in before adding this widget.</string>
+    <string name="widget_new_chat_locked_help">Home-screen chat is unavailable while App Lock or Profile Lock is enabled. You can still start a chat inside Hermes.</string>
+    <string name="widget_new_chat_supporter_help">This widget requires the Supporter Pack. Purchasing it is not available in this prototype.</string>
+    <string name="widget_new_chat_restore_help">Supporter Pack access could not be verified.</string>
+    <string name="widget_new_chat_try_again">Couldn’t confirm the profile or reach the Gateway. Check the connection and try again.</string>
+</resources>

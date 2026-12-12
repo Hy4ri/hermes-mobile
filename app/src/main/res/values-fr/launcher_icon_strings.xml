@@ -1,0 +1,12 @@
+<resources>
+    <string name="settings_launcher_icon_title">Icône de l’application</string>
+    <string name="settings_launcher_icon_description">Prévisualisez une icône, puis appliquez-la au lanceur. La mise à jour peut prendre un instant.</string>
+    <string name="settings_launcher_icon_default">Par défaut</string>
+    <string name="settings_launcher_icon_glacier">Glacier</string>
+    <string name="settings_launcher_icon_dusk">Crépuscule</string>
+    <string name="settings_launcher_icon_ember">Braise</string>
+    <string name="settings_launcher_icon_active">Icône actuelle</string>
+    <string name="settings_launcher_icon_apply">Appliquer l’icône</string>
+    <string name="settings_launcher_icon_reset">Rétablir l’icône par défaut</string>
+    <string name="settings_launcher_icon_error">Impossible de modifier l’icône de l’application. Réessayez.</string>
+</resources>

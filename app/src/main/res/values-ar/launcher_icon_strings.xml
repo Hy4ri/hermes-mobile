@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">أيقونة التطبيق</string>
+    <string name="settings_launcher_icon_description">عاين الأيقونة ثم طبّقها على مشغّل التطبيقات. قد يستغرق ظهورها لحظة.</string>
+    <string name="settings_launcher_icon_default">الافتراضية</string>
+    <string name="settings_launcher_icon_glacier">جليد</string>
+    <string name="settings_launcher_icon_dusk">شفق</string>
+    <string name="settings_launcher_icon_ember">جمر</string>
+    <string name="settings_launcher_icon_active">الأيقونة الحالية</string>
+    <string name="settings_launcher_icon_apply">تطبيق الأيقونة</string>
+    <string name="settings_launcher_icon_reset">استعادة الافتراضية</string>
+    <string name="settings_launcher_icon_error">تعذّر تغيير أيقونة التطبيق. حاول مرة أخرى.</string>
+</resources>

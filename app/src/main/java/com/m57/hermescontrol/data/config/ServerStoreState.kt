@@ -73,15 +73,15 @@ data class ServerStoreState(
     val dismissedUpdateTag: String? = null,
     // App version whose post-update "What's new" dialog was already handled.
     val lastSeenVersion: String? = null,
+    // Device-wide preference, not proof of Supporter Pack ownership.
     val customAccentRgb: Int? = null,
     val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
     val customBackgroundRgb: Int? = null,
 ) {
-    val customTheme: CustomThemeOptions
-        get() =
-            CustomThemeOptions(
-                customAccentRgb,
-                chatBubbleStyle,
-                customBackgroundRgb,
-            )
+    val customTheme: CustomThemeOptions get() =
+        CustomThemeOptions(
+            customAccentRgb,
+            chatBubbleStyle,
+            customBackgroundRgb,
+        )
 }

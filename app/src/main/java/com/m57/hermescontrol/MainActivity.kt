@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +58,9 @@ import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
+import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
+import com.m57.hermescontrol.supporter.SupporterAccess
+import com.m57.hermescontrol.supporter.SupporterPackAccess
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -157,58 +161,68 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            val themePreference by AuthManager.themePreferenceFlow.collectAsState()
-            val useDynamicColors by AuthManager.useDynamicColorsFlow.collectAsState()
-            val themePreset by AuthManager.themePresetFlow.collectAsState()
-            val customTheme by AuthManager.customThemeFlow.collectAsState()
-            val chatFontScale by AuthManager.chatFontScaleFlow.collectAsState()
-            HermesControlTheme(
-                themePreference = themePreference,
-                useDynamicColors = useDynamicColors,
-                themePreset = themePreset,
-                chatFontScale = chatFontScale,
-                customTheme = customTheme,
+            val supporterAccess by SupporterPackAccess.state.collectAsStateWithLifecycle()
+            CompositionLocalProvider(
+                LocalSupporterPackEntitled provides (supporterAccess == SupporterAccess.Granted),
             ) {
-                AppLockHost(appLockController, onExit = { moveTaskToBack(true) }) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        val initState by AuthManager.initializationState.collectAsStateWithLifecycle()
-                        when (initState) {
-                            AuthManager.InitializationState.Loading -> {
-                                LoadingState()
-                            }
+                ThemedContent()
+            }
+        }
+    }
 
-                            AuthManager.InitializationState.Ready -> {
-                                val savedLanguage = AuthManager.getAppLanguage()
-                                if (savedLanguage != baseContextLanguageCode) {
-                                    // The next activity attaches with loaded preferences. Keep navigation
-                                    // gated across recompositions until that recreation completes (#1171).
-                                    LaunchedEffect(savedLanguage) {
-                                        recreate()
-                                    }
-                                    LoadingState()
-                                } else {
-                                    // Capture the selected, resolved endpoint only at startup. A
-                                    // subsequent new login is handled by AuthLoginScreen.
-                                    val savedToken = remember { AuthManager.getToken() }
-                                    val savedGatedMode = remember { AuthManager.isGatedMode() }
-                                    val savedUrl = remember { AuthManager.getBaseUrl() }
-                                    DatabaseGate {
-                                        SavedSessionLanGate(savedToken, savedGatedMode, savedUrl)
-                                    }
+    @Composable
+    private fun ThemedContent() {
+        val themePreference by AuthManager.themePreferenceFlow.collectAsState()
+        val useDynamicColors by AuthManager.useDynamicColorsFlow.collectAsState()
+        val themePreset by AuthManager.themePresetFlow.collectAsState()
+        val customTheme by AuthManager.customThemeFlow.collectAsState()
+        val chatFontScale by AuthManager.chatFontScaleFlow.collectAsState()
+        HermesControlTheme(
+            themePreference = themePreference,
+            useDynamicColors = useDynamicColors,
+            themePreset = themePreset,
+            chatFontScale = chatFontScale,
+            customTheme = customTheme,
+        ) {
+            AppLockHost(appLockController, onExit = { moveTaskToBack(true) }) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    val initState by AuthManager.initializationState.collectAsStateWithLifecycle()
+                    when (initState) {
+                        AuthManager.InitializationState.Loading -> {
+                            LoadingState()
+                        }
+
+                        AuthManager.InitializationState.Ready -> {
+                            val savedLanguage = AuthManager.getAppLanguage()
+                            if (savedLanguage != baseContextLanguageCode) {
+                                // The next activity attaches with loaded preferences. Keep navigation
+                                // gated across recompositions until that recreation completes (#1171).
+                                LaunchedEffect(savedLanguage) {
+                                    recreate()
+                                }
+                                LoadingState()
+                            } else {
+                                // Capture the selected, resolved endpoint only at startup. A
+                                // subsequent new login is handled by AuthLoginScreen.
+                                val savedToken = remember { AuthManager.getToken() }
+                                val savedGatedMode = remember { AuthManager.isGatedMode() }
+                                val savedUrl = remember { AuthManager.getBaseUrl() }
+                                DatabaseGate {
+                                    SavedSessionLanGate(savedToken, savedGatedMode, savedUrl)
                                 }
                             }
+                        }
 
-                            AuthManager.InitializationState.Failed -> {
-                                ErrorState(
-                                    message = stringResource(R.string.auth_init_failed),
-                                    onRetry = {
-                                        AuthManager.init(applicationContext)
-                                    },
-                                )
-                            }
+                        AuthManager.InitializationState.Failed -> {
+                            ErrorState(
+                                message = stringResource(R.string.auth_init_failed),
+                                onRetry = {
+                                    AuthManager.init(applicationContext)
+                                },
+                            )
                         }
                     }
                 }

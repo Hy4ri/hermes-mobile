@@ -33,7 +33,11 @@ data class PendingNewChatNavigation(
     // Project to start the chat in; null keeps the default workspace.
     val project: ProjectInfo? = null,
     val fromTile: Boolean = false,
-)
+    val scope: DataScope? = null,
+    internal val canStart: () -> Boolean = { true },
+) {
+    val protectsDraft: Boolean get() = fromTile || scope != null
+}
 
 /**
  * Central navigation controller with deduplication guard.
@@ -209,6 +213,16 @@ object NavigationController {
                 requestId = ++nextNewChatNavigationRequestId,
                 project = project,
             )
+        navigateTo(ChatScreen)
+    }
+
+    internal fun openScopedNewChat(
+        scope: DataScope,
+        canStart: () -> Boolean,
+    ) {
+        pendingChatNavigation = null
+        pendingNewChatNavigation =
+            PendingNewChatNavigation(++nextNewChatNavigationRequestId, scope = scope, canStart = canStart)
         navigateTo(ChatScreen)
     }
 

@@ -107,6 +107,7 @@ import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.toolsets.ToolsetDetailScreen
+import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -239,7 +240,6 @@ private fun appEntryProvider(
             onBack = { NavigationController.goBack() },
         )
     }
-
     // ── Petdex create & hatch (issue #2005) ────────────────────────────
     entry<PetCreateScreen> {
         com.m57.hermescontrol.ui.pet.create.PetCreateScreen(
@@ -299,6 +299,7 @@ fun MainNavigation(sessionId: String? = null) {
     val backStack = remember(startScreen) { NavBackStack(startScreen) }
     NavigationController.backStack = backStack
     LauncherShortcutNavigationEffect(hasToken)
+    NewChatWidgetNavigation()
     ProfileLockEnforcer(hasToken)
     CronInboxBadgeEffect(hasToken)
 

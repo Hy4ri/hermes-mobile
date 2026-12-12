@@ -15,9 +15,13 @@ android {
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
     sourceSets.getByName("androidTest").assets.directories.add("$projectDir/src/test/resources/tls")
     if (playDistribution) {
+        sourceSets.getByName("main").kotlin.directories.add("src/play/java")
+        sourceSets.getByName("test").kotlin.directories.add("src/testPlay/java")
         for (buildType in listOf("debug", "release")) {
             sourceSets.getByName(buildType).manifest.srcFile("src/play/AndroidManifest.xml")
         }
+    } else {
+        sourceSets.getByName("main").kotlin.directories.add("src/foss/java")
     }
 
     lint {

@@ -987,7 +987,6 @@ object AuthManager {
 
     internal fun setCustomTheme(options: CustomThemeOptions) {
         require(options.accentRgb == null || isAccentRgb(options.accentRgb))
-        require(options.backgroundRgb == null || isAccentRgb(options.backgroundRgb))
         serverStore.update {
             it.copy(
                 customAccentRgb = options.accentRgb,

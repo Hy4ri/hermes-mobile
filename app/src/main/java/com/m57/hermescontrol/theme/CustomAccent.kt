@@ -22,8 +22,9 @@ internal fun isAccentRgb(rgb: Int): Boolean = rgb in 0..0xFFFFFF
 
 internal fun activeCustomColor(
     rgb: Int?,
+    entitled: Boolean,
     usesDynamicColors: Boolean,
-): Int? = if (!usesDynamicColors) rgb?.takeIf(::isAccentRgb) else null
+): Int? = if (entitled && !usesDynamicColors) rgb?.takeIf(::isAccentRgb) else null
 
 internal fun accentColor(rgb: Int): Color = Color(0xFF000000.toInt() or rgb)
 

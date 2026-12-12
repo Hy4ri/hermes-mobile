@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import androidx.test.filters.SdkSuppress
+import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.ChatBubbleStyle
 import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -45,6 +47,7 @@ class CustomAccentSectionTest {
     val compose = createComposeRule()
 
     private val saved = mutableStateOf(CustomThemeOptions())
+    private val entitled = mutableStateOf(true)
     private val materialYou = mutableStateOf(false)
     private val preset = ThemePreset.MONOCHROME
     private var primary = Color.Unspecified
@@ -54,24 +57,26 @@ class CustomAccentSectionTest {
 
     private fun showSettings() {
         compose.setContent {
-            HermesControlTheme(
-                themePreference = ThemePreference.LIGHT,
-                useDynamicColors = materialYou.value,
-                themePreset = preset,
-                customTheme = saved.value,
-            ) {
-                val currentPrimary = MaterialTheme.colorScheme.primary
-                val currentBackground = MaterialTheme.colorScheme.background
-                val currentSuccess = LocalHermesStatusColors.current.success
-                val currentStyle = LocalChatBubbleStyle.current
-                SideEffect {
-                    primary = currentPrimary
-                    background = currentBackground
-                    success = currentSuccess
-                    style = currentStyle
-                }
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    CustomThemeSection(preset, saved.value, materialYou.value) { saved.value = it }
+            CompositionLocalProvider(LocalSupporterPackEntitled provides entitled.value) {
+                HermesControlTheme(
+                    themePreference = ThemePreference.LIGHT,
+                    useDynamicColors = materialYou.value,
+                    themePreset = preset,
+                    customTheme = saved.value,
+                ) {
+                    val currentPrimary = MaterialTheme.colorScheme.primary
+                    val currentBackground = MaterialTheme.colorScheme.background
+                    val currentSuccess = LocalHermesStatusColors.current.success
+                    val currentStyle = LocalChatBubbleStyle.current
+                    SideEffect {
+                        primary = currentPrimary
+                        background = currentBackground
+                        success = currentSuccess
+                        style = currentStyle
+                    }
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        CustomThemeSection(preset, saved.value, materialYou.value) { saved.value = it }
+                    }
                 }
             }
         }
@@ -110,6 +115,12 @@ class CustomAccentSectionTest {
             assertEquals(CustomThemeOptions(seed), saved.value)
             assertEquals(resolveCustomAccent(preset, false, seed).scheme.primary, primary)
             assertEquals(resolveStatusColors(ThemePreset.DEFAULT, false).success, success)
+            entitled.value = false
+        }
+        compose.onNodeWithText("Custom theme").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(CustomThemeOptions(seed), saved.value)
+            assertEquals(resolveColorScheme(preset, false).primary, primary)
         }
     }
 
@@ -143,7 +154,9 @@ class CustomAccentSectionTest {
             assertEquals(ChatBubbleStyle.NEUTRAL, style)
             assertEquals(resolveColorScheme(preset, false).primary, primary)
             assertEquals(resolveStatusColors(preset, false).success, success)
+            entitled.value = false
         }
+        compose.runOnIdle { assertEquals(ChatBubbleStyle.SOLID, style) }
     }
 
     @Test
@@ -180,6 +193,12 @@ class CustomAccentSectionTest {
             assertEquals(startingPrimary, primary)
             assertEquals(startingSuccess, success)
             assertEquals(ChatBubbleStyle.NEUTRAL, style)
+            entitled.value = false
+        }
+        compose.onNodeWithText("Custom theme").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(startingBackground, background)
+            entitled.value = true
         }
 
         compose.onNodeWithText("Custom theme").performClick()

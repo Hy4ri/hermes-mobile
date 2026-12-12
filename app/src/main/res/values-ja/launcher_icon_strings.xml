@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_launcher_icon_title">アプリアイコン</string>
+    <string name="settings_launcher_icon_description">アイコンをプレビューしてからランチャーに適用します。反映まで少し時間がかかることがあります。</string>
+    <string name="settings_launcher_icon_default">既定</string>
+    <string name="settings_launcher_icon_glacier">氷河</string>
+    <string name="settings_launcher_icon_dusk">夕暮れ</string>
+    <string name="settings_launcher_icon_ember">残り火</string>
+    <string name="settings_launcher_icon_active">現在のアイコン</string>
+    <string name="settings_launcher_icon_apply">アイコンを適用</string>
+    <string name="settings_launcher_icon_reset">既定に戻す</string>
+    <string name="settings_launcher_icon_error">アプリアイコンを変更できませんでした。もう一度お試しください。</string>
+</resources>

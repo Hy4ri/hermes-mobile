@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_stats_title">System stats</string>
+    <string name="widget_stats_selected_host">Selected Hermes host</string>
+    <string name="widget_stats_cpu">CPU</string>
+    <string name="widget_stats_ram">RAM</string>
+    <string name="widget_stats_disk">Disk</string>
+    <string name="widget_stats_cpu_unavailable">CPU unavailable</string>
+    <string name="widget_stats_ram_unavailable">RAM unavailable</string>
+    <string name="widget_stats_disk_unavailable">Disk unavailable</string>
+    <string name="widget_stats_value_description">%1$s: %2$s</string>
+    <string name="widget_stats_sampled_at">Sampled %1$s</string>
+    <string name="widget_stats_offline_at">Offline · %1$s</string>
+    <string name="widget_stats_offline">Can’t reach Hermes</string>
+    <string name="widget_stats_unsupported">Host doesn’t report system stats</string>
+    <string name="widget_stats_unavailable">System stats unavailable</string>
+    <string name="widget_stats_sign_in">Sign in again in Hermes Mobile</string>
+    <string name="widget_stats_supporter_required">Supporter Pack required</string>
+    <string name="widget_stats_restore">Verify Supporter Pack in the app</string>
+    <string name="widget_stats_refresh">Refresh system stats</string>
+</resources>

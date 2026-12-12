@@ -175,7 +175,7 @@ private fun AnalyticsResults(
             AnalyticsTab.OVERVIEW -> {
                 if (usage != null) {
                     val empty =
-                        usage.totals.total_sessions == 0 && usage.totals.total_api_calls == 0 &&
+                        usage.totals.total_sessions == 0 && (usage.totals.total_api_calls ?: 0) == 0 &&
                             usage.summary().tokens == 0L && usage.daily.isEmpty() && usage.by_task.isEmpty()
                     if (empty) {
                         item {
@@ -429,7 +429,7 @@ private fun TotalsCard(usage: AnalyticsResponse) {
                 firstLabel = stringResource(R.string.analytics_sessions),
                 first = totals.total_sessions.toString(),
                 secondLabel = stringResource(R.string.analytics_api_calls),
-                second = totals.total_api_calls.toString(),
+                second = (totals.total_api_calls ?: 0).toString(),
             )
             MetricPair(
                 firstLabel = stringResource(R.string.analytics_input_tokens),

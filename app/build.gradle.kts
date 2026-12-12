@@ -185,11 +185,6 @@ dependencies {
     implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
 
-    // Google Play Billing (Play distribution only; omitted from GitHub/F-Droid builds)
-    if (playDistribution) {
-        implementation(libs.play.billing.ktx)
-    }
-
     // Media3 (ExoPlayer)
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)

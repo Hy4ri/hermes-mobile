@@ -24,7 +24,6 @@ import com.m57.hermescontrol.SettingsLanguage
 import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SettingsSecurity
-import com.m57.hermescontrol.SettingsSupporterPack
 import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.SkillsScreen
 import com.m57.hermescontrol.ToolsetDetailKey
@@ -104,7 +103,6 @@ class ProfileLockTest {
                 LogsScreen,
                 SettingsConnection,
                 SettingsVault,
-                SettingsSupporterPack,
                 ConnectionsScreen,
                 ClientCertificatesScreen,
                 AuthLoginScreen,

@@ -103,7 +103,6 @@ import com.m57.hermescontrol.ui.settings.SettingsConnectionPage
 import com.m57.hermescontrol.ui.settings.SettingsLanguagePage
 import com.m57.hermescontrol.ui.settings.SettingsNotificationsPage
 import com.m57.hermescontrol.ui.settings.SettingsSecurityPage
-import com.m57.hermescontrol.ui.settings.SettingsSupporterPackPage
 import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
@@ -241,12 +240,6 @@ private fun appEntryProvider(
             onBack = { NavigationController.goBack() },
         )
     }
-    entry<SettingsSupporterPack> {
-        SettingsSupporterPackPage(
-            onBack = { NavigationController.goBack() },
-        )
-    }
-
     // ── Petdex create & hatch (issue #2005) ────────────────────────────
     entry<PetCreateScreen> {
         com.m57.hermescontrol.ui.pet.create.PetCreateScreen(

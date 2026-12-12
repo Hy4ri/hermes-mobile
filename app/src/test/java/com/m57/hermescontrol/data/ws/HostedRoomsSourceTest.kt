@@ -219,6 +219,35 @@ class HostedRoomsSourceTest {
             val driverFalseCaps = driverFalseSource.capabilities("work")
             assertTrue(driverFalseCaps.supported)
             assertFalse(driverFalseCaps.driver)
+            assertTrue(driverFalseCaps.idempotentSendSupported)
+        }
+
+    @Test
+    fun `capabilities accepts session-authority api ws feature set without idempotent_send (#2027)`() =
+        runTest {
+            val source =
+                HermesHostedRoomsSource(
+                    caller =
+                        hostedCaller { _, _ ->
+                            fullCapabilitiesWireMap(
+                                methods = requiredMethodsLiteral + listOf("groups.create", "groups.disband"),
+                                features =
+                                    listOf(
+                                        "room_identity",
+                                        "monotonic_log",
+                                        "replayable_disband",
+                                        "peer_renewal_horizon",
+                                    ),
+                            )
+                        },
+                )
+
+            val caps = source.capabilities("default")
+            assertTrue(caps.supported)
+            assertTrue(caps.driver)
+            assertTrue(caps.createSupported)
+            assertTrue(caps.disbandSupported)
+            assertFalse(caps.idempotentSendSupported)
         }
 
     @Test

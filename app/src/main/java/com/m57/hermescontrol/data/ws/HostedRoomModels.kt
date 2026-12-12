@@ -35,6 +35,7 @@ data class HostedCapabilities(
     val continueSupported: Boolean = false,
     val attachmentsSupported: Boolean = false,
     val seatableProfiles: List<String>? = null,
+    val idempotentSendSupported: Boolean = false,
 )
 
 /** Domain list returned by `groups.list`. */

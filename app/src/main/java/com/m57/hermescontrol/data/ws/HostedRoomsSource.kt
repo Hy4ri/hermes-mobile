@@ -195,6 +195,7 @@ class HermesHostedRoomsSource(
                     RpcMethods.GROUPS_ATTACHMENT_UPLOAD.name in wire.methods &&
                         RpcMethods.GROUPS_ATTACHMENT_DOWNLOAD.name in wire.methods,
                 seatableProfiles = wire.seatableProfiles,
+                idempotentSendSupported = IDEMPOTENT_SEND_FEATURE in wire.features,
             )
         } catch (e: CancellationException) {
             throw e
@@ -494,9 +495,10 @@ class HermesHostedRoomsSource(
                 RpcMethods.GROUPS_APPROVE.name,
             )
 
+        const val IDEMPOTENT_SEND_FEATURE = "idempotent_send"
+
         val REQUIRED_FEATURES =
             setOf(
-                "idempotent_send",
                 "monotonic_log",
                 "room_identity",
             )

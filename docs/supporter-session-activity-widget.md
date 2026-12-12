@@ -16,6 +16,6 @@ The widget reuses the app's WebSocket and refreshes on connection or launcher up
 
 ## Release gate
 
-The widget is not registered in release builds. Wire release access to the shared purchase and restore entitlement (#1052) and validate a supported Gateway before shipping. Populating Waiting requires an explicit profile-scoped waiting signal that distinguishes it from Running. Populating daily fields requires a profile-scoped, complete, timestamped outcome source and an explicit day/time-zone definition. Do not synthesize a daily total from partial events.
+The widget is registered in the main manifest and ships in every build with no entitlement gate. Validate a supported Gateway on device before relying on its counts. Populating Waiting requires an explicit profile-scoped waiting signal that distinguishes it from Running. Populating daily fields requires a profile-scoped, complete, timestamped outcome source and an explicit day/time-zone definition. Do not synthesize a daily total from partial events.
 
 For launcher acceptance, place two widgets for different profiles and open Hermes with a supported Gateway. Run a turn in one profile and confirm only that widget's running total changes after refresh. Disconnect and check the stale timestamp, then enable a privacy lock or sign out and confirm counts disappear. Reconnect to a legacy Gateway and check that unknown counts remain dashes. Verify placement, resize, and reconfiguration on the target launcher; a layout preview does not cover those flows.

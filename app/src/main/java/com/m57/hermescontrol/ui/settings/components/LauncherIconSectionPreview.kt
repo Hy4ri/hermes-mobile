@@ -31,7 +31,7 @@ private fun LauncherIconPreviewContent() {
     HermesControlTheme(themePreference = ThemePreference.DARK, useDynamicColors = false) {
         Surface {
             Box(modifier = Modifier.padding(16.dp)) {
-                LauncherIconPicker(active = LauncherIcon.Glacier, entitled = true, onApply = { false })
+                LauncherIconPicker(active = LauncherIcon.Glacier, onApply = { false })
             }
         }
     }

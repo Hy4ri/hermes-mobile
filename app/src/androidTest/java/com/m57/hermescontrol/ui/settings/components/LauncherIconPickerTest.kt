@@ -28,7 +28,7 @@ class LauncherIconPickerTest {
         val applied = mutableListOf<LauncherIcon>()
         compose.setContent {
             HermesControlTheme {
-                LauncherIconPicker(LauncherIcon.Default, entitled = true) {
+                LauncherIconPicker(LauncherIcon.Default) {
                     applied += it
                     false
                 }
@@ -45,19 +45,19 @@ class LauncherIconPickerTest {
     }
 
     @Test
-    fun withoutEntitlementAnExistingAlternateCanStillBeReset() {
+    fun existingAlternateCanBeResetToDefault() {
         val active = mutableStateOf(LauncherIcon.Ember)
         compose.setContent {
             HermesControlTheme {
-                LauncherIconPicker(active.value, entitled = false) {
+                LauncherIconPicker(active.value) {
                     active.value = it
                     true
                 }
             }
         }
-        compose.onNodeWithText(context.getString(R.string.settings_launcher_icon_apply)).assertDoesNotExist()
         compose.onNodeWithText(context.getString(R.string.settings_launcher_icon_reset)).performClick()
         compose.runOnIdle { assertEquals(LauncherIcon.Default, active.value) }
-        compose.onNodeWithText(context.getString(R.string.settings_launcher_icon_title)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.settings_launcher_icon_reset)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.settings_launcher_icon_apply)).assertIsNotEnabled()
     }
 }

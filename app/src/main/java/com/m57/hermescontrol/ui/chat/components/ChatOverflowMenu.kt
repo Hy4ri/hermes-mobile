@@ -55,6 +55,7 @@ internal fun ChatOverflowMenuContent(
     keepScreenAwake: Boolean,
     keepConnectedInBackground: Boolean,
     onOpenConnectionSwitcher: () -> Unit,
+    onOpenMcpToggle: () -> Unit,
     onOpenTimeline: () -> Unit,
     onToggleSearch: () -> Unit,
     onOpenIntegrations: () -> Unit,
@@ -183,6 +184,20 @@ internal fun ChatOverflowMenuContent(
         modifier = Modifier.testTag("chat_menu_session_actions"),
     )
 
+    if (!profileLocked) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.chat_menu_mcp_toolsets)) },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Extension,
+                    contentDescription = null,
+                )
+            },
+            onClick = onOpenMcpToggle,
+            modifier = Modifier.testTag("chat_menu_mcp_toolsets"),
+        )
+    }
+
     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
     ChatKeepScreenAwakeMenuItem(
@@ -219,6 +234,7 @@ private fun ChatOverflowMenuPreview() {
                         keepScreenAwake = true,
                         keepConnectedInBackground = false,
                         onOpenConnectionSwitcher = {},
+                        onOpenMcpToggle = {},
                         onOpenTimeline = {},
                         onToggleSearch = {},
                         onOpenIntegrations = {},

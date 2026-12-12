@@ -2616,6 +2616,9 @@
     <string name="chat_reasoning_always_on">reasoning always on</string>
     <string name="chat_reasoning_unsupported">no reasoning parameter for this model</string>
     <string name="chat_menu_switch_connection_hint">Switch connection</string>
+    <string name="chat_menu_mcp_toolsets">Tools &amp; MCP</string>
+    <string name="chat_mcp_toggle_loading">Loading…</string>
+    <string name="chat_mcp_toggle_empty">No toolsets or MCP servers configured.</string>
     <string name="chat_connection_switcher_title">Switch connection</string>
     <string name="chat_connection_switcher_open_settings">Connection settings</string>
     <string name="chat_connection_active_desc">Active connection</string>

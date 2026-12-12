@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -33,6 +34,10 @@ data class ProfileInfo(
     val canonical_session: CanonicalSessionInfo? = null,
     val last_session: ProfileSessionSummary? = null,
     val worker_session: ProfileWorkerSummary? = null,
+    // Display-only (#2040): avatar data URL fetched from the gateway asset store
+    // (`profiles.get_asset`) when `has_avatar` is set but ui_meta carries no image.
+    // Transient so it is never serialized back into ui_meta (capped at 64 KB gateway-side).
+    @Transient val serverAvatarDataUrl: String? = null,
 ) {
     fun botMeta(
         json: Json =
@@ -78,6 +83,24 @@ data class ProfileInfo(
 
     val isHidden: Boolean
         get() = botMeta()?.hidden == true
+
+    /**
+     * Avatar to render (#2040). Precedence: explicit ui_meta `image_url`, then the
+     * server-side asset ([serverAvatarDataUrl]), then the meta's icon/shape/color,
+     * then initials in the UI. Shape/color/icon from ui_meta are preserved when the
+     * server asset supplies the image. Display only: persistence paths keep reading
+     * [botMeta] so the fetched asset is never written back into ui_meta.
+     */
+    val displayAvatarMeta: BotAvatarMeta?
+        get() {
+            val metaAvatar = botMeta()?.avatar
+            if (!metaAvatar?.image_url.isNullOrBlank()) return metaAvatar
+            val serverUrl = serverAvatarDataUrl?.takeIf { it.isNotBlank() } ?: return metaAvatar
+            return (metaAvatar ?: BotAvatarMeta()).copy(image_url = serverUrl)
+        }
+
+    fun withServerAvatarDataUrl(url: String?): ProfileInfo =
+        if (url == serverAvatarDataUrl) this else copy(serverAvatarDataUrl = url)
 }
 
 @Serializable

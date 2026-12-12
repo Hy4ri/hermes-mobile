@@ -595,6 +595,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val PROFILES_GET_ASSET: RpcMethod<ProfilesGetAssetParams, ProfilesGetAssetResult> =
+        RpcMethod(
+            WsMethods.PROFILES_GET_ASSET,
+            ProfilesGetAssetParams.serializer(),
+            ProfilesGetAssetResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val CONFIG_SET: RpcMethod<ConfigSetParams, JsonElement> =
         RpcMethod(
@@ -990,6 +997,7 @@ object RpcMethods {
             PROFILES_LIST,
             PROFILES_CONFIGURE,
             PROFILES_SET_ASSET,
+            PROFILES_GET_ASSET,
             CONFIG_SET,
             CONFIG_GET,
             MODEL_OPTIONS,

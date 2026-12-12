@@ -543,7 +543,6 @@ internal fun BotCard(
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val botMeta = profile.botMeta()
     val isHidden = profile.isHidden
 
     Card(
@@ -573,7 +572,7 @@ internal fun BotCard(
         ) {
             BotAvatar(
                 name = profile.name,
-                avatar = botMeta?.avatar,
+                avatar = profile.displayAvatarMeta,
                 size = 44.dp,
                 isActive = isActiveProfile || isActiveNow,
                 showPresence = true,
@@ -892,7 +891,7 @@ private fun GroupCard(
                 if (group.members.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     MemberAvatarRow(
-                        entries = group.members.map { it.name to it.botMeta()?.avatar },
+                        entries = group.members.map { it.name to it.displayAvatarMeta },
                     )
                 }
             }
@@ -1053,7 +1052,7 @@ private fun HostedRoomCard(
                                         ?: member.displayName
                                         ?: member.handle
                                         ?: "?"
-                                label to matched?.botMeta()?.avatar
+                                label to matched?.displayAvatarMeta
                             },
                     )
                 }

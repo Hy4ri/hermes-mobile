@@ -22,12 +22,14 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedCapabilities
 import com.m57.hermescontrol.data.ws.HostedRoom
 import com.m57.hermescontrol.data.ws.HostedRoomsSource
+import com.m57.hermescontrol.data.ws.ProfileAvatarAssets
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetThumbParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesConfigureParams
+import com.m57.hermescontrol.data.ws.contract.ProfilesGetAssetParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesListParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesSetAssetParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
@@ -321,11 +323,31 @@ class BotsViewModel(
                     // Fallback to REST API below
                 }
 
+                // #2040: attach gateway-stored avatars (profiles.get_asset) where ui_meta has no image.
+                // Cached per profile; only an explicit pull-to-refresh (isRefresh) refetches.
+                if (profilesWithMeta != null) {
+                    profilesWithMeta =
+                        ProfileAvatarAssets.enrich(
+                            profilesWithMeta.orEmpty(),
+                            forceRefresh = isRefresh,
+                        ) { name -> fetchServerAvatar(name) }
+                }
+
                 val profilesResult =
                     if (profilesWithMeta != null) {
                         null
                     } else {
                         safeApiRead { ApiClient.hermesApi.getProfiles() }
+                    }
+
+                val restProfiles =
+                    if (profilesWithMeta != null) {
+                        emptyList()
+                    } else {
+                        ProfileAvatarAssets.enrich(
+                            (profilesResult as? NetworkResult.Success)?.data?.profiles.orEmpty(),
+                            forceRefresh = isRefresh,
+                        ) { name -> fetchServerAvatar(name) }
                     }
                 val activeResult = activeDeferred.await()
                 val hostedResult = hostedDeferred.await()
@@ -352,7 +374,7 @@ class BotsViewModel(
                         it.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            profiles = profilesResult.data.profiles.orEmpty(),
+                            profiles = restProfiles,
                             activeProfileName = activeName ?: it.activeProfileName,
                             hiddenProfiles = AuthManager.getHiddenProfiles().toSet(),
                             hostedCapabilities = hostedResult.capabilities ?: it.hostedCapabilities,
@@ -943,6 +965,16 @@ class BotsViewModel(
         )
     }
 
+    /** Fetches one bot's gateway-stored avatar (#2040); null when absent, oversized, or the call fails. */
+    private suspend fun fetchServerAvatar(name: String): String? {
+        val result =
+            rpcCaller.call(
+                RpcMethods.PROFILES_GET_ASSET,
+                ProfilesGetAssetParams(name = name, asset = "avatar"),
+            )
+        return ProfileAvatarAssets.dataUrlOrNull(result.found, result.mime, result.size, result.data)
+    }
+
     private suspend fun syncAvatarAsset(
         name: String,
         imageUrl: String?,
@@ -954,6 +986,7 @@ class BotsViewModel(
                     RpcMethods.PROFILES_SET_ASSET,
                     ProfilesSetAssetParams(name = name, asset = "avatar", data = imageUrl),
                 )
+                ProfileAvatarAssets.cachePut(name, imageUrl)
             }
 
             imageUrl == null && hadPreviousImage -> {
@@ -961,6 +994,7 @@ class BotsViewModel(
                     RpcMethods.PROFILES_SET_ASSET,
                     ProfilesSetAssetParams(name = name, asset = "avatar", clear = true),
                 )
+                ProfileAvatarAssets.cacheRemove(name)
             }
         }
     }

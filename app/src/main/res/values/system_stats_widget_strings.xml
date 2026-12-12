@@ -15,7 +15,5 @@
     <string name="widget_stats_unsupported">Host doesn’t report system stats</string>
     <string name="widget_stats_unavailable">System stats unavailable</string>
     <string name="widget_stats_sign_in">Sign in again in Hermes Mobile</string>
-    <string name="widget_stats_supporter_required">Supporter Pack required</string>
-    <string name="widget_stats_restore">Verify Supporter Pack in the app</string>
     <string name="widget_stats_refresh">Refresh system stats</string>
 </resources>

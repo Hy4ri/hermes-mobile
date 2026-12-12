@@ -4,7 +4,6 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.DiskStats
 import com.m57.hermescontrol.data.model.MemoryStats
 import com.m57.hermescontrol.data.model.SystemStatsResponse
-import com.m57.hermescontrol.supporter.SupporterAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,14 +45,10 @@ class SystemStatsWidgetDataTest {
     }
 
     @Test
-    fun onlyAnUnwiredDebugEntitlementMayDefaultToGranted() {
-        assertEquals(StatsAccess.Ready, statsAccess(null, locked = false, owner = host))
-        assertEquals(StatsAccess.Locked, statsAccess(SupporterAccess.Granted, locked = true, owner = host))
-        assertEquals(StatsAccess.SupporterRequired, statsAccess(SupporterAccess.NotOwned, locked = false, owner = host))
-        for (access in listOf(SupporterAccess.Unverified, SupporterAccess.RestoreRequired)) {
-            assertEquals(StatsAccess.Restore, statsAccess(access, locked = false, owner = host))
-        }
-        assertEquals(StatsAccess.SignIn, statsAccess(SupporterAccess.Granted, locked = false, owner = null))
+    fun lockedAndSignedOutStatesTakePriorityOverReady() {
+        assertEquals(StatsAccess.Ready, statsAccess(locked = false, owner = host))
+        assertEquals(StatsAccess.Locked, statsAccess(locked = true, owner = host))
+        assertEquals(StatsAccess.SignIn, statsAccess(locked = false, owner = null))
     }
 
     @Test

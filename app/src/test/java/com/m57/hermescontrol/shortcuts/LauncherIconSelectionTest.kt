@@ -17,31 +17,29 @@ class LauncherIconSelectionTest {
         }
 
     @Test
-    fun alternateRequiresEntitlementButDefaultDoesNot() {
+    fun alternateIconsSwitchFreelyAndBackToDefault() {
         val selection = selection()
-        assertFalse(selection.apply(LauncherIcon.Dusk, entitled = false))
-        assertTrue(changes.isEmpty())
-        assertTrue(selection.apply(LauncherIcon.Dusk, entitled = true))
+        assertTrue(selection.apply(LauncherIcon.Dusk))
         assertEquals(LauncherIcon.Dusk, selection().active)
-        assertTrue(selection.apply(LauncherIcon.Default, entitled = false))
+        assertTrue(selection.apply(LauncherIcon.Default))
         assertEquals(LauncherIcon.Default, selection().active)
         assertEquals(listOf(LauncherIcon.Dusk, LauncherIcon.Default), changes)
     }
 
     @Test
     fun applyingActiveChoiceDoesNotTouchLauncher() {
-        assertTrue(selection().apply(LauncherIcon.Default, entitled = false))
+        assertTrue(selection().apply(LauncherIcon.Default))
         assertTrue(changes.isEmpty())
     }
 
     @Test
-    fun missingOrDuplicateLauncherCanBeRepairedWithoutEntitlement() {
+    fun missingOrDuplicateLauncherCanBeRepaired() {
         val selection = selection()
         enabled = emptySet()
         assertNull(selection.active)
         enabled = setOf(LauncherIcon.Default, LauncherIcon.Ember)
         assertNull(selection.active)
-        assertTrue(selection.apply(LauncherIcon.Default, entitled = false))
+        assertTrue(selection.apply(LauncherIcon.Default))
         assertEquals(LauncherIcon.Default, selection.active)
     }
 
@@ -50,7 +48,7 @@ class LauncherIconSelectionTest {
         val rejected = LauncherIconSelection({ enabled }) { throw SecurityException() }
         val unchanged = LauncherIconSelection({ enabled }) { }
         for (selection in listOf(rejected, unchanged)) {
-            assertFalse(selection.apply(LauncherIcon.Glacier, entitled = true))
+            assertFalse(selection.apply(LauncherIcon.Glacier))
             assertEquals(LauncherIcon.Default, selection.active)
         }
     }

@@ -33,11 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.shortcuts.LauncherIcon
 import com.m57.hermescontrol.shortcuts.LauncherIconStore
-import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
@@ -47,15 +45,12 @@ internal fun LauncherIconSection() {
     val context = LocalContext.current
     val store = remember(context) { LauncherIconStore(context.applicationContext) }
     if (!store.available) return
-    // No release builds register the aliases. Non-Play debug can exercise switching before #1052.
-    val entitled = LocalSupporterPackEntitled.current || (BuildConfig.DEBUG && !BuildConfig.PLAY_DISTRIBUTION)
     var active by remember(store) { mutableStateOf(store.selection.active) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { active = store.selection.active }
     LauncherIconPicker(
         active = active,
-        entitled = entitled,
         onApply = { icon ->
-            store.selection.apply(icon, entitled).also { active = store.selection.active }
+            store.selection.apply(icon).also { active = store.selection.active }
         },
     )
 }
@@ -63,11 +58,9 @@ internal fun LauncherIconSection() {
 @Composable
 internal fun LauncherIconPicker(
     active: LauncherIcon?,
-    entitled: Boolean,
     onApply: (LauncherIcon) -> Boolean,
 ) {
-    if (!entitled && active == LauncherIcon.Default) return
-    var preview by rememberSaveable(entitled) { mutableStateOf<LauncherIcon?>(null) }
+    var preview by rememberSaveable { mutableStateOf<LauncherIcon?>(null) }
     var failed by rememberSaveable { mutableStateOf(false) }
     val choice = preview ?: active ?: LauncherIcon.Default
     val spacing = LocalSpacing.current
@@ -84,27 +77,25 @@ internal fun LauncherIconPicker(
                     text = stringResource(R.string.settings_launcher_icon_description),
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                if (entitled) {
-                    Column(modifier = Modifier.selectableGroup()) {
-                        LauncherIcon.entries.forEach { icon ->
-                            LauncherIconOption(
-                                icon = icon,
-                                selected = choice == icon,
-                                active = active == icon,
-                                onSelect = {
-                                    preview = icon
-                                    failed = false
-                                },
-                            )
-                        }
+                Column(modifier = Modifier.selectableGroup()) {
+                    LauncherIcon.entries.forEach { icon ->
+                        LauncherIconOption(
+                            icon = icon,
+                            selected = choice == icon,
+                            active = active == icon,
+                            onSelect = {
+                                preview = icon
+                                failed = false
+                            },
+                        )
                     }
-                    Button(
-                        onClick = { apply(choice) },
-                        enabled = choice != active,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.settings_launcher_icon_apply))
-                    }
+                }
+                Button(
+                    onClick = { apply(choice) },
+                    enabled = choice != active,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(R.string.settings_launcher_icon_apply))
                 }
                 if (active != LauncherIcon.Default) {
                     OutlinedButton(

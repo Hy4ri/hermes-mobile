@@ -14,4 +14,4 @@ If a refresh cannot reach the host, the widget keeps the last sample for that co
 
 ## Release gate
 
-The provider is registered only in the debug manifest. A missing billing source enables the prototype only in that build; when installed, the shared Supporter Pack source controls access. Keep release registration off until #1052 is wired and purchase, restore and revocation are verified on a Play test account.
+The provider is registered in the main manifest and ships in every build with no entitlement gate.

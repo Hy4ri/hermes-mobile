@@ -11,7 +11,7 @@ internal class LauncherIconStore(
     private val pm = context.packageManager
     private val aliases = LauncherIcon.entries.associateWith { it.component(context) }
 
-    // Missing from shipping manifests by design while #1052 is pending. Check all aliases to
+    // Aliases are registered in the main manifest for every build. Check all of them to
     // avoid attempting a partial switch on a build that cannot preserve a launcher entry.
     val available: Boolean by lazy {
         aliases.values.all {

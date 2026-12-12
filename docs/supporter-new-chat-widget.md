@@ -6,7 +6,7 @@ The widget never switches connections for you. If you move to another connection
 
 ## Release gate
 
-No receiver, configuration activity or tap route is registered in release. The debug widget grants prototype access only while no billing source is installed. Once #1052 publishes to `SupporterPackAccess`, the widget uses that decision; the app’s Supporter Pack UI also reads the shared source. Denied or unverified access opens an explanation and never starts chat. **Restore access** is guidance in this prototype, not a simulated purchase. Before promoting the widget to release, connect it to the real purchase and restore UI and remove the debug grant.
+The receiver, configuration activity and tap route are registered in the main manifest, so the widget ships in every build (GitHub, F-Droid, Play) with no entitlement gate. Locked or signed-out states open an explanation and never start chat.
 
 [Layout preview: light, dark, and 150% text](screenshots/supporter-new-chat-widget-preview.png). The preview does not exercise launcher behavior.
 

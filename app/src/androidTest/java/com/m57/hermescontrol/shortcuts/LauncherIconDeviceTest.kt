@@ -28,7 +28,7 @@ class LauncherIconDeviceTest {
         assertTrue(store.available)
         try {
             LauncherIcon.entries.forEach { icon ->
-                assertTrue(store.selection.apply(icon, entitled = icon != LauncherIcon.Default))
+                assertTrue(store.selection.apply(icon))
                 assertEquals(icon, LauncherIconStore(context).selection.active)
                 val info = context.packageManager.getActivityInfo(icon.component(context), 0)
                 assertEquals(icon.image, info.iconResource)
@@ -36,7 +36,7 @@ class LauncherIconDeviceTest {
                 assertStaticShortcuts(icon)
             }
         } finally {
-            assertTrue(store.selection.apply(LauncherIcon.Default, entitled = false))
+            assertTrue(store.selection.apply(LauncherIcon.Default))
         }
         assertEquals(LauncherIcon.Default, LauncherIconStore(context).selection.active)
         assertStaticShortcuts(LauncherIcon.Default)

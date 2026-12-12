@@ -29,16 +29,11 @@ internal class LauncherIconSelection(
 ) {
     val active: LauncherIcon? get() = enabled().singleOrNull()
 
-    fun apply(
-        icon: LauncherIcon,
-        entitled: Boolean,
-    ): Boolean {
-        if (icon != LauncherIcon.Default && !entitled) return false
-        return try {
+    fun apply(icon: LauncherIcon): Boolean =
+        try {
             if (active != icon) setEnabled(icon)
             active == icon
         } catch (_: RuntimeException) {
             false
         }
-    }
 }

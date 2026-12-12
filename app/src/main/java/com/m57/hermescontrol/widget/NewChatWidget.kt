@@ -24,8 +24,6 @@ import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
-import com.m57.hermescontrol.supporter.SupporterAccess
-import com.m57.hermescontrol.supporter.SupporterPackAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -132,8 +130,6 @@ internal object NewChatWidgets {
                 HermesWsClient.connectionStatus.value == ConnectionStatus.AUTH_EXPIRED
             }
         return NewChatWidgetEnvironment(
-            // This file is debug-only; drop the preview grant when real billing is required.
-            access = SupporterPackAccess.state.value ?: SupporterAccess.Granted,
             locked = ProfileLock.isLocked || AppLockStore.blocksNotificationReplies(context),
             owner = owner,
             hidden = if (owner == null) emptyList() else AuthManager.getHiddenProfiles(),
@@ -152,7 +148,6 @@ internal object NewChatWidgets {
                     HermesWsClient.connectionStatus,
                     ProfileLock.state,
                     AppLockStore.enabledChanges(context),
-                    SupporterPackAccess.state,
                 ) { environment(context) },
             )
         }.distinctUntilChanged()
@@ -189,8 +184,6 @@ internal object NewChatWidgets {
                 NewChatWidgetAction.ChooseProfile -> R.string.widget_new_chat_choose
                 NewChatWidgetAction.UseOriginalConnection, NewChatWidgetAction.Locked -> R.string.widget_new_chat_open
                 NewChatWidgetAction.SignIn -> R.string.widget_new_chat_sign_in
-                NewChatWidgetAction.SupporterRequired -> R.string.widget_new_chat_supporter
-                NewChatWidgetAction.Restore -> R.string.widget_new_chat_restore
             }
         manager(context).updateAppWidget(
             id,
@@ -215,7 +208,7 @@ internal object NewChatWidgets {
                 }
             val token = if (AuthManager.isGatedMode()) null else AuthManager.getToken()
             val current = environment(context)
-            if (current.owner != owner || current.locked || current.access != SupporterAccess.Granted) {
+            if (current.owner != owner || current.locked) {
                 return@withTimeoutOrNull null
             }
             val service = ApiClient.createScopedService(owner, token, cookies)

@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
-import com.m57.hermescontrol.supporter.SupporterAccess
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -9,7 +8,7 @@ class NewChatWidgetTest {
     private val owner = DataScope("home", "http://gateway", "default", 7)
     private val research = NewChatWidgetChoice.forProfile(owner, "research")
     private val work = NewChatWidgetChoice.forProfile(owner, "work")
-    private val ready = NewChatWidgetEnvironment(SupporterAccess.Granted, false, owner, emptyList())
+    private val ready = NewChatWidgetEnvironment(false, owner, emptyList())
 
     @Test
     fun `each binding resolves only its selected profile regardless of active profile`() {
@@ -40,14 +39,8 @@ class NewChatWidgetTest {
     }
 
     @Test
-    fun `privacy sign-in and entitlement have distinct recovery paths`() {
+    fun `privacy and sign-in have distinct recovery paths`() {
         assertEquals(NewChatWidgetAction.Locked, ready.copy(locked = true).action(research))
         assertEquals(NewChatWidgetAction.SignIn, ready.copy(owner = null).action(research))
-        assertEquals(
-            NewChatWidgetAction.SupporterRequired,
-            ready.copy(access = SupporterAccess.NotOwned).action(research),
-        )
-        assertEquals(NewChatWidgetAction.Restore, ready.copy(access = SupporterAccess.RestoreRequired).action(research))
-        assertEquals(NewChatWidgetAction.Restore, ready.copy(access = SupporterAccess.Unverified).action(research))
     }
 }

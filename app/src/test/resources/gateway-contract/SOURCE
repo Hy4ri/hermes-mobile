@@ -1,5 +1,5 @@
 repo: NousResearch/hermes-agent
 ref: main
-sha: bbc3fbe4eff6b2edb5716ed908f6182d6b297a9d
-date: 2026-12-11
+sha: 46c6e3f31ef4ec64b369a1cbcd427d1f4c46f4eb
+date: 2026-12-12
 path: apps/shared/src/gateway-contract.openrpc.json

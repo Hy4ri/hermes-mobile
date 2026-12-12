@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.model
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
@@ -35,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +49,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -54,6 +60,7 @@ import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.applock.AlertDialog
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -70,6 +77,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
+import com.m57.hermescontrol.ui.common.ExpressiveSwitch as Switch
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -106,131 +114,139 @@ fun ModelScreen(
         isRefreshing = state.isLoading || state.catalogLoading,
         onRefresh = { viewModel.loadAll(refresh = true) },
     ) { paddingValues ->
-        when {
-            state.isLoading && state.mainModelProvider.isEmpty() && state.providers.isEmpty() &&
-                state.pinnedModels.isEmpty() -> {
-                SkeletonListState()
-            }
+        Column(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            ShowUnconfiguredProvidersToggle(
+                checked = state.showUnconfiguredProviders,
+                onCheckedChange = viewModel::setShowUnconfiguredProviders,
+            )
+            when {
+                state.isLoading && state.mainModelProvider.isEmpty() && state.providers.isEmpty() &&
+                    state.pinnedModels.isEmpty() -> {
+                    SkeletonListState()
+                }
 
-            state.errorMessage != null && state.providers.isEmpty() && state.mainModelProvider.isEmpty() &&
-                state.pinnedModels.isEmpty() -> {
-                ErrorState(
-                    message = state.errorMessage ?: "",
-                    onRetry = { viewModel.loadAll() },
-                )
-            }
+                state.errorMessage != null && state.providers.isEmpty() && state.mainModelProvider.isEmpty() &&
+                    state.pinnedModels.isEmpty() -> {
+                    ErrorState(
+                        message = state.errorMessage ?: "",
+                        onRetry = { viewModel.loadAll() },
+                    )
+                }
 
-            !state.isLoading &&
-                !state.catalogLoading &&
-                state.providers.isEmpty() &&
-                state.mainModelProvider.isEmpty() &&
-                state.pinnedModels.isEmpty() -> {
-                EmptyState(
-                    title = stringResource(R.string.model_empty_title),
-                    subtitle = stringResource(R.string.model_empty_desc),
-                    actionLabel = stringResource(R.string.empty_action_configure_model),
-                    onAction = { NavigationController.navigateTo(SettingsConnection) },
-                )
-            }
+                !state.isLoading &&
+                    !state.catalogLoading &&
+                    state.providers.isEmpty() &&
+                    state.mainModelProvider.isEmpty() &&
+                    state.pinnedModels.isEmpty() -> {
+                    EmptyState(
+                        title = stringResource(R.string.model_empty_title),
+                        subtitle = stringResource(R.string.model_empty_desc),
+                        actionLabel = stringResource(R.string.empty_action_configure_model),
+                        onAction = { NavigationController.navigateTo(SettingsConnection) },
+                    )
+                }
 
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    // ── Model Settings Card ──
-                    item {
-                        ModelSettingsSection(
-                            mainProvider = state.mainModelProvider,
-                            mainModel = state.mainModelModel,
-                            auxTasks = state.auxTasks,
-                            moaEnabled = state.moaConfig != null,
-                            moaSummary =
-                                if (state.moaConfig != null) {
-                                    val mc = state.moaConfig!!
-                                    "${mc.reference_models.size} ref · ${mc.aggregator.provider}/${shortModelName(
-                                        mc.aggregator.model,
-                                    )}"
-                                } else {
-                                    ""
-                                },
-                            onSetMainModel = { viewModel.openMainModelPicker() },
-                            onConfigureAux = { viewModel.openAuxDialog() },
-                            onConfigureMoa = { viewModel.openMoaDialog() },
-                        )
-                    }
-
-                    // ── Search Bar ──
-                    item {
-                        SearchBar(
-                            query = query,
-                            onQueryChange = { query = it },
-                            placeholder = stringResource(R.string.model_search_placeholder),
-                        )
-                    }
-
-                    // ── Pinned Models ──
-                    if (state.pinnedModels.isNotEmpty()) {
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        // ── Model Settings Card ──
                         item {
-                            var isPinnedSectionExpanded by rememberSaveable { mutableStateOf(true) }
-                            val filteredPinned =
-                                remember(query, state.pinnedModels) {
-                                    if (query.isBlank()) {
-                                        state.pinnedModels
+                            ModelSettingsSection(
+                                mainProvider = state.mainModelProvider,
+                                mainModel = state.mainModelModel,
+                                auxTasks = state.auxTasks,
+                                moaEnabled = state.moaConfig != null,
+                                moaSummary =
+                                    if (state.moaConfig != null) {
+                                        val mc = state.moaConfig!!
+                                        "${mc.reference_models.size} ref · ${mc.aggregator.provider}/${shortModelName(
+                                            mc.aggregator.model,
+                                        )}"
                                     } else {
-                                        state.pinnedModels.filter {
-                                            it.modelName.contains(query, ignoreCase = true) ||
-                                                it.providerSlug.contains(query, ignoreCase = true)
+                                        ""
+                                    },
+                                onSetMainModel = { viewModel.openMainModelPicker() },
+                                onConfigureAux = { viewModel.openAuxDialog() },
+                                onConfigureMoa = { viewModel.openMoaDialog() },
+                            )
+                        }
+
+                        // ── Search Bar ──
+                        item {
+                            SearchBar(
+                                query = query,
+                                onQueryChange = { query = it },
+                                placeholder = stringResource(R.string.model_search_placeholder),
+                            )
+                        }
+
+                        // ── Pinned Models ──
+                        if (state.pinnedModels.isNotEmpty()) {
+                            item {
+                                var isPinnedSectionExpanded by rememberSaveable { mutableStateOf(true) }
+                                val filteredPinned =
+                                    remember(query, state.pinnedModels) {
+                                        if (query.isBlank()) {
+                                            state.pinnedModels
+                                        } else {
+                                            state.pinnedModels.filter {
+                                                it.modelName.contains(query, ignoreCase = true) ||
+                                                    it.providerSlug.contains(query, ignoreCase = true)
+                                            }
                                         }
                                     }
-                                }
 
-                            if (filteredPinned.isNotEmpty()) {
-                                PinnedSectionCard(
-                                    pinnedModels = filteredPinned,
-                                    isExpanded = isPinnedSectionExpanded,
+                                if (filteredPinned.isNotEmpty()) {
+                                    PinnedSectionCard(
+                                        pinnedModels = filteredPinned,
+                                        isExpanded = isPinnedSectionExpanded,
+                                        activeProfile = state.activeProfile,
+                                        onToggleExpanded = { isPinnedSectionExpanded = !isPinnedSectionExpanded },
+                                        onModelClick = { slug, model -> viewModel.selectModel(slug, model) },
+                                        onUnpin = { slug, model -> viewModel.unpinModel(slug, model) },
+                                    )
+                                }
+                            }
+                        }
+
+                        // ── Provider List ──
+                        if (state.catalogLoading && state.providers.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 32.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else {
+                            items(filteredProviders, key = { it.slug }) { provider ->
+                                val isExpanded = expandedProviderSlug == provider.slug
+                                val isCurrent = provider.is_current == true
+
+                                ProviderCard(
+                                    provider = provider,
+                                    isExpanded = isExpanded,
+                                    isCurrent = isCurrent,
+                                    query = query,
                                     activeProfile = state.activeProfile,
-                                    onToggleExpanded = { isPinnedSectionExpanded = !isPinnedSectionExpanded },
+                                    pinnedModels = state.pinnedModels,
+                                    onToggleExpand = {
+                                        expandedProviderSlug = if (isExpanded) null else provider.slug
+                                    },
                                     onModelClick = { slug, model -> viewModel.selectModel(slug, model) },
+                                    onPin = { slug, model -> viewModel.pinModel(slug, model) },
                                     onUnpin = { slug, model -> viewModel.unpinModel(slug, model) },
                                 )
                             }
-                        }
-                    }
-
-                    // ── Provider List ──
-                    if (state.catalogLoading && state.providers.isEmpty()) {
-                        item {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-                    } else {
-                        items(filteredProviders, key = { it.slug }) { provider ->
-                            val isExpanded = expandedProviderSlug == provider.slug
-                            val isCurrent = provider.is_current == true
-
-                            ProviderCard(
-                                provider = provider,
-                                isExpanded = isExpanded,
-                                isCurrent = isCurrent,
-                                query = query,
-                                activeProfile = state.activeProfile,
-                                pinnedModels = state.pinnedModels,
-                                onToggleExpand = {
-                                    expandedProviderSlug = if (isExpanded) null else provider.slug
-                                },
-                                onModelClick = { slug, model -> viewModel.selectModel(slug, model) },
-                                onPin = { slug, model -> viewModel.pinModel(slug, model) },
-                                onUnpin = { slug, model -> viewModel.unpinModel(slug, model) },
-                            )
                         }
                     }
                 }
@@ -947,4 +963,55 @@ private fun ProviderCard(
 private fun shortModelName(model: String): String {
     val parts = model.split("/")
     return parts.lastOrNull() ?: model
+}
+
+@Composable
+private fun ShowUnconfiguredProvidersToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .toggleable(
+                    value = checked,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).padding(vertical = 4.dp)
+                .semantics(mergeDescendants = true) {},
+    ) {
+        Text(
+            stringResource(R.string.model_show_unconfigured),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+        )
+    }
+}
+
+@Preview(name = "Light", widthDp = 360)
+@Preview(name = "Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ShowUnconfiguredProvidersTogglePreview() {
+    HermesControlTheme {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+            ) {
+                ShowUnconfiguredProvidersToggle(checked = false, onCheckedChange = {})
+                ShowUnconfiguredProvidersToggle(checked = true, onCheckedChange = {})
+            }
+        }
+    }
 }

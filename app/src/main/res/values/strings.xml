@@ -1012,6 +1012,7 @@
     <string name="model_provider_limited_until">Limited until %1$s</string>
     <string name="model_provider_quota_left">%1$d%% left</string>
     <string name="model_provider_quota_left_resets">%1$d%% left · resets %2$s</string>
+    <string name="model_show_unconfigured">Show unconfigured providers</string>
 
     <!-- Sessions (History) Screen -->
     <string name="history_empty_title">No history</string>

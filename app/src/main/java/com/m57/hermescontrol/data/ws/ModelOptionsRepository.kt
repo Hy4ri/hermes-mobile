@@ -21,15 +21,21 @@ class ModelOptionsRepository(
     private val request: suspend (ModelOptionsParams) -> JsonElement = { params ->
         HermesWsClient.call(RpcMethods.MODEL_OPTIONS, params)
     },
-    private val rest: suspend (Boolean) -> NetworkResult<ModelOptionsResponse> = { refresh ->
-        safeApiRead { ApiClient.hermesApi.getModelOptions(refresh = refresh, includeUnconfigured = false) }
-    },
+    private val rest: suspend (Boolean, Boolean) -> NetworkResult<ModelOptionsResponse> =
+        { refresh, includeUnconfigured ->
+            safeApiRead {
+                ApiClient.hermesApi.getModelOptions(refresh = refresh, includeUnconfigured = includeUnconfigured)
+            }
+        },
 ) {
-    suspend fun load(refresh: Boolean = false): NetworkResult<ModelOptionsResponse> {
+    suspend fun load(
+        refresh: Boolean = false,
+        includeUnconfigured: Boolean = false,
+    ): NetworkResult<ModelOptionsResponse> {
         currentCoroutineContext().ensureActive()
         if (connected()) {
             try {
-                val json = request(ModelOptionsParams(refresh = refresh, includeUnconfigured = false))
+                val json = request(ModelOptionsParams(refresh = refresh, includeUnconfigured = includeUnconfigured))
                 return NetworkResult.Success(OkHttpProvider.json.decodeFromJsonElement<ModelOptionsResponse>(json))
             } catch (e: CancellationException) {
                 // A disconnected socket may cancel the independent RPC deferred. Only fall back
@@ -40,6 +46,6 @@ class ModelOptionsRepository(
             }
         }
         currentCoroutineContext().ensureActive()
-        return rest(refresh)
+        return rest(refresh, includeUnconfigured)
     }
 }

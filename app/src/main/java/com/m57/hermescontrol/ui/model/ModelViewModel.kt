@@ -75,6 +75,8 @@ data class ModelUiState(
     val modelPickerConfirmMessage: String? = null,
     // Pending resolve
     val pendingModelPickerResolve: ((Boolean) -> Unit)? = null,
+    // Include providers without configured credentials in the catalog (model.options).
+    val showUnconfiguredProviders: Boolean = false,
 )
 
 class ModelViewModel(
@@ -94,7 +96,12 @@ class ModelViewModel(
     private var modelInfoScope: DataScope? = null
 
     init {
-        _uiState.update { it.copy(pinnedModels = AuthManager.getPinnedModels()) }
+        _uiState.update {
+            it.copy(
+                pinnedModels = AuthManager.getPinnedModels(),
+                showUnconfiguredProviders = AuthManager.getShowUnconfiguredProviders(),
+            )
+        }
         viewModelScope.launch {
             catalogStore.state.collect { catalogState ->
                 // Empty state is meaningful: it is how ModelCatalogStore
@@ -277,6 +284,16 @@ class ModelViewModel(
                     modelPickerBusy = false,
                 )
             }
+        }
+    }
+
+    /** Toggle whether the catalog includes providers without configured credentials. */
+    fun setShowUnconfiguredProviders(enabled: Boolean) {
+        if (_uiState.value.showUnconfiguredProviders == enabled) return
+        _uiState.update { it.copy(showUnconfiguredProviders = enabled) }
+        AuthManager.saveShowUnconfiguredProviders(enabled)
+        viewModelScope.launch {
+            catalogStore.ensureLoaded(forceRefresh = true, includeUnconfigured = enabled)
         }
     }
 

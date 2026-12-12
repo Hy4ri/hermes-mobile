@@ -195,11 +195,9 @@ color would compromise text or indicator contrast against the active preset
 and accent. The previews use the same resolver as the root theme and label
 adjusted colors per mode, with a visible notice on a changed draft.
 
-The preference is device-wide. Material You takes precedence on supported
-devices without clearing either saved color, and bubble style still works with
-wallpaper colors. MainActivity provides verified
-Supporter Pack access above HermesControlTheme so the resolver and editor use
-the same entitlement.
+The preference is device-wide and available to everyone. Material You takes
+precedence on supported devices without clearing either saved color, and
+bubble style still works with wallpaper colors.
 
 ## Adding a new theme
 

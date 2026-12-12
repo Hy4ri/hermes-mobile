@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,15 +58,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -103,6 +110,8 @@ import com.m57.hermescontrol.ui.bots.group.components.HostedRoomContextDialog
 import com.m57.hermescontrol.ui.bots.group.components.HostedRoomMembersDialog
 import com.m57.hermescontrol.ui.bots.group.components.contextLabel
 import com.m57.hermescontrol.ui.chat.MarkdownText
+import com.m57.hermescontrol.ui.chat.components.ChatScrollToBottomFab
+import com.m57.hermescontrol.ui.chat.components.rememberChatScrollController
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesIconButton
@@ -735,6 +744,11 @@ internal fun HostedRoomsContent(
 
                 else -> {
                     val target = state.snapshot?.driverStatus?.let(::hostedRoomTarget)
+                    val pendingActions =
+                        state.snapshot
+                            ?.driverStatus
+                            ?.pendingActions
+                            .orEmpty()
                     state.snapshot?.context?.takeIf { state.capabilities?.contextSupported == true }?.let { confirmed ->
                         Column(
                             modifier = Modifier.padding(horizontal = spacing.md),
@@ -784,80 +798,139 @@ internal fun HostedRoomsContent(
                             modifier = Modifier.padding(horizontal = spacing.md),
                         )
                     }
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(spacing.md),
-                    ) {
-                        item {
-                            HostedMemberProgress(
-                                driver = state.snapshot?.driverStatus,
-                                owner = state.owner,
-                                roomId = state.selectedRoomId,
+                    key(state.owner, state.selectedRoomId) {
+                        val listState = rememberLazyListState()
+                        val scrollScope = rememberCoroutineScope()
+                        val scrollController = rememberChatScrollController(listState, scrollScope)
+                        val scrollConnection =
+                            remember(listState, scrollController) {
+                                object : NestedScrollConnection {
+                                    override fun onPreScroll(
+                                        available: Offset,
+                                        source: NestedScrollSource,
+                                    ): Offset {
+                                        if (
+                                            source == NestedScrollSource.UserInput &&
+                                            available.y > 0f &&
+                                            listState.canScrollBackward
+                                        ) {
+                                            scrollController.onUserScrollUp()
+                                        }
+                                        return Offset.Zero
+                                    }
+                                }
+                            }
+                        val tailKey =
+                            remember(state.events, pendingActions) {
+                                hostedRoomTailKey(
+                                    events = state.events,
+                                    pendingActions = pendingActions,
+                                )
+                            }
+
+                        LaunchedEffect(scrollController) {
+                            scrollController.observeUserScrollPosition()
+                        }
+
+                        LaunchedEffect(tailKey) {
+                            scrollController.onTailChanged(
+                                tailKey = tailKey,
+                                messageCount = state.events.size,
                             )
                         }
-                        if (state.events.isEmpty()) {
-                            item { Text(stringResource(R.string.hosted_log_empty)) }
-                        }
-                        items(state.events, key = { it.seq }) { event ->
-                            HostedTimelineEvent(
-                                event = event,
-                                downloadingAttachmentIds = state.downloadingAttachmentIds,
-                                attachmentsSupported = state.capabilities?.attachmentsSupported == true,
-                                onDownloadAttachment = onDownloadAttachment,
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            LazyColumn(
+                                state = listState,
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .nestedScroll(scrollConnection)
+                                        .padding(horizontal = spacing.md),
+                                verticalArrangement = Arrangement.spacedBy(spacing.md),
+                            ) {
+                                item {
+                                    HostedMemberProgress(
+                                        driver = state.snapshot?.driverStatus,
+                                        owner = state.owner,
+                                        roomId = state.selectedRoomId,
+                                    )
+                                }
+                                if (state.events.isEmpty()) {
+                                    item { Text(stringResource(R.string.hosted_log_empty)) }
+                                }
+                                items(state.events, key = { it.seq }) { event ->
+                                    HostedTimelineEvent(
+                                        event = event,
+                                        downloadingAttachmentIds = state.downloadingAttachmentIds,
+                                        attachmentsSupported = state.capabilities?.attachmentsSupported == true,
+                                        onDownloadAttachment = onDownloadAttachment,
+                                    )
+                                }
+                                items(
+                                    pendingActions,
+                                    key = {
+                                        "action:${it.kind}:${it.memberId}:${it.taskId}:${it.executionGeneration}:${it.requestId}"
+                                    },
+                                ) { task ->
+                                    HostedPendingActionCard(
+                                        task = task,
+                                        writable = state.writable,
+                                        onRetry = { confirmation = task to null },
+                                        onApprove = { choice -> confirmation = task to choice },
+                                    )
+                                }
+                            }
+
+                            ChatScrollToBottomFab(
+                                show =
+                                    scrollController.showFab(
+                                        state.events.isNotEmpty() || pendingActions.isNotEmpty(),
+                                    ),
+                                pendingCount = scrollController.pendingCount,
+                                onScrollToBottom = { scrollController.resumeFollowing() },
                             )
                         }
-                        items(
-                            state.snapshot
-                                ?.driverStatus
-                                ?.pendingActions
-                                .orEmpty(),
-                            key = {
-                                "action:${it.kind}:${it.memberId}:${it.taskId}:${it.executionGeneration}:${it.requestId}"
-                            },
-                        ) { task ->
-                            HostedPendingActionCard(
-                                task = task,
+
+                        state.pendingSend?.let { pending ->
+                            HostedPendingSendCard(
+                                text = pending.text,
+                                attachmentCount = pending.attachments.size,
                                 writable = state.writable,
-                                onRetry = { confirmation = task to null },
-                                onApprove = { choice -> confirmation = task to choice },
+                                onRetry = onRetrySend,
+                                onDiscard = { confirmDiscard = true },
                             )
                         }
-                    }
+                        if (state.canContinueDiscussion) {
+                            HostedContinueCard(
+                                enabled = state.canContinueDiscussion,
+                                onContinue = {
+                                    scrollController.jumpToBottom()
+                                    onContinueDiscussion()
+                                },
+                            )
+                        }
 
-                    state.pendingSend?.let { pending ->
-                        HostedPendingSendCard(
-                            text = pending.text,
-                            attachmentCount = pending.attachments.size,
+                        HostedComposer(
+                            draft = draft,
+                            onDraftChange = { draft = it },
+                            stagedAttachments = state.stagedAttachments,
+                            uploading = state.uploadingAttachment,
                             writable = state.writable,
-                            onRetry = onRetrySend,
-                            onDiscard = { confirmDiscard = true },
+                            pendingSend = state.pendingSend != null,
+                            attachmentsSupported = state.capabilities?.attachmentsSupported == true,
+                            attachmentsWritable = state.attachmentsWritable,
+                            onPickAttachment = onPickAttachment,
+                            onRemoveStagedAttachment = onRemoveStagedAttachment,
+                            onSend = {
+                                scrollController.jumpToBottom()
+                                onSend(draft)
+                                draft = ""
+                            },
+                            canStop = state.writable && target?.canCancel == true,
+                            onStop = { confirmStop = true },
                         )
                     }
-                    if (state.canContinueDiscussion) {
-                        HostedContinueCard(
-                            enabled = state.canContinueDiscussion,
-                            onContinue = onContinueDiscussion,
-                        )
-                    }
-
-                    HostedComposer(
-                        draft = draft,
-                        onDraftChange = { draft = it },
-                        stagedAttachments = state.stagedAttachments,
-                        uploading = state.uploadingAttachment,
-                        writable = state.writable,
-                        pendingSend = state.pendingSend != null,
-                        attachmentsSupported = state.capabilities?.attachmentsSupported == true,
-                        attachmentsWritable = state.attachmentsWritable,
-                        onPickAttachment = onPickAttachment,
-                        onRemoveStagedAttachment = onRemoveStagedAttachment,
-                        onSend = {
-                            onSend(draft)
-                            draft = ""
-                        },
-                        canStop = state.writable && target?.canCancel == true,
-                        onStop = { confirmStop = true },
-                    )
                 }
             }
         }
@@ -1649,6 +1722,18 @@ private fun HostedComposer(
         }
     }
 }
+
+internal fun hostedRoomTailKey(
+    events: List<HostedEvent>,
+    pendingActions: List<HostedTask>,
+): Any =
+    listOf(
+        events.lastOrNull()?.seq,
+        events.size,
+        pendingActions.map { task ->
+            "${task.kind}:${task.memberId}:${task.taskId}:${task.executionGeneration}:${task.requestId}"
+        },
+    )
 
 internal fun parseHostedEventAttachments(event: HostedEvent): List<HostedAttachmentManifestEntry> {
     val array = event.payload["attachments"] as? JsonArray ?: return emptyList()

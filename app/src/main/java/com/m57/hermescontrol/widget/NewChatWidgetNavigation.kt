@@ -62,8 +62,6 @@ internal enum class NewChatRecovery(
     Connection(R.string.widget_new_chat_wrong_connection, R.string.widget_new_chat_choose),
     SignIn(R.string.widget_new_chat_sign_in_help, R.string.widget_new_chat_sign_in),
     Locked(R.string.widget_new_chat_locked_help),
-    Supporter(R.string.widget_new_chat_supporter_help),
-    Restore(R.string.widget_new_chat_restore_help),
     Retry(R.string.widget_new_chat_try_again, R.string.widget_new_chat_retry),
 }
 
@@ -74,8 +72,6 @@ internal fun NewChatWidgetAction.recovery(): NewChatRecovery? =
         NewChatWidgetAction.UseOriginalConnection -> NewChatRecovery.Connection
         NewChatWidgetAction.SignIn -> NewChatRecovery.SignIn
         NewChatWidgetAction.Locked -> NewChatRecovery.Locked
-        NewChatWidgetAction.SupporterRequired -> NewChatRecovery.Supporter
-        NewChatWidgetAction.Restore -> NewChatRecovery.Restore
     }
 
 @Composable
@@ -115,7 +111,7 @@ internal fun NewChatWidgetNavigation() {
                             NewChatWidgetRequests.enqueue(id, NewChatWidgets.choice(context, id))
                         }
 
-                        NewChatRecovery.Locked, NewChatRecovery.Supporter, NewChatRecovery.Restore -> {}
+                        NewChatRecovery.Locked -> {}
                     }
                 }) { Text(stringResource(recovery.action)) }
             },

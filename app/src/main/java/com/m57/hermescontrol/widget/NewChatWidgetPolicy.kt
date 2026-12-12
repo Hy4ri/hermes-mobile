@@ -2,7 +2,6 @@ package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.shortcuts.shortcutScopeId
-import com.m57.hermescontrol.supporter.SupporterAccess
 
 internal data class NewChatWidgetChoice(
     val connectionKey: String,
@@ -26,12 +25,9 @@ internal enum class NewChatWidgetAction {
     UseOriginalConnection,
     SignIn,
     Locked,
-    SupporterRequired,
-    Restore,
 }
 
 internal data class NewChatWidgetEnvironment(
-    val access: SupporterAccess,
     val locked: Boolean,
     val owner: DataScope?,
     val hidden: List<String>,
@@ -43,8 +39,6 @@ internal data class NewChatWidgetEnvironment(
     ): NewChatWidgetAction =
         when {
             locked -> NewChatWidgetAction.Locked
-            access == SupporterAccess.NotOwned -> NewChatWidgetAction.SupporterRequired
-            access != SupporterAccess.Granted -> NewChatWidgetAction.Restore
             owner == null -> NewChatWidgetAction.SignIn
             choice == null || choice.profile in hidden -> NewChatWidgetAction.ChooseProfile
             !choice.belongsTo(owner) -> NewChatWidgetAction.UseOriginalConnection

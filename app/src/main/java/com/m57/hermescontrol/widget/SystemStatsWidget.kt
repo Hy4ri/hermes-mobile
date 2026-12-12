@@ -17,7 +17,6 @@ import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
-import com.m57.hermescontrol.supporter.SupporterPackAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -89,8 +88,7 @@ internal object SystemStatsWidgets {
                 AuthManager.dataScopeFlow,
                 AuthManager.tokenFlow,
                 privacy,
-                SupporterPackAccess.state,
-            ) { _, _, _, _, _ -> Unit }
+            ) { _, _, _, _ -> Unit }
                 .collect {
                     if (environment != currentEnvironment(context)) refresh(context)
                 }
@@ -123,7 +121,7 @@ internal object SystemStatsWidgets {
     private fun currentEnvironment(context: Context): Environment {
         val owner = LauncherShortcuts.authenticatedScope()
         val locked = ProfileLock.isLocked || AppLockStore.blocksNotificationReplies(context)
-        val access = statsAccess(SupporterPackAccess.state.value, locked, owner)
+        val access = statsAccess(locked, owner)
         return Environment(access, owner.takeIf { access == StatsAccess.Ready })
     }
 
@@ -256,14 +254,6 @@ internal object SystemStatsWidgets {
             when (access) {
                 StatsAccess.Locked -> {
                     R.string.widget_sessions_locked
-                }
-
-                StatsAccess.SupporterRequired -> {
-                    R.string.widget_stats_supporter_required
-                }
-
-                StatsAccess.Restore -> {
-                    R.string.widget_stats_restore
                 }
 
                 StatsAccess.SignIn -> {

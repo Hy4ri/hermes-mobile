@@ -2,7 +2,6 @@ package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.SystemStatsResponse
-import com.m57.hermescontrol.supporter.SupporterAccess
 
 internal const val STATS_REFRESH_PERIOD_MS = 1_800_000L
 
@@ -24,23 +23,15 @@ internal fun SystemStatsResponse.widgetReading(): SystemStatsReading? {
 
 private fun Double?.validPercent(): Double? = this?.takeIf { it in 0.0..100.0 }
 
-internal enum class StatsAccess { Ready, Locked, SupporterRequired, Restore, SignIn }
+internal enum class StatsAccess { Ready, Locked, SignIn }
 
 internal fun statsAccess(
-    access: SupporterAccess?,
     locked: Boolean,
     owner: DataScope?,
 ): StatsAccess =
     when {
         locked -> StatsAccess.Locked
-
-        access == SupporterAccess.NotOwned -> StatsAccess.SupporterRequired
-
-        // A null billing source is only allowed because the entire provider is debug-only.
-        access != null && access != SupporterAccess.Granted -> StatsAccess.Restore
-
         owner == null -> StatsAccess.SignIn
-
         else -> StatsAccess.Ready
     }
 

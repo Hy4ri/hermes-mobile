@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.ChatBubbleStyle
 import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -60,25 +59,23 @@ private fun CustomThemePickerPreview(
     mode: ThemePreference,
     options: CustomThemeOptions,
 ) {
-    CompositionLocalProvider(LocalSupporterPackEntitled provides true) {
-        HermesControlTheme(themePreference = mode, customTheme = options) {
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.padding(16.dp)) {
-                    CustomThemeSection(
-                        preset = ThemePreset.DEFAULT,
-                        saved = options,
-                        usesDynamicColors = false,
-                        onThemeChange = {},
-                    )
-                }
+    HermesControlTheme(themePreference = mode, customTheme = options) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.padding(16.dp)) {
+                CustomThemeSection(
+                    preset = ThemePreset.DEFAULT,
+                    saved = options,
+                    usesDynamicColors = false,
+                    onThemeChange = {},
+                )
             }
-            CustomThemePickerDialog(
-                preset = ThemePreset.DEFAULT,
-                saved = options,
-                usesDynamicColors = false,
-                onDismiss = {},
-                onApply = {},
-            )
         }
+        CustomThemePickerDialog(
+            preset = ThemePreset.DEFAULT,
+            saved = options,
+            usesDynamicColors = false,
+            onDismiss = {},
+            onApply = {},
+        )
     }
 }

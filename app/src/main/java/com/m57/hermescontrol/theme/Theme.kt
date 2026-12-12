@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.presets.DefaultTheme
 import kotlinx.serialization.Serializable
 
@@ -91,9 +90,8 @@ fun HermesControlTheme(
     val context = LocalContext.current
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val entitled = LocalSupporterPackEntitled.current
-    val accent = activeCustomColor(customTheme.accentRgb, entitled, dynamicAvailable)
-    val background = activeCustomColor(customTheme.backgroundRgb, entitled, dynamicAvailable)
+    val accent = activeCustomColor(customTheme.accentRgb, dynamicAvailable)
+    val background = activeCustomColor(customTheme.backgroundRgb, dynamicAvailable)
     val statusColors = resolveStatusColors(themePreset, darkTheme, customAccent = accent != null)
     val colorScheme =
         if (dynamicAvailable) {
@@ -108,7 +106,7 @@ fun HermesControlTheme(
         LocalThemePreference provides themePreference,
         LocalThemePreset provides themePreset,
         LocalChatFontScale provides chatFontScale,
-        LocalChatBubbleStyle provides (if (entitled) customTheme.bubbleStyle else ChatBubbleStyle.SOLID),
+        LocalChatBubbleStyle provides customTheme.bubbleStyle,
         LocalHermesStatusColors provides statusColors,
         LocalSpacing provides SpacingDefaults,
         LocalMotion provides MotionDefaults,

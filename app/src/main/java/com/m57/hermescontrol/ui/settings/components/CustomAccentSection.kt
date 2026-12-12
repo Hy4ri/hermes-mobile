@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
 import androidx.core.text.TextDirectionHeuristicsCompat
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.supporter.LocalSupporterPackEntitled
 import com.m57.hermescontrol.theme.ChatBubbleStyle
 import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.DEFAULT_CUSTOM_ACCENT_RGB
@@ -53,7 +52,6 @@ internal fun CustomThemeSection(
     usesDynamicColors: Boolean,
     onThemeChange: (CustomThemeOptions) -> Unit,
 ) {
-    if (!LocalSupporterPackEntitled.current) return
     val rgb = saved.accentRgb?.takeIf(::isAccentRgb)
     val backgroundRgb = saved.backgroundRgb?.takeIf(::isAccentRgb)
     val bidi = BidiFormatter.getInstance(LocalLayoutDirection.current == LayoutDirection.Rtl)

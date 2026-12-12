@@ -17,15 +17,19 @@ import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.ws.GateAdmission
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.ProfileAvatarAssets
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
+import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.ProfilesConfigureParams
+import com.m57.hermescontrol.data.ws.contract.ProfilesGetAssetParams
 import com.m57.hermescontrol.data.ws.contract.ProfilesListParams
 import com.m57.hermescontrol.data.ws.contract.PromptSubmitParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionCreateParams
 import com.m57.hermescontrol.data.ws.contract.SessionInterruptParams
+import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import com.m57.hermescontrol.data.ws.toJsonElement
 import com.m57.hermescontrol.ui.chat.tool.ToolResultSummary
 import kotlinx.coroutines.CompletableDeferred
@@ -78,6 +82,7 @@ class GroupChatViewModel(
     private var groupName: String = "",
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val json: Json = Json { ignoreUnknownKeys = true },
+    private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GroupChatUiState(groupName = groupName))
     val uiState: StateFlow<GroupChatUiState> = _uiState.asStateFlow()
@@ -237,7 +242,7 @@ class GroupChatViewModel(
                                                     senderName = bot.name,
                                                     senderDisplayName = bot.effectiveTitle,
                                                     isUser = false,
-                                                    avatarMeta = bot.botMeta()?.avatar,
+                                                    avatarMeta = bot.displayAvatarMeta,
                                                     text = token,
                                                     isStreaming = true,
                                                 )
@@ -287,7 +292,7 @@ class GroupChatViewModel(
                                                     senderName = bot.name,
                                                     senderDisplayName = bot.effectiveTitle,
                                                     isUser = false,
-                                                    avatarMeta = bot.botMeta()?.avatar,
+                                                    avatarMeta = bot.displayAvatarMeta,
                                                     text = "",
                                                     isStreaming = true,
                                                     toolCalls = listOf(toolCall),
@@ -373,19 +378,34 @@ class GroupChatViewModel(
     }
 
     private suspend fun fetchProfiles(): List<ProfileInfo> {
+        var profiles: List<ProfileInfo> = emptyList()
         try {
             val jsonElement = HermesWsClient.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
             if (jsonElement !is JsonNull) {
                 val resp = json.decodeFromJsonElement<ProfilesResponse>(jsonElement)
                 if (!resp.profiles.isNullOrEmpty()) {
-                    return resp.profiles
+                    profiles = resp.profiles
                 }
             }
         } catch (_: Exception) {
             // Fallback to REST API below
         }
-        val result = safeApiRead { ApiClient.hermesApi.getProfiles() }
-        return (result as? NetworkResult.Success)?.data?.profiles.orEmpty()
+        if (profiles.isEmpty()) {
+            val result = safeApiRead { ApiClient.hermesApi.getProfiles() }
+            profiles = (result as? NetworkResult.Success)?.data?.profiles.orEmpty()
+        }
+        // #2040: attach gateway-stored avatars. Cached in ProfileAvatarAssets, so the
+        // per-send roster refetches below do not re-hit profiles.get_asset.
+        return ProfileAvatarAssets.enrich(profiles) { name -> fetchServerAvatar(name) }
+    }
+
+    private suspend fun fetchServerAvatar(name: String): String? {
+        val result =
+            rpcCaller.call(
+                RpcMethods.PROFILES_GET_ASSET,
+                ProfilesGetAssetParams(name = name, asset = "avatar"),
+            )
+        return ProfileAvatarAssets.dataUrlOrNull(result.found, result.mime, result.size, result.data)
     }
 
     fun loadGroup() {
@@ -472,7 +492,7 @@ class GroupChatViewModel(
                                     senderDisplayName =
                                         if (isUser) "You" else (memberProfile?.effectiveTitle ?: senderName),
                                     isUser = isUser,
-                                    avatarMeta = memberProfile?.botMeta()?.avatar,
+                                    avatarMeta = memberProfile?.displayAvatarMeta,
                                     text = entry.text.orEmpty(),
                                     timestamp = entry.at ?: System.currentTimeMillis(),
                                     thread = entry.thread,
@@ -875,7 +895,7 @@ class GroupChatViewModel(
                             senderName = bot.name,
                             senderDisplayName = bot.effectiveTitle,
                             isUser = false,
-                            avatarMeta = bot.botMeta()?.avatar,
+                            avatarMeta = bot.displayAvatarMeta,
                             text = replyText.trim(),
                             isStreaming = false,
                             toolCalls = finalTools,

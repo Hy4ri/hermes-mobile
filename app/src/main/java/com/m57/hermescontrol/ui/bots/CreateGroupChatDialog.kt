@@ -117,7 +117,7 @@ fun CreateGroupChatDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                             BotAvatar(
                                 name = bot.name,
-                                avatar = bot.botMeta()?.avatar,
+                                avatar = bot.displayAvatarMeta,
                                 size = 28.dp,
                                 showPresence = false,
                             )

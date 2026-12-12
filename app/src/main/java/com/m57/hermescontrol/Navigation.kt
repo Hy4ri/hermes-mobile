@@ -541,8 +541,7 @@ private fun NavigationDrawerBody(
         remember(agentProfiles, activeAgentProfileId) {
             agentProfiles
                 .firstOrNull { it.name == activeAgentProfileId }
-                ?.botMeta()
-                ?.avatar
+                ?.displayAvatarMeta
                 ?.copy(shape = "circle")
         }
     val canSwitchAgent = hasToken && !lockState.locked

@@ -81,6 +81,8 @@ fun EditBotBottomSheet(
     var selectedShape by remember { mutableStateOf(meta?.avatar?.shape ?: "circle") }
     var selectedColor by remember { mutableStateOf(meta?.avatar?.color ?: PALETTE_COLORS[0]) }
     var selectedImageUrl by remember { mutableStateOf(meta?.avatar?.image_url?.takeIf { it.isNotBlank() }) }
+    // #2040: preview the gateway-stored avatar when ui_meta has no image, until the user opts back to a shape.
+    var hideServerAvatar by remember { mutableStateOf(false) }
     var showPetPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -170,7 +172,9 @@ fun EditBotBottomSheet(
                             BotAvatarMeta(
                                 shape = selectedShape,
                                 color = selectedColor,
-                                image_url = selectedImageUrl,
+                                image_url =
+                                    selectedImageUrl
+                                        ?: if (hideServerAvatar) null else bot.displayAvatarMeta?.image_url,
                             ),
                         size = 64.dp,
                         showPresence = false,
@@ -181,7 +185,12 @@ fun EditBotBottomSheet(
                             Text(stringResource(R.string.bots_avatar_pick_pet))
                         }
                         if (selectedImageUrl != null) {
-                            TextButton(onClick = { selectedImageUrl = null }) {
+                            TextButton(
+                                onClick = {
+                                    selectedImageUrl = null
+                                    hideServerAvatar = true
+                                },
+                            ) {
                                 Text(stringResource(R.string.bots_avatar_back_to_shape))
                             }
                         }

@@ -154,7 +154,7 @@ fun GroupChatComposer(
                     icon = {
                         BotAvatar(
                             name = bot.name,
-                            avatar = bot.botMeta()?.avatar,
+                            avatar = bot.displayAvatarMeta,
                             size = 18.dp,
                             showPresence = false,
                         )

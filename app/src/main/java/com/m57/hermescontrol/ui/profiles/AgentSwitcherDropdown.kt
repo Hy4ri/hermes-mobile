@@ -75,7 +75,7 @@ internal fun AgentSwitcherMenu(
     val noProfilesLabel = stringResource(R.string.agent_switcher_no_profiles)
     val avatars =
         remember(profiles) {
-            profiles.associateBy({ it.name }, { it.botMeta()?.avatar })
+            profiles.associateBy({ it.name }, { it.displayAvatarMeta })
         }
 
     DropdownMenu(

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -82,6 +81,7 @@ fun UserBubble(
     showUserMessageTokens: Boolean = true,
     modifier: Modifier = Modifier,
     pendingSendState: PendingSendState? = null,
+    onReplyWithSelection: (String) -> Unit = {},
 ) {
     val screenWidth = LocalConfiguration.current.screenWidthDp.dp
     val maxBubbleWidth = screenWidth * 0.80f
@@ -152,7 +152,7 @@ fun UserBubble(
                     val bubbleDirection = if (isRtl) LayoutDirection.Rtl else LocalLayoutDirection.current
                     CompositionLocalProvider(LocalLayoutDirection provides bubbleDirection) {
                         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                            SelectionContainer {
+                            ReplySelectionContainer(onReplyWithSelection = onReplyWithSelection) {
                                 Text(
                                     text = highlightedText,
                                     color = userBubbleTextColor,

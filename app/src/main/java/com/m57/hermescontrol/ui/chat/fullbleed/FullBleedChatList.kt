@@ -368,6 +368,7 @@ fun FullBleedChatList(
                                             messageStatsEnabled = messageStatsEnabled,
                                             showUserMessageTokens = showUserMessageTokens,
                                             pendingSendState = transcript.pendingSendStates[userMessage.id],
+                                            onReplyWithSelection = actions.onQuoteSelection,
                                         )
                                         if (userMessage.reactions.isNotEmpty()) {
                                             MessageReactionChips(
@@ -543,6 +544,7 @@ fun FullBleedChatList(
                                                                 messageStatsEnabled = messageStatsEnabled,
                                                                 showAssistantMessageTokens = showAssistantMessageTokens,
                                                                 showTokensPerSecond = showTokensPerSecond,
+                                                                onReplyWithSelection = actions.onQuoteSelection,
                                                             )
                                                         }
                                                     }
@@ -691,6 +693,7 @@ private fun renderUserBubble(
     messageStatsEnabled: Boolean,
     showUserMessageTokens: Boolean,
     pendingSendState: PendingSendState?,
+    onReplyWithSelection: (String) -> Unit,
 ) {
     UserBubble(
         message = message,
@@ -705,5 +708,6 @@ private fun renderUserBubble(
         messageStatsEnabled = messageStatsEnabled,
         showUserMessageTokens = showUserMessageTokens,
         pendingSendState = pendingSendState,
+        onReplyWithSelection = onReplyWithSelection,
     )
 }

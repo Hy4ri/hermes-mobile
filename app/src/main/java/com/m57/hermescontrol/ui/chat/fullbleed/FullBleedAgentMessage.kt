@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -42,6 +41,7 @@ import com.m57.hermescontrol.ui.chat.ImageViewerModel
 import com.m57.hermescontrol.ui.chat.InlineAttachment
 import com.m57.hermescontrol.ui.chat.MarkdownText
 import com.m57.hermescontrol.ui.chat.MessageSegment
+import com.m57.hermescontrol.ui.chat.ReplySelectionContainer
 import com.m57.hermescontrol.ui.chat.TokenEstimator
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.components.MessageReactionChips
@@ -84,6 +84,7 @@ internal fun FullBleedAgentMessage(
     showAssistantMessageTokens: Boolean = true,
     showTokensPerSecond: Boolean = true,
     modifier: Modifier = Modifier,
+    onReplyWithSelection: (String) -> Unit = {},
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
     val clipboard = LocalClipboard.current
@@ -122,7 +123,7 @@ internal fun FullBleedAgentMessage(
         segments.forEach { segment ->
             when (segment) {
                 is MessageSegment.Text -> {
-                    SelectionContainer {
+                    ReplySelectionContainer(onReplyWithSelection = onReplyWithSelection) {
                         MarkdownText(
                             text = segment.text,
                             textColor = textColor,

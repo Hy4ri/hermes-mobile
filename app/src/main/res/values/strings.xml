@@ -379,6 +379,9 @@
     <string name="content_desc_edit">Edit</string>
     <string name="chat_msg_tokens">%1$s tok</string>
     <string name="chat_msg_tps">%1$s t/s</string>
+    <string name="chat_selection_reply">Reply</string>
+    <string name="chat_selection_copy">Copy</string>
+    <string name="chat_selection_select_all">Select all</string>
 
     <!-- Attachment / File Picker -->
     <string name="chat_attach_remove_desc">Remove attachment</string>

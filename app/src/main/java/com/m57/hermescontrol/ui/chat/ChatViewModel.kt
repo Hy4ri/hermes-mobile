@@ -5909,6 +5909,21 @@ class ChatViewModel(
     }
 
     /**
+     * Queues text selected in the transcript ("reply with selection") as pending
+     * shared text. The composer's existing pending-shared-text effect appends it
+     * to the draft without sending, mirroring external shares (#1601).
+     */
+    fun quoteSelection(quotedText: String) {
+        if (quotedText.isBlank()) return
+        _uiState.update { state ->
+            state.copy(
+                pendingSharedText =
+                    state.pendingSharedText?.let { "$it\n\n$quotedText" } ?: quotedText,
+            )
+        }
+    }
+
+    /**
      * Stages content shared into the app (#1601) in a new chat, never sending it. A chat that
      * has no conversation yet is reused. The session reset wipes pending attachments, so any the
      * user already queued ride along and are restored with the share.

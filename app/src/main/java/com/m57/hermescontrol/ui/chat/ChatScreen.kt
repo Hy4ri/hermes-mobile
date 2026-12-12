@@ -1036,6 +1036,7 @@ fun ChatScreen(
                                     ),
                                 )
                             },
+                            onQuoteSelection = viewModel::quoteSelection,
                         ),
                     searchState = searchState,
                     listState = listState,

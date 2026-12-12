@@ -19,4 +19,5 @@ internal fun testTranscriptActions() =
         onRespondVaultCode = {},
         onDismissVaultCode = {},
         onToggleSpeak = {},
+        onQuoteSelection = {},
     )

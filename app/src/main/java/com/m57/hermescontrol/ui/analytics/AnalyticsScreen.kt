@@ -189,7 +189,7 @@ private fun AnalyticsResults(
             item(key = "partial-loading") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    activePartial?.let {
+                    activePartial.let {
                         Text(
                             text =
                                 stringResource(
@@ -206,7 +206,7 @@ private fun AnalyticsResults(
         }
         if (partialFailure) {
             item(key = "partial-failure") {
-                activePartial?.let {
+                activePartial.let {
                     RefreshNotice(
                         message =
                             stringResource(

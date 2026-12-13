@@ -1,0 +1,2524 @@
+{
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/api/actions/{name}/status",
+      "normalized_path": "/api/actions/{}/status",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/analytics/models",
+      "normalized_path": "/api/analytics/models",
+      "source": "hermes_cli/web_routers/analytics.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/analytics/usage",
+      "normalized_path": "/api/analytics/usage",
+      "source": "hermes_cli/web_routers/analytics.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audio/elevenlabs/voices",
+      "normalized_path": "/api/audio/elevenlabs/voices",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/speak",
+      "normalized_path": "/api/audio/speak",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/stt-lease",
+      "normalized_path": "/api/audio/stt-lease",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/transcribe",
+      "normalized_path": "/api/audio/transcribe",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/tts-lease",
+      "normalized_path": "/api/audio/tts-lease",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audio/voice-config",
+      "normalized_path": "/api/audio/voice-config",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/audio/voice-live/session",
+      "normalized_path": "/api/audio/voice-live/session",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/audio/voice-live/status",
+      "normalized_path": "/api/audio/voice-live/status",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "normalized_path": "/api/auth/me",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/providers",
+      "normalized_path": "/api/auth/providers",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/ws-ticket",
+      "normalized_path": "/api/auth/ws-ticket",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/file-upload",
+      "normalized_path": "/api/chat/file-upload",
+      "source": "hermes_cli/web_routers/uploads.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/chat/image-upload",
+      "normalized_path": "/api/chat/image-upload",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/chat/workspaces",
+      "normalized_path": "/api/chat/workspaces",
+      "source": "hermes_cli/web_routers/chat_workspaces.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cloud/agents",
+      "normalized_path": "/api/cloud/agents",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloud/agents/{agent_id}/connect",
+      "normalized_path": "/api/cloud/agents/{}/connect",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloud/agents/{agent_id}/start",
+      "normalized_path": "/api/cloud/agents/{}/start",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloud/agents/{agent_id}/token",
+      "normalized_path": "/api/cloud/agents/{}/token",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cloud/machines",
+      "normalized_path": "/api/cloud/machines",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cloud/machines/refresh",
+      "normalized_path": "/api/cloud/machines/refresh",
+      "source": "hermes_cli/web_routers/cloud.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config",
+      "normalized_path": "/api/config",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/config",
+      "normalized_path": "/api/config",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/defaults",
+      "normalized_path": "/api/config/defaults",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/issues",
+      "normalized_path": "/api/config/issues",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/raw",
+      "normalized_path": "/api/config/raw",
+      "source": "hermes_cli/web_routers/analytics.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/config/raw",
+      "normalized_path": "/api/config/raw",
+      "source": "hermes_cli/web_routers/analytics.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/config/schema",
+      "normalized_path": "/api/config/schema",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/credentials/pool",
+      "normalized_path": "/api/credentials/pool",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/credentials/pool",
+      "normalized_path": "/api/credentials/pool",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/credentials/pool/{provider}/{index}",
+      "normalized_path": "/api/credentials/pool/{}/{}",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/blueprints",
+      "normalized_path": "/api/cron/blueprints",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/blueprints/instantiate",
+      "normalized_path": "/api/cron/blueprints/instantiate",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/delivery-targets",
+      "normalized_path": "/api/cron/delivery-targets",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/fire",
+      "normalized_path": "/api/cron/fire",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/jobs",
+      "normalized_path": "/api/cron/jobs",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs",
+      "normalized_path": "/api/cron/jobs",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/cron/jobs/{job_id}",
+      "normalized_path": "/api/cron/jobs/{}",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/jobs/{job_id}",
+      "normalized_path": "/api/cron/jobs/{}",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/cron/jobs/{job_id}",
+      "normalized_path": "/api/cron/jobs/{}",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs/{job_id}/cancel",
+      "normalized_path": "/api/cron/jobs/{}/cancel",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs/{job_id}/pause",
+      "normalized_path": "/api/cron/jobs/{}/pause",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs/{job_id}/resume",
+      "normalized_path": "/api/cron/jobs/{}/resume",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/cron/jobs/{job_id}/runs",
+      "normalized_path": "/api/cron/jobs/{}/runs",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs/{job_id}/trigger",
+      "normalized_path": "/api/cron/jobs/{}/trigger",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/curator",
+      "normalized_path": "/api/curator",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/curator/paused",
+      "normalized_path": "/api/curator/paused",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/curator/run",
+      "normalized_path": "/api/curator/run",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/activate",
+      "normalized_path": "/api/dashboard/agent-plugins/activate",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/install",
+      "normalized_path": "/api/dashboard/agent-plugins/install",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/update-all",
+      "normalized_path": "/api/dashboard/agent-plugins/update-all",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/dashboard/agent-plugins/{name:path}",
+      "normalized_path": "/api/dashboard/agent-plugins/{}",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/{name:path}/disable",
+      "normalized_path": "/api/dashboard/agent-plugins/{}/disable",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/{name:path}/enable",
+      "normalized_path": "/api/dashboard/agent-plugins/{}/enable",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/agent-plugins/{name:path}/update",
+      "normalized_path": "/api/dashboard/agent-plugins/{}/update",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/font",
+      "normalized_path": "/api/dashboard/font",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/dashboard/font",
+      "normalized_path": "/api/dashboard/font",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/dashboard/plugin-providers",
+      "normalized_path": "/api/dashboard/plugin-providers",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/plugins",
+      "normalized_path": "/api/dashboard/plugins",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/plugins/auto-update",
+      "normalized_path": "/api/dashboard/plugins/auto-update",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/dashboard/plugins/auto-update",
+      "normalized_path": "/api/dashboard/plugins/auto-update",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/plugins/catalog",
+      "normalized_path": "/api/dashboard/plugins/catalog",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/plugins/hub",
+      "normalized_path": "/api/dashboard/plugins/hub",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/plugins/rescan",
+      "normalized_path": "/api/dashboard/plugins/rescan",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/dashboard/plugins/{name:path}/visibility",
+      "normalized_path": "/api/dashboard/plugins/{}/visibility",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/dashboard/theme",
+      "normalized_path": "/api/dashboard/theme",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/dashboard/themes",
+      "normalized_path": "/api/dashboard/themes",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/delegation/backend",
+      "normalized_path": "/api/delegation/backend",
+      "source": "hermes_cli/web_routers/delegation.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/delegation/backends/model_map",
+      "normalized_path": "/api/delegation/backends/model_map",
+      "source": "hermes_cli/web_routers/delegation.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/delegation/backends/profile_routes",
+      "normalized_path": "/api/delegation/backends/profile_routes",
+      "source": "hermes_cli/web_routers/delegation.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/delegation/routing",
+      "normalized_path": "/api/delegation/routing",
+      "source": "hermes_cli/web_routers/delegation.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/desktop-plugins/adopt",
+      "normalized_path": "/api/desktop-plugins/adopt",
+      "source": "hermes_cli/web_routers/desktop_plugins.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/desktop-plugins/list",
+      "normalized_path": "/api/desktop-plugins/list",
+      "source": "hermes_cli/web_routers/desktop_plugins.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/desktop-plugins/read",
+      "normalized_path": "/api/desktop-plugins/read",
+      "source": "hermes_cli/web_routers/desktop_plugins.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/desktop-plugins/reconcile",
+      "normalized_path": "/api/desktop-plugins/reconcile",
+      "source": "hermes_cli/web_routers/desktop_plugins.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/desktop-plugins/root",
+      "normalized_path": "/api/desktop-plugins/root",
+      "source": "hermes_cli/web_routers/desktop_plugins.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/egress/status",
+      "normalized_path": "/api/egress/status",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/env",
+      "normalized_path": "/api/env",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/env",
+      "normalized_path": "/api/env",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/env",
+      "normalized_path": "/api/env",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/env/reveal",
+      "normalized_path": "/api/env/reveal",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/files",
+      "normalized_path": "/api/files",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/files",
+      "normalized_path": "/api/files",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/files/download",
+      "normalized_path": "/api/files/download",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/mkdir",
+      "normalized_path": "/api/files/mkdir",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/files/read",
+      "normalized_path": "/api/files/read",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/files/stream",
+      "normalized_path": "/api/files/stream",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/files/stream",
+      "normalized_path": "/api/files/stream",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/ticket",
+      "normalized_path": "/api/files/ticket",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/upload",
+      "normalized_path": "/api/files/upload",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/files/upload-stream",
+      "normalized_path": "/api/files/upload-stream",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/default-cwd",
+      "normalized_path": "/api/fs/default-cwd",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/download",
+      "normalized_path": "/api/fs/download",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "HEAD",
+      "path": "/api/fs/download",
+      "normalized_path": "/api/fs/download",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/git-root",
+      "normalized_path": "/api/fs/git-root",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/list",
+      "normalized_path": "/api/fs/list",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/read-data-url",
+      "normalized_path": "/api/fs/read-data-url",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/read-text",
+      "normalized_path": "/api/fs/read-text",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fs/rename",
+      "normalized_path": "/api/fs/rename",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/stat",
+      "normalized_path": "/api/fs/stat",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fs/write-text",
+      "normalized_path": "/api/fs/write-text",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway-connections",
+      "normalized_path": "/api/gateway-connections",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections",
+      "normalized_path": "/api/gateway-connections",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/last-used",
+      "normalized_path": "/api/gateway-connections/last-used",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/launch-mode",
+      "normalized_path": "/api/gateway-connections/launch-mode",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/gateway-connections/{connection_id}",
+      "normalized_path": "/api/gateway-connections/{}",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/gateway-connections/{connection_id}/oauth",
+      "normalized_path": "/api/gateway-connections/{}/oauth",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway-connections/{connection_id}/oauth",
+      "normalized_path": "/api/gateway-connections/{}/oauth",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/{connection_id}/oauth/complete",
+      "normalized_path": "/api/gateway-connections/{}/oauth/complete",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/{connection_id}/oauth/start",
+      "normalized_path": "/api/gateway-connections/{}/oauth/start",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/{connection_id}/primary",
+      "normalized_path": "/api/gateway-connections/{}/primary",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/gateway-connections/{connection_id}/ssh",
+      "normalized_path": "/api/gateway-connections/{}/ssh",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway-connections/{connection_id}/ssh",
+      "normalized_path": "/api/gateway-connections/{}/ssh",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/{connection_id}/ssh",
+      "normalized_path": "/api/gateway-connections/{}/ssh",
+      "source": "hermes_cli/web_routers/gateway_connections_reach.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway-connections/{connection_id}/test",
+      "normalized_path": "/api/gateway-connections/{}/test",
+      "source": "hermes_cli/web_routers/gateway_connections.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/drain",
+      "normalized_path": "/api/gateway/drain",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/migrate",
+      "normalized_path": "/api/gateway/migrate",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/migrate/backends/apply",
+      "normalized_path": "/api/gateway/migrate/backends/apply",
+      "source": "hermes_cli/web_routers/backend_migration.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway/migrate/backends/plan",
+      "normalized_path": "/api/gateway/migrate/backends/plan",
+      "source": "hermes_cli/web_routers/backend_migration.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/migrate/backends/restore",
+      "normalized_path": "/api/gateway/migrate/backends/restore",
+      "source": "hermes_cli/web_routers/backend_migration.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway/migrate/backends/status",
+      "normalized_path": "/api/gateway/migrate/backends/status",
+      "source": "hermes_cli/web_routers/backend_migration.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/gateway/migrate/plan",
+      "normalized_path": "/api/gateway/migrate/plan",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/restart",
+      "normalized_path": "/api/gateway/restart",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/start",
+      "normalized_path": "/api/gateway/start",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/gateway/stop",
+      "normalized_path": "/api/gateway/stop",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/base-branches",
+      "normalized_path": "/api/git/base-branches",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/branch/switch",
+      "normalized_path": "/api/git/branch/switch",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/branches",
+      "normalized_path": "/api/git/branches",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/file-diff",
+      "normalized_path": "/api/git/file-diff",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/gh-auth",
+      "normalized_path": "/api/git/gh-auth",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/github-pr",
+      "normalized_path": "/api/git/github-pr",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/commit",
+      "normalized_path": "/api/git/review/commit",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/review/commit-context",
+      "normalized_path": "/api/git/review/commit-context",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/create-pr",
+      "normalized_path": "/api/git/review/create-pr",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/review/diff",
+      "normalized_path": "/api/git/review/diff",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/review/list",
+      "normalized_path": "/api/git/review/list",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/pr-list",
+      "normalized_path": "/api/git/review/pr-list",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/push",
+      "normalized_path": "/api/git/review/push",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/review/rev-parse",
+      "normalized_path": "/api/git/review/rev-parse",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/revert",
+      "normalized_path": "/api/git/review/revert",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/review/ship-info",
+      "normalized_path": "/api/git/review/ship-info",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/stage",
+      "normalized_path": "/api/git/review/stage",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/review/unstage",
+      "normalized_path": "/api/git/review/unstage",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/status",
+      "normalized_path": "/api/git/status",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/worktree/add",
+      "normalized_path": "/api/git/worktree/add",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/worktree/remove",
+      "normalized_path": "/api/git/worktree/remove",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/git/worktrees",
+      "normalized_path": "/api/git/worktrees",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health",
+      "normalized_path": "/api/health",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/health/idle",
+      "normalized_path": "/api/health/idle",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/health/retirement",
+      "normalized_path": "/api/health/retirement",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hermes/update",
+      "normalized_path": "/api/hermes/update",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hermes/update/active-work",
+      "normalized_path": "/api/hermes/update/active-work",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hermes/update/cancel",
+      "normalized_path": "/api/hermes/update/cancel",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/hermes/update/channel",
+      "normalized_path": "/api/hermes/update/channel",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hermes/update/check",
+      "normalized_path": "/api/hermes/update/check",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/hermes/update/receipt",
+      "normalized_path": "/api/hermes/update/receipt",
+      "source": "hermes_cli/web_routers/actions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/host/identity",
+      "normalized_path": "/api/host/identity",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/graph",
+      "normalized_path": "/api/learning/graph",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/learning/node",
+      "normalized_path": "/api/learning/node",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/learning/node",
+      "normalized_path": "/api/learning/node",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/learning/node",
+      "normalized_path": "/api/learning/node",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/linear/issue",
+      "normalized_path": "/api/linear/issue",
+      "source": "hermes_cli/web_routers/linear.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/activate",
+      "normalized_path": "/api/local-models/activate",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/catalog",
+      "normalized_path": "/api/local-models/catalog",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/download",
+      "normalized_path": "/api/local-models/download",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/download-browsed",
+      "normalized_path": "/api/local-models/download-browsed",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/download/pause",
+      "normalized_path": "/api/local-models/download/pause",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/download/resume",
+      "normalized_path": "/api/local-models/download/resume",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/eject",
+      "normalized_path": "/api/local-models/eject",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/hardware",
+      "normalized_path": "/api/local-models/hardware",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/jobs",
+      "normalized_path": "/api/local-models/jobs",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/jobs/{job_id}",
+      "normalized_path": "/api/local-models/jobs/{}",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/local-models/models/{model_id}",
+      "normalized_path": "/api/local-models/models/{}",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/quickstart",
+      "normalized_path": "/api/local-models/quickstart",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/runtime/install",
+      "normalized_path": "/api/local-models/runtime/install",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/search",
+      "normalized_path": "/api/local-models/search",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/search/files",
+      "normalized_path": "/api/local-models/search/files",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/server",
+      "normalized_path": "/api/local-models/server",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/local-models/sideload",
+      "normalized_path": "/api/local-models/sideload",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/local-models/status",
+      "normalized_path": "/api/local-models/status",
+      "source": "hermes_cli/web_routers/local_models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/logs",
+      "normalized_path": "/api/logs",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/catalog",
+      "normalized_path": "/api/mcp/catalog",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/catalog/install",
+      "normalized_path": "/api/mcp/catalog/install",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/oauth/callback/{server_name:path}",
+      "normalized_path": "/api/mcp/oauth/callback/{}",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/mcp/oauth/flows/{flow_id}",
+      "normalized_path": "/api/mcp/oauth/flows/{}",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/oauth/flows/{flow_id}",
+      "normalized_path": "/api/mcp/oauth/flows/{}",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/servers",
+      "normalized_path": "/api/mcp/servers",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/servers",
+      "normalized_path": "/api/mcp/servers",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/mcp/servers",
+      "normalized_path": "/api/mcp/servers",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/mcp/servers/{name}",
+      "normalized_path": "/api/mcp/servers/{}",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/servers/{name:path}/auth",
+      "normalized_path": "/api/mcp/servers/{}/auth",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/mcp/servers/{name}/enabled",
+      "normalized_path": "/api/mcp/servers/{}/enabled",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/servers/{name}/test",
+      "normalized_path": "/api/mcp/servers/{}/test",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/mcp/servers/{name}/tools",
+      "normalized_path": "/api/mcp/servers/{}/tools",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/media",
+      "normalized_path": "/api/media",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/media/proxy",
+      "normalized_path": "/api/media/proxy",
+      "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memory",
+      "normalized_path": "/api/memory",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/memory/provider",
+      "normalized_path": "/api/memory/provider",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memory/providers/{name}/config",
+      "normalized_path": "/api/memory/providers/{}/config",
+      "source": "hermes_cli/web_routers/memory_providers.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/memory/providers/{name}/config",
+      "normalized_path": "/api/memory/providers/{}/config",
+      "source": "hermes_cli/web_routers/memory_providers.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/providers/{provider}/oauth/start",
+      "normalized_path": "/api/memory/providers/{}/oauth/start",
+      "source": "hermes_cli/memory_oauth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/memory/providers/{provider}/oauth/status",
+      "normalized_path": "/api/memory/providers/{}/oauth/status",
+      "source": "hermes_cli/memory_oauth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/providers/{name}/setup",
+      "normalized_path": "/api/memory/providers/{}/setup",
+      "source": "hermes_cli/web_routers/memory_providers.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/reset",
+      "normalized_path": "/api/memory/reset",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/catalog/{name}/install",
+      "normalized_path": "/api/messaging/catalog/{}/install",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/platforms",
+      "normalized_path": "/api/messaging/platforms",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/platforms/signature",
+      "normalized_path": "/api/messaging/platforms/signature",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/messaging/platforms/{platform_id}",
+      "normalized_path": "/api/messaging/platforms/{}",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/platforms/{platform_id}/test",
+      "normalized_path": "/api/messaging/platforms/{}/test",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/relay",
+      "normalized_path": "/api/messaging/relay",
+      "source": "hermes_cli/web_routers/messaging_relay.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/relay/link/{code}",
+      "normalized_path": "/api/messaging/relay/link/{}",
+      "source": "hermes_cli/web_routers/messaging_relay.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/messaging/relay/{platform}/accounts/{platform_user_id}",
+      "normalized_path": "/api/messaging/relay/{}/accounts/{}",
+      "source": "hermes_cli/web_routers/messaging_relay.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/relay/{platform}/link",
+      "normalized_path": "/api/messaging/relay/{}/link",
+      "source": "hermes_cli/web_routers/messaging_relay.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/telegram/onboarding/start",
+      "normalized_path": "/api/messaging/telegram/onboarding/start",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/messaging/telegram/onboarding/{pairing_id}",
+      "normalized_path": "/api/messaging/telegram/onboarding/{}",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/telegram/onboarding/{pairing_id}",
+      "normalized_path": "/api/messaging/telegram/onboarding/{}",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/telegram/onboarding/{pairing_id}/apply",
+      "normalized_path": "/api/messaging/telegram/onboarding/{}/apply",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/whatsapp/onboarding/start",
+      "normalized_path": "/api/messaging/whatsapp/onboarding/start",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/messaging/whatsapp/onboarding/{pairing_id}",
+      "normalized_path": "/api/messaging/whatsapp/onboarding/{}",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/messaging/whatsapp/onboarding/{pairing_id}",
+      "normalized_path": "/api/messaging/whatsapp/onboarding/{}",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/messaging/whatsapp/onboarding/{pairing_id}/apply",
+      "normalized_path": "/api/messaging/whatsapp/onboarding/{}/apply",
+      "source": "hermes_cli/web_routers/messaging.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/model/auxiliary",
+      "normalized_path": "/api/model/auxiliary",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/model/info",
+      "normalized_path": "/api/model/info",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/model/moa",
+      "normalized_path": "/api/model/moa",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/model/moa",
+      "normalized_path": "/api/model/moa",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/model/options",
+      "normalized_path": "/api/model/options",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/model/recommended-default",
+      "normalized_path": "/api/model/recommended-default",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/model/set",
+      "normalized_path": "/api/model/set",
+      "source": "hermes_cli/web_routers/models.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/backup",
+      "normalized_path": "/api/ops/backup",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/backup/chunk",
+      "normalized_path": "/api/ops/backup/chunk",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/backup/download",
+      "normalized_path": "/api/ops/backup/download",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/checkpoints",
+      "normalized_path": "/api/ops/checkpoints",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/checkpoints/prune",
+      "normalized_path": "/api/ops/checkpoints/prune",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/config-migrate",
+      "normalized_path": "/api/ops/config-migrate",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/debug-share",
+      "normalized_path": "/api/ops/debug-share",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/doctor",
+      "normalized_path": "/api/ops/doctor",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/dump",
+      "normalized_path": "/api/ops/dump",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/ops/hooks",
+      "normalized_path": "/api/ops/hooks",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/hooks",
+      "normalized_path": "/api/ops/hooks",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/hooks",
+      "normalized_path": "/api/ops/hooks",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/import",
+      "normalized_path": "/api/ops/import",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/import-upload",
+      "normalized_path": "/api/ops/import-upload",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/prompt-size",
+      "normalized_path": "/api/ops/prompt-size",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/security-audit",
+      "normalized_path": "/api/ops/security-audit",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/transfer/chunk",
+      "normalized_path": "/api/ops/transfer/chunk",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/transfer/restore",
+      "normalized_path": "/api/ops/transfer/restore",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/pairing",
+      "normalized_path": "/api/pairing",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pairing/approve",
+      "normalized_path": "/api/pairing/approve",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pairing/clear-pending",
+      "normalized_path": "/api/pairing/clear-pending",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pairing/revoke",
+      "normalized_path": "/api/pairing/revoke",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/hermes-achievements/achievements",
+      "normalized_path": "/api/plugins/hermes-achievements/achievements",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/hermes-achievements/recent-unlocks",
+      "normalized_path": "/api/plugins/hermes-achievements/recent-unlocks",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/hermes-achievements/rescan",
+      "normalized_path": "/api/plugins/hermes-achievements/rescan",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/hermes-achievements/reset-state",
+      "normalized_path": "/api/plugins/hermes-achievements/reset-state",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/hermes-achievements/scan-status",
+      "normalized_path": "/api/plugins/hermes-achievements/scan-status",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/hermes-achievements/sessions/{session_id}/badges",
+      "normalized_path": "/api/plugins/hermes-achievements/sessions/{}/badges",
+      "source": "plugins/hermes-achievements/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/assignees",
+      "normalized_path": "/api/plugins/kanban/assignees",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/kanban/attachments/{attachment_id}",
+      "normalized_path": "/api/plugins/kanban/attachments/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/attachments/{attachment_id}",
+      "normalized_path": "/api/plugins/kanban/attachments/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/board",
+      "normalized_path": "/api/plugins/kanban/board",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/boards",
+      "normalized_path": "/api/plugins/kanban/boards",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/boards",
+      "normalized_path": "/api/plugins/kanban/boards",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/boards/import",
+      "normalized_path": "/api/plugins/kanban/boards/import",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/kanban/boards/{slug}",
+      "normalized_path": "/api/plugins/kanban/boards/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/plugins/kanban/boards/{slug}",
+      "normalized_path": "/api/plugins/kanban/boards/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/boards/{slug}/export",
+      "normalized_path": "/api/plugins/kanban/boards/{}/export",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/boards/{slug}/switch",
+      "normalized_path": "/api/plugins/kanban/boards/{}/switch",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/config",
+      "normalized_path": "/api/plugins/kanban/config",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/diagnostics",
+      "normalized_path": "/api/plugins/kanban/diagnostics",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/dispatch",
+      "normalized_path": "/api/plugins/kanban/dispatch",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/estimate",
+      "normalized_path": "/api/plugins/kanban/estimate",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/home-channels",
+      "normalized_path": "/api/plugins/kanban/home-channels",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/kanban/links",
+      "normalized_path": "/api/plugins/kanban/links",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/links",
+      "normalized_path": "/api/plugins/kanban/links",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/model-options",
+      "normalized_path": "/api/plugins/kanban/model-options",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/orchestration",
+      "normalized_path": "/api/plugins/kanban/orchestration",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/plugins/kanban/orchestration",
+      "normalized_path": "/api/plugins/kanban/orchestration",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/profiles",
+      "normalized_path": "/api/plugins/kanban/profiles",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/plugins/kanban/profiles/{profile_name}",
+      "normalized_path": "/api/plugins/kanban/profiles/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/profiles/{profile_name}/describe-auto",
+      "normalized_path": "/api/plugins/kanban/profiles/{}/describe-auto",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/projects",
+      "normalized_path": "/api/plugins/kanban/projects",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/runs/{run_id}",
+      "normalized_path": "/api/plugins/kanban/runs/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/runs/{run_id}/inspect",
+      "normalized_path": "/api/plugins/kanban/runs/{}/inspect",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/runs/{run_id}/terminate",
+      "normalized_path": "/api/plugins/kanban/runs/{}/terminate",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/stats",
+      "normalized_path": "/api/plugins/kanban/stats",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks",
+      "normalized_path": "/api/plugins/kanban/tasks",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/bulk",
+      "normalized_path": "/api/plugins/kanban/tasks/bulk",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/kanban/tasks/{task_id}",
+      "normalized_path": "/api/plugins/kanban/tasks/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/tasks/{task_id}",
+      "normalized_path": "/api/plugins/kanban/tasks/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/plugins/kanban/tasks/{task_id}",
+      "normalized_path": "/api/plugins/kanban/tasks/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/tasks/{task_id}/attachments",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/attachments",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/attachments",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/attachments",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/comments",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/comments",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/decompose",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/decompose",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/estimate",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/estimate",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/plugins/kanban/tasks/{task_id}/home-subscribe/{platform}",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/home-subscribe/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/home-subscribe/{platform}",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/home-subscribe/{}",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/tasks/{task_id}/log",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/log",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/reassign",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/reassign",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/reclaim",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/reclaim",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/plugins/kanban/tasks/{task_id}/specify",
+      "normalized_path": "/api/plugins/kanban/tasks/{}/specify",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/workers/active",
+      "normalized_path": "/api/plugins/kanban/workers/active",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/plugins/kanban/workflow",
+      "normalized_path": "/api/plugins/kanban/workflow",
+      "source": "plugins/kanban/dashboard/plugin_api.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/pool/claim",
+      "normalized_path": "/api/pool/claim",
+      "source": "hermes_cli/web_routers/pool_claim.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/portal",
+      "normalized_path": "/api/portal",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles",
+      "normalized_path": "/api/profiles",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles",
+      "normalized_path": "/api/profiles",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/active",
+      "normalized_path": "/api/profiles/active",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/active",
+      "normalized_path": "/api/profiles/active",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/import",
+      "normalized_path": "/api/profiles/import",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/projects/tree",
+      "normalized_path": "/api/profiles/projects/tree",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/sessions",
+      "normalized_path": "/api/profiles/sessions",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/sessions/pull-requests",
+      "normalized_path": "/api/profiles/sessions/pull-requests",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/sessions/sidebar",
+      "normalized_path": "/api/profiles/sessions/sidebar",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/profiles/{name}",
+      "normalized_path": "/api/profiles/{}",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/profiles/{name}",
+      "normalized_path": "/api/profiles/{}",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/{name}/describe-auto",
+      "normalized_path": "/api/profiles/{}/describe-auto",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/profiles/{name}/description",
+      "normalized_path": "/api/profiles/{}/description",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/{name}/desktop-overlay",
+      "normalized_path": "/api/profiles/{}/desktop-overlay",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/{name}/export",
+      "normalized_path": "/api/profiles/{}/export",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/{name}/export/download",
+      "normalized_path": "/api/profiles/{}/export/download",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/profiles/{name}/model",
+      "normalized_path": "/api/profiles/{}/model",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/{name}/open-terminal",
+      "normalized_path": "/api/profiles/{}/open-terminal",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/{name}/setup-command",
+      "normalized_path": "/api/profiles/{}/setup-command",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/{name}/soul",
+      "normalized_path": "/api/profiles/{}/soul",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/profiles/{name}/soul",
+      "normalized_path": "/api/profiles/{}/soul",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/custom-endpoints",
+      "normalized_path": "/api/providers/custom-endpoints",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/custom-endpoints",
+      "normalized_path": "/api/providers/custom-endpoints",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/custom-endpoints/validate",
+      "normalized_path": "/api/providers/custom-endpoints/validate",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/custom-endpoints/{endpoint_id}",
+      "normalized_path": "/api/providers/custom-endpoints/{}",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/custom-endpoints/{endpoint_id}/activate",
+      "normalized_path": "/api/providers/custom-endpoints/{}/activate",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/oauth",
+      "normalized_path": "/api/providers/oauth",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/oauth/nous/handoff",
+      "normalized_path": "/api/providers/oauth/nous/handoff",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/oauth/sessions/{session_id}",
+      "normalized_path": "/api/providers/oauth/sessions/{}",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/oauth/{provider_id}",
+      "normalized_path": "/api/providers/oauth/{}",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/oauth/{provider_id}/poll/{session_id}",
+      "normalized_path": "/api/providers/oauth/{}/poll/{}",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/oauth/{provider_id}/start",
+      "normalized_path": "/api/providers/oauth/{}/start",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/oauth/{provider_id}/submit",
+      "normalized_path": "/api/providers/oauth/{}/submit",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/providers/validate",
+      "normalized_path": "/api/providers/validate",
+      "source": "hermes_cli/web_routers/config_env.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions",
+      "normalized_path": "/api/sessions",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/bulk-delete",
+      "normalized_path": "/api/sessions/bulk-delete",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sessions/empty",
+      "normalized_path": "/api/sessions/empty",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/empty/count",
+      "normalized_path": "/api/sessions/empty/count",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/import",
+      "normalized_path": "/api/sessions/import",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/owner-backfill",
+      "normalized_path": "/api/sessions/owner-backfill",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/sessions/prune",
+      "normalized_path": "/api/sessions/prune",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/search",
+      "normalized_path": "/api/sessions/search",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/stats",
+      "normalized_path": "/api/sessions/stats",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/sessions/{session_id}",
+      "normalized_path": "/api/sessions/{}",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}",
+      "normalized_path": "/api/sessions/{}",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/sessions/{session_id}",
+      "normalized_path": "/api/sessions/{}",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/export",
+      "normalized_path": "/api/sessions/{}/export",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/latest-descendant",
+      "normalized_path": "/api/sessions/{}/latest-descendant",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/messages",
+      "normalized_path": "/api/sessions/{}/messages",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/messages/around",
+      "normalized_path": "/api/sessions/{}/messages/around",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/messages/{message_id}",
+      "normalized_path": "/api/sessions/{}/messages/{}",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/mutation-snapshot",
+      "normalized_path": "/api/sessions/{}/mutation-snapshot",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/sessions/{session_id}/timeline",
+      "normalized_path": "/api/sessions/{}/timeline",
+      "source": "hermes_cli/web_routers/sessions.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/shared-metrics/consent",
+      "normalized_path": "/api/shared-metrics/consent",
+      "source": "hermes_cli/web_routers/shared_metrics.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/shared-metrics/consent",
+      "normalized_path": "/api/shared-metrics/consent",
+      "source": "hermes_cli/web_routers/shared_metrics.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills",
+      "normalized_path": "/api/skills",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills",
+      "normalized_path": "/api/skills",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/content",
+      "normalized_path": "/api/skills/content",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/skills/content",
+      "normalized_path": "/api/skills/content",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/hub/install",
+      "normalized_path": "/api/skills/hub/install",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/official",
+      "normalized_path": "/api/skills/hub/official",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/preview",
+      "normalized_path": "/api/skills/hub/preview",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/scan",
+      "normalized_path": "/api/skills/hub/scan",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/search",
+      "normalized_path": "/api/skills/hub/search",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/sources",
+      "normalized_path": "/api/skills/hub/sources",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/hub/uninstall",
+      "normalized_path": "/api/skills/hub/uninstall",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/hub/update",
+      "normalized_path": "/api/skills/hub/update",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/skills/hub/updates",
+      "normalized_path": "/api/skills/hub/updates",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/skills/lock",
+      "normalized_path": "/api/skills/lock",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/skills/toggle",
+      "normalized_path": "/api/skills/toggle",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ssh/ownership",
+      "normalized_path": "/api/ssh/ownership",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/status",
+      "normalized_path": "/api/status",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/system/stats",
+      "normalized_path": "/api/system/stats",
+      "source": "hermes_cli/web_routers/status.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tools/computer-use/permissions/grant",
+      "normalized_path": "/api/tools/computer-use/permissions/grant",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/computer-use/status",
+      "normalized_path": "/api/tools/computer-use/status",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tools/terminal/backend",
+      "normalized_path": "/api/tools/terminal/backend",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/terminal/backends",
+      "normalized_path": "/api/tools/terminal/backends",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/toolsets",
+      "normalized_path": "/api/tools/toolsets",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tools/toolsets/{name}",
+      "normalized_path": "/api/tools/toolsets/{}",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/toolsets/{name}/config",
+      "normalized_path": "/api/tools/toolsets/{}/config",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tools/toolsets/{name}/env",
+      "normalized_path": "/api/tools/toolsets/{}/env",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tools/toolsets/{name}/model",
+      "normalized_path": "/api/tools/toolsets/{}/model",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/tools/toolsets/{name}/models",
+      "normalized_path": "/api/tools/toolsets/{}/models",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/tools/toolsets/{name}/post-setup",
+      "normalized_path": "/api/tools/toolsets/{}/post-setup",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/tools/toolsets/{name}/provider",
+      "normalized_path": "/api/tools/toolsets/{}/provider",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ui-preferences",
+      "normalized_path": "/api/ui-preferences",
+      "source": "hermes_cli/web_routers/ui_preferences.py"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/ui-preferences",
+      "normalized_path": "/api/ui-preferences",
+      "source": "hermes_cli/web_routers/ui_preferences.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp-access/restart",
+      "normalized_path": "/api/webapp-access/restart",
+      "source": "hermes_cli/web_routers/webapp_access.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp-access/start",
+      "normalized_path": "/api/webapp-access/start",
+      "source": "hermes_cli/web_routers/webapp_access.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/webapp-access/status",
+      "normalized_path": "/api/webapp-access/status",
+      "source": "hermes_cli/web_routers/webapp_access.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp-access/stop",
+      "normalized_path": "/api/webapp-access/stop",
+      "source": "hermes_cli/web_routers/webapp_access.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp/socket-ticket",
+      "normalized_path": "/api/webapp/socket-ticket",
+      "source": "hermes_cli/web_routers/webapp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp/window-ticket",
+      "normalized_path": "/api/webapp/window-ticket",
+      "source": "hermes_cli/web_routers/webapp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/webhooks",
+      "normalized_path": "/api/webhooks",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webhooks",
+      "normalized_path": "/api/webhooks",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webhooks/enable",
+      "normalized_path": "/api/webhooks/enable",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/webhooks/{name}",
+      "normalized_path": "/api/webhooks/{}",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/webhooks/{name}/enabled",
+      "normalized_path": "/api/webhooks/{}/enabled",
+      "source": "hermes_cli/web_routers/ops.py"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/{filename}.css",
+      "normalized_path": "/assets/{}.css",
+      "source": "hermes_cli/web_server_dashboard.py"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/callback",
+      "normalized_path": "/auth/callback",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/login",
+      "normalized_path": "/auth/login",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/logout",
+      "normalized_path": "/auth/logout",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "GET",
+      "path": "/auth/native/authorize",
+      "normalized_path": "/auth/native/authorize",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/native/refresh",
+      "normalized_path": "/auth/native/refresh",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/native/token",
+      "normalized_path": "/auth/native/token",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password-login",
+      "normalized_path": "/auth/password-login",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard-plugins/@{profile}/{plugin_name}/{file_path:path}",
+      "normalized_path": "/dashboard-plugins/@{}/{}/{}",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard-plugins/{plugin_name}/{file_path:path}",
+      "normalized_path": "/dashboard-plugins/{}/{}",
+      "source": "hermes_cli/web_routers/dashboard_ui.py"
+    },
+    {
+      "method": "GET",
+      "path": "/login",
+      "normalized_path": "/login",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "GET",
+      "path": "/webapp/launch",
+      "normalized_path": "/webapp/launch",
+      "source": "hermes_cli/web_routers/webapp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/webapp/window",
+      "normalized_path": "/webapp/window",
+      "source": "hermes_cli/web_routers/webapp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/webapp/window-session",
+      "normalized_path": "/webapp/window-session",
+      "source": "hermes_cli/web_routers/webapp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/{full_path:path}",
+      "normalized_path": "/{}",
+      "source": "hermes_cli/web_server_dashboard.py"
+    }
+  ]
+}

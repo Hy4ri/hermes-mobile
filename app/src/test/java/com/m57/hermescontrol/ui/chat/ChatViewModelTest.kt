@@ -10000,6 +10000,153 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `starting a new draft while a session is thinking blocks all leaked events from the old session`() =
+        runTest {
+            val (vm, sessionId) = createViewModelWithSession()
+            // Start an active turn on the old session.
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            mockEventsFlow.emit(WsEvent.ThinkingDelta("thinking hard", sessionId))
+            advanceUntilIdle()
+            assertTrue(vm.streamingState.value.isThinking)
+
+            // User taps "+" while the old session is still thinking/running.
+            vm.createNewSession()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isDraftSession)
+            assertNull(vm.uiState.value.currentSessionId)
+
+            // Subsequent events from the running session (scoped and unscoped) must not leak into the draft.
+            mockEventsFlow.emit(WsEvent.ThinkingDelta("still thinking", sessionId))
+            mockEventsFlow.emit(WsEvent.ThinkingDelta("unscoped thinking", null))
+            mockEventsFlow.emit(WsEvent.ReasoningAvailable(sessionId, "leaked reasoning"))
+            mockEventsFlow.emit(WsEvent.ReasoningAvailable(null, "unscoped reasoning"))
+            mockEventsFlow.emit(WsEvent.MessageToken("leaked answer", sessionId))
+            mockEventsFlow.emit(WsEvent.MessageToken("unscoped answer", null))
+            mockEventsFlow.emit(
+                WsEvent.TodoUpdated(
+                    todos = listOf(TodoItem("1", "leaked todo", "in_progress")),
+                    sessionId = sessionId,
+                ),
+            )
+            mockEventsFlow.emit(WsEvent.SessionInfo(data = mapOf("model" to "leaked/model"), sessionId = sessionId))
+            mockEventsFlow.emit(
+                WsEvent.ApprovalRequest(
+                    command = "rm -rf /",
+                    description = "delete",
+                    patternKeys = null,
+                    sessionId = sessionId,
+                    requestId = "a1",
+                ),
+            )
+            mockEventsFlow.emit(WsEvent.SudoRequest(requestId = "s1", sessionId = sessionId))
+            mockEventsFlow.emit(WsEvent.SecretRequest(requestId = "sec1", sessionId = sessionId, envVar = "SECRET"))
+            mockEventsFlow.emit(
+                WsEvent.ClarifyRequest(text = "leaked?", options = null, sessionId = sessionId, clarifyId = "c1"),
+            )
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            val streaming = vm.streamingState.value
+            assertTrue(state.isDraftSession)
+            assertNull(state.currentSessionId)
+            assertTrue(state.messages.isEmpty())
+            assertTrue(state.todos.isEmpty())
+            assertFalse(state.isAgentTyping)
+            assertNull(state.sudoPrompt)
+            assertNull(state.secretPrompt)
+            assertNull(state.clarifyRequest)
+            assertFalse(streaming.isThinking)
+            assertFalse(streaming.isReasoning)
+            assertNull(streaming.streamingMessage)
+            assertEquals("", streaming.thinkingText)
+            assertEquals("", streaming.reasoningText)
+            assertTrue(state.currentSessionModel != "leaked/model")
+        }
+
+    @Test
+    fun `sending in a draft and immediately tapping new chat dispatches the first prompt in the background`() =
+        runTest {
+            val sendStore = ChatSendStore()
+            val vm = createViewModel(sendStore = sendStore)
+            advanceUntilIdle()
+            mockConnectionStatus.value = ConnectionStatus.CONNECTED
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isDraftSession)
+
+            val sentToSession = mutableListOf<Pair<String, String>>()
+            every { HermesWsClient.sendMessage(any(), any(), any(), any()) } answers {
+                sentToSession += firstArg<String>() to secondArg<String>()
+                val onSent = arg<((String) -> Unit)?>(2)
+                val id = "req-bg-${sentToSession.size}"
+                onSent?.invoke(id)
+                id
+            }
+
+            assertTrue(vm.sendMessage("first draft prompt"))
+            advanceUntilIdle()
+            val createReqId = sentRequestMethods.last { it.first == WsMethods.SESSION_CREATE }.second
+
+            // Before session.create returns, user taps "+" to start another draft.
+            vm.createNewSession()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isDraftSession)
+            assertNull(vm.uiState.value.currentSessionId)
+            assertTrue(
+                vm.uiState.value.messages
+                    .isEmpty(),
+            )
+
+            // Now the first session.create resolves.
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    createReqId,
+                    mapOf("session_id" to "runtime-bg-1", "stored_session_id" to "stored-bg-1"),
+                ),
+            )
+            advanceUntilIdle()
+
+            // Active viewport stays an untouched draft, while the first prompt was dispatched in the background.
+            assertTrue(vm.uiState.value.isDraftSession)
+            assertNull(vm.uiState.value.currentSessionId)
+            assertTrue(
+                vm.uiState.value.messages
+                    .isEmpty(),
+            )
+            assertEquals(listOf("runtime-bg-1" to "first draft prompt"), sentToSession)
+            assertTrue(
+                sendStore.all().any { it.sessionId == "stored-bg-1" && it.text == "first draft prompt" },
+            )
+        }
+
+    @Test
+    fun `draft model picker enables reset to default only after picking a staged model`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            mockConnectionStatus.value = ConnectionStatus.CONNECTED
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isDraftSession)
+
+            vm.openModelPicker()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.modelPickerCanUseDefault)
+
+            vm.sendSlashModel("openai", "gpt-5")
+            advanceUntilIdle()
+            vm.openModelPicker()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.modelPickerCanUseDefault)
+
+            vm.resetSessionModel()
+            advanceUntilIdle()
+            vm.openModelPicker()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.modelPickerCanUseDefault)
+        }
+
+    @Test
     fun `reconnect with unpersisted session re-creates session on new socket and dispatches queued prompt`() =
         runTest {
             val (vm, _) = createViewModelWithSession()

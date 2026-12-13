@@ -86,6 +86,7 @@ class ChatModelSwitchDelegate(
     private val ioDispatcher: CoroutineDispatcher,
     private val uiState: MutableStateFlow<ChatUiState>,
     private val runtimeSessionId: () -> String?,
+    private val canResetModel: () -> Boolean = { runtimeSessionId() != null },
     private val wsSend: (params: ConfigSetParams, onSent: ((String) -> Unit)?) -> Unit,
     private val trackRequest: (id: String, method: String) -> Unit,
     private val addAssistantMessage: (text: String) -> Unit,
@@ -205,7 +206,7 @@ class ChatModelSwitchDelegate(
                 showModelPicker = true,
                 modelPickerProviders = if (hasCached) cachedModelOptions else emptyList(),
                 modelPickerPinned = getPinnedModels(),
-                modelPickerCanUseDefault = runtimeSessionId() != null,
+                modelPickerCanUseDefault = canResetModel(),
                 modelPickerLoading = !hasCached,
             )
         }

@@ -193,9 +193,10 @@ class SessionActivityWidgetSettingsActivity : ComponentActivity() {
 
     private suspend fun loadProfiles(current: DataScope): List<ProfileInfo>? {
         val endpoint = ServerEndpoint.parseForBuild(current.baseUrl).baseUrl
+        val url = requireNotNull(endpoint.resolve("api/profiles"))
         val cookies =
             if (CookieManager.isInitialized()) {
-                CookieManager.cookieJar.loadForRequest(requireNotNull(endpoint.resolve("api/profiles")))
+                CookieManager.cookieJar.snapshotForRequest(current.connectionProfileId, url)
             } else {
                 emptyList()
             }

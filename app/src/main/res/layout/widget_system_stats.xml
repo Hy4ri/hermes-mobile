@@ -5,9 +5,9 @@
     android:gravity="center_vertical"
     android:layoutDirection="locale"
     android:orientation="vertical"
-    android:paddingHorizontal="14dp"
-    android:paddingTop="4dp"
-    android:paddingBottom="10dp">
+    android:paddingHorizontal="12dp"
+    android:paddingTop="6dp"
+    android:paddingBottom="8dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -20,17 +20,19 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:accessibilityHeading="true"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="@string/widget_stats_title"
             android:textColor="@color/widget_text_primary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <ImageView
             android:id="@+id/widget_stats_refresh"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:contentDescription="@string/widget_stats_refresh"
-            android:padding="12dp"
+            android:padding="8dp"
             android:src="@drawable/ic_widget_stats_refresh"
             android:visibility="invisible" />
     </LinearLayout>
@@ -43,12 +45,12 @@
         android:maxLines="1"
         android:text="@string/widget_stats_selected_host"
         android:textColor="@color/widget_text_secondary"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
         android:baselineAligned="false"
         android:orientation="horizontal">
 
@@ -60,7 +62,7 @@
             android:background="@drawable/widget_inner_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingVertical="6dp">
+            android:paddingVertical="5dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -68,7 +70,7 @@
                 android:importantForAccessibility="no"
                 android:text="@string/widget_stats_cpu"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_stats_cpu"
@@ -77,7 +79,7 @@
                 android:contentDescription="@string/widget_stats_cpu_unavailable"
                 android:text="@string/widget_sessions_unknown"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -89,7 +91,7 @@
             android:background="@drawable/widget_inner_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingVertical="6dp">
+            android:paddingVertical="5dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -97,7 +99,7 @@
                 android:importantForAccessibility="no"
                 android:text="@string/widget_stats_ram"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_stats_ram"
@@ -106,7 +108,7 @@
                 android:contentDescription="@string/widget_stats_ram_unavailable"
                 android:text="@string/widget_sessions_unknown"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -117,7 +119,7 @@
             android:background="@drawable/widget_inner_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:paddingVertical="6dp">
+            android:paddingVertical="5dp">
 
             <TextView
                 android:layout_width="wrap_content"
@@ -125,7 +127,7 @@
                 android:importantForAccessibility="no"
                 android:text="@string/widget_stats_disk"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/widget_stats_disk"
@@ -134,7 +136,7 @@
                 android:contentDescription="@string/widget_stats_disk_unavailable"
                 android:text="@string/widget_sessions_unknown"
                 android:textColor="@color/widget_text_primary"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
@@ -143,8 +145,10 @@
         android:id="@+id/widget_stats_status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:maxLines="1"
         android:text="@string/widget_loading"
         android:textColor="@color/widget_text_secondary"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 </LinearLayout>

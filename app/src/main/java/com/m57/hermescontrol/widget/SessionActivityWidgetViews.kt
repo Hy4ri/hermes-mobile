@@ -57,8 +57,8 @@ private fun RemoteViews.setCount(
     setContentDescription(id, value ?: context.getString(R.string.widget_sessions_unknown_cd))
 }
 
-@Preview(name = "Populated demo", widthDp = 252, heightDp = 288)
-@Preview(name = "Populated demo dark", widthDp = 252, heightDp = 288, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Populated demo", widthDp = 220, heightDp = 204)
+@Preview(name = "Populated demo dark", widthDp = 220, heightDp = 204, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SessionActivityPopulatedPreview() {
     SessionActivityPreviewFrame { context ->
@@ -74,11 +74,11 @@ private fun SessionActivityPopulatedPreview() {
     }
 }
 
-@Preview(name = "Unavailable", widthDp = 252, heightDp = 288)
+@Preview(name = "Unavailable", widthDp = 220, heightDp = 204)
 @Preview(
     name = "Unavailable large text",
-    widthDp = 220,
-    heightDp = 288,
+    widthDp = 180,
+    heightDp = 228,
     fontScale = 1.5f,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
@@ -89,7 +89,7 @@ private fun SessionActivityWidgetPreview() {
     }
 }
 
-@Preview(name = "Large count stress test", widthDp = 220, heightDp = 288, fontScale = 1.5f)
+@Preview(name = "Large count stress test", widthDp = 180, heightDp = 228, fontScale = 1.5f)
 @Composable
 private fun SessionActivityLargeCountPreview() {
     SessionActivityPreviewFrame { context ->

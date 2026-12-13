@@ -10,7 +10,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
 import com.m57.hermescontrol.R
 
-@Preview(name = "Sampled", widthDp = 252, heightDp = 216)
+@Preview(name = "Sampled", widthDp = 220, heightDp = 144)
 @Composable
 private fun SystemStatsSamplePreview() {
     SystemStatsPreview(SystemStatsReading("demo-host", 7.0, 61.0, 39.0), "Demo · Sampled Dec 7, 6:11 AM")
@@ -18,8 +18,8 @@ private fun SystemStatsSamplePreview() {
 
 @Preview(
     name = "Offline, large text",
-    widthDp = 220,
-    heightDp = 216,
+    widthDp = 180,
+    heightDp = 152,
     fontScale = 1.5f,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
@@ -28,7 +28,7 @@ private fun SystemStatsOfflinePreview() {
     SystemStatsPreview(SystemStatsReading("demo-host", 0.0, null, 100.0), "Offline · Dec 7, 6:11 AM")
 }
 
-@Preview(name = "Unsupported, RTL", widthDp = 220, heightDp = 216, locale = "ar")
+@Preview(name = "Unsupported, RTL", widthDp = 180, heightDp = 144, locale = "ar")
 @Composable
 private fun SystemStatsUnavailablePreview() {
     SystemStatsPreview(null, "Host doesn’t report system stats", rtl = true)

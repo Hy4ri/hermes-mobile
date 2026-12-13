@@ -1013,6 +1013,7 @@
     <string name="model_provider_limited_until">Limited until %1$s</string>
     <string name="model_provider_quota_left">%1$d%% left</string>
     <string name="model_provider_quota_left_resets">%1$d%% left · resets %2$s</string>
+    <string name="model_provider_usage_unavailable">Usage unavailable</string>
     <string name="model_show_unconfigured">Show unconfigured providers</string>
 
     <!-- Sessions (History) Screen -->
@@ -1489,6 +1490,7 @@
     <string name="cron_edit_hint_run_continuity">Inject this job\'s previous output into each run</string>
     <string name="cron_badge_continuity">Continuity</string>
     <string name="cron_detail_dispatch_error">Dispatch Error</string>
+    <string name="cron_detail_delivery">Delivery</string>
     <string name="cron_badge_dispatch_error">Fire failed</string>
     <string name="cron_edit_monitor_mode">Monitor mode</string>
     <string name="cron_edit_monitor_off">Off</string>
@@ -1716,6 +1718,11 @@
     <string name="providers_device_code_hint">Enter this code at the verification URL on another device, then wait — this screen polls automatically.</string>
     <string name="providers_expires_in">Expires in %1$s</string>
     <string name="providers_flow_success">OAuth connected successfully.</string>
+    <string name="providers_action_accounts">Accounts</string>
+    <string name="providers_action_add_account">Add account</string>
+    <string name="providers_cli_login_hint">Hermes runs this provider\'s sign-in on the gateway host. Open the sign-in page or paste a code if the CLI asks for one.</string>
+    <string name="providers_cli_login_waiting">Waiting for the sign-in to finish on the host…</string>
+    <string name="providers_cli_login_failed">The sign-in did not finish. Start it again.</string>
     <string name="providers_action_fix">Fix</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_done">Done</string>
@@ -2343,6 +2350,7 @@
     <string name="plugins_auto_update_hint_disabled">Automatic checks are disabled for this profile.</string>
     <string name="plugins_update_all_summary_title">Update results</string>
     <string name="plugins_update_all_summary_counts">%1$d updated, %2$d need review, %3$d failed</string>
+    <string name="plugins_platforms_restarted">Platform adapters restarted without a gateway restart: %1$s</string>
     <string name="plugins_update_all_review_hint">These plugins need your review before their update can apply.</string>
     <string name="plugins_update_all_updated">updated</string>
     <string name="plugins_update_all_current">already current</string>

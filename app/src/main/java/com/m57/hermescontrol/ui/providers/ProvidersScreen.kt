@@ -45,6 +45,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.OAuthProvider
 import com.m57.hermescontrol.data.model.OAuthStartResponse
+import com.m57.hermescontrol.data.model.isCliLoginCapable
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -134,8 +135,16 @@ fun ProvidersScreen(
                             provider = provider,
                             isActing = state.actingId == provider.id,
                             flowPhase = state.flowPhase,
+                            accounts = state.accountsByProvider[provider.id].orEmpty(),
+                            accountsExpanded = state.expandedAccountsProviderId == provider.id,
                             onConnect = { viewModel.startOAuthFlow(provider) },
                             onDisconnect = { viewModel.disconnectProvider(provider.id) },
+                            onToggleAccounts = { viewModel.toggleAccounts(provider.id) },
+                            onAddAccount = { viewModel.startOAuthFlow(provider, account = "new") },
+                            onSignInAccount = { entryId ->
+                                viewModel.startOAuthFlow(provider, account = entryId)
+                            },
+                            onRemoveAccount = { entryId -> viewModel.removeCliAccount(provider.id, entryId) },
                         )
                     }
                 }
@@ -149,11 +158,18 @@ private fun ProviderCard(
     provider: OAuthProvider,
     isActing: Boolean,
     flowPhase: OAuthFlowPhase,
+    accounts: List<com.m57.hermescontrol.data.model.OAuthCliAccount> = emptyList(),
+    accountsExpanded: Boolean = false,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
+    onToggleAccounts: () -> Unit = {},
+    onAddAccount: () -> Unit = {},
+    onSignInAccount: (String) -> Unit = {},
+    onRemoveAccount: (String) -> Unit = {},
 ) {
-    val loggedIn = provider.status.loggedIn
+    val loggedIn = provider.status.isEffectivelyLoggedIn
     val isExternal = provider.flow == "external"
+    val canCliLogin = provider.isCliLoginCapable
     val flowActive = flowPhase != OAuthFlowPhase.IDLE && flowPhase != OAuthFlowPhase.DONE
 
     Card(
@@ -187,6 +203,16 @@ private fun ProviderCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!loggedIn) {
+                    provider.cliMissing?.let { missing ->
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = missing,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
                 provider.status.sourceLabel?.let { label ->
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -235,11 +261,68 @@ private fun ProviderCard(
                         ) {
                             Text(
                                 text =
-                                    if (isExternal) {
+                                    if (isExternal && !canCliLogin) {
                                         stringResource(R.string.providers_action_how_to_connect)
                                     } else {
                                         stringResource(R.string.providers_action_connect)
                                     },
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+                if (provider.cliLogin?.accounts == true) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(onClick = onToggleAccounts) {
+                        Text(
+                            text = stringResource(R.string.providers_action_accounts),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    if (accountsExpanded) {
+                        accounts.forEach { account ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = account.label?.takeIf { it.isNotBlank() } ?: account.id,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    account.state?.let { accountState ->
+                                        Text(
+                                            text = accountState,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (account.canSignIn) {
+                                    TextButton(onClick = { onSignInAccount(account.id) }) {
+                                        Text(
+                                            text = stringResource(R.string.providers_action_connect),
+                                            style = MaterialTheme.typography.labelSmall,
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    onClick = { onRemoveAccount(account.id) },
+                                    enabled = !isActing,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.action_remove),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(onClick = onAddAccount) {
+                            Text(
+                                text = stringResource(R.string.providers_action_add_account),
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
@@ -310,8 +393,21 @@ private fun OAuthFlowDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 when {
-                    provider.flow == "external" -> {
+                    state.flowPhase == OAuthFlowPhase.SHOW_CLI -> {
                         ExternalFlowContent(provider = provider)
+                    }
+
+                    start?.flow == "cli_login" -> {
+                        CliLoginFlowContent(
+                            authUrl = state.flowCallbackUrl ?: state.flowAuthUrl,
+                            message = state.flowCliMessage,
+                            status = state.flowStatus,
+                            code = state.flowCodeInput,
+                            onCodeChange = onCodeChange,
+                            onSubmitCode = onSubmitCode,
+                            onOpenBrowser = onOpenBrowser,
+                            error = state.flowErrorMessage,
+                        )
                     }
 
                     state.flowPhase == OAuthFlowPhase.WAITING_CODE && start?.authUrl != null -> {
@@ -351,6 +447,86 @@ private fun OAuthFlowDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CliLoginFlowContent(
+    authUrl: String?,
+    message: String?,
+    status: String,
+    code: String,
+    onCodeChange: (String) -> Unit,
+    onSubmitCode: () -> Unit,
+    onOpenBrowser: (String) -> Unit,
+    error: String?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.providers_cli_login_hint),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        authUrl?.let { url ->
+            Button(
+                onClick = { onOpenBrowser(url) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.OpenInBrowser,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.providers_action_open_browser),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        }
+        message?.takeIf { it.isNotBlank() }?.let { line ->
+            Text(
+                text = line,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            text = stringResource(R.string.providers_cli_login_waiting),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+            value = code,
+            onValueChange = onCodeChange,
+            label = { Text(stringResource(R.string.providers_code_label)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            isError = error != null,
+        )
+        Button(
+            onClick = onSubmitCode,
+            enabled = code.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = stringResource(R.string.providers_action_submit_code),
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+        if (status == "error") {
+            Text(
+                text = stringResource(R.string.providers_cli_login_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        error?.let {
+            Text(
+                text = it,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
 }
 
 @Composable
@@ -489,7 +665,7 @@ private fun DeviceCodeFlowContent(
 
 private fun providerStatusIcon(provider: OAuthProvider): ImageVector =
     when {
-        provider.status.loggedIn -> Icons.Filled.CheckCircle
+        provider.status.isEffectivelyLoggedIn -> Icons.Filled.CheckCircle
         provider.flow == "external" -> Icons.Filled.Link
         else -> Icons.Filled.Warning
     }
@@ -497,13 +673,15 @@ private fun providerStatusIcon(provider: OAuthProvider): ImageVector =
 @Composable
 private fun providerStatusColor(provider: OAuthProvider): Color =
     when {
-        provider.status.loggedIn -> LocalHermesStatusColors.current.success
+        provider.status.isEffectivelyLoggedIn -> LocalHermesStatusColors.current.success
         else -> LocalHermesStatusColors.current.warning
     }
 
 private fun providerStatusLabel(provider: OAuthProvider): String =
     when {
-        provider.status.loggedIn -> "Connected"
+        provider.status.isEffectivelyLoggedIn -> "Connected"
+        provider.cliMissing != null -> "CLI not found on host"
+        provider.flow == "external" && provider.isCliLoginCapable -> "External — connect in app"
         provider.flow == "external" -> "External — connect via CLI"
         else -> "Not connected"
     }

@@ -548,6 +548,17 @@ private fun UpdateAllSummarySheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (summary.platformsRestarted.isNotEmpty()) {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.plugins_platforms_restarted,
+                            summary.platformsRestarted.joinToString(),
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (summary.needsReview > 0) {
                 Text(
                     text = stringResource(R.string.plugins_update_all_review_hint),

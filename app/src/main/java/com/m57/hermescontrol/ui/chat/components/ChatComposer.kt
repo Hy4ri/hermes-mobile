@@ -109,6 +109,7 @@ fun ChatInputBar(
     isSessionReady: Boolean,
     sessionPreparationFailed: Boolean = false,
     slashUsageCounts: Map<String, Int> = emptyMap(),
+    promptHistory: List<String> = emptyList(),
     pendingAttachments: List<Attachment> = emptyList(),
     onCameraTap: () -> Unit = {},
     onImageTap: () -> Unit = {},
@@ -307,6 +308,48 @@ fun ChatInputBar(
                                             onClick = { inputState.replaceComposerDraft(cmd) },
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Prompt-history autocomplete: shared typed prompts from other surfaces
+                    // (prompt.history.list) matching the current draft prefix.
+                    val historyMatches = promptHistorySuggestions(promptHistory, inputText)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = historyMatches.isNotEmpty(),
+                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                    ) {
+                        androidx.compose.material3.Surface(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                                    .testTag("prompt_history_suggestions"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border =
+                                BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                ),
+                        ) {
+                            LazyColumn(
+                                modifier = Modifier.heightIn(max = 160.dp),
+                            ) {
+                                items(historyMatches, key = { it }) { entry ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                entry,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        },
+                                        onClick = { inputState.replaceComposerDraft(entry) },
+                                    )
                                 }
                             }
                         }
@@ -689,4 +732,23 @@ fun AttachmentChip(
             }
         }
     }
+}
+
+private const val PROMPT_HISTORY_SUGGESTION_LIMIT = 5
+
+/**
+ * Prompt-history completions for [draft]: newest-first entries starting with the
+ * draft (leading whitespace ignored), excluding an exact match. Pure so the
+ * matching rule is unit-testable without composing.
+ */
+internal fun promptHistorySuggestions(
+    history: List<String>,
+    draft: String,
+): List<String> {
+    val prefix = draft.trimStart()
+    if (prefix.isEmpty() || prefix.startsWith("/")) return emptyList()
+    return history
+        .filter { it.length > prefix.length && it.startsWith(prefix, ignoreCase = true) }
+        .distinct()
+        .take(PROMPT_HISTORY_SUGGESTION_LIMIT)
 }

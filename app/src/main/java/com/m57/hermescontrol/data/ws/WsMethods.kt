@@ -70,6 +70,8 @@ object WsMethods {
     const val PROMPT_RECEIPT = "prompt.receipt"
     const val PROMPT_BTW = "prompt.btw"
     const val PROMPT_BACKGROUND = "prompt.background"
+    const val PROMPT_HISTORY_LIST = "prompt.history.list"
+    const val PROMPT_HISTORY_ADD = "prompt.history.add"
 
     /** Release the queued input a Stop held (`session.interrupt` with `hold_queue`). */
     const val PROMPT_RESUME_QUEUE = "prompt.resume_queue"

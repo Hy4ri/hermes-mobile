@@ -95,6 +95,10 @@ data class PluginUpdateResult(
     val delta: Map<String, List<String>>? = null,
     @SerialName("delta_lines") val deltaLines: List<String>? = null,
     val error: String? = null,
+    /** Platform adapters hot-reloaded by this update. */
+    @SerialName("platforms_restarted") val platformsRestarted: List<String>? = null,
+    /** Live-activation split: what went live now vs deferred, incl. failed dashboard APIs. */
+    val activation: com.m57.hermescontrol.data.ws.PluginActivation? = null,
 ) {
     val capabilityDelta: List<String>
         get() =

@@ -147,6 +147,12 @@ class ChatViewModelTest {
         // /stop also fires process.stop; default to "nothing to kill" so unrelated /stop tests never hit the socket.
         coEvery { HermesWsClient.call(RpcMethods.PROCESS_STOP, any(), any(), any()) } returns
             ProcessStopResult(killed = 0)
+        coEvery { HermesWsClient.call(RpcMethods.PROMPT_HISTORY_LIST, any(), any(), any()) } returns
+            com.m57.hermescontrol.data.ws.contract
+                .PromptHistoryListResult(emptyList())
+        coEvery { HermesWsClient.call(RpcMethods.PROMPT_HISTORY_ADD, any(), any(), any()) } returns
+            com.m57.hermescontrol.data.ws.contract
+                .PromptHistoryAddResult(ok = true)
         mockkObject(ApiClient)
         mockkObject(HermesDatabase)
 
@@ -237,7 +243,7 @@ class ChatViewModelTest {
         val mockApi = mockk<com.m57.hermescontrol.data.remote.HermesApiService>(relaxed = true)
         every { ApiClient.hermesApi } returns mockApi
         coEvery {
-            mockApi.getModelOptions(any(), any())
+            mockApi.getModelOptions(any(), any(), any())
         } returns
             retrofit2.Response.success(
                 com.m57.hermescontrol.data.model.ModelOptionsResponse(

@@ -626,6 +626,20 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val PROMPT_HISTORY_LIST: RpcMethod<PromptHistoryListParams, PromptHistoryListResult> =
+        RpcMethod(
+            WsMethods.PROMPT_HISTORY_LIST,
+            PromptHistoryListParams.serializer(),
+            PromptHistoryListResult.serializer(),
+        )
+
+    val PROMPT_HISTORY_ADD: RpcMethod<PromptHistoryAddParams, PromptHistoryAddResult> =
+        RpcMethod(
+            WsMethods.PROMPT_HISTORY_ADD,
+            PromptHistoryAddParams.serializer(),
+            PromptHistoryAddResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val CLIENT_CAPABILITIES: RpcMethod<ClientCapabilitiesParams, JsonElement> =
         RpcMethod(
@@ -1058,6 +1072,8 @@ object RpcMethods {
             CONFIG_SET,
             CONFIG_GET,
             MODEL_OPTIONS,
+            PROMPT_HISTORY_LIST,
+            PROMPT_HISTORY_ADD,
             CLIENT_CAPABILITIES,
             CLIENT_HELLO,
             CLIENT_ACTIVITY,

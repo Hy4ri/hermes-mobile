@@ -450,6 +450,9 @@ fun CronJobsScreen(
                         },
                     )
                     job.last_run_at?.let { if (it.isNotBlank()) RunDetailRow("Last run", it) }
+                    job.latest_execution?.delivery_outcome?.takeIf { it.isNotBlank() }?.let { delivery ->
+                        RunDetailRow(stringResource(R.string.cron_detail_delivery), delivery)
+                    }
                     RunDetailRow("Schedule", CronExpressionFormatter.cronToHumanReadable(job.scheduleText))
                     if (job.last_error != null && job.last_error.isNotBlank()) {
                         RunDetailRow("Error", job.last_error)

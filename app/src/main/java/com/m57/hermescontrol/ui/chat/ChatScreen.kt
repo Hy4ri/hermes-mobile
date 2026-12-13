@@ -1296,6 +1296,7 @@ fun ChatScreen(
                     sessionPreparationFailed = state.resumeError != null,
                     commandCatalog = state.commandCatalog,
                     slashUsageCounts = state.slashUsageCounts,
+                    promptHistory = state.promptHistory,
                     pendingAttachments = state.pendingAttachments,
                     onCameraTap = mediaLaunchers.onCameraTap,
                     onImageTap = mediaLaunchers.onImageTap,

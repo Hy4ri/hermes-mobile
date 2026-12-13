@@ -332,6 +332,10 @@ class GatewayRouteContractTest {
                 "inbox.read|legacy" to "canonical-only method; a legacy gateway answers method-not-found",
                 "prompt.resume_queue|legacy" to
                     "canonical-only method; only sent after a session-authority queue_held interrupt",
+                "prompt.history.list|legacy" to
+                    "canonical-only method; best-effort composer history, a legacy gateway answers method-not-found",
+                "prompt.history.add|legacy" to
+                    "canonical-only method; best-effort composer history, a legacy gateway answers method-not-found",
             )
     }
 }

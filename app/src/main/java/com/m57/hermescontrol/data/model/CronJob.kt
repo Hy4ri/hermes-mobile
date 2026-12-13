@@ -28,6 +28,26 @@ data class CronJobExecution(
     val status: String? = null,
     val error: String? = null,
     val claimed_at: String? = null,
+    val delivery_outcome: String? = null,
+)
+
+/**
+ * Recorded verdict of a cron run attempt, attached to its session row by
+ * `GET /api/cron/jobs/{id}/runs` (`execution_outcome`). `status` is the ledger
+ * verdict (ok/error/delivery_failed/cancelled/...); `delivery_outcome` is the
+ * delivery sub-verdict when the ledger recorded one.
+ */
+@Serializable
+data class CronExecutionOutcome(
+    val status: String? = null,
+    val delivery_outcome: String? = null,
+)
+
+/** Result of `GET /api/cron/jobs/{id}/runs` (session rows, newest first). */
+@Serializable
+data class CronJobRunsResponse(
+    val runs: List<SessionInfo> = emptyList(),
+    val limit: Int? = null,
 )
 
 /**

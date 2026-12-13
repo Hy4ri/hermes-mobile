@@ -69,6 +69,8 @@
     "prompt.background",
     "prompt.btw",
     "prompt.cancel",
+    "prompt.history.add",
+    "prompt.history.list",
     "prompt.receipt",
     "prompt.replace_queued",
     "prompt.resolve_unknown",

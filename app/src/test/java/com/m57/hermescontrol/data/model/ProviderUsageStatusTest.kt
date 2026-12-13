@@ -76,6 +76,59 @@ class ProviderUsageStatusTest {
     }
 
     @Test
+    fun declarativeWarnAndDangerThresholds_replaceLegacyFallbacks() {
+        // 85% used = 15% left: legacy warn (20) would flag it, backend warn at 90% used would not.
+        val calm =
+            provider(
+                ""","usage":{"windows":[{"used_percent":85.0}],"warn_used_percent":90.0,"danger_used_percent":98.0}""",
+            )
+        assertNull(calm.usageStatus(now))
+        // 96% used crosses the backend warn (90) but not danger (98): shown, not critical.
+        val warned =
+            provider(
+                ""","usage":{"windows":[{"used_percent":96.0}],"warn_used_percent":90.0,"danger_used_percent":98.0}""",
+            )
+        val warnedStatus = warned.usageStatus(now) as ProviderUsageStatus.LowQuota
+        assertEquals(4, warnedStatus.percentLeft)
+        assertTrue(!warnedStatus.isCritical)
+        // 99% used crosses danger: critical even though 1% left is under the legacy 10 too.
+        val danger =
+            provider(
+                ""","usage":{"windows":[{"used_percent":99.0}],"warn_used_percent":90.0,"danger_used_percent":98.0}""",
+            )
+        assertTrue((danger.usageStatus(now) as ProviderUsageStatus.LowQuota).isCritical)
+    }
+
+    @Test
+    fun persistentDisplayMode_showsChipEvenWhenHealthy_withSummaryLabel() {
+        val p =
+            provider(
+                ""","usage":{"windows":[{"used_percent":10.0}],"display_mode":"persistent","summary_label":"Nous plan: 10% used"}""",
+            )
+        val status = p.usageStatus(now) as ProviderUsageStatus.LowQuota
+        assertEquals(90, status.percentLeft)
+        assertTrue(status.persistent)
+        assertTrue(!status.isCritical)
+        assertEquals("Nous plan: 10% used", status.summaryLabel)
+        // Persistent without windows or a summary_label must not synthesize a fake "100% left" chip.
+        val emptyPersistent = provider(""","usage":{"display_mode":"persistent"}""")
+        assertNull(emptyPersistent.usageStatus(now))
+    }
+
+    @Test
+    fun unavailableUsage_hiddenUnlessBackendOptsIn() {
+        val hidden =
+            provider(""","usage":{"windows":[{"used_percent":95.0}],"unavailable":true}""")
+        assertNull(hidden.usageStatus(now))
+        val shown =
+            provider(
+                ""","usage":{"unavailable":true,"show_unavailable":true,"summary_label":"Usage unavailable"}""",
+            )
+        val status = shown.usageStatus(now) as ProviderUsageStatus.Unavailable
+        assertEquals("Usage unavailable", status.summaryLabel)
+    }
+
+    @Test
     fun malformedTimestamp_degradesToNoTime() {
         val p = provider(""","limit":{"resets_at":"soon","scope":"account"}""")
         assertEquals(ProviderUsageStatus.Limited(null), p.usageStatus(now))

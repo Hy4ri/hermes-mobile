@@ -25,7 +25,7 @@ class ModelOptionsRepositoryTest {
                         assertEquals(ModelOptionsParams(refresh = true, includeUnconfigured = false), params)
                         Json.parseToJsonElement("""{"providers":[{"slug":"test","name":"Test","models":["a"]}]}""")
                     },
-                    rest = { _, _ -> error("REST must not run") },
+                    rest = { _, _, _ -> error("REST must not run") },
                 )
             val result = repository.load(true) as NetworkResult.Success
             assertEquals(
@@ -44,7 +44,7 @@ class ModelOptionsRepositoryTest {
                 ModelOptionsRepository(
                     connected = { false },
                     request = { error("RPC must not run") },
-                    rest = { refresh, _ ->
+                    rest = { refresh, _, _ ->
                         assertTrue(refresh)
                         fallback
                     },
@@ -61,7 +61,7 @@ class ModelOptionsRepositoryTest {
                     ModelOptionsRepository(
                         connected = { true },
                         request = { if (wire == null) error("Unsupported method") else Json.parseToJsonElement(wire) },
-                        rest = { _, _ ->
+                        rest = { _, _, _ ->
                             restCalls++
                             fallback
                         },
@@ -83,7 +83,7 @@ class ModelOptionsRepositoryTest {
                         started.complete(Unit)
                         awaitCancellation()
                     },
-                    rest = { _, _ ->
+                    rest = { _, _, _ ->
                         restCalls++
                         fallback
                     },
@@ -108,7 +108,7 @@ class ModelOptionsRepositoryTest {
                         )
                         Json.parseToJsonElement("""{"providers":[]}""")
                     },
-                    rest = { _, _ -> error("REST must not run") },
+                    rest = { _, _, _ -> error("REST must not run") },
                 )
             assertTrue(rpcRepository.load(includeUnconfigured = true) is NetworkResult.Success)
 
@@ -117,7 +117,7 @@ class ModelOptionsRepositoryTest {
                 ModelOptionsRepository(
                     connected = { false },
                     request = { error("RPC must not run") },
-                    rest = { _, includeUnconfigured ->
+                    rest = { _, includeUnconfigured, _ ->
                         restIncludeUnconfigured = includeUnconfigured
                         fallback
                     },

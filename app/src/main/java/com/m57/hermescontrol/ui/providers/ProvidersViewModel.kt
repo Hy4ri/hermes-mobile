@@ -3,11 +3,14 @@ package com.m57.hermescontrol.ui.providers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.SwrCache
+import com.m57.hermescontrol.data.model.OAuthCliAccount
 import com.m57.hermescontrol.data.model.OAuthPollResponse
 import com.m57.hermescontrol.data.model.OAuthProvider
 import com.m57.hermescontrol.data.model.OAuthProvidersResponse
+import com.m57.hermescontrol.data.model.OAuthStartRequest
 import com.m57.hermescontrol.data.model.OAuthStartResponse
 import com.m57.hermescontrol.data.model.OAuthSubmitRequest
+import com.m57.hermescontrol.data.model.isCliLoginCapable
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
@@ -61,6 +64,13 @@ data class ProvidersUiState(
     val flowStatus: String = "pending",
     val flowErrorMessage: String? = null,
     val flowExpiresIn: String = "",
+    // `cli_login` relay fields: the sign-in URL the gateway-hosted CLI published and its latest line.
+    val flowAuthUrl: String? = null,
+    val flowCallbackUrl: String? = null,
+    val flowCliMessage: String? = null,
+    // Pooled accounts for CLI-backed providers, keyed by provider id; expanded provider id or null.
+    val accountsByProvider: Map<String, List<OAuthCliAccount>> = emptyMap(),
+    val expandedAccountsProviderId: String? = null,
 )
 
 class ProvidersViewModel :
@@ -82,6 +92,11 @@ class ProvidersViewModel :
                 flowPhase = OAuthFlowPhase.IDLE,
                 flowProvider = null,
                 flowErrorMessage = null,
+                flowAuthUrl = null,
+                flowCallbackUrl = null,
+                flowCliMessage = null,
+                accountsByProvider = emptyMap(),
+                expandedAccountsProviderId = null,
             )
         }
     }
@@ -150,11 +165,14 @@ class ProvidersViewModel :
 
     // ── Re-auth flow ────────────────────────────────────────────────────
 
-    fun startOAuthFlow(provider: OAuthProvider) {
-        // External providers can't be started from the app (backend returns 400 from
-        // /start — they must be configured via CLI). Show the CLI command directly instead
-        // of firing a request that will just 400 and snap the dialog shut.
-        if (provider.flow == "external") {
+    fun startOAuthFlow(
+        provider: OAuthProvider,
+        account: String? = null,
+    ) {
+        // External providers the gateway can sign in itself (`cli_login`) run the CLI's own
+        // login on the host and relay it here. Only providers without that capability fall
+        // back to showing the CLI command (their /start still returns 400).
+        if (provider.flow == "external" && !provider.isCliLoginCapable) {
             _uiState.update {
                 it.copy(
                     flowPhase = OAuthFlowPhase.SHOW_CLI,
@@ -165,6 +183,9 @@ class ProvidersViewModel :
                     flowCodeInput = "",
                     flowStatus = "pending",
                     flowErrorMessage = null,
+                    flowAuthUrl = null,
+                    flowCallbackUrl = null,
+                    flowCliMessage = null,
                 )
             }
             return
@@ -185,10 +206,19 @@ class ProvidersViewModel :
                 flowCodeInput = "",
                 flowStatus = "pending",
                 flowErrorMessage = null,
+                flowAuthUrl = null,
+                flowCallbackUrl = null,
+                flowCliMessage = null,
             )
         }
         viewModelScope.launch {
-            val result = safeApiCall { ApiClient.hermesApi.startOAuthLogin(provider.id) }
+            val result =
+                safeApiCall {
+                    ApiClient.hermesApi.startOAuthLogin(
+                        provider.id,
+                        OAuthStartRequest(account = account),
+                    )
+                }
             when (result) {
                 is NetworkResult.Success -> {
                     val start = result.data
@@ -197,7 +227,7 @@ class ProvidersViewModel :
                             flowPhase =
                                 when (start.flow) {
                                     "pkce" -> OAuthFlowPhase.WAITING_CODE
-                                    "device_code" -> OAuthFlowPhase.POLLING
+                                    "device_code", "cli_login" -> OAuthFlowPhase.POLLING
                                     else -> OAuthFlowPhase.IDLE
                                 },
                             flowStart = start,
@@ -205,7 +235,7 @@ class ProvidersViewModel :
                             flowExpiresIn = formatExpiry(start.expiresIn),
                         )
                     }
-                    if (start.flow == "device_code") {
+                    if (start.flow == "device_code" || start.flow == "cli_login") {
                         pollSession(provider.id, start.sessionId)
                     }
                 }
@@ -214,7 +244,8 @@ class ProvidersViewModel :
                     _uiState.update {
                         it.copy(
                             flowPhase = OAuthFlowPhase.IDLE,
-                            flowErrorMessage = result.error.message,
+                            flowErrorMessage = null,
+                            toastMessage = "Could not start sign-in: ${result.error.message}",
                         )
                     }
                 }
@@ -245,7 +276,14 @@ class ProvidersViewModel :
             when (result) {
                 is NetworkResult.Success -> {
                     val submit = result.data
-                    if (submit.ok) {
+                    if (submit.ok && state.flowStart?.flow == "cli_login") {
+                        // The code went to the gateway-hosted CLI's stdin; the flow ends by
+                        // exit status, which the poll loop reports. Keep polling.
+                        _uiState.update {
+                            it.copy(flowCodeInput = "", flowStatus = submit.status ?: "pending")
+                        }
+                        pollSession(state.flowProviderId, state.flowSessionId)
+                    } else if (submit.ok) {
                         finishFlow("approved")
                     } else {
                         _uiState.update {
@@ -286,14 +324,21 @@ class ProvidersViewModel :
                         is NetworkResult.Success -> {
                             val poll: OAuthPollResponse? = result.data
                             val status = poll?.status ?: "pending"
-                            _uiState.update { it.copy(flowStatus = status) }
+                            _uiState.update {
+                                it.copy(
+                                    flowStatus = status,
+                                    flowAuthUrl = poll?.authUrl ?: it.flowAuthUrl,
+                                    flowCallbackUrl = poll?.callbackUrl ?: it.flowCallbackUrl,
+                                    flowCliMessage = poll?.cliMessage ?: it.flowCliMessage,
+                                )
+                            }
                             when (status) {
                                 "approved" -> {
                                     finishFlow("approved")
                                     return@launch
                                 }
 
-                                "denied", "expired", "error" -> {
+                                "denied", "expired", "error", "cancelled" -> {
                                     _uiState.update {
                                         it.copy(
                                             flowPhase = OAuthFlowPhase.ERROR,
@@ -332,6 +377,7 @@ class ProvidersViewModel :
     private fun finishFlow(status: String) {
         pollJob?.cancel()
         load(forceRefresh = true)
+        _uiState.value.expandedAccountsProviderId?.let { loadAccounts(it) }
         // Stay on DONE so the dialog can show a success confirmation; the Screen's
         // Done button calls dismissFlow() to reset to IDLE. (Setting IDLE here would
         // conflate with DONE via StateFlow and unmount the dialog before the user sees it.)
@@ -342,6 +388,54 @@ class ProvidersViewModel :
                 flowErrorMessage = null,
                 toastMessage = "OAuth connected",
             )
+        }
+    }
+
+    // ── Pooled CLI accounts ───────────────────────────────────────────────
+
+    fun toggleAccounts(providerId: String) {
+        val expanded = _uiState.value.expandedAccountsProviderId == providerId
+        _uiState.update {
+            it.copy(expandedAccountsProviderId = if (expanded) null else providerId)
+        }
+        if (!expanded) loadAccounts(providerId)
+    }
+
+    fun loadAccounts(providerId: String) {
+        viewModelScope.launch {
+            val result = safeApiRead { ApiClient.hermesApi.getOAuthCliAccounts(providerId) }
+            if (result is NetworkResult.Success) {
+                _uiState.update {
+                    it.copy(
+                        accountsByProvider =
+                            it.accountsByProvider + (providerId to result.data.accounts),
+                    )
+                }
+            } else if (result is NetworkResult.Failure) {
+                _uiState.update { it.copy(toastMessage = "Accounts unavailable: ${result.error.message}") }
+            }
+        }
+    }
+
+    fun removeCliAccount(
+        providerId: String,
+        entryId: String,
+    ) {
+        _uiState.update { it.copy(actingId = entryId) }
+        viewModelScope.launch {
+            val result = safeApiCall { ApiClient.hermesApi.removeOAuthCliAccount(providerId, entryId) }
+            _uiState.update { it.copy(actingId = null) }
+            when (result) {
+                is NetworkResult.Success -> {
+                    _uiState.update { it.copy(toastMessage = "Account removed") }
+                    loadAccounts(providerId)
+                    load(forceRefresh = true)
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update { it.copy(toastMessage = "Remove failed: ${result.error.message}") }
+                }
+            }
         }
     }
 
@@ -357,6 +451,9 @@ class ProvidersViewModel :
                 flowCodeInput = "",
                 flowStatus = "pending",
                 flowErrorMessage = null,
+                flowAuthUrl = null,
+                flowCallbackUrl = null,
+                flowCliMessage = null,
             )
         }
     }
@@ -372,6 +469,9 @@ class ProvidersViewModel :
                 flowCodeInput = "",
                 flowStatus = "pending",
                 flowErrorMessage = null,
+                flowAuthUrl = null,
+                flowCallbackUrl = null,
+                flowCliMessage = null,
             )
         }
         if (sessionId.isNotEmpty()) {

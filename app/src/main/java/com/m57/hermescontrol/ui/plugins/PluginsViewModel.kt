@@ -80,6 +80,9 @@ data class PluginUpdateAllSummary(
 
     val failed: Int
         get() = result.results.count { it.status == "failed" }
+
+    val platformsRestarted: List<String>
+        get() = result.platformsRestarted.orEmpty()
 }
 
 data class PluginsUiState(
@@ -822,14 +825,25 @@ class PluginsViewModel(
                             }
 
                             else -> {
+                                val hotReloadNotes =
+                                    buildList {
+                                        update.platformsRestarted?.takeIf { it.isNotEmpty() }?.let {
+                                            add("platforms restarted: ${it.joinToString()}")
+                                        }
+                                        update.activation?.dashboardApiFailed?.takeIf { it.isNotEmpty() }?.let {
+                                            add("dashboard API failed: ${it.joinToString()}")
+                                        }
+                                    }
                                 _uiState.update {
                                     it.copy(
                                         toastMessage =
-                                            if (update.unchanged) {
-                                                "Plugin is already up to date"
-                                            } else {
-                                                "Plugin updated successfully"
-                                            },
+                                            (
+                                                if (update.unchanged) {
+                                                    "Plugin is already up to date"
+                                                } else {
+                                                    "Plugin updated successfully"
+                                                }
+                                            ) + hotReloadNotes.joinToString(separator = "") { " · $it" },
                                     )
                                 }
                                 loadPlugins(forceRefresh = true)

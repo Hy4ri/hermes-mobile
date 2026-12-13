@@ -48,10 +48,15 @@ fun ProviderUsageChip(
 
             is ProviderUsageStatus.LowQuota -> {
                 (
-                    resetText(status.resetsAt)?.let {
-                        stringResource(R.string.model_provider_quota_left_resets, status.percentLeft, it)
-                    } ?: stringResource(R.string.model_provider_quota_left, status.percentLeft)
+                    status.summaryLabel
+                        ?: resetText(status.resetsAt)?.let {
+                            stringResource(R.string.model_provider_quota_left_resets, status.percentLeft, it)
+                        } ?: stringResource(R.string.model_provider_quota_left, status.percentLeft)
                 ) to status.isCritical
+            }
+
+            is ProviderUsageStatus.Unavailable -> {
+                (status.summaryLabel ?: stringResource(R.string.model_provider_usage_unavailable)) to false
             }
         }
     Surface(

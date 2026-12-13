@@ -30,6 +30,7 @@ import com.m57.hermescontrol.data.model.CredentialPoolResponse
 import com.m57.hermescontrol.data.model.CronBlueprintListResponse
 import com.m57.hermescontrol.data.model.CronCancelResult
 import com.m57.hermescontrol.data.model.CronJob
+import com.m57.hermescontrol.data.model.CronJobRunsResponse
 import com.m57.hermescontrol.data.model.CuratorResponse
 import com.m57.hermescontrol.data.model.DebugShareRequest
 import com.m57.hermescontrol.data.model.DebugShareResponse
@@ -98,8 +99,11 @@ import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
 import com.m57.hermescontrol.data.model.ModelsAnalyticsResponse
 import com.m57.hermescontrol.data.model.OAuthCancelResponse
+import com.m57.hermescontrol.data.model.OAuthCliAccountsResponse
 import com.m57.hermescontrol.data.model.OAuthPollResponse
 import com.m57.hermescontrol.data.model.OAuthProvidersResponse
+import com.m57.hermescontrol.data.model.OAuthRemoveAccountResponse
+import com.m57.hermescontrol.data.model.OAuthStartRequest
 import com.m57.hermescontrol.data.model.OAuthStartResponse
 import com.m57.hermescontrol.data.model.OAuthSubmitRequest
 import com.m57.hermescontrol.data.model.OAuthSubmitResponse
@@ -433,6 +437,12 @@ interface HermesApiService : KanbanApiService {
         @Path("id") id: String,
     ): Response<CronJob>
 
+    @GET("api/cron/jobs/{id}/runs")
+    suspend fun getCronJobRuns(
+        @Path("id") id: String,
+        @Query("limit") limit: Int? = null,
+    ): Response<CronJobRunsResponse>
+
     @POST("api/cron/jobs")
     suspend fun createCronJob(
         @Body body: CreateCronJobRequest,
@@ -702,6 +712,7 @@ interface HermesApiService : KanbanApiService {
     suspend fun getModelOptions(
         @Query("refresh") refresh: Boolean = false,
         @Query("include_unconfigured") includeUnconfigured: Boolean = false,
+        @Query("picker_usage") pickerUsage: Boolean = false,
     ): Response<ModelOptionsResponse>
 
     @GET("api/model/auxiliary")
@@ -872,7 +883,21 @@ interface HermesApiService : KanbanApiService {
     @POST("api/providers/oauth/{provider_id}/start")
     suspend fun startOAuthLogin(
         @Path("provider_id") providerId: String,
+        // Retrofit rejects a null @Body before any request is sent, so the no-account
+        // case sends OAuthStartRequest(account = null) instead of null.
+        @Body body: OAuthStartRequest,
     ): Response<OAuthStartResponse>
+
+    @GET("api/providers/oauth/{provider_id}/accounts")
+    suspend fun getOAuthCliAccounts(
+        @Path("provider_id") providerId: String,
+    ): Response<OAuthCliAccountsResponse>
+
+    @DELETE("api/providers/oauth/{provider_id}/accounts/{entry_id}")
+    suspend fun removeOAuthCliAccount(
+        @Path("provider_id") providerId: String,
+        @Path("entry_id") entryId: String,
+    ): Response<OAuthRemoveAccountResponse>
 
     @POST("api/providers/oauth/{provider_id}/submit")
     suspend fun submitOAuthCode(

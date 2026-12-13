@@ -105,7 +105,7 @@ class SlashCommandDispatchRpcTest {
         // so background model discovery cannot outlive the AuthManager fixture.
         val api = mockk<HermesApiService>()
         every { ApiClient.hermesApi } returns api
-        coEvery { api.getModelOptions(any(), any()) } returns Response.success(ModelOptionsResponse(emptyList()))
+        coEvery { api.getModelOptions(any(), any(), any()) } returns Response.success(ModelOptionsResponse(emptyList()))
         coEvery { HermesWsClient.call(RpcMethods.MODEL_OPTIONS, any(), any(), any()) } returns
             buildJsonObject { putJsonArray("providers") {} }
 

@@ -129,12 +129,32 @@ data class PluginUpdateAllResult(
     val results: List<PluginUpdateAllRow> = emptyList(),
     val skipped: List<PluginUpdateAllSkip> = emptyList(),
     val current: Int = 0,
+    /** Platform adapters hot-reloaded by the sweep (`plugins.manage` result). */
+    @SerialName("platforms_restarted") val platformsRestarted: List<String>? = null,
+)
+
+/** Dashboard APIs made live by a hot reload (`live_now`). */
+@Serializable
+data class PluginLiveNow(
+    @SerialName("dashboard_apis") val dashboardApis: List<String> = emptyList(),
+)
+
+@Serializable
+data class PluginActivation(
+    val name: String = "",
+    val key: String = "",
+    @SerialName("activated_now") val activatedNow: Map<String, List<String>> = emptyMap(),
+    @SerialName("live_now") val liveNow: PluginLiveNow? = null,
+    val deferred: Map<String, List<String>> = emptyMap(),
+    @SerialName("missing_dependencies") val missingDependencies: List<String> = emptyList(),
+    @SerialName("load_error") val loadError: String? = null,
+    @SerialName("dashboard_api_failed") val dashboardApiFailed: List<String> = emptyList(),
 )
 
 /** The active profile's auto-update switch (`plugins.auto_apply`) and check cadence. */
 @Serializable
 data class PluginAutoUpdateState(
-    @SerialName("auto_apply") val autoApply: Boolean = false,
+    @SerialName("auto_apply") val autoApply: Boolean = true,
     @SerialName("check_hours") val checkHours: Int = 24,
 )
 

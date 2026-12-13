@@ -227,13 +227,73 @@ class ModelCatalogStore(
         return resultGate.await()
     }
 
+    /**
+     * The gateway replaced a profile's cached model catalog manifest
+     * (`model_catalog.changed`): the in-memory catalog is stale, so drop the
+     * freshness stamp and re-read when something has already loaded it.
+     */
+    fun onModelCatalogChanged() {
+        scope.launch {
+            val shouldRefresh =
+                mutex.withLock {
+                    if (_state.value.scope != getCurrentScope()) {
+                        false
+                    } else {
+                        lastLoadedTime = 0L
+                        _state.value.hasLoaded
+                    }
+                }
+            if (shouldRefresh) ensureLoaded()
+        }
+    }
+
+    /**
+     * On-demand usage read for on-demand providers (`model.options` with
+     * `picker_usage=true`, builds no catalog): merge the returned usage rows
+     * into the loaded catalog by slug so header chips reflect them.
+     */
+    suspend fun refreshPickerUsage() {
+        val requestScope = getCurrentScope()
+        val result =
+            try {
+                repository.load(pickerUsage = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                return
+            }
+        if (result !is NetworkResult.Success) return
+        val usageBySlug =
+            result.data.providers
+                .mapNotNull { p -> p.usage?.let { p.slug to it } }
+                .toMap()
+        if (usageBySlug.isEmpty()) return
+        mutex.withLock {
+            if (_state.value.scope != requestScope) return@withLock
+            _state.update { state ->
+                state.copy(
+                    providers =
+                        state.providers.map { provider ->
+                            usageBySlug[provider.slug]?.let { provider.copy(usage = it) } ?: provider
+                        },
+                )
+            }
+        }
+    }
+
     companion object {
         val shared by lazy {
             val store = ModelCatalogStore()
+            val sharedScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             store.attachScopeObserver(
-                CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+                sharedScope,
                 AuthManager.dataScopeFlow,
             )
+            sharedScope.launch {
+                ChangeEventHub.events.collect { event ->
+                    if (event.type == ChangeEvents.MODEL_CATALOG) store.onModelCatalogChanged()
+                }
+            }
             store
         }
     }

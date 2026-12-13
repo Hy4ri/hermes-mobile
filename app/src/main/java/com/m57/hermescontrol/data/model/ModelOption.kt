@@ -26,6 +26,31 @@ data class ModelProvider(
 @Serializable
 data class ProviderUsage(
     val windows: List<UsageWindow>? = null,
+    val accounts: List<ProviderUsageAccount>? = null,
+    val on_demand: Boolean? = null,
+    val unavailable: Boolean? = null,
+    val model_shares: List<ProviderUsageShare>? = null,
+    val display_mode: String? = null,
+    val precision: Int? = null,
+    val warn_used_percent: Double? = null,
+    val danger_used_percent: Double? = null,
+    val show_unavailable: Boolean? = null,
+    val summary_label: String? = null,
+)
+
+@Serializable
+data class ProviderUsageAccount(
+    val id: String? = null,
+    val label: String? = null,
+    val windows: List<UsageWindow>? = null,
+    val state: String? = null,
+    val resets_at: String? = null,
+)
+
+@Serializable
+data class ProviderUsageShare(
+    val model_id: String,
+    val percent: Double,
 )
 
 @Serializable

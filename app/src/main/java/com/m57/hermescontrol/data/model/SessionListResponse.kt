@@ -126,6 +126,8 @@ data class SessionInfo(
     val is_active: Boolean? = null,
     val ended_at: Double? = null,
     val end_reason: String? = null,
+    // Recorded cron-run verdict on run-history rows (GET /api/cron/jobs/{id}/runs).
+    val execution_outcome: CronExecutionOutcome? = null,
 )
 
 @Serializable

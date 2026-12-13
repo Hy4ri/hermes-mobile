@@ -150,7 +150,11 @@ class ModelViewModel(
             // Phase 2: Launch model options concurrently via shared catalog store
             val optionsDeferred =
                 async {
-                    catalogStore.ensureLoaded(forceRefresh = refresh)
+                    catalogStore.ensureLoaded(forceRefresh = refresh).also { result ->
+                        // On-demand providers report usage only through the separate
+                        // picker_usage read; merge it in without blocking the catalog.
+                        if (result is NetworkResult.Success) catalogStore.refreshPickerUsage()
+                    }
                 }
 
             // Await Phase 1 calls (~40-190ms total) and update UI immediately with available state

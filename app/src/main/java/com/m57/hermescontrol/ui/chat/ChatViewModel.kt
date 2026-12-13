@@ -54,6 +54,7 @@ import com.m57.hermescontrol.data.ws.JsonRpcError
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_CODE
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_MESSAGE
 import com.m57.hermescontrol.data.ws.ProjectsSource
+import com.m57.hermescontrol.data.ws.PromptHistoryRepository
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.WsMethods
@@ -157,6 +158,7 @@ private const val MESSAGE_PAGE_SIZE = 150
 private const val TIMELINE_PAGE_SIZE = 500
 private const val HISTORY_WINDOW_SIZE = 120
 private const val MAX_PENDING_RECEIPT_LOOKUPS = 8
+private const val PROMPT_HISTORY_LOCAL_CAP = 100
 private const val ACCOUNT_USAGE_REFRESH_MS = 30_000L
 private const val VOICE_NOTE_OFFLINE_MESSAGE = "Voice note not sent — not connected"
 private const val VOICE_NOTE_EMPTY_MESSAGE = "No speech detected in the voice note"
@@ -295,6 +297,9 @@ data class ChatUiState(
     // #865). Empty until the local store loads; commands without recorded
     // usage keep their catalog order.
     val slashUsageCounts: Map<String, Int> = emptyMap(),
+    // Shared typed-prompt history (prompt.history.list), newest first, for composer
+    // autocomplete. Empty on gateways without the verbs.
+    val promptHistory: List<String> = emptyList(),
     // Transient nav request from /resume and /history (issue #864): the
     // screen consumes it by navigating to the history tab, then clears it.
     val openHistoryRequested: Boolean = false,
@@ -588,6 +593,7 @@ class ChatViewModel(
     private val voiceNoteRepository: VoiceNoteRepository = VoiceNoteRepository(),
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
+    private val promptHistoryRepository: PromptHistoryRepository = PromptHistoryRepository(),
     private val attachmentStager: ChatAttachmentStager = HttpChatAttachmentStager(),
 ) : AndroidViewModel(application) {
     constructor(application: Application) : this(application, startCleanup = true)
@@ -1349,6 +1355,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
                     refreshProjectsJob?.cancel()
@@ -1368,6 +1375,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
                     refreshProjectsJob?.cancel()
@@ -1459,6 +1467,7 @@ class ChatViewModel(
             )
         }
         cancelResumeRetry()
+        loadPromptHistory()
         loadSessions()
         // A new socket orphans in-flight catalog requests; refetch for the draft owner.
         invalidateCommandCatalog(clearCatalog = false)
@@ -3989,6 +3998,29 @@ class ChatViewModel(
         }
     }
 
+    /** Load the shared prompt history for composer autocomplete (best-effort). */
+    private fun loadPromptHistory() {
+        val expectedGeneration = scopeGeneration
+        viewModelScope.launch {
+            val entries = promptHistoryRepository.list()
+            if (scopeGeneration != expectedGeneration) return@launch
+            _uiState.update { it.copy(promptHistory = entries) }
+        }
+    }
+
+    /**
+     * Mirror a sent prompt into the shared history: prepend locally right away and
+     * append server-side (the gateway skips repeats of the newest entry).
+     */
+    private fun recordPromptHistory(text: String) {
+        if (text.isBlank()) return
+        _uiState.update { state ->
+            val rest = state.promptHistory.filterNot { it == text }
+            state.copy(promptHistory = (listOf(text) + rest).take(PROMPT_HISTORY_LOCAL_CAP))
+        }
+        viewModelScope.launch { promptHistoryRepository.add(text) }
+    }
+
     /**
      * Send a user prompt, uploading any pending attachments to the backend
      * first via their dedicated RPC methods.
@@ -4027,6 +4059,8 @@ class ChatViewModel(
             }
             return true
         }
+
+        recordPromptHistory(trimmed)
 
         val attachments = _uiState.value.pendingAttachments.toList()
         val submissionKey =

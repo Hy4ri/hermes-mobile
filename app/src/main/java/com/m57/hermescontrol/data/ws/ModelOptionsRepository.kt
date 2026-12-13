@@ -21,21 +21,33 @@ class ModelOptionsRepository(
     private val request: suspend (ModelOptionsParams) -> JsonElement = { params ->
         HermesWsClient.call(RpcMethods.MODEL_OPTIONS, params)
     },
-    private val rest: suspend (Boolean, Boolean) -> NetworkResult<ModelOptionsResponse> =
-        { refresh, includeUnconfigured ->
+    private val rest: suspend (Boolean, Boolean, Boolean) -> NetworkResult<ModelOptionsResponse> =
+        { refresh, includeUnconfigured, pickerUsage ->
             safeApiRead {
-                ApiClient.hermesApi.getModelOptions(refresh = refresh, includeUnconfigured = includeUnconfigured)
+                ApiClient.hermesApi.getModelOptions(
+                    refresh = refresh,
+                    includeUnconfigured = includeUnconfigured,
+                    pickerUsage = pickerUsage,
+                )
             }
         },
 ) {
     suspend fun load(
         refresh: Boolean = false,
         includeUnconfigured: Boolean = false,
+        pickerUsage: Boolean = false,
     ): NetworkResult<ModelOptionsResponse> {
         currentCoroutineContext().ensureActive()
         if (connected()) {
             try {
-                val json = request(ModelOptionsParams(refresh = refresh, includeUnconfigured = includeUnconfigured))
+                val json =
+                    request(
+                        ModelOptionsParams(
+                            refresh = refresh,
+                            includeUnconfigured = includeUnconfigured,
+                            pickerUsage = pickerUsage.takeIf { it },
+                        ),
+                    )
                 return NetworkResult.Success(OkHttpProvider.json.decodeFromJsonElement<ModelOptionsResponse>(json))
             } catch (e: CancellationException) {
                 // A disconnected socket may cancel the independent RPC deferred. Only fall back
@@ -46,6 +58,6 @@ class ModelOptionsRepository(
             }
         }
         currentCoroutineContext().ensureActive()
-        return rest(refresh, includeUnconfigured)
+        return rest(refresh, includeUnconfigured, pickerUsage)
     }
 }

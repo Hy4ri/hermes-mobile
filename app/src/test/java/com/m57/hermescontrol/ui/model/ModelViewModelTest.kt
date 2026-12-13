@@ -125,7 +125,7 @@ class ModelViewModelTest {
                     repository =
                         ModelOptionsRepository(
                             connected = { false },
-                            rest = { _, _ -> NetworkResult.Success(response) },
+                            rest = { _, _, _ -> NetworkResult.Success(response) },
                         ),
                     getCurrentScope = { currentScope },
                     scope = this,
@@ -174,7 +174,7 @@ class ModelViewModelTest {
                     repository =
                         ModelOptionsRepository(
                             connected = { false },
-                            rest = { _, _ -> NetworkResult.Success(response) },
+                            rest = { _, _, _ -> NetworkResult.Success(response) },
                         ),
                     getCurrentScope = { currentScope },
                     scope = this,
@@ -260,8 +260,10 @@ class ModelViewModelTest {
             val profile = ProfileInfo("default", null, true, "llama3", "ollama", null, null, null, null)
 
             val capturedRefresh = mutableListOf<Boolean>()
-            coEvery { mockApiService.getModelOptions(any(), any()) } answers {
+            val capturedPickerUsage = mutableListOf<Boolean>()
+            coEvery { mockApiService.getModelOptions(any(), any(), any()) } answers {
                 capturedRefresh += firstArg<Boolean>()
+                capturedPickerUsage += thirdArg<Boolean>()
                 Response.success(ModelOptionsResponse(listOf(provider)))
             }
             coEvery { mockApiService.getModelInfo(any()) } returns Response.success(ModelInfoResponse())
@@ -308,7 +310,12 @@ class ModelViewModelTest {
                 viewModel.loadAll(refresh = true)
                 advanceUntilIdle()
 
-                assertEquals(listOf(false, true), capturedRefresh)
+                // Picker-usage reads (third arg) ride along after each load; the catalog
+                // reads are the ones that must propagate the refresh flag.
+                assertEquals(
+                    listOf(false, true),
+                    capturedRefresh.zip(capturedPickerUsage).filterNot { it.second }.map { it.first },
+                )
             } finally {
                 viewModel.viewModelScope.coroutineContext.job.children
                     .toList()
@@ -338,7 +345,7 @@ class ModelViewModelTest {
                     repository =
                         ModelOptionsRepository(
                             connected = { false },
-                            rest = { _, includeUnconfigured ->
+                            rest = { _, includeUnconfigured, _ ->
                                 includeFlags += includeUnconfigured
                                 NetworkResult.Success(response)
                             },

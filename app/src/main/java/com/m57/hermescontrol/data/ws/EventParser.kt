@@ -347,6 +347,7 @@ object EventParser {
             "pairing.changed",
             "projects.changed",
             "pet.changed",
+            "model_catalog.changed",
             -> {
                 WsEvent.ChangeEvent(eventType, payload)
             }

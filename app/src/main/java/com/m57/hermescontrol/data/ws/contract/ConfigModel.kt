@@ -33,6 +33,7 @@ data class ModelOptionsParams(
     @SerialName("explicit_only") val explicitOnly: Boolean? = null,
     @SerialName("include_unconfigured") val includeUnconfigured: Boolean? = null,
     @SerialName("refresh") val refresh: Boolean? = null,
+    @SerialName("picker_usage") val pickerUsage: Boolean? = null,
 )
 
 /**

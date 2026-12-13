@@ -52,7 +52,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { _, _ ->
+                    rest = { _, _, _ ->
                         loadCalls++
                         gate.await()
                         NetworkResult.Success(fakeResponse)
@@ -91,7 +91,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { _, _ ->
+                    rest = { _, _, _ ->
                         loadCalls++
                         NetworkResult.Success(fakeResponse)
                     },
@@ -142,7 +142,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { refresh, _ ->
+                    rest = { refresh, _, _ ->
                         requests += refresh
                         if (refresh) {
                             forcedGate.await()
@@ -196,7 +196,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { _, _ -> NetworkResult.Success(fakeResponse) },
+                    rest = { _, _, _ -> NetworkResult.Success(fakeResponse) },
                 )
 
             val store =
@@ -230,7 +230,7 @@ class ModelCatalogStoreTest {
             val repo =
                 ModelOptionsRepository(
                     connected = { false },
-                    rest = { _, includeUnconfigured ->
+                    rest = { _, includeUnconfigured, _ ->
                         loadCalls++
                         includeFlags += includeUnconfigured
                         NetworkResult.Success(fakeResponse)

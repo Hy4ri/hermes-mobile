@@ -883,7 +883,9 @@ interface HermesApiService : KanbanApiService {
     @POST("api/providers/oauth/{provider_id}/start")
     suspend fun startOAuthLogin(
         @Path("provider_id") providerId: String,
-        @Body body: OAuthStartRequest? = null,
+        // Retrofit rejects a null @Body before any request is sent, so the no-account
+        // case sends OAuthStartRequest(account = null) instead of null.
+        @Body body: OAuthStartRequest,
     ): Response<OAuthStartResponse>
 
     @GET("api/providers/oauth/{provider_id}/accounts")

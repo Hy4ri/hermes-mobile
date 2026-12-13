@@ -216,7 +216,7 @@ class ProvidersViewModel :
                 safeApiCall {
                     ApiClient.hermesApi.startOAuthLogin(
                         provider.id,
-                        account?.let { OAuthStartRequest(account = it) },
+                        OAuthStartRequest(account = account),
                     )
                 }
             when (result) {
@@ -244,7 +244,8 @@ class ProvidersViewModel :
                     _uiState.update {
                         it.copy(
                             flowPhase = OAuthFlowPhase.IDLE,
-                            flowErrorMessage = result.error.message,
+                            flowErrorMessage = null,
+                            toastMessage = "Could not start sign-in: ${result.error.message}",
                         )
                     }
                 }

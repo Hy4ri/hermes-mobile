@@ -55,6 +55,12 @@
       "source": "hermes_cli/web_routers/audio.py"
     },
     {
+      "method": "GET",
+      "path": "/api/audio/voice-live/gemini/models",
+      "normalized_path": "/api/audio/voice-live/gemini/models",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
       "method": "POST",
       "path": "/api/audio/voice-live/session",
       "normalized_path": "/api/audio/voice-live/session",
@@ -2020,6 +2026,18 @@
       "method": "DELETE",
       "path": "/api/providers/oauth/{provider_id}",
       "normalized_path": "/api/providers/oauth/{}",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/providers/oauth/{provider_id}/accounts",
+      "normalized_path": "/api/providers/oauth/{}/accounts",
+      "source": "hermes_cli/web_routers/oauth.py"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/providers/oauth/{provider_id}/accounts/{entry_id}",
+      "normalized_path": "/api/providers/oauth/{}/accounts/{}",
       "source": "hermes_cli/web_routers/oauth.py"
     },
     {

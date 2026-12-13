@@ -42,6 +42,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.theme.CHAT_FONT_SCALE_PRESETS
+import com.m57.hermescontrol.theme.CustomThemeOptions
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import com.m57.hermescontrol.theme.ThemeRegistry
@@ -62,6 +63,8 @@ internal fun AppearanceSection(
     onUseDynamicColorsChange: (Boolean) -> Unit,
     themePreset: ThemePreset,
     onThemePresetChange: (ThemePreset) -> Unit,
+    customTheme: CustomThemeOptions = CustomThemeOptions(),
+    onCustomThemeChange: (CustomThemeOptions) -> Unit = {},
     onOpenPet: () -> Unit = {},
 ) {
     val dynamicAvailable = useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -144,7 +147,23 @@ internal fun AppearanceSection(
                         }
                     }
                 }
+                AnimatedVisibility(visible = themePreset == ThemePreset.CUSTOM && !dynamicAvailable) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        CustomThemeInlineEditor(
+                            preset = themePreset,
+                            saved = customTheme,
+                            onThemeChange = onCustomThemeChange,
+                        )
+                    }
+                }
             }
+        }
+
+        SettingsSegmentedCard(index = 0, count = 1) {
+            BubbleStylePicker(
+                selected = customTheme.bubbleStyle,
+                onSelect = { onCustomThemeChange(customTheme.copy(bubbleStyle = it)) },
+            )
         }
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -195,6 +214,7 @@ internal fun ThemePreset.label(): String =
             ThemePreset.AMOLED -> R.string.theme_preset_amoled
             ThemePreset.NORD -> R.string.theme_preset_nord
             ThemePreset.GARNET -> R.string.theme_preset_garnet
+            ThemePreset.CUSTOM -> R.string.theme_preset_custom
         },
     )
 

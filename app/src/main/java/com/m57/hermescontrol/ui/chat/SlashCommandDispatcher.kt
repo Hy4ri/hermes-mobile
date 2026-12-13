@@ -35,7 +35,7 @@ class SlashCommandDispatcher {
                 SlashResult.Interrupt
             }
 
-            "/new" -> {
+            "/new", "/reset" -> {
                 SlashResult.NewSession
             }
 
@@ -80,6 +80,52 @@ class SlashCommandDispatcher {
             "/undo" -> {
                 val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
                 SlashResult.Undo(count = arg)
+            }
+
+            "/retry" -> {
+                SlashResult.Retry
+            }
+
+            "/steer", "/s" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Steer(text = arg)
+            }
+
+            "/bg" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Background(text = arg)
+            }
+
+            "/reload" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                when (tokens.firstOrNull()?.lowercase()) {
+                    "mcp" -> {
+                        val flag = tokens.getOrNull(1)?.lowercase()
+                        SlashResult.ReloadMcp(
+                            confirm = flag == "now",
+                            always = flag == "always",
+                        )
+                    }
+
+                    "skills" -> {
+                        SlashResult.ReloadSkills
+                    }
+
+                    else -> {
+                        SlashResult.RpcDispatch
+                    }
+                }
+            }
+
+            "/rollback" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Rollback(arg = arg)
+            }
+
+            "/agents", "/tasks" -> {
+                val arg = command.split(" ", limit = 2).getOrElse(1) { "" }.trim()
+                SlashResult.Agents(arg = arg)
             }
 
             "/compress", "/compact" -> {
@@ -259,11 +305,58 @@ sealed class SlashResult {
     ) : SlashResult()
 
     /**
-     * Rewind conversation turns via the `undo` command.dispatch RPC.
-     * Rewinds server transcript, reloads active messages, and prefills the composer.
+     * Rewind conversation turns via `session.mutate` (`operation="rewind"`) on authority
+     * gateways, or legacy `command.dispatch("undo")` on older gateways (#2055).
      */
     data class Undo(
         val count: String,
+    ) : SlashResult()
+
+    /**
+     * Rewind the latest user turn and resubmit it (`session.mutate` rewind + prompt submit, #2055).
+     */
+    data object Retry : SlashResult()
+
+    /**
+     * Steer the active turn via `session.steer` (`/steer` / `/s`, #2058).
+     */
+    data class Steer(
+        val text: String,
+    ) : SlashResult()
+
+    /**
+     * Run a background prompt via `prompt.background` (`/bg`, #2058).
+     */
+    data class Background(
+        val text: String,
+    ) : SlashResult()
+
+    /**
+     * Reload MCP servers via `reload.mcp` (`/reload mcp [now|always]`, #2058).
+     */
+    data class ReloadMcp(
+        val confirm: Boolean = false,
+        val always: Boolean = false,
+    ) : SlashResult()
+
+    /**
+     * Reload skills via `skills.reload` (`/reload skills`, #2058).
+     */
+    data object ReloadSkills : SlashResult()
+
+    /**
+     * Inspect or restore filesystem checkpoints via `rollback.list`/`diff`/`restore` (`/rollback`, #2058).
+     */
+    data class Rollback(
+        val arg: String,
+    ) : SlashResult()
+
+    /**
+     * Inspect active subagents or pause/resume delegations via `subagent.list` / `delegation.pause`
+     * (`/agents` / `/tasks`, #2058).
+     */
+    data class Agents(
+        val arg: String,
     ) : SlashResult()
 
     /**

@@ -190,7 +190,7 @@ internal class RpcChannel(
                 detachedAdmissions?.sent(id, owner, resolveStoredSessionId(sessionId) ?: sessionId)
             }
         }
-        if (wire == WsMethods.SESSION_MUTATE && method != wire) mutations.track(id, JsonObject(request.params))
+        if (wire == WsMethods.SESSION_MUTATE) mutations.track(id, JsonObject(request.params))
         if (method != WsMethods.SESSION_CREATE || request.source() != DESKTOP_SESSION_SOURCE) return request
         val host = createSourceHost()
         if (host in guiCreateHosts) return request.withGuiSource()
@@ -423,6 +423,7 @@ internal class RpcChannel(
             WsMethods.SESSION_COMPRESS,
             WsMethods.SESSION_BRANCH,
             WsMethods.SESSION_BRANCH_WHOLE,
+            WsMethods.SESSION_MUTATE,
             // Only config.set key=model (a model pick); prepare passes every other key through unchanged.
             WsMethods.CONFIG_SET,
             -> {
@@ -742,6 +743,7 @@ private fun isMutationMethod(method: String) =
             WsMethods.SESSION_COMPRESS,
             WsMethods.SESSION_BRANCH,
             WsMethods.SESSION_BRANCH_WHOLE,
+            WsMethods.SESSION_MUTATE,
             // config.set key=model -> session.mutate operation=model (see SessionMutations.prepare).
             WsMethods.CONFIG_SET,
         )

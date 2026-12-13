@@ -11,7 +11,7 @@ import java.time.temporal.TemporalAdjusters
 internal typealias ActivityCell = Pair<LocalDate, Int?>
 
 internal enum class TokenWidgetRange(
-    val days: Int?,
+    val days: Int,
     @param:StringRes val label: Int,
     @param:StringRes val widgetLabel: Int,
 ) {
@@ -19,11 +19,16 @@ internal enum class TokenWidgetRange(
     WEEK(7, R.string.widget_last_7_days, R.string.widget_7_days),
     MONTH(30, R.string.widget_last_30_days, R.string.widget_30_days),
     QUARTER(90, R.string.widget_last_90_days, R.string.widget_90_days),
-    LIFETIME(null, R.string.widget_all_time, R.string.widget_all_time),
+    YEAR(365, R.string.widget_last_year, R.string.widget_1_year),
     ;
 
     companion object {
-        fun fromPreference(value: String?): TokenWidgetRange = entries.firstOrNull { it.name == value } ?: WEEK
+        fun fromPreference(value: String?): TokenWidgetRange =
+            if (value == "LIFETIME") {
+                YEAR
+            } else {
+                entries.firstOrNull { it.name == value } ?: WEEK
+            }
     }
 }
 

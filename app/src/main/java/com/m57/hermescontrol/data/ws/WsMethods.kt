@@ -69,6 +69,7 @@ object WsMethods {
     const val PROMPT_CANCEL = "prompt.cancel"
     const val PROMPT_RECEIPT = "prompt.receipt"
     const val PROMPT_BTW = "prompt.btw"
+    const val PROMPT_BACKGROUND = "prompt.background"
 
     /** Release the queued input a Stop held (`session.interrupt` with `hold_queue`). */
     const val PROMPT_RESUME_QUEUE = "prompt.resume_queue"
@@ -128,6 +129,12 @@ object WsMethods {
     const val SLASH_EXEC = "slash.exec"
     const val CONFIG_GET = "config.get"
     const val CONFIG_SET = "config.set"
+    const val RELOAD_MCP = "reload.mcp"
+    const val SKILLS_RELOAD = "skills.reload"
+    const val ROLLBACK_LIST = "rollback.list"
+    const val ROLLBACK_DIFF = "rollback.diff"
+    const val ROLLBACK_RESTORE = "rollback.restore"
+    const val DELEGATION_PAUSE = "delegation.pause"
 
     // ── Attachments ───────────────────────────────────────────────────────
 
@@ -354,7 +361,13 @@ object WsMethods {
             PROMPT_CANCEL,
             PROMPT_RECEIPT,
             PROMPT_BTW,
+            PROMPT_BACKGROUND,
             PROMPT_RESUME_QUEUE,
+            SKILLS_RELOAD,
+            ROLLBACK_LIST,
+            ROLLBACK_DIFF,
+            ROLLBACK_RESTORE,
+            DELEGATION_PAUSE,
             CLARIFY_RESPOND,
             CLARIFY_LOCK,
             APPROVAL_RESPOND,

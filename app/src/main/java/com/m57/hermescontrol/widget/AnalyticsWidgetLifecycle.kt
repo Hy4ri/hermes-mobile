@@ -102,7 +102,6 @@ internal object AnalyticsWidgetLifecycle {
     private var owner: DataScope? = null
     private val tokens = mutableMapOf<TokenWidgetRange, Snapshot<AnalyticsTotals>>()
     private var activity: Snapshot<List<ActivityCell>>? = null
-    private var lifetimeUnsupported = false
 
     fun initialize(
         context: Context,
@@ -147,29 +146,11 @@ internal object AnalyticsWidgetLifecycle {
         }
     }
 
-    /** Null means reachability/auth was inconclusive, rather than a confirmed older Gateway. */
-    suspend fun supportsLifetime(context: Context): Boolean? {
-        val current = currentOwner(context) ?: return null
-        if (owner == current && lifetimeUnsupported) return false
-        if (owner == current && tokens.containsKey(TokenWidgetRange.LIFETIME)) return true
-        return withTimeoutOrNull(UPDATE_TIMEOUT_MS) {
-            val result = usage(current, TokenWidgetRange.LIFETIME)
-            if (current != owner || current != currentOwner(context)) return@withTimeoutOrNull null
-            recordTokens(TokenWidgetRange.LIFETIME, result)
-            when {
-                result is NetworkResult.Success -> true
-                lifetimeUnsupported -> false
-                else -> null
-            }
-        }
-    }
-
     private fun adoptOwner(current: DataScope?) {
         if (current == owner) return
         owner = current
         tokens.clear()
         activity = null
-        lifetimeUnsupported = false
     }
 
     private fun currentOwner(context: Context): DataScope? =
@@ -238,23 +219,16 @@ internal object AnalyticsWidgetLifecycle {
     private suspend fun usage(
         current: DataScope,
         range: TokenWidgetRange,
-    ): NetworkResult<AnalyticsTotals> {
-        val days = range.days
-        if (days == null) {
-            return safeApiRead(retries = 0) {
-                ApiClient.hermesApi.getLifetimeAnalytics(current.activeProfileId, current)
-            }
-        }
-        return when (
+    ): NetworkResult<AnalyticsTotals> =
+        when (
             val result =
                 safeApiRead(retries = 0) {
-                    ApiClient.hermesApi.getAnalytics(days, current.activeProfileId, current)
+                    ApiClient.hermesApi.getAnalytics(range.days, current.activeProfileId, current)
                 }
         ) {
             is NetworkResult.Success -> NetworkResult.Success(result.data.totals)
             is NetworkResult.Failure -> result
         }
-    }
 
     private fun recordTokens(
         range: TokenWidgetRange,
@@ -263,15 +237,10 @@ internal object AnalyticsWidgetLifecycle {
         when (result) {
             is NetworkResult.Success -> {
                 tokens[range] = Snapshot(result.data)
-                if (range == TokenWidgetRange.LIFETIME) lifetimeUnsupported = false
             }
 
             is NetworkResult.Failure -> {
                 if (result.error is NetworkError.AuthExpired) tokens.remove(range)
-                if (range == TokenWidgetRange.LIFETIME && (result.error as? NetworkError.Http)?.code == 404) {
-                    lifetimeUnsupported = true
-                    tokens.remove(range)
-                }
             }
         }
     }
@@ -303,8 +272,7 @@ internal object AnalyticsWidgetLifecycle {
         ids(context, manager, TokenUsageWidget::class.java).forEach { id ->
             val range = AnalyticsWidgetSettings.range(context, id)
             val snapshot = if (scoped) tokens[range] else null
-            val needsUpgrade = scoped && range == TokenWidgetRange.LIFETIME && lifetimeUnsupported
-            val status = if (needsUpgrade) R.string.widget_gateway_upgrade else fallback
+            val status = fallback
             val config =
                 PendingIntent.getActivity(
                     context,

@@ -95,4 +95,40 @@ class SessionMutationsTest {
             )
         assertEquals(buildJsonObject {}, request["payload"])
     }
+
+    @Test
+    fun directRewindMutationRequiresBothFencesAndResetsOnConflictOrBusy() {
+        val mutations = SessionMutations()
+        val params =
+            buildJsonObject {
+                put("session_id", "s1")
+                put("operation", "rewind")
+                put("payload", buildJsonObject { put("target_message_id", 42) })
+            }
+        assertNull(mutations.prepare(WsMethods.SESSION_MUTATE, params, 2))
+        mutations.adoptEvent("session.info", "s1", buildJsonObject { put("revision", 5) })
+        assertNull(mutations.prepare(WsMethods.SESSION_MUTATE, params, null))
+
+        val first = requireNotNull(mutations.prepare(WsMethods.SESSION_MUTATE, params, 2))
+        assertEquals(JsonPrimitive("rewind"), first["operation"])
+        assertEquals(JsonPrimitive(5), first["expected_revision"])
+        assertEquals(JsonPrimitive(2), first["expected_generation"])
+        assertEquals(buildJsonObject { put("target_message_id", 42) }, first["payload"])
+        // Retried uncertain call reuses request_id.
+        assertEquals(first, mutations.prepare(WsMethods.SESSION_MUTATE, params, 2))
+
+        mutations.track("rpc1", first)
+        mutations.settle(
+            "rpc1",
+            null,
+            buildJsonObject {
+                put("reason", "session_busy")
+                put("revision", 6)
+            },
+        )
+        val retry = requireNotNull(mutations.prepare(WsMethods.SESSION_MUTATE, params, 3))
+        assertNotEquals(first["request_id"], retry["request_id"])
+        assertEquals(JsonPrimitive(6), retry["expected_revision"])
+        assertEquals(JsonPrimitive(3), retry["expected_generation"])
+    }
 }

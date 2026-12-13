@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.SessionInfo
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -68,6 +69,53 @@ internal fun parseSessionActivity(payload: JsonElement): SessionActivityPayload?
             }
         }
     return SessionActivityPayload(sampled, start, end, running, waiting, today)
+}
+
+/**
+ * Derive a [SessionActivityPayload] from the real `GET /api/sessions` response (#2057).
+ * Running = `is_active == true`; waiting = inactive sessions with `unread == true`;
+ * today's finished/failed = sessions whose `ended_at` falls in the current UTC day.
+ */
+internal fun summarizeSessionActivity(
+    sessions: List<SessionInfo>,
+    nowEpochSec: Long = System.currentTimeMillis() / 1_000L,
+): SessionActivityPayload {
+    val safeNow = nowEpochSec.coerceAtLeast(0L)
+    val dayStart = (safeNow / SECONDS_PER_DAY) * SECONDS_PER_DAY
+    val dayEnd = dayStart + SECONDS_PER_DAY
+    var running = 0
+    var waiting = 0
+    var finished = 0
+    var failed = 0
+    for (session in sessions) {
+        if (session.is_active == true) {
+            running++
+        } else if (session.unread == true) {
+            waiting++
+        }
+        val endedAt = session.ended_at?.toLong()
+        if (endedAt != null && endedAt in dayStart until dayEnd) {
+            if (isFailedEndReason(session.end_reason)) {
+                failed++
+            } else {
+                finished++
+            }
+        }
+    }
+    return SessionActivityPayload(
+        sampledAt = safeNow,
+        dayStart = dayStart,
+        dayEnd = dayEnd,
+        running = running,
+        waiting = waiting,
+        today = SessionActivityToday(finished = finished, failed = failed),
+    )
+}
+
+private fun isFailedEndReason(reason: String?): Boolean {
+    if (reason.isNullOrBlank()) return false
+    val lower = reason.lowercase()
+    return "error" in lower || "fail" in lower || "crash" in lower || "timeout" in lower
 }
 
 internal data class SessionActivityChoice(

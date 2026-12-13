@@ -121,6 +121,11 @@ data class SessionInfo(
     // Soft-archive flag (issue #1496): archived rows are excluded from the default list.
     @Serializable(with = LenientNullableBooleanSerializer::class)
     val archived: Boolean? = null,
+    // Runtime lifecycle metadata returned by GET /api/sessions (used by SessionActivityWidget, #2057).
+    @Serializable(with = LenientNullableBooleanSerializer::class)
+    val is_active: Boolean? = null,
+    val ended_at: Double? = null,
+    val end_reason: String? = null,
 )
 
 @Serializable

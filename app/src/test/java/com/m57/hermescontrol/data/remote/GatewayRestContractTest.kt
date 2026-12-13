@@ -244,22 +244,12 @@ class GatewayRestContractTest {
          * Open, issue-tracked Retrofit route gaps. Any entry that stops failing breaks CI
          * so it must be removed as soon as the issue is fixed.
          */
-        val TRACKED_RETROFIT_GAPS =
-            mapOf(
-                "GET /api/sessions/activity" to
-                    "#2057: SessionActivityWidget calls nonexistent backend route",
-                "GET /api/analytics/usage/lifetime" to
-                    "#2057: AnalyticsWidgetLifecycle calls nonexistent backend route",
-            )
+        val TRACKED_RETROFIT_GAPS: Map<String, String> = emptyMap()
 
         /**
          * Open, issue-tracked raw HTTP path gaps. Any entry that stops failing breaks CI
          * so it must be removed as soon as the issue is fixed.
          */
-        val TRACKED_RAW_HTTP_GAPS =
-            mapOf(
-                "/api/sessions/activity" to
-                    "#2057: SessionActivityWidget endpoint.resolve(\"api/sessions/activity\")",
-            )
+        val TRACKED_RAW_HTTP_GAPS: Map<String, String> = emptyMap()
     }
 }

@@ -8,11 +8,12 @@ import java.time.LocalDate
 
 class AnalyticsWidgetDataTest {
     @Test
-    fun rangesKeepLifetimeSeparateFromBoundedUsage() {
-        assertEquals(listOf(1, 7, 30, 90, null), TokenWidgetRange.entries.map { it.days })
+    fun rangesUseBoundedDaysAndMigrateLegacyLifetimePreference() {
+        assertEquals(listOf(1, 7, 30, 90, 365), TokenWidgetRange.entries.map { it.days })
         assertEquals(TokenWidgetRange.WEEK, TokenWidgetRange.fromPreference(null))
         assertEquals(TokenWidgetRange.WEEK, TokenWidgetRange.fromPreference("unknown"))
-        assertEquals(TokenWidgetRange.LIFETIME, TokenWidgetRange.fromPreference("LIFETIME"))
+        assertEquals(TokenWidgetRange.YEAR, TokenWidgetRange.fromPreference("LIFETIME"))
+        assertEquals(TokenWidgetRange.YEAR, TokenWidgetRange.fromPreference("YEAR"))
         assertEquals(TokenWidgetRange.QUARTER, TokenWidgetRange.fromPreference("QUARTER"))
     }
 

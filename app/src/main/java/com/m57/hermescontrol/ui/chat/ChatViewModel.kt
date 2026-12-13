@@ -62,6 +62,7 @@ import com.m57.hermescontrol.data.ws.contract.CommandsCatalogParams
 import com.m57.hermescontrol.data.ws.contract.ConfigGetParams
 import com.m57.hermescontrol.data.ws.contract.ConfigSetParams
 import com.m57.hermescontrol.data.ws.contract.DESKTOP_SESSION_SOURCE
+import com.m57.hermescontrol.data.ws.contract.DelegationPauseParams
 import com.m57.hermescontrol.data.ws.contract.EmptyParams
 import com.m57.hermescontrol.data.ws.contract.FileAttachParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachBytesParams
@@ -69,8 +70,13 @@ import com.m57.hermescontrol.data.ws.contract.ImageAttachParams
 import com.m57.hermescontrol.data.ws.contract.PetScaleParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
+import com.m57.hermescontrol.data.ws.contract.PromptBackgroundParams
 import com.m57.hermescontrol.data.ws.contract.PromptBtwParams
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
+import com.m57.hermescontrol.data.ws.contract.ReloadMcpParams
+import com.m57.hermescontrol.data.ws.contract.RollbackDiffParams
+import com.m57.hermescontrol.data.ws.contract.RollbackListParams
+import com.m57.hermescontrol.data.ws.contract.RollbackRestoreParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionBranchParams
@@ -81,8 +87,10 @@ import com.m57.hermescontrol.data.ws.contract.SessionCreateParams
 import com.m57.hermescontrol.data.ws.contract.SessionIdParams
 import com.m57.hermescontrol.data.ws.contract.SessionInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SessionListParams
+import com.m57.hermescontrol.data.ws.contract.SessionMutateParams
 import com.m57.hermescontrol.data.ws.contract.SessionResumeParams
 import com.m57.hermescontrol.data.ws.contract.SessionWorkspaceMoveParams
+import com.m57.hermescontrol.data.ws.contract.SkillsReloadParams
 import com.m57.hermescontrol.data.ws.contract.SlashExecParams
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SubagentSteerParams
@@ -130,13 +138,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
@@ -5175,6 +5186,34 @@ class ChatViewModel(
                 handleUndoCommand(result.count)
             }
 
+            is SlashResult.Retry -> {
+                performRetry()
+            }
+
+            is SlashResult.Steer -> {
+                handleSteerCommand(result.text)
+            }
+
+            is SlashResult.Background -> {
+                handleBackgroundCommand(result.text)
+            }
+
+            is SlashResult.ReloadMcp -> {
+                handleReloadMcpCommand(confirm = result.confirm, always = result.always)
+            }
+
+            is SlashResult.ReloadSkills -> {
+                handleReloadSkillsCommand()
+            }
+
+            is SlashResult.Rollback -> {
+                handleRollbackCommand(result.arg)
+            }
+
+            is SlashResult.Agents -> {
+                handleAgentsCommand(result.arg)
+            }
+
             is SlashResult.Compress -> {
                 compressSession(result.focusTopic)
             }
@@ -5647,18 +5686,389 @@ class ChatViewModel(
         viewModelScope.launch {
             slashUsageStore.recordUse("/undo")
         }
+        if (wsClient.sessionAuthority) {
+            val trimmed = count.trim()
+            val turns =
+                if (trimmed.isEmpty()) {
+                    1
+                } else {
+                    trimmed.toIntOrNull()?.takeIf { it > 0 }
+                        ?: run {
+                            addAssistantMessage("Usage: /undo [N]")
+                            return
+                        }
+                }
+            val target = findRewindTargetMessage(turns)
+            if (target == null) {
+                addAssistantMessage("Nothing to undo in this session.")
+                return
+            }
+            val targetRowId = target.serverRowId
+            if (targetRowId == null || targetRowId <= 0L) {
+                addAssistantMessage("Wait for the last message to finish saving, then try /undo again.")
+                return
+            }
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val result = callAuthorityRewind(sessionId, targetRowId)
+                    val prefill =
+                        (result["target_message"] as? JsonPrimitive)
+                            ?.contentOrNull
+                            ?.takeIf { it.isNotBlank() }
+                            ?: target.content
+                    val rewound = (result["rewound_count"] as? JsonPrimitive)?.intOrNull
+                    val notice =
+                        if (rewound != null && rewound > 0) {
+                            "Rewound $rewound message${if (rewound == 1) "" else "s"}."
+                        } else {
+                            ""
+                        }
+                    handlePrefillResult(prefill, notice)
+                } catch (e: HermesWsClient.HermesRpcException) {
+                    addAssistantMessage(e.message ?: "Failed to undo.")
+                } catch (e: Exception) {
+                    addAssistantMessage(e.message ?: "Failed to undo.")
+                }
+            }
+            return
+        }
         viewModelScope.launch(ioDispatcher) {
             try {
+                val legacyVerb = "undo"
                 val result =
                     wsClient.call(
                         RpcMethods.COMMAND_DISPATCH,
-                        CommandDispatchParams(name = "undo", arg = count, sessionId = sessionId),
+                        CommandDispatchParams(name = legacyVerb, arg = count, sessionId = sessionId),
                     )
                 handleDispatchResult(result.toAny())
             } catch (e: HermesWsClient.HermesRpcException) {
                 addAssistantMessage(e.message ?: "Failed to undo.")
             } catch (e: Exception) {
                 addAssistantMessage(e.message ?: "Failed to undo.")
+            }
+        }
+    }
+
+    private fun performRetry() {
+        val sessionId = runtimeSessionId
+        if (sessionId == null) {
+            addAssistantMessage("No active session to retry.")
+            return
+        }
+        val target = findRewindTargetMessage(turns = 1)
+        if (target == null) {
+            addAssistantMessage("Nothing to retry in this session.")
+            return
+        }
+        if (wsClient.sessionAuthority) {
+            val targetRowId = target.serverRowId
+            if (targetRowId == null || targetRowId <= 0L) {
+                addAssistantMessage("Wait for the last message to finish saving, then try /retry again.")
+                return
+            }
+            val storageSessionId = _uiState.value.currentSessionId
+            val generation = sessionGeneration
+            viewModelScope.launch(ioDispatcher) {
+                try {
+                    val result = callAuthorityRewind(sessionId, targetRowId)
+                    val promptText =
+                        (result["target_message"] as? JsonPrimitive)
+                            ?.contentOrNull
+                            ?.takeIf { it.isNotBlank() }
+                            ?: target.content
+                    if (storageSessionId != null) {
+                        repo.clearMessagesForSession(storageSessionId)
+                        _uiState.update { it.copy(messages = emptyList()) }
+                        loadSessionMessages(storageSessionId, generation)
+                    }
+                    withContext(Dispatchers.Main) {
+                        submitPrompt(promptText)
+                    }
+                } catch (e: HermesWsClient.HermesRpcException) {
+                    addAssistantMessage(e.message ?: "Failed to retry.")
+                } catch (e: Exception) {
+                    addAssistantMessage(e.message ?: "Failed to retry.")
+                }
+            }
+            return
+        }
+        dispatchViaRpc("/retry")
+    }
+
+    /**
+     * Find the N-th newest live user message eligible for `session.mutate(operation="rewind")` (#2055):
+     * `role == USER`, not a timeline marker (`displayKind` empty or `"steer"`), and not the local
+     * `/undo` or `/retry` command bubble itself.
+     */
+    private fun findRewindTargetMessage(turns: Int): ChatMessage? {
+        val eligible =
+            _uiState.value.messages.filter { msg ->
+                msg.role == MessageRole.USER &&
+                    (msg.displayKind.isNullOrEmpty() || msg.displayKind == "steer") &&
+                    msg.serverRowId != null &&
+                    msg.serverRowId > 0L
+            }
+        if (eligible.size < turns) return null
+        return eligible[eligible.size - turns]
+    }
+
+    private suspend fun callAuthorityRewind(
+        sessionId: String,
+        targetRowId: Long,
+    ): JsonObject {
+        val params =
+            SessionMutateParams(
+                sessionId = sessionId,
+                operation = "rewind",
+                payload = buildJsonObject { put("target_message_id", targetRowId) },
+            )
+        val raw =
+            try {
+                wsClient.call(RpcMethods.SESSION_MUTATE, params)
+            } catch (e: HermesWsClient.HermesRpcException) {
+                val reason = ((e.data as? JsonObject)?.get("reason") as? JsonPrimitive)?.contentOrNull
+                if (reason == "revision_conflict" || reason == "stale_generation") {
+                    wsClient.call(RpcMethods.SESSION_MUTATE, params)
+                } else {
+                    throw e
+                }
+            }
+        return raw as? JsonObject ?: JsonObject(emptyMap())
+    }
+
+    private fun handleSteerCommand(text: String) {
+        if (text.isBlank()) {
+            addAssistantMessage("Usage: /steer <message>")
+            return
+        }
+        val sessionId = runtimeSessionId
+        if (sessionId == null) {
+            addAssistantMessage("No active session to steer.")
+            return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result =
+                    wsClient.call(
+                        RpcMethods.SESSION_STEER,
+                        SessionCorrectionParams(sessionId = sessionId, text = text),
+                    )
+                val status = result.status?.takeIf { it.isNotBlank() } ?: "steered"
+                addAssistantMessage("Steered active turn ($status).")
+            } catch (e: Exception) {
+                addAssistantMessage("/steer: ${e.message ?: "failed"}")
+            }
+        }
+    }
+
+    private fun handleBackgroundCommand(text: String) {
+        if (text.isBlank()) {
+            addAssistantMessage("Usage: /bg <prompt>")
+            return
+        }
+        val sessionId = runtimeSessionId
+        if (sessionId == null) {
+            addAssistantMessage("No active session for background prompt.")
+            return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val raw =
+                    wsClient.call(
+                        RpcMethods.PROMPT_BACKGROUND,
+                        PromptBackgroundParams(sessionId = sessionId, text = text),
+                    )
+                val taskId = ((raw as? JsonObject)?.get("task_id") as? JsonPrimitive)?.contentOrNull
+                addAssistantMessage(
+                    if (!taskId.isNullOrBlank()) {
+                        "Started background task $taskId."
+                    } else {
+                        "Started background prompt."
+                    },
+                )
+            } catch (e: Exception) {
+                addAssistantMessage("/bg: ${e.message ?: "failed"}")
+            }
+        }
+    }
+
+    private fun handleReloadMcpCommand(
+        confirm: Boolean,
+        always: Boolean,
+    ) {
+        val sessionId = runtimeSessionId
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val raw =
+                    wsClient.call(
+                        RpcMethods.RELOAD_MCP,
+                        ReloadMcpParams(
+                            sessionId = sessionId,
+                            confirm = if (confirm) true else null,
+                            always = if (always) true else null,
+                        ),
+                    )
+                val obj = raw as? JsonObject
+                val message = (obj?.get("message") as? JsonPrimitive)?.contentOrNull
+                val status = (obj?.get("status") as? JsonPrimitive)?.contentOrNull
+                addAssistantMessage(
+                    message?.takeIf { it.isNotBlank() }
+                        ?: status?.takeIf { it.isNotBlank() }?.let { "MCP reload: $it" }
+                        ?: "MCP servers reloaded.",
+                )
+            } catch (e: Exception) {
+                addAssistantMessage("/reload mcp: ${e.message ?: "failed"}")
+            }
+        }
+    }
+
+    private fun handleReloadSkillsCommand() {
+        val sessionId = runtimeSessionId
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val raw =
+                    wsClient.call(
+                        RpcMethods.SKILLS_RELOAD,
+                        SkillsReloadParams(sessionId = sessionId),
+                    )
+                val obj = raw as? JsonObject
+                val output =
+                    (obj?.get("output") as? JsonPrimitive)?.contentOrNull
+                        ?: (obj?.get("result") as? JsonPrimitive)?.contentOrNull
+                addAssistantMessage(output?.takeIf { it.isNotBlank() } ?: "Skills reloaded.")
+            } catch (e: Exception) {
+                addAssistantMessage("/reload skills: ${e.message ?: "failed"}")
+            }
+        }
+    }
+
+    private fun handleRollbackCommand(arg: String) {
+        val sessionId = runtimeSessionId
+        if (sessionId == null) {
+            addAssistantMessage("No active session for rollback.")
+            return
+        }
+        val tokens = arg.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                when {
+                    tokens.isEmpty() || tokens[0].equals("list", ignoreCase = true) -> {
+                        val raw = wsClient.call(RpcMethods.ROLLBACK_LIST, RollbackListParams(sessionId = sessionId))
+                        val obj = raw as? JsonObject
+                        val checkpoints = obj?.get("checkpoints") as? JsonArray
+                        if (checkpoints.isNullOrEmpty()) {
+                            addAssistantMessage("No filesystem checkpoints available.")
+                        } else {
+                            val lines =
+                                checkpoints.mapNotNull { el ->
+                                    val cp = el as? JsonObject ?: return@mapNotNull null
+                                    val hash = (cp["hash"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                                    val label =
+                                        (cp["message"] as? JsonPrimitive)?.contentOrNull
+                                            ?: (cp["summary"] as? JsonPrimitive)?.contentOrNull
+                                            ?: ""
+                                    if (label.isNotBlank()) "- `$hash`: $label" else "- `$hash`"
+                                }
+                            addAssistantMessage(
+                                if (lines.isEmpty()) {
+                                    "No filesystem checkpoints available."
+                                } else {
+                                    "Checkpoints:\n" + lines.joinToString("\n")
+                                },
+                            )
+                        }
+                    }
+
+                    tokens[0].equals("diff", ignoreCase = true) -> {
+                        val hash = tokens.getOrNull(1)
+                        if (hash.isNullOrBlank()) {
+                            addAssistantMessage("Usage: /rollback diff <hash>")
+                            return@launch
+                        }
+                        val raw =
+                            wsClient.call(
+                                RpcMethods.ROLLBACK_DIFF,
+                                RollbackDiffParams(sessionId = sessionId, hash = hash),
+                            )
+                        val obj = raw as? JsonObject
+                        val rendered =
+                            (obj?.get("rendered") as? JsonPrimitive)?.contentOrNull
+                                ?: (obj?.get("diff") as? JsonPrimitive)?.contentOrNull
+                                ?: (obj?.get("stat") as? JsonPrimitive)?.contentOrNull
+                        addAssistantMessage(rendered?.takeIf { it.isNotBlank() } ?: "No diff for checkpoint $hash.")
+                    }
+
+                    else -> {
+                        val isRestoreKeyword = tokens[0].equals("restore", ignoreCase = true)
+                        val hash = if (isRestoreKeyword) tokens.getOrNull(1) else tokens[0]
+                        val filePath = if (isRestoreKeyword) tokens.getOrNull(2) else tokens.getOrNull(1)
+                        if (hash.isNullOrBlank()) {
+                            addAssistantMessage("Usage: /rollback [list | diff <hash> | <hash> [file]]")
+                            return@launch
+                        }
+                        val raw =
+                            wsClient.call(
+                                RpcMethods.ROLLBACK_RESTORE,
+                                RollbackRestoreParams(
+                                    sessionId = sessionId,
+                                    hash = hash,
+                                    filePath = filePath,
+                                ),
+                            )
+                        val obj = raw as? JsonObject
+                        val error = (obj?.get("error") as? JsonPrimitive)?.contentOrNull
+                        val restoredTo = (obj?.get("restored_to") as? JsonPrimitive)?.contentOrNull ?: hash
+                        val reason = (obj?.get("reason") as? JsonPrimitive)?.contentOrNull
+                        addAssistantMessage(
+                            when {
+                                !error.isNullOrBlank() -> "/rollback: $error"
+                                !reason.isNullOrBlank() -> "Rollback ($restoredTo): $reason"
+                                else -> "Restored checkpoint $restoredTo."
+                            },
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                addAssistantMessage("/rollback: ${e.message ?: "failed"}")
+            }
+        }
+    }
+
+    private fun handleAgentsCommand(arg: String) {
+        val verb = arg.trim().lowercase()
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                if (verb == "pause" || verb == "resume") {
+                    val raw =
+                        wsClient.call(
+                            RpcMethods.DELEGATION_PAUSE,
+                            DelegationPauseParams(paused = verb == "pause"),
+                        )
+                    val paused = ((raw as? JsonObject)?.get("paused") as? JsonPrimitive)?.contentOrNull
+                    addAssistantMessage(
+                        if (paused == "true" || verb == "pause") "Delegations paused." else "Delegations resumed.",
+                    )
+                    return@launch
+                }
+                val sessionId = runtimeSessionId
+                if (sessionId == null) {
+                    addAssistantMessage("No active session.")
+                    return@launch
+                }
+                val raw = wsClient.call(RpcMethods.SUBAGENT_LIST, SessionIdParams(sessionId = sessionId))
+                val obj = raw as? JsonObject
+                val subagents = (obj?.get("subagents") as? JsonArray).orEmpty()
+                val delegations = (obj?.get("delegations") as? JsonArray).orEmpty()
+                if (subagents.isEmpty() && delegations.isEmpty()) {
+                    addAssistantMessage("No active subagents or delegations.")
+                } else {
+                    addAssistantMessage(
+                        "Active subagents: ${subagents.size}, delegations: ${delegations.size}. " +
+                            "Use `/agents pause` or `/agents resume` to control delegation.",
+                    )
+                }
+            } catch (e: Exception) {
+                addAssistantMessage("/agents: ${e.message ?: "failed"}")
             }
         }
     }

@@ -228,6 +228,14 @@ class GatewayCommandContractTest {
                         JsonObject(mapOf("session_id" to JsonPrimitive(SESSION))),
                     WsMethods.SESSION_BRANCH_WHOLE to
                         JsonObject(mapOf("session_id" to JsonPrimitive(SESSION))),
+                    WsMethods.SESSION_MUTATE to
+                        JsonObject(
+                            mapOf(
+                                "session_id" to JsonPrimitive(SESSION),
+                                "operation" to JsonPrimitive("rewind"),
+                                "payload" to JsonObject(mapOf("target_message_id" to JsonPrimitive(42))),
+                            ),
+                        ),
                     WsMethods.CONFIG_SET to
                         JsonObject(
                             mapOf(
@@ -416,45 +424,12 @@ class GatewayCommandContractTest {
          * Open, issue-tracked hardcoded call-site gaps. Any entry that stops failing breaks CI
          * so it must be removed as soon as the issue is fixed.
          */
-        val TRACKED_CALL_SITE_GAPS =
-            mapOf(
-                "command.dispatch|/undo" to "#2055: ChatViewModel.performUndo still sends command.dispatch(\"undo\")",
-            )
+        val TRACKED_CALL_SITE_GAPS: Map<String, String> = emptyMap()
 
         /**
          * Open, issue-tracked command/alias fallthrough gaps. Any entry that stops failing breaks CI
          * so it must be removed as soon as the issue is fixed.
          */
-        val TRACKED_COMMAND_GAPS =
-            mapOf(
-                "/retry" to "#2055: missing canonical retry route",
-                "/agents" to "#2058: missing canonical agents route",
-                "/tasks" to "#2058: alias of /agents",
-                "/backup" to "#2058: missing canonical/local backup route or blocklist entry",
-                "/bg" to "#2058: missing prompt.background route",
-                "/palette" to "#2058: missing local palette route or blocklist entry",
-                "/reload mcp" to "#2058: CommandBlocklist allows pass-through to refused /reload",
-                "/reload skills" to "#2058: CommandBlocklist allows pass-through to refused /reload",
-                "/reset" to "#2058: alias of /new missing from SlashCommandDispatcher",
-                "/rewind" to "#2058: missing local rewind route or blocklist entry",
-                "/rollback" to "#2058: missing rollback.* route",
-                "/steer" to "#2058: missing canonical steer route",
-                "/s" to "#2058: alias of /steer",
-                "/wake" to "#2058: missing local wake route or blocklist entry",
-                "/compose" to "#2059: alias of blocked /prompt",
-                "/discard" to "#2059: unblocked terminal-only command",
-                "/exit" to "#2059: alias of blocked /quit",
-                "/learning" to "#2059: alias of blocked /journey",
-                "/mcp" to "#2059: unblocked terminal-only command",
-                "/memory-graph" to "#2059: alias of blocked /journey",
-                "/mute" to "#2059: unblocked messaging-only command",
-                "/restart" to "#2059: unblocked messaging-only command",
-                "/sb" to "#2059: alias of blocked /statusbar",
-                "/sethome" to "#2059: unblocked messaging-only command",
-                "/start" to "#2059: unblocked messaging-only command",
-                "/topic" to "#2059: unblocked messaging-only command",
-                "/ts" to "#2059: alias of blocked /timestamps",
-                "/worktree" to "#2059: unblocked terminal-only command",
-            )
+        val TRACKED_COMMAND_GAPS: Map<String, String> = emptyMap()
     }
 }

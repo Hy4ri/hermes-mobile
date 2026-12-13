@@ -672,6 +672,63 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    /** Authority-only fenced session mutation (`session.mutate`, e.g. `rewind` #2055). */
+    val SESSION_MUTATE: RpcMethod<SessionMutateParams, JsonElement> =
+        RpcMethod(
+            WsMethods.SESSION_MUTATE,
+            SessionMutateParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val PROMPT_BACKGROUND: RpcMethod<PromptBackgroundParams, JsonElement> =
+        RpcMethod(
+            WsMethods.PROMPT_BACKGROUND,
+            PromptBackgroundParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val RELOAD_MCP: RpcMethod<ReloadMcpParams, JsonElement> =
+        RpcMethod(
+            WsMethods.RELOAD_MCP,
+            ReloadMcpParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val SKILLS_RELOAD: RpcMethod<SkillsReloadParams, JsonElement> =
+        RpcMethod(
+            WsMethods.SKILLS_RELOAD,
+            SkillsReloadParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val ROLLBACK_LIST: RpcMethod<RollbackListParams, JsonElement> =
+        RpcMethod(
+            WsMethods.ROLLBACK_LIST,
+            RollbackListParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val ROLLBACK_DIFF: RpcMethod<RollbackDiffParams, JsonElement> =
+        RpcMethod(
+            WsMethods.ROLLBACK_DIFF,
+            RollbackDiffParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val ROLLBACK_RESTORE: RpcMethod<RollbackRestoreParams, JsonElement> =
+        RpcMethod(
+            WsMethods.ROLLBACK_RESTORE,
+            RollbackRestoreParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val DELEGATION_PAUSE: RpcMethod<DelegationPauseParams, JsonElement> =
+        RpcMethod(
+            WsMethods.DELEGATION_PAUSE,
+            DelegationPauseParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val FILE_ATTACH: RpcMethod<FileAttachParams, JsonElement> =
         RpcMethod(
@@ -1007,6 +1064,13 @@ object RpcMethods {
             COMMANDS_CATALOG,
             COMMAND_DISPATCH,
             SLASH_EXEC,
+            PROMPT_BACKGROUND,
+            RELOAD_MCP,
+            SKILLS_RELOAD,
+            ROLLBACK_LIST,
+            ROLLBACK_DIFF,
+            ROLLBACK_RESTORE,
+            DELEGATION_PAUSE,
             FILE_ATTACH,
             IMAGE_ATTACH_BYTES,
             GROUPS_CAPABILITIES,

@@ -129,6 +129,14 @@ internal class SessionMutations {
                     Triple(params["session_id"], "model", JsonObject(payload))
                 }
 
+                WsMethods.SESSION_MUTATE -> {
+                    val op =
+                        (params["operation"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                            ?: return null
+                    val opPayload = (params["payload"] as? JsonObject) ?: JsonObject(emptyMap())
+                    Triple(params["session_id"], op, opPayload)
+                }
+
                 else -> {
                     return null
                 }
@@ -137,7 +145,7 @@ internal class SessionMutations {
         val key = "$sessionId|$operation|$payload"
         retained[key]?.let { return it }
         val revision = revisions[sessionId] ?: return null
-        val fenced = operation in setOf("workspace", "compress", "delete", "branch", "model")
+        val fenced = operation in setOf("workspace", "compress", "delete", "branch", "model", "rewind", "reset")
         if (fenced && generation == null) return null
         val body =
             buildMap<String, JsonElement> {
@@ -201,7 +209,7 @@ internal class SessionMutations {
         val operation = (params["operation"] as? JsonPrimitive)?.contentOrNull
         val wroteNothing =
             reason == "revision_conflict" || reason == "stale_generation" ||
-                (reason == "session_busy" && operation in setOf("workspace", "delete", "branch")) ||
+                (reason == "session_busy" && operation in setOf("workspace", "delete", "branch", "rewind", "reset")) ||
                 (reason == "runtime_coordination_required" && operation == "delete")
         if (!wroteNothing) return
         // The refusal names the current revision, so the retry presents it as a fresh request.

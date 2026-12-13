@@ -47,12 +47,17 @@ object CommandBlocklist {
             // #864) by opening the session history tab.
             "/save",
             "/prompt",
+            "/compose", // alias of /prompt (#2059)
             "/snapshot",
             "/handoff",
             "/journey",
+            "/learning", // alias of /journey (#2059)
+            "/memory-graph", // alias of /journey (#2059)
             "/config",
             "/statusbar",
+            "/sb", // alias of /statusbar (#2059)
             "/timestamps",
+            "/ts", // alias of /timestamps (#2059)
             "/verbose",
             "/skin",
             "/indicator",
@@ -71,9 +76,23 @@ object CommandBlocklist {
             "/paste",
             "/image",
             "/quit",
-            // TUI-only extras (meaningless outside the TUI)
+            "/exit", // alias of /quit (#2059)
+            // TUI-only & client-local CLI extras (#2058, #2059)
             "/logs",
             "/mouse",
+            "/discard",
+            "/mcp",
+            "/worktree",
+            "/rewind",
+            "/backup",
+            "/palette",
+            "/wake",
+            // Messaging-only commands (#2059)
+            "/mute",
+            "/restart",
+            "/sethome",
+            "/start",
+            "/topic",
         )
 
     private val SUPPORTED_RELOAD_SUBCOMMANDS: Set<String> = setOf("mcp", "skills")

@@ -15,8 +15,15 @@ class SlashCommandDispatcherTest {
                 "/stop" to SlashResult.Stop,
                 "/interrupt" to SlashResult.Interrupt,
                 "/new" to SlashResult.NewSession,
+                "/reset" to SlashResult.NewSession,
                 "/NEW" to SlashResult.NewSession,
                 "/New" to SlashResult.NewSession,
+                "/retry" to SlashResult.Retry,
+                "/RETRY" to SlashResult.Retry,
+                "/reload skills" to SlashResult.ReloadSkills,
+                "/reload mcp" to SlashResult.ReloadMcp(),
+                "/reload mcp now" to SlashResult.ReloadMcp(confirm = true),
+                "/reload mcp always" to SlashResult.ReloadMcp(always = true),
                 "/fork" to SlashResult.SessionBranch,
                 "/branch" to SlashResult.SessionBranch,
                 "/FORK hello" to SlashResult.SessionBranch,
@@ -50,6 +57,13 @@ class SlashCommandDispatcherTest {
                 "/undo 2" to SlashResult.Undo("2"),
                 "/UNDO 3" to SlashResult.Undo("3"),
                 "/Undo" to SlashResult.Undo(""),
+                "/steer focus on tests" to SlashResult.Steer("focus on tests"),
+                "/s wrap it up" to SlashResult.Steer("wrap it up"),
+                "/bg run audit" to SlashResult.Background("run audit"),
+                "/rollback" to SlashResult.Rollback(""),
+                "/rollback diff abc123" to SlashResult.Rollback("diff abc123"),
+                "/agents" to SlashResult.Agents(""),
+                "/tasks pause" to SlashResult.Agents("pause"),
                 "/compress" to SlashResult.Compress(""),
                 "/compact" to SlashResult.Compress(""),
                 "/compress auth decisions" to SlashResult.Compress("auth decisions"),
@@ -115,25 +129,25 @@ class SlashCommandDispatcherTest {
     @Test
     fun `reload mcp and skills pass through while unsupported reload actions stay blocked`() {
         val allowed =
-            listOf(
-                "/reload mcp",
-                "/reload mcp now",
-                "/reload mcp always",
-                "/RELOAD   MCP  NOW",
-                "/reload skills",
-                "/RELOAD SKILLS",
-                "/reload-mcp",
-                "/reload_mcp",
-                "/reload-skills",
-                "/reload_skills",
+            mapOf(
+                "/reload mcp" to SlashResult.ReloadMcp(),
+                "/reload mcp now" to SlashResult.ReloadMcp(confirm = true),
+                "/reload mcp always" to SlashResult.ReloadMcp(always = true),
+                "/RELOAD   MCP  NOW" to SlashResult.ReloadMcp(confirm = true),
+                "/reload skills" to SlashResult.ReloadSkills,
+                "/RELOAD SKILLS" to SlashResult.ReloadSkills,
+                "/reload-mcp" to SlashResult.RpcDispatch,
+                "/reload_mcp" to SlashResult.RpcDispatch,
+                "/reload-skills" to SlashResult.RpcDispatch,
+                "/reload_skills" to SlashResult.RpcDispatch,
             )
-        for (input in allowed) {
+        for ((input, expected) in allowed) {
             org.junit.Assert.assertFalse(
                 "Expected allowed: $input",
                 com.m57.hermescontrol.data.ws.CommandBlocklist
                     .contains(input),
             )
-            assertRoute(input, SlashResult.RpcDispatch)
+            assertRoute(input, expected)
         }
 
         val blocked = listOf("/reload", "/RELOAD", "/reload   ", "/reload env", "/reload config")

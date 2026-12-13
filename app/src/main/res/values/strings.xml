@@ -1804,6 +1804,12 @@
     <string name="analytics_models_stale">Model analytics couldn’t refresh. Showing the last successful result for this range.</string>
     <string name="analytics_daily_cost">Daily estimated cost</string>
     <string name="analytics_loading_usage">Loading usage analytics…</string>
+    <string name="analytics_scope_active_profile">Active profile</string>
+    <string name="analytics_scope_all_profiles">All profiles (%1$d)</string>
+    <string name="analytics_scope_all_profiles_desc">Combined analytics across %1$d profiles</string>
+    <string name="analytics_scope_active_profile_desc">Analytics for profile %1$s</string>
+    <string name="analytics_partial_profiles_loaded">Showing %1$d of %2$d profiles. Some profiles failed to load.</string>
+    <string name="analytics_partial_profiles_loading">Loading %1$d of %2$d profiles…</string>
     <string name="analytics_no_cost_data">No cost recorded in this period.</string>
     <string name="analytics_skill_uses">%1$d uses \u2022 %2$d%% of total</string>
     <string name="analytics_tool_uses">%1$d calls \u2022 %2$d%% of total</string>

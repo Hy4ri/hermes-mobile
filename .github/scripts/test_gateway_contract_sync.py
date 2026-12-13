@@ -1,11 +1,14 @@
 """Offline regression tests for the scheduled gateway contract refresh."""
 
 import importlib.util
+import io
+import json
 import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import textwrap
 import unittest
@@ -23,6 +26,39 @@ def workflow_block(name, next_step):
     return textwrap.dedent(match.group(1))
 
 
+def make_fake_upstream_tarball(dest_tar: Path, openrpc_text: str, parity_text: str) -> None:
+    prefix = "NousResearch-hermes-agent-abcdef"
+    routes_py = (
+        "from fastapi import APIRouter\nrouter = APIRouter()\n"
+        + "".join(f"@router.get('/api/item{i}')\ndef item{i}(): pass\n" for i in range(105))
+    )
+    controls_py = (
+        "class AuthorityConnection:\n"
+        "    def handlers(self):\n"
+        "        return {\n"
+        + "".join(f"            'svc.m{i}': None,\n" for i in range(45))
+        + "        }\n"
+    )
+    fallback_py = (
+        "_SESSION_NAMESPACES = ('session.', 'prompt.', 'message.')\n"
+        "_SESSION_FALLBACK_ALLOWED = frozenset({'session.active_list'})\n"
+        "_PROCESS_GLOBAL = frozenset({'process.stop'})\n"
+    )
+    files = {
+        f"{prefix}/apps/shared/src/gateway-contract.openrpc.json": openrpc_text,
+        f"{prefix}/apps/docs/content/en/developer-guide/gateway-command-parity.md": parity_text,
+        f"{prefix}/hermes_cli/web_routers/sample.py": routes_py,
+        f"{prefix}/gateway/session_controls.py": controls_py,
+        f"{prefix}/tui_gateway/ws_legacy_fallback.py": fallback_py,
+    }
+    with tarfile.open(dest_tar, "w:gz") as tf:
+        for rel, content in files.items():
+            data = content.encode("utf-8")
+            info = tarfile.TarInfo(name=rel)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+
+
 class GatewayContractSyncTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -31,8 +67,49 @@ class GatewayContractSyncTest(unittest.TestCase):
         (self.repo / "scripts").mkdir()
         (self.repo / DEST).mkdir(parents=True)
         shutil.copy(ROOT / "scripts/sync-gateway-contract.sh", self.repo / "scripts")
-        (self.repo / DEST / "openrpc.json").write_text('{"methods":[{"name":"old"}]}\n')
+        shutil.copy(ROOT / "scripts/extract-gateway-contract-surfaces.py", self.repo / "scripts")
+
+        self.parity_text = (
+            "55 registry commands: 0 control, 55 read, 0 refused.\n\n"
+            "| Command | Gateway (`slash.exec`) | Classic CLI | Ink | Desktop | ACP | Notes |\n"
+            "|---|---|---|---|---|---|---|\n"
+            + "".join(f"| `/cmd{i}` | read | cli | slash.exec | slash.exec | slash.exec |  |\n" for i in range(55))
+        )
+        self.base_contract = '{"methods":[{"name":"old"}]}\n'
+        self.tarball = self.repo / "upstream.tar.gz"
+        make_fake_upstream_tarball(self.tarball, self.base_contract, self.parity_text)
+
+        # Seed DEST with the exact output of a prior sync so unchanged refresh produces zero diff.
+        (self.repo / DEST / "openrpc.json").write_text(self.base_contract)
+        (self.repo / DEST / "command-parity.md").write_text(self.parity_text)
+        rest_routes = [
+            {
+                "method": "GET",
+                "path": f"/api/item{i}",
+                "normalized_path": f"/api/item{i}",
+                "source": "hermes_cli/web_routers/sample.py",
+            }
+            for i in range(105)
+        ]
+        rest_routes.sort(key=lambda r: (r["normalized_path"], r["method"], r["source"]))
+        (self.repo / DEST / "rest-routes.json").write_text(json.dumps({"routes": rest_routes}, indent=2) + "\n")
+        auth_methods = sorted(["profiles.list", *(f"svc.m{i}" for i in range(45))])
+        (self.repo / DEST / "authority-ws-methods.json").write_text(
+            json.dumps(
+                {
+                    "methods": auth_methods,
+                    "legacy_fallback": {
+                        "session_namespaces": ["message.", "prompt.", "session."],
+                        "session_fallback_allowed": ["session.active_list"],
+                        "process_global": ["process.stop"],
+                    },
+                },
+                indent=2,
+            )
+            + "\n"
+        )
         (self.repo / DEST / "SOURCE").write_text("old provenance\n")
+
         self.git("init", "-q")
         self.git("add", ".")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "base")
@@ -44,20 +121,21 @@ class GatewayContractSyncTest(unittest.TestCase):
             set -eu
             if [[ ${FAIL_SYNC:-} == 1 ]]; then exit 1; fi
             case "$*" in
-              *contents/*) printf '%s\\n' "$CONTRACT" ;;
+              *tarball/*) cat "$TARBALL_PATH" ;;
               *commits/*--jq*.commit.committer.date*) echo 2026-11-11T00:00:00Z ;;
               *commits/*--jq*.sha*) echo abcdef ;;
               *) exit 1 ;;
             esac
         '''))
         gh.chmod(0o755)
-        self.env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}")
+        self.env = dict(os.environ, PATH=f"{bindir}:{os.environ['PATH']}", TARBALL_PATH=str(self.tarball))
 
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, check=True, text=True, capture_output=True).stdout
 
     def refresh(self, contract, fail=False):
-        env = dict(self.env, CONTRACT=contract, FAIL_SYNC="1" if fail else "0")
+        make_fake_upstream_tarball(self.tarball, contract + ("\n" if not contract.endswith("\n") else ""), self.parity_text)
+        env = dict(self.env, FAIL_SYNC="1" if fail else "0")
         return subprocess.run(
             ["bash", "-eo", "pipefail", "-c", workflow_block("run", "#")],
             cwd=self.repo, env=env, text=True, capture_output=True,

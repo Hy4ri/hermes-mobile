@@ -15,6 +15,7 @@ internal class StreamingBuffer(
     private val content = StringBuilder()
     private var lastFlushMs = 0L
     private var trailingJob: Job? = null
+    private var generation = 0L
 
     fun append(
         delta: String,
@@ -26,9 +27,11 @@ internal class StreamingBuffer(
             trailingJob?.cancel()
             flushNow(now)
         } else if (trailingJob?.isActive != true) {
+            val scheduledGeneration = generation
             trailingJob =
                 scope.launch {
                     delay(intervalMs)
+                    if (scheduledGeneration != generation) return@launch
                     flushNow(nowMs())
                 }
         }
@@ -41,6 +44,7 @@ internal class StreamingBuffer(
     }
 
     fun clear() {
+        generation++
         trailingJob?.cancel()
         trailingJob = null
         content.clear()

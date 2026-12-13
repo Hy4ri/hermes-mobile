@@ -177,6 +177,7 @@ object ChatWsEventReducer {
         currentSessionId: String? = null,
         mediaUrl: (path: String) -> String? = { null },
         allowModelUpdate: Boolean = true,
+        alternateSessionId: String? = null,
     ): ReducerResult {
         val eventSessionId =
             when (event) {
@@ -185,6 +186,7 @@ object ChatWsEventReducer {
                 is WsEvent.MessageInterim -> event.sessionId
                 is WsEvent.ThinkingDelta -> event.sessionId
                 is WsEvent.ReasoningDelta -> event.sessionId
+                is WsEvent.ReasoningAvailable -> event.sessionId
                 is WsEvent.MessageComplete -> event.sessionId
                 is WsEvent.MessageDone -> event.sessionId
                 is WsEvent.ToolStart -> event.sessionId
@@ -198,6 +200,7 @@ object ChatWsEventReducer {
                 is WsEvent.ReviewSummary -> event.sessionId
                 is WsEvent.BtwComplete -> event.sessionId
                 is WsEvent.SessionUsage -> event.sessionId
+                is WsEvent.TodoUpdated -> event.sessionId
                 is WsEvent.TranscriptResyncRequired -> event.sessionId
                 is WsEvent.MessageReactionUpdated -> event.sessionId
                 is WsEvent.VaultUnlockRequest -> event.sessionId
@@ -210,8 +213,20 @@ object ChatWsEventReducer {
                 is WsEvent.PluginCard -> event.sessionId
                 else -> null
             }
-        if (eventSessionId != null && (currentSessionId == null || eventSessionId != currentSessionId)) {
-            return ReducerResult(state = state, streamingState = streamingState)
+        val secondaryEventSessionId = (event as? WsEvent.MessageComplete)?.storedSessionId
+        if (eventSessionId != null) {
+            val matchesPrimary =
+                (currentSessionId != null && eventSessionId == currentSessionId) ||
+                    (alternateSessionId != null && eventSessionId == alternateSessionId)
+            val matchesSecondary =
+                secondaryEventSessionId != null &&
+                    (
+                        (currentSessionId != null && secondaryEventSessionId == currentSessionId) ||
+                            (alternateSessionId != null && secondaryEventSessionId == alternateSessionId)
+                    )
+            if (!matchesPrimary && !matchesSecondary) {
+                return ReducerResult(state = state, streamingState = streamingState)
+            }
         }
         val result = reduceInternal(state, streamingState, event, mediaUrl, allowModelUpdate)
         val hydratedTodos =
@@ -1661,15 +1676,11 @@ object ChatWsEventReducer {
         state: ChatUiState,
         streamingState: StreamingState,
         event: WsEvent.TodoUpdated,
-    ): ReducerResult {
-        if (event.sessionId != null && state.currentSessionId != null && event.sessionId != state.currentSessionId) {
-            return ReducerResult(state = state, streamingState = streamingState)
-        }
-        return ReducerResult(
+    ): ReducerResult =
+        ReducerResult(
             state = state.copy(todos = event.todos),
             streamingState = streamingState,
         )
-    }
 
     private fun onSessionUsage(
         state: ChatUiState,

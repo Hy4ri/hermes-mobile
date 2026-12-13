@@ -133,7 +133,7 @@ fun ProvidersScreen(
                     items(state.providers, key = { it.id }) { provider ->
                         ProviderCard(
                             provider = provider,
-                            isActing = state.actingId == provider.id,
+                            actingId = state.actingId,
                             flowPhase = state.flowPhase,
                             accounts = state.accountsByProvider[provider.id].orEmpty(),
                             accountsExpanded = state.expandedAccountsProviderId == provider.id,
@@ -156,7 +156,7 @@ fun ProvidersScreen(
 @Composable
 private fun ProviderCard(
     provider: OAuthProvider,
-    isActing: Boolean,
+    actingId: String?,
     flowPhase: OAuthFlowPhase,
     accounts: List<com.m57.hermescontrol.data.model.OAuthCliAccount> = emptyList(),
     accountsExpanded: Boolean = false,
@@ -167,6 +167,7 @@ private fun ProviderCard(
     onSignInAccount: (String) -> Unit = {},
     onRemoveAccount: (String) -> Unit = {},
 ) {
+    val isActing = actingId == provider.id
     val loggedIn = provider.status.isEffectivelyLoggedIn
     val isExternal = provider.flow == "external"
     val canCliLogin = provider.isCliLoginCapable
@@ -301,7 +302,10 @@ private fun ProviderCard(
                                     }
                                 }
                                 if (account.canSignIn) {
-                                    TextButton(onClick = { onSignInAccount(account.id) }) {
+                                    TextButton(
+                                        onClick = { onSignInAccount(account.id) },
+                                        enabled = !flowActive && actingId == null,
+                                    ) {
                                         Text(
                                             text = stringResource(R.string.providers_action_connect),
                                             style = MaterialTheme.typography.labelSmall,
@@ -310,7 +314,7 @@ private fun ProviderCard(
                                 }
                                 TextButton(
                                     onClick = { onRemoveAccount(account.id) },
-                                    enabled = !isActing,
+                                    enabled = !flowActive && actingId != account.id,
                                 ) {
                                     Text(
                                         text = stringResource(R.string.action_remove),
@@ -320,7 +324,10 @@ private fun ProviderCard(
                             }
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedButton(onClick = onAddAccount) {
+                        OutlinedButton(
+                            onClick = onAddAccount,
+                            enabled = !flowActive && actingId == null,
+                        ) {
                             Text(
                                 text = stringResource(R.string.providers_action_add_account),
                                 style = MaterialTheme.typography.labelSmall,
@@ -397,9 +404,9 @@ private fun OAuthFlowDialog(
                         ExternalFlowContent(provider = provider)
                     }
 
-                    start?.flow == "cli_login" -> {
+                    state.flowPhase == OAuthFlowPhase.POLLING && start?.flow == "cli_login" -> {
                         CliLoginFlowContent(
-                            authUrl = state.flowCallbackUrl ?: state.flowAuthUrl,
+                            authUrl = state.flowAuthUrl ?: state.flowCallbackUrl,
                             message = state.flowCliMessage,
                             status = state.flowStatus,
                             code = state.flowCodeInput,

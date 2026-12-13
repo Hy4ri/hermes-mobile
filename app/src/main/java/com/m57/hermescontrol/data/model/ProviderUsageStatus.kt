@@ -64,7 +64,7 @@ fun ModelProvider.usageStatus(now: Instant = Instant.now()): ProviderUsageStatus
             .filter { window -> parseInstantOrNull(window.resets_at)?.isAfter(now) != false }
             .minByOrNull { 100.0 - (it.used_percent ?: 0.0) }
     if (tightest == null) {
-        return if (persistent || usage.summary_label != null) {
+        return if (usage.summary_label != null) {
             ProviderUsageStatus.LowQuota(
                 percentLeft = 100,
                 resetsAt = null,
@@ -89,10 +89,10 @@ fun ModelProvider.usageStatus(now: Instant = Instant.now()): ProviderUsageStatus
 }
 
 private fun warnLeftPercent(usage: ProviderUsage): Int =
-    usage.warn_used_percent?.let { (100.0 - it).toInt() } ?: LOW_QUOTA_PERCENT
+    usage.warn_used_percent?.let { Math.round(100.0 - it).toInt() } ?: LOW_QUOTA_PERCENT
 
 private fun criticalLeftPercent(usage: ProviderUsage): Int =
-    usage.danger_used_percent?.let { (100.0 - it).toInt() } ?: CRITICAL_QUOTA_PERCENT
+    usage.danger_used_percent?.let { Math.round(100.0 - it).toInt() } ?: CRITICAL_QUOTA_PERCENT
 
 private fun ProviderLimit.isProviderWide(): Boolean = scope != "models" || models.isNullOrEmpty()
 

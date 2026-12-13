@@ -110,6 +110,9 @@ class ProviderUsageStatusTest {
         assertTrue(status.persistent)
         assertTrue(!status.isCritical)
         assertEquals("Nous plan: 10% used", status.summaryLabel)
+        // Persistent without windows or a summary_label must not synthesize a fake "100% left" chip.
+        val emptyPersistent = provider(""","usage":{"display_mode":"persistent"}""")
+        assertNull(emptyPersistent.usageStatus(now))
     }
 
     @Test

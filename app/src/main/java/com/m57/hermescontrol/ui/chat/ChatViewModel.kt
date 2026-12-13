@@ -1355,6 +1355,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
                     refreshProjectsJob?.cancel()
@@ -1374,6 +1375,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
                     refreshProjectsJob?.cancel()
@@ -3998,11 +4000,11 @@ class ChatViewModel(
 
     /** Load the shared prompt history for composer autocomplete (best-effort). */
     private fun loadPromptHistory() {
+        val expectedGeneration = scopeGeneration
         viewModelScope.launch {
             val entries = promptHistoryRepository.list()
-            if (entries.isNotEmpty()) {
-                _uiState.update { it.copy(promptHistory = entries) }
-            }
+            if (scopeGeneration != expectedGeneration) return@launch
+            _uiState.update { it.copy(promptHistory = entries) }
         }
     }
 

@@ -186,6 +186,66 @@ internal fun CustomThemePickerDialog(
     )
 }
 
+@Composable
+internal fun CustomThemeInlineEditor(
+    preset: ThemePreset,
+    saved: CustomThemeOptions,
+    onThemeChange: (CustomThemeOptions) -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    var editing by rememberSaveable { mutableStateOf<ThemeColorTarget?>(ThemeColorTarget.ACCENT) }
+    var currentAccentRgb by rememberSaveable(saved.accentRgb) { mutableStateOf(saved.accentRgb) }
+    var currentBackgroundRgb by rememberSaveable(saved.backgroundRgb) { mutableStateOf(saved.backgroundRgb) }
+
+    val accent =
+        rememberThemeColorDraft(saved.accentRgb, DEFAULT_CUSTOM_ACCENT_RGB) { rgb ->
+            currentAccentRgb = rgb
+            onThemeChange(saved.copy(accentRgb = rgb, backgroundRgb = currentBackgroundRgb))
+        }
+    val background =
+        rememberThemeColorDraft(saved.backgroundRgb, DEFAULT_CUSTOM_BACKGROUND_RGB) { rgb ->
+            currentBackgroundRgb = rgb
+            onThemeChange(saved.copy(accentRgb = currentAccentRgb, backgroundRgb = rgb))
+        }
+
+    val preview = rememberThemePreview(preset, accent.previewRgb, background.previewRgb, usesDynamicColors = false)
+    val warnsAboutDraft =
+        (accent.valid && preview.adjustsAccent) ||
+            (background.valid && preview.adjustsBackground)
+
+    fun selectEditor(target: ThemeColorTarget) {
+        when (editing) {
+            ThemeColorTarget.ACCENT -> accent.restoreIfInvalid()
+            ThemeColorTarget.BACKGROUND -> background.restoreIfInvalid()
+            null -> Unit
+        }
+        editing = if (editing == target) null else target
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        if (warnsAboutDraft) ContrastWarning(R.string.settings_theme_preview_adjusted_notice)
+        ThemeColorRow(
+            target = ThemeColorTarget.ACCENT,
+            color = accent,
+            expanded = editing == ThemeColorTarget.ACCENT,
+            paused = false,
+            onToggle = { selectEditor(ThemeColorTarget.ACCENT) },
+        )
+        ThemeColorRow(
+            target = ThemeColorTarget.BACKGROUND,
+            color = background,
+            expanded = editing == ThemeColorTarget.BACKGROUND,
+            paused = false,
+            onToggle = { selectEditor(ThemeColorTarget.BACKGROUND) },
+        )
+        Text(
+            stringResource(R.string.settings_theme_preview_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        ThemeSamplePair(preview, saved.bubbleStyle)
+    }
+}
+
 private enum class ThemeColorTarget(
     val title: Int,
     val resetLabel: Int,
@@ -200,12 +260,15 @@ private class ThemeColorDraft(
     private val lastValidRgb: Int?,
     val onHsvChange: (AccentHsv) -> Unit,
     val onHexChange: (String?) -> Unit,
+    val onCommit: () -> Unit = {},
 ) {
     val parsed = hex?.let(::parseAccentHex)
     val valid = hex == null || parsed != null
     val previewRgb = if (valid) parsed else lastValidRgb
 
-    fun select(rgb: Int) = onHexChange(accentHex(rgb))
+    fun select(rgb: Int) {
+        onHexChange(accentHex(rgb))
+    }
 
     fun restoreIfInvalid() {
         if (!valid) onHexChange(lastValidRgb?.let(::accentHex))
@@ -216,6 +279,7 @@ private class ThemeColorDraft(
 private fun rememberThemeColorDraft(
     saved: Int?,
     fallback: Int,
+    onCommitted: ((Int?) -> Unit)? = null,
 ): ThemeColorDraft {
     val initial = remember(saved, fallback) { accentHsv(saved ?: fallback) }
     var hue by rememberSaveable(saved) { mutableFloatStateOf(initial.hue) }
@@ -244,12 +308,17 @@ private fun rememberThemeColorDraft(
             hex = it
             if (it == null) {
                 lastValidRgb = null
+                onCommitted?.invoke(null)
             } else {
                 parseAccentHex(it)?.let { rgb ->
                     lastValidRgb = rgb
                     update(accentHsv(rgb))
+                    onCommitted?.invoke(rgb)
                 }
             }
+        },
+        onCommit = {
+            onCommitted?.invoke(hex?.let(::parseAccentHex))
         },
     )
 }
@@ -316,7 +385,13 @@ private fun ThemeColorRow(
                         if (target == ThemeColorTarget.ACCENT) {
                             AccentSwatchPicker(checkedRgb = color.parsed, onSelect = color::select)
                         }
-                        CustomColorControls(color.hsv, color.hex, color.onHsvChange, color.onHexChange)
+                        CustomColorControls(
+                            color.hsv,
+                            color.hex,
+                            color.onHsvChange,
+                            color.onHexChange,
+                            color.onCommit,
+                        )
                     }
                     if (color.hex != null) {
                         TextButton(onClick = { color.onHexChange(null) }) {
@@ -353,7 +428,7 @@ private fun ColorDot(
 }
 
 @Composable
-private fun BubbleStylePicker(
+internal fun BubbleStylePicker(
     selected: ChatBubbleStyle,
     onSelect: (ChatBubbleStyle) -> Unit,
 ) {
@@ -606,6 +681,7 @@ private fun CustomColorControls(
     hex: String?,
     onHsvChange: (AccentHsv) -> Unit,
     onHexChange: (String) -> Unit,
+    onCommit: () -> Unit = {},
 ) {
     val spacing = LocalSpacing.current
     val hueLabel = stringResource(R.string.settings_custom_accent_hue)
@@ -641,6 +717,7 @@ private fun CustomColorControls(
             Slider(
                 state = rememberControlledSliderState(hsv.hue, 0f..360f),
                 onValueChange = { onHsvChange(hsv.copy(hue = it)) },
+                onValueChangeFinished = onCommit,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = hueLabel },
                 track = { HueTrack() },
             )
@@ -648,12 +725,14 @@ private fun CustomColorControls(
             Slider(
                 state = rememberControlledSliderState(hsv.saturation),
                 onValueChange = { onHsvChange(hsv.copy(saturation = it)) },
+                onValueChangeFinished = onCommit,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = saturationLabel },
             )
             Text(brightnessLabel, style = MaterialTheme.typography.labelLarge)
             Slider(
                 state = rememberControlledSliderState(hsv.value),
                 onValueChange = { onHsvChange(hsv.copy(value = it)) },
+                onValueChangeFinished = onCommit,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = brightnessLabel },
             )
         }

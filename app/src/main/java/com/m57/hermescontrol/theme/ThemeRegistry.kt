@@ -23,6 +23,7 @@ internal val ThemeRegistry =
         ThemeDefinition(ThemePreset.AMOLED, AmoledTheme),
         ThemeDefinition(ThemePreset.NORD, NordTheme),
         ThemeDefinition(ThemePreset.GARNET, GarnetTheme),
+        ThemeDefinition(ThemePreset.CUSTOM, DefaultTheme),
     )
 
 internal fun ThemePreset.palette(): ThemePalette = ThemeRegistry.single { it.preset == this }.palette

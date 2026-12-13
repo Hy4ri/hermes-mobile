@@ -55,7 +55,6 @@ import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
 import com.m57.hermescontrol.ui.settings.components.ConnectionSection
 import com.m57.hermescontrol.ui.settings.components.ConnectorPushSection
-import com.m57.hermescontrol.ui.settings.components.CustomThemeSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
 import com.m57.hermescontrol.ui.settings.components.LauncherIconSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
@@ -220,19 +219,9 @@ internal fun SettingsAppearancePage(
                 onUseDynamicColorsChange = viewModel::onUseDynamicColorsChange,
                 themePreset = state.themePreset,
                 onThemePresetChange = viewModel::onThemePresetChange,
+                customTheme = customTheme,
+                onCustomThemeChange = AuthManager::setCustomTheme,
                 onOpenPet = { NavigationController.navigateTo(PetScreen) },
-            )
-            CustomThemeSection(
-                preset = state.themePreset,
-                saved = customTheme,
-                usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onThemeChange = AuthManager::setCustomTheme,
-            )
-            CustomThemeSection(
-                preset = state.themePreset,
-                saved = customTheme,
-                usesDynamicColors = state.useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                onThemeChange = AuthManager::setCustomTheme,
             )
             LauncherIconSection()
         }

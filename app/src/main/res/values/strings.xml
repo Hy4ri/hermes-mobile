@@ -517,6 +517,7 @@
     <string name="theme_preset_amoled">AMOLED Black (Dark only)</string>
     <string name="theme_preset_nord">Nord</string>
     <string name="theme_preset_garnet">Garnet</string>
+    <string name="theme_preset_custom">Custom</string>
 
     <!-- Language -->
     <string name="settings_item_language">Language</string>

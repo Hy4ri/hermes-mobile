@@ -22,7 +22,7 @@ import kotlinx.serialization.Serializable
 enum class ThemePreference { SYSTEM, LIGHT, DARK }
 
 @Serializable
-enum class ThemePreset { DEFAULT, MONOCHROME, GRUVBOX, CATPPUCCIN, AMOLED, NORD, GARNET }
+enum class ThemePreset { DEFAULT, MONOCHROME, GRUVBOX, CATPPUCCIN, AMOLED, NORD, GARNET, CUSTOM }
 
 data class CustomThemeOptions(
     val accentRgb: Int? = null,
@@ -90,8 +90,19 @@ fun HermesControlTheme(
     val context = LocalContext.current
     val dynamicAvailable =
         useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val accent = activeCustomColor(customTheme.accentRgb, dynamicAvailable)
-    val background = activeCustomColor(customTheme.backgroundRgb, dynamicAvailable)
+    val isCustomPreset = themePreset == ThemePreset.CUSTOM
+    val accent =
+        if (isCustomPreset) {
+            activeCustomColor(customTheme.accentRgb, dynamicAvailable)
+        } else {
+            null
+        }
+    val background =
+        if (isCustomPreset) {
+            activeCustomColor(customTheme.backgroundRgb, dynamicAvailable)
+        } else {
+            null
+        }
     val statusColors = resolveStatusColors(themePreset, darkTheme, customAccent = accent != null)
     val colorScheme =
         if (dynamicAvailable) {

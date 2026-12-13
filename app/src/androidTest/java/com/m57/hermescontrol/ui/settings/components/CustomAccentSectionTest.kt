@@ -46,7 +46,7 @@ class CustomAccentSectionTest {
 
     private val saved = mutableStateOf(CustomThemeOptions())
     private val materialYou = mutableStateOf(false)
-    private val preset = ThemePreset.MONOCHROME
+    private val preset = ThemePreset.CUSTOM
     private var primary = Color.Unspecified
     private var background = Color.Unspecified
     private var success = Color.Unspecified

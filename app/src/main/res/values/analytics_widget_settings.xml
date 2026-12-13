@@ -6,10 +6,12 @@
     <string name="widget_last_7_days">Last 7 days</string>
     <string name="widget_last_30_days">Last 30 days</string>
     <string name="widget_last_90_days">Last 90 days</string>
+    <string name="widget_last_year">Last 365 days</string>
     <string name="widget_24_hours">24 hours</string>
     <string name="widget_7_days">7 days</string>
     <string name="widget_30_days">30 days</string>
     <string name="widget_90_days">90 days</string>
+    <string name="widget_1_year">1 year</string>
     <string name="widget_all_time">All time</string>
     <string name="widget_loading">Checking Gateway…</string>
     <string name="widget_no_connection">Connect to Hermes</string>

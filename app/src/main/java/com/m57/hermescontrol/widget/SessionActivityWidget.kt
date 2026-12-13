@@ -249,7 +249,7 @@ internal object SessionActivityWidgets {
         try {
             val token = if (AuthManager.isGatedMode()) null else AuthManager.getToken()
             val endpoint = ServerEndpoint.parseForBuild(current.baseUrl).baseUrl
-            val url = requireNotNull(endpoint.resolve("api/sessions/activity"))
+            val url = requireNotNull(endpoint.resolve("api/sessions"))
             val cookies =
                 if (CookieManager.isInitialized()) {
                     CookieManager.cookieJar.snapshotForRequest(current.connectionProfileId, url)
@@ -263,10 +263,11 @@ internal object SessionActivityWidgets {
                     cookies,
                     REFRESH_TIMEOUT_MS,
                 )
-            val response = service.getSessionActivity(profile)
+            val response = service.getSessions(limit = 100)
             when {
                 response.isSuccessful -> {
-                    response.body()?.let(::parseSessionActivity)?.let { Refresh.Count(it) } ?: Refresh.Unavailable
+                    response.body()?.let { Refresh.Count(summarizeSessionActivity(it.sessions)) }
+                        ?: Refresh.Unavailable
                 }
 
                 response.code() == 408 || response.code() == 429 -> {

@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.widget
 
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.buildFakePersistentCookieJar
@@ -89,11 +90,36 @@ class SessionActivityWidgetDataTest {
         assertNull(snapshot.todayExpiry(payload.dayEnd * 1_000 - 5_000, elapsedNow = 1_101))
     }
 
+    @Test fun `summarizeSessionActivity derives running, waiting, and today terminal counts from GET api sessions`() {
+        val now = 172_700L // UTC day [86400, 172800)
+        val sessions =
+            listOf(
+                SessionInfo(id = "r1", is_active = true, unread = true),
+                SessionInfo(id = "r2", is_active = true, unread = false),
+                SessionInfo(id = "w1", is_active = false, unread = true),
+                SessionInfo(id = "f1", is_active = false, ended_at = 100_000.0, end_reason = "completed"),
+                SessionInfo(id = "e1", is_active = false, ended_at = 120_000.0, end_reason = "turn_error"),
+                SessionInfo(id = "old", is_active = false, ended_at = 80_000.0, end_reason = "completed"),
+            )
+        val summary = summarizeSessionActivity(sessions, nowEpochSec = now)
+        assertEquals(86_400L, summary.dayStart)
+        assertEquals(172_800L, summary.dayEnd)
+        assertEquals(2, summary.running)
+        assertEquals(1, summary.waiting)
+        assertEquals(SessionActivityToday(finished = 1, failed = 1), summary.today)
+    }
+
     @Test fun `widget can read the configured profile by HTTP without opening a socket upgrade`() =
         runTest {
             MockWebServer().use { server ->
-                server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(completePayload))
-                val owner = DataScope("one", server.url("/").toString(), "active-in-app", 1)
+                server.enqueue(
+                    MockResponse()
+                        .setHeader("Content-Type", "application/json")
+                        .setBody(
+                            """{"sessions":[{"id":"s1","is_active":true},{"id":"s2","is_active":false,"unread":true}]}""",
+                        ),
+                )
+                val owner = DataScope("one", server.url("/").toString(), "widget-profile", 1)
                 val service =
                     ApiClient.createScopedService(
                         owner,
@@ -102,12 +128,14 @@ class SessionActivityWidgetDataTest {
                         requestTimeoutMs = 5_000,
                     )
 
-                val response = service.getSessionActivity("widget-profile")
+                val response = service.getSessions(limit = 100)
                 assertTrue(response.isSuccessful)
-                assertEquals(3, parseSessionActivity(requireNotNull(response.body()))?.waiting)
+                val summary = summarizeSessionActivity(requireNotNull(response.body()).sessions, nowEpochSec = 172_798L)
+                assertEquals(1, summary.running)
+                assertEquals(1, summary.waiting)
                 val request = server.takeRequest()
                 assertEquals("GET", request.method)
-                assertEquals("/api/sessions/activity?profile=widget-profile", request.path)
+                assertEquals("/api/sessions?limit=100&offset=0&order=recent&profile=widget-profile", request.path)
                 assertEquals("Bearer widget-token", request.getHeader("Authorization"))
                 assertNull(request.getHeader("Upgrade"))
                 assertEquals(1, server.requestCount)

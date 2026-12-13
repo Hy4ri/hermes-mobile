@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.analytics
 
+import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,7 +87,12 @@ fun AnalyticsScreen(
         onRefresh = viewModel::refresh,
         modifier = modifier,
     ) {
-        AnalyticsContent(state, viewModel::setDays, viewModel::refresh)
+        AnalyticsContent(
+            state = state,
+            onDaysSelected = viewModel::setDays,
+            onScopeModeSelected = viewModel::setScopeMode,
+            onRetry = viewModel::refresh,
+        )
     }
 }
 
@@ -103,6 +109,7 @@ private enum class AnalyticsTab(
 private fun AnalyticsContent(
     state: AnalyticsUiState,
     onDaysSelected: (Int) -> Unit,
+    onScopeModeSelected: (AnalyticsScopeMode) -> Unit = {},
     onRetry: () -> Unit,
     initialTab: AnalyticsTab = AnalyticsTab.OVERVIEW,
 ) {
@@ -111,6 +118,13 @@ private fun AnalyticsContent(
     val tabState = rememberSaveableStateHolder()
 
     Column(modifier = Modifier.fillMaxSize()) {
+        if (state.canShowAllProfiles) {
+            ProfileScopeSelector(
+                state = state,
+                onSelect = onScopeModeSelected,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
         DayRangeSelector(
             selected = state.days,
             onSelect = onDaysSelected,
@@ -151,6 +165,17 @@ private fun AnalyticsResults(
             state.usage.loading
         }
     val hasData = if (usesModelEndpoint) models != null || !usage?.by_model.isNullOrEmpty() else usage != null
+    val activePartial = if (usesModelEndpoint) state.models.partial else state.usage.partial
+    val activeSectionLoading = if (usesModelEndpoint) state.models.loading else state.usage.loading
+    val activeError = if (usesModelEndpoint) state.models.error else state.usage.error
+    val activeHasData = if (usesModelEndpoint) models != null else usage != null
+    val showPartialLoading =
+        state.scopeMode == AnalyticsScopeMode.AllProfiles && activeSectionLoading &&
+            activePartial != null && activePartial.loadedProfiles > 0
+    val partialFailure =
+        state.scopeMode == AnalyticsScopeMode.AllProfiles && !activeSectionLoading &&
+            activeError != null && activeHasData && activePartial != null &&
+            activePartial.loadedProfiles < activePartial.totalProfiles
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -160,7 +185,41 @@ private fun AnalyticsResults(
         if (!hasData && loading) {
             item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         }
-        if (!usesModelEndpoint && state.usage.error != null) {
+        if (showPartialLoading) {
+            item(key = "partial-loading") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    activePartial.let {
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.analytics_partial_profiles_loading,
+                                    it.loadedProfiles,
+                                    it.totalProfiles,
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        if (partialFailure) {
+            item(key = "partial-failure") {
+                activePartial.let {
+                    RefreshNotice(
+                        message =
+                            stringResource(
+                                R.string.analytics_partial_profiles_loaded,
+                                it.loadedProfiles,
+                                it.totalProfiles,
+                            ),
+                        onRetry = onRetry,
+                    )
+                }
+            }
+        }
+        if (!usesModelEndpoint && state.usage.error != null && !partialFailure) {
             item {
                 RefreshNotice(
                     message =
@@ -242,7 +301,7 @@ private fun AnalyticsResults(
             }
 
             AnalyticsTab.MODELS -> {
-                if (state.models.error != null) {
+                if (state.models.error != null && !partialFailure) {
                     item {
                         RefreshNotice(
                             message =
@@ -338,6 +397,55 @@ private fun AnalyticsResults(
 @Composable
 private fun BreakdownHeading(text: String) {
     Text(text, modifier = Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+}
+
+@Composable
+private fun ProfileScopeSelector(
+    state: AnalyticsUiState,
+    onSelect: (AnalyticsScopeMode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeLabel =
+        state.activeProfileLabel.takeIf { it.isNotBlank() }
+            ?: stringResource(R.string.analytics_scope_active_profile)
+    val activeDescription = stringResource(R.string.analytics_scope_active_profile_desc, activeLabel)
+    val allDescription =
+        stringResource(R.string.analytics_scope_all_profiles_desc, state.availableProfiles.size)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilterChip(
+            modifier = Modifier.weight(1f).semantics { contentDescription = activeDescription },
+            selected = state.scopeMode == AnalyticsScopeMode.ActiveProfile,
+            onClick = { onSelect(AnalyticsScopeMode.ActiveProfile) },
+            label = {
+                Text(
+                    text = activeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            },
+        )
+        FilterChip(
+            modifier = Modifier.weight(1.3f).semantics { contentDescription = allDescription },
+            selected = state.scopeMode == AnalyticsScopeMode.AllProfiles,
+            onClick = { onSelect(AnalyticsScopeMode.AllProfiles) },
+            label = {
+                Text(
+                    text = stringResource(R.string.analytics_scope_all_profiles, state.availableProfiles.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            },
+        )
+    }
 }
 
 @Composable
@@ -820,8 +928,55 @@ private fun AnalyticsContentPreview() = AnalyticsSample(AnalyticsTab.OVERVIEW)
 @Composable
 private fun AnalyticsModelsPreview() = AnalyticsSample(AnalyticsTab.MODELS)
 
+@Preview(name = "Analytics all profiles", widthDp = 320, heightDp = 960, fontScale = 1.5f)
+@Preview(
+    name = "Analytics all profiles dark",
+    widthDp = 320,
+    heightDp = 960,
+    fontScale = 1.5f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Composable
-private fun AnalyticsSample(tab: AnalyticsTab) {
+private fun AnalyticsAllProfilesPreview() =
+    AnalyticsSample(
+        AnalyticsTab.OVERVIEW,
+        scopeMode = AnalyticsScopeMode.AllProfiles,
+        availableProfiles =
+            listOf(
+                AnalyticsProfileOption("default", "Default"),
+                AnalyticsProfileOption("other", "Other"),
+                AnalyticsProfileOption("third", "Third"),
+            ),
+        activeProfileLabel = "Default",
+        usagePartial = AnalyticsPartialStatus(loadedProfiles = 3, totalProfiles = 3),
+    )
+
+@Preview(name = "Analytics partial profiles", widthDp = 320, heightDp = 960, fontScale = 1.5f)
+@Composable
+private fun AnalyticsPartialProfilesPreview() =
+    AnalyticsSample(
+        AnalyticsTab.OVERVIEW,
+        scopeMode = AnalyticsScopeMode.AllProfiles,
+        availableProfiles =
+            listOf(
+                AnalyticsProfileOption("default", "Default"),
+                AnalyticsProfileOption("other", "Other"),
+                AnalyticsProfileOption("third", "Third"),
+            ),
+        activeProfileLabel = "Default",
+        usagePartial = AnalyticsPartialStatus(loadedProfiles = 2, totalProfiles = 3),
+        usageError = "Unavailable",
+    )
+
+@Composable
+private fun AnalyticsSample(
+    tab: AnalyticsTab,
+    scopeMode: AnalyticsScopeMode = AnalyticsScopeMode.ActiveProfile,
+    availableProfiles: List<AnalyticsProfileOption> = emptyList(),
+    activeProfileLabel: String = "",
+    usagePartial: AnalyticsPartialStatus? = null,
+    usageError: String? = null,
+) {
     val usage =
         AnalyticsResponse(
             daily =
@@ -865,7 +1020,16 @@ private fun AnalyticsSample(tab: AnalyticsTab) {
                 state =
                     AnalyticsUiState(
                         days = 7,
-                        usage = AnalyticsSection(data = usage, loading = false),
+                        scopeMode = scopeMode,
+                        activeProfileLabel = activeProfileLabel,
+                        availableProfiles = availableProfiles,
+                        usage =
+                            AnalyticsSection(
+                                data = usage,
+                                loading = false,
+                                error = usageError,
+                                partial = usagePartial,
+                            ),
                         models =
                             AnalyticsSection(
                                 data =

@@ -36,7 +36,7 @@ internal fun recordedEstimate(value: Double?): Double? = positiveRecordedAmount(
 // recorded amount is usable but not a reconciliation against provider billing.
 internal fun recordedActualCost(value: Double?): Double? = positiveRecordedAmount(value)
 
-private fun positiveRecordedAmount(value: Double?): Double? = value?.takeIf { it.isFinite() && it > 0 }
+internal fun positiveRecordedAmount(value: Double?): Double? = value?.takeIf { it.isFinite() && it > 0 }
 
 internal fun AnalyticsResponse.calendarSeries(): List<AnalyticsDailyEntry> {
     val dated = daily.mapNotNull { entry -> analyticsDate(entry.day)?.let { it to entry } }.toMap()

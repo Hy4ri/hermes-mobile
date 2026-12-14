@@ -6,7 +6,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.EmptyParams
-import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
@@ -16,6 +15,7 @@ import com.m57.hermescontrol.data.ws.contract.PetScaleParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugResult
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SilentHermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +66,7 @@ data class PetUiInfo(
  * `pet.info` on older gateways that lack `pet.info.meta`.
  */
 class PetRepository(
-    private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
+    private val rpcCaller: TypedRpcCaller = SilentHermesRpcCaller,
     private val cache: PetSheetCache,
     private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val decodeBitmap: (ByteArray) -> ImageBitmap? = ::defaultDecodeImageBitmap,

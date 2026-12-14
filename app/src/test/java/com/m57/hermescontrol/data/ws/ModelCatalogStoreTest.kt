@@ -4,6 +4,8 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
 import com.m57.hermescontrol.data.model.ModelProvider
+import com.m57.hermescontrol.data.model.ProviderUsage
+import com.m57.hermescontrol.data.model.UsageWindow
 import com.m57.hermescontrol.data.remote.NetworkResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -259,5 +261,81 @@ class ModelCatalogStoreTest {
             now += 60_001L
             store.ensureLoaded(forceRefresh = false)
             assertEquals(listOf(false, true, true), includeFlags)
+        }
+
+    @Test
+    fun `refreshPickerUsage skips request when no provider declares on_demand`() =
+        testScope.runTest {
+            val pickerFlags = mutableListOf<Boolean>()
+            val repo =
+                ModelOptionsRepository(
+                    connected = { false },
+                    rest = { _, _, pickerUsage ->
+                        pickerFlags += pickerUsage
+                        NetworkResult.Success(fakeResponse)
+                    },
+                )
+            val store =
+                ModelCatalogStore(
+                    repository = repo,
+                    getCurrentScope = { sampleScope },
+                    scope = testScope,
+                )
+
+            store.ensureLoaded()
+            store.refreshPickerUsage()
+
+            assertEquals(listOf(false), pickerFlags)
+        }
+
+    @Test
+    fun `refreshPickerUsage fetches and merges usage when a single-account provider is on_demand`() =
+        testScope.runTest {
+            val pickerFlags = mutableListOf<Boolean>()
+            val initialProvider =
+                ModelProvider(
+                    slug = "anthropic",
+                    name = "Anthropic",
+                    is_user_defined = false,
+                    authenticated = true,
+                    models = listOf("claude-sonnet-4"),
+                    usage = ProviderUsage(on_demand = true),
+                )
+            val refreshedUsage =
+                ProviderUsage(
+                    on_demand = true,
+                    windows = listOf(UsageWindow(label = "5h", used_percent = 42.0)),
+                )
+            val repo =
+                ModelOptionsRepository(
+                    connected = { false },
+                    rest = { _, _, pickerUsage ->
+                        pickerFlags += pickerUsage
+                        val usage = if (pickerUsage) refreshedUsage else initialProvider.usage
+                        NetworkResult.Success(
+                            ModelOptionsResponse(listOf(initialProvider.copy(usage = usage))),
+                        )
+                    },
+                )
+            val store =
+                ModelCatalogStore(
+                    repository = repo,
+                    getCurrentScope = { sampleScope },
+                    scope = testScope,
+                )
+
+            store.ensureLoaded()
+            store.refreshPickerUsage()
+
+            assertEquals(listOf(false, true), pickerFlags)
+            assertEquals(
+                42.0,
+                store.state.value.providers
+                    .single()
+                    .usage
+                    ?.windows
+                    ?.single()
+                    ?.used_percent,
+            )
         }
 }

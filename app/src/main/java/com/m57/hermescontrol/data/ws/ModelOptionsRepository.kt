@@ -19,7 +19,7 @@ class ModelOptionsRepository(
         HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED
     },
     private val request: suspend (ModelOptionsParams) -> JsonElement = { params ->
-        HermesWsClient.call(RpcMethods.MODEL_OPTIONS, params)
+        HermesWsClient.call(RpcMethods.MODEL_OPTIONS, params, suppressErrorEvent = true)
     },
     private val rest: suspend (Boolean, Boolean, Boolean) -> NetworkResult<ModelOptionsResponse> =
         { refresh, includeUnconfigured, pickerUsage ->

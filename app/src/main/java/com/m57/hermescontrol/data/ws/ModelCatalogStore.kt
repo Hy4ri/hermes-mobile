@@ -251,9 +251,25 @@ class ModelCatalogStore(
      * On-demand usage read for on-demand providers (`model.options` with
      * `picker_usage=true`, builds no catalog): merge the returned usage rows
      * into the loaded catalog by slug so header chips reflect them.
+     *
+     * Skipped when no loaded single-account provider declares `usage.on_demand == true`
+     * (older gateways like v1.0.3 never send `on_demand` and would otherwise run a
+     * redundant second full model-catalog discovery).
      */
     suspend fun refreshPickerUsage() {
         val requestScope = getCurrentScope()
+        val hasOnDemandProvider =
+            mutex.withLock {
+                val current = _state.value
+                current.scope == requestScope &&
+                    current.providers.any { provider ->
+                        provider.is_user_defined != true &&
+                            provider.authenticated != false &&
+                            provider.usage?.accounts.isNullOrEmpty() &&
+                            provider.usage?.on_demand == true
+                    }
+            }
+        if (!hasOnDemandProvider) return
         val result =
             try {
                 repository.load(pickerUsage = true)

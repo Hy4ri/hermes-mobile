@@ -16,8 +16,8 @@ import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsEvent
-import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
+import com.m57.hermescontrol.data.ws.contract.SilentHermesRpcCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -341,7 +341,7 @@ class PetViewModel(
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     val repo =
                         PetRepository(
-                            rpcCaller = HermesRpcCaller,
+                            rpcCaller = SilentHermesRpcCaller,
                             cache = PetSheetCache(appContext.cacheDir),
                         )
                     val prefs = SharedPreferencesPetPreferencesStore(appContext)

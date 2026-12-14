@@ -6,8 +6,8 @@ import com.m57.hermescontrol.data.model.ConnectorListResult
 import com.m57.hermescontrol.data.ws.contract.ConnectorOwner
 import com.m57.hermescontrol.data.ws.contract.ConnectorsConnectParams
 import com.m57.hermescontrol.data.ws.contract.ConnectorsListParams
-import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SilentHermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
 
@@ -48,7 +48,7 @@ interface ConnectorRepository {
  * Default implementation of [ConnectorRepository] backed by [HermesWsClient].
  */
 class HermesConnectorRepository(
-    private val caller: TypedRpcCaller = HermesRpcCaller,
+    private val caller: TypedRpcCaller = SilentHermesRpcCaller,
 ) : ConnectorRepository {
     override suspend fun listConnectors(sessionId: String): ConnectorListResult {
         if (sessionId.isBlank()) {

@@ -1374,6 +1374,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    promptHistoryRepository.resetSupportState()
                     _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
@@ -1393,6 +1394,7 @@ class ChatViewModel(
                 .collect { _ ->
                     scopeGeneration++
                     invalidateCommandCatalog(clearCatalog = true)
+                    promptHistoryRepository.resetSupportState()
                     _uiState.update { it.copy(promptHistory = emptyList()) }
                     refreshSessionsJob?.cancel()
                     refreshSessionsJob = null
@@ -1484,6 +1486,7 @@ class ChatViewModel(
             )
         }
         cancelResumeRetry()
+        promptHistoryRepository.resetSupportState()
         loadPromptHistory()
         loadSessions()
         // A new socket orphans in-flight catalog requests; refetch for the draft owner.
@@ -4101,7 +4104,7 @@ class ChatViewModel(
     private fun loadPromptHistory() {
         val expectedGeneration = scopeGeneration
         viewModelScope.launch {
-            val entries = promptHistoryRepository.list()
+            val entries = promptHistoryRepository.list() ?: return@launch
             if (scopeGeneration != expectedGeneration) return@launch
             _uiState.update { it.copy(promptHistory = entries) }
         }
@@ -4159,13 +4162,13 @@ class ChatViewModel(
             return true
         }
 
-        recordPromptHistory(trimmed)
-
         val attachments = _uiState.value.pendingAttachments.toList()
         val submissionKey =
             listOf(_uiState.value.currentSessionId, text, attachments.joinToString { it.uri }).joinToString("\u001f")
         val now = System.nanoTime()
         if (submissionKey == lastSubmissionKey && now - lastSubmissionAt < 500_000_000L) return false
+
+        recordPromptHistory(trimmed)
         val wasStreaming = mainTurnBusy
         val clickedMainTurnEpoch = mainTurnEpoch
         val hasOutstandingDelivery =

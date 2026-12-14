@@ -62,6 +62,24 @@ object HermesRpcCaller : TypedRpcCaller {
     ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs)
 }
 
+/**
+ * [TypedRpcCaller] for background or best-effort RPC probes that handle their own
+ * errors/fallbacks. Passes `suppressErrorEvent = true` so `-32601` or transient
+ * failures never broadcast a global `WsEvent.RpcError` banner into chat (issue #2069).
+ */
+object SilentHermesRpcCaller : TypedRpcCaller {
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+    ): R = HermesWsClient.call(method, params, suppressErrorEvent = true)
+
+    override suspend fun <P, R> call(
+        method: RpcMethod<P, R>,
+        params: P,
+        timeoutMs: Long,
+    ): R = HermesWsClient.call(method, params, timeoutMs = timeoutMs, suppressErrorEvent = true)
+}
+
 object RpcMethods {
     val SESSION_EVENTS_SINCE: RpcMethod<SessionEventsSinceParams, SessionEventsSinceResult> =
         RpcMethod(

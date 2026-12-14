@@ -24,7 +24,6 @@ import com.m57.hermescontrol.data.ws.HostedRoom
 import com.m57.hermescontrol.data.ws.HostedRoomsSource
 import com.m57.hermescontrol.data.ws.ProfileAvatarAssets
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
-import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetThumbParams
@@ -35,6 +34,7 @@ import com.m57.hermescontrol.data.ws.contract.ProfilesSetAssetParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import com.m57.hermescontrol.data.ws.toJsonElement
+import com.m57.hermescontrol.ui.bots.group.canonicalLocalHostedMember
 import com.m57.hermescontrol.ui.common.ToastHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -720,10 +720,10 @@ class BotsViewModel(
                     val members =
                         botNames.map { botName ->
                             val bot = currentProfiles.find { it.name == botName }
-                            HostedRoomMemberInput(
-                                profile = botName,
-                                displayName = bot?.effectiveTitle?.takeIf { it.isNotBlank() },
-                            )
+                            canonicalLocalHostedMember(
+                                profileName = bot?.name ?: botName,
+                                displayName = bot?.effectiveTitle,
+                            ).toInput()
                         }
                     val receipt =
                         hostedRoomsSource.create(

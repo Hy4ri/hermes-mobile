@@ -341,8 +341,9 @@ class ConnectorRepositoryTest {
             mockkObject(HermesWsClient)
             try {
                 val deferred = CompletableDeferred<Any?>()
-                every { HermesWsClient.request(WsMethods.CONNECTORS_LIST, any(), any()) } returns deferred
-                every { HermesWsClient.request(WsMethods.CONNECTORS_LIST, any()) } returns deferred
+                every {
+                    HermesWsClient.request(WsMethods.CONNECTORS_LIST, any(), any(), suppressErrorEvent = true)
+                } returns deferred
 
                 val repo = HermesConnectorRepository()
                 val job =
@@ -368,8 +369,9 @@ class ConnectorRepositoryTest {
             mockkObject(HermesWsClient)
             try {
                 val deferred = CompletableDeferred<Any?>()
-                every { HermesWsClient.request(WsMethods.CONNECTORS_CONNECT, any(), any()) } returns deferred
-                every { HermesWsClient.request(WsMethods.CONNECTORS_CONNECT, any()) } returns deferred
+                every {
+                    HermesWsClient.request(WsMethods.CONNECTORS_CONNECT, any(), any(), suppressErrorEvent = true)
+                } returns deferred
 
                 val repo = HermesConnectorRepository()
                 val job =

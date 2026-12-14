@@ -156,7 +156,11 @@ object SessionLiveStatusDecoder {
  */
 class HermesSessionLiveStatusSource(
     private val rpcRequest: suspend () -> Any? = {
-        HermesWsClient.call(RpcMethods.SESSION_ACTIVE_LIST, SessionActiveListParams())
+        HermesWsClient.call(
+            RpcMethods.SESSION_ACTIVE_LIST,
+            SessionActiveListParams(),
+            suppressErrorEvent = true,
+        )
     },
     private val rosterRequest: suspend () -> Any? = {
         HermesWsClient.call(RpcMethods.SUBAGENT_ROSTER, SubagentRosterParams, suppressErrorEvent = true)

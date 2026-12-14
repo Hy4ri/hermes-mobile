@@ -153,7 +153,9 @@ class ModelViewModel(
                     catalogStore.ensureLoaded(forceRefresh = refresh).also { result ->
                         // On-demand providers report usage only through the separate
                         // picker_usage read; merge it in without blocking the catalog.
-                        if (result is NetworkResult.Success) catalogStore.refreshPickerUsage()
+                        if (result is NetworkResult.Success) {
+                            viewModelScope.launch { catalogStore.refreshPickerUsage() }
+                        }
                     }
                 }
 

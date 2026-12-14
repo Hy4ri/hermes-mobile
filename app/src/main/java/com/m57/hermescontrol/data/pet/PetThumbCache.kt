@@ -1,9 +1,9 @@
 package com.m57.hermescontrol.data.pet
 
 import androidx.compose.ui.graphics.ImageBitmap
-import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.PetThumbParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SilentHermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -23,7 +23,7 @@ import java.util.Base64
  * - Never caches failures, timeouts, or undecodable payloads.
  */
 class PetThumbCache(
-    private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
+    private val rpcCaller: TypedRpcCaller = SilentHermesRpcCaller,
     private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     private val decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,

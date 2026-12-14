@@ -83,22 +83,31 @@ fun HostedRoomMember.canonicalHandle(): String =
         ?: memberId?.takeIf { it.isNotBlank() }
         ?: ""
 
-fun canonicalLocalHostedMember(profile: ProfileInfo): HostedRoomMember {
-    val profileName = profile.name.trim()
-    val handle = if (profileName == "default") "hermes" else profileName
-    val display = profile.display_name?.trim()?.takeIf { it.isNotEmpty() }
+fun canonicalLocalHostedMember(
+    profileName: String,
+    displayName: String? = null,
+): HostedRoomMember {
+    val normalized = profileName.trim()
+    val handle = if (normalized == "default") "hermes" else normalized
+    val display = displayName?.trim()?.takeIf { it.isNotEmpty() }
     return HostedRoomMember(
-        memberId = profileName,
-        profile = profileName,
+        memberId = normalized,
+        profile = normalized,
         handle = handle,
         displayName = display,
         target =
             buildJsonObject {
                 put("kind", "local")
-                put("profile", profileName)
+                put("profile", normalized)
             },
     )
 }
+
+fun canonicalLocalHostedMember(profile: ProfileInfo): HostedRoomMember =
+    canonicalLocalHostedMember(
+        profileName = profile.name,
+        displayName = profile.display_name,
+    )
 
 /**
  * Builds the live candidate roster for the Manage members editor.

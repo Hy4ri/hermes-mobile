@@ -46,6 +46,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -402,12 +403,18 @@ class BotsViewModelTest {
             assertEquals(1, hosted.createdCalls.size)
             assertEquals("room-2027", hosted.createdCalls.single().first)
             assertEquals("Packaging Team", hosted.createdCalls.single().second)
+            val sentMembers = hosted.createdCalls.single().third
+            assertEquals(listOf("default", "lead"), sentMembers.map { it.profile })
+            // Regression #2070: groups.create requires member_id, profile, handle, and local target.
+            assertEquals(listOf("default", "lead"), sentMembers.map { it.memberId })
+            assertEquals(listOf("hermes", "lead"), sentMembers.map { it.handle })
             assertEquals(
-                listOf("default", "lead"),
-                hosted.createdCalls
-                    .single()
-                    .third
-                    .map { it.profile },
+                listOf("local" to "default", "local" to "lead"),
+                sentMembers.map { member ->
+                    val kind = (member.target?.get("kind") as? JsonPrimitive)?.contentOrNull
+                    val profile = (member.target?.get("profile") as? JsonPrimitive)?.contentOrNull
+                    kind to profile
+                },
             )
             assertEquals(
                 listOf("room-2027"),

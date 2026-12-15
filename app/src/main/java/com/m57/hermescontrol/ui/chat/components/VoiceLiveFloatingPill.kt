@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.VoiceLiveMode
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.common.HermesIconButton
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.voice.live.LiveSpeaker
 import com.m57.hermescontrol.voice.live.VoiceLiveCaption
 import com.m57.hermescontrol.voice.live.VoiceLivePhase
@@ -126,39 +127,36 @@ fun VoiceLiveFloatingPill(
                 )
             }
 
-            IconButton(
+            HermesIconButton(
+                imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                label = stringResource(if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute),
                 onClick = onToggleMute,
+                tint =
+                    if (state.isMuted) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
                 modifier = Modifier.size(38.dp).testTag("voice_live_pill_mute"),
-            ) {
-                Icon(
-                    imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                    contentDescription =
-                        stringResource(
-                            if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute,
-                        ),
-                    tint =
-                        if (state.isMuted) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        },
-                )
-            }
+            )
 
-            FilledIconButton(
-                onClick = onHangUp,
-                colors =
-                    IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                modifier = Modifier.size(36.dp).testTag("voice_live_pill_hangup"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CallEnd,
-                    contentDescription = stringResource(R.string.voice_live_hang_up),
-                    modifier = Modifier.size(18.dp),
-                )
+            val hangUpDesc = stringResource(R.string.voice_live_hang_up)
+            HermesTooltip(hangUpDesc) {
+                FilledIconButton(
+                    onClick = onHangUp,
+                    colors =
+                        IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    modifier = Modifier.size(36.dp).testTag("voice_live_pill_hangup"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CallEnd,
+                        contentDescription = hangUpDesc,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }

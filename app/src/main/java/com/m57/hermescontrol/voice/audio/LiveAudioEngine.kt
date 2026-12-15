@@ -1,6 +1,8 @@
 package com.m57.hermescontrol.voice.audio
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -10,6 +12,7 @@ import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import androidx.core.content.ContextCompat
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -52,6 +55,7 @@ class AndroidLiveAudioEngine(
     private val captureSampleRate: Int = 48_000,
     private val playbackSampleRate: Int = LivePcmCodec.PLAYBACK_SAMPLE_RATE,
 ) : LiveAudioEngine {
+    private val appContext: Context = context.applicationContext
     private val closed = AtomicBoolean(false)
     private val playbackLock = Any()
     private val playbackQueue = ArrayDeque<PlaybackChunk>()
@@ -95,6 +99,11 @@ class AndroidLiveAudioEngine(
             )
         if (minBuffer <= 0) throw IOException("Unsupported audio capture format")
         val recordBufferBytes = maxOf(minBuffer * 2, captureSampleRate / 10 * 2)
+        if (ContextCompat.checkSelfPermission(appContext, Manifest.permission.RECORD_AUDIO) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            throw SecurityException("RECORD_AUDIO permission is required for Live Voice capture")
+        }
         val record =
             AudioRecord(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,

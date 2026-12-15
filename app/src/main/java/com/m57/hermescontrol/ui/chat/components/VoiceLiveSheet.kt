@@ -52,6 +52,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.VoiceLiveMode
 import com.m57.hermescontrol.data.model.VoiceLiveStatusResponse
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.voice.audio.CallAudioRoute
 import com.m57.hermescontrol.voice.live.LiveSpeaker
 import com.m57.hermescontrol.voice.live.VoiceLiveCaption
@@ -194,14 +195,17 @@ fun VoiceLiveSheet(
                     }
                 }
 
-                FilledTonalIconButton(
-                    onClick = onCollapse,
-                    modifier = Modifier.testTag("voice_live_collapse_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = stringResource(R.string.voice_live_collapse),
-                    )
+                val collapseDesc = stringResource(R.string.voice_live_collapse)
+                HermesTooltip(collapseDesc) {
+                    FilledTonalIconButton(
+                        onClick = onCollapse,
+                        modifier = Modifier.testTag("voice_live_collapse_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = collapseDesc,
+                        )
+                    }
                 }
             }
 
@@ -313,62 +317,68 @@ fun VoiceLiveSheet(
                         CallAudioRoute.EARPIECE -> Icons.Default.PhoneInTalk
                     }
                 val routeDesc = stringResource(R.string.voice_live_audio_route, state.audioRoute.badge)
-                FilledTonalIconButton(
-                    onClick = { onSelectAudioRoute(nextAudioRoute(state.audioRoute, state.availableRoutes)) },
-                    modifier =
-                        Modifier
-                            .size(56.dp)
-                            .semantics { contentDescription = routeDesc }
-                            .testTag("voice_live_route_button"),
-                ) {
-                    Icon(imageVector = routeIcon, contentDescription = null)
+                HermesTooltip(routeDesc) {
+                    FilledTonalIconButton(
+                        onClick = { onSelectAudioRoute(nextAudioRoute(state.audioRoute, state.availableRoutes)) },
+                        modifier =
+                            Modifier
+                                .size(56.dp)
+                                .semantics { contentDescription = routeDesc }
+                                .testTag("voice_live_route_button"),
+                    ) {
+                        Icon(imageVector = routeIcon, contentDescription = null)
+                    }
                 }
 
                 val muteDesc =
                     stringResource(if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute)
-                FilledTonalIconButton(
-                    onClick = onToggleMute,
-                    colors =
-                        if (state.isMuted) {
-                            IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        } else {
-                            IconButtonDefaults.filledTonalIconButtonColors()
-                        },
-                    modifier =
-                        Modifier
-                            .size(56.dp)
-                            .semantics { contentDescription = muteDesc }
-                            .testTag("voice_live_mute_button"),
-                ) {
-                    Icon(
-                        imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = null,
-                    )
+                HermesTooltip(muteDesc) {
+                    FilledTonalIconButton(
+                        onClick = onToggleMute,
+                        colors =
+                            if (state.isMuted) {
+                                IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            } else {
+                                IconButtonDefaults.filledTonalIconButtonColors()
+                            },
+                        modifier =
+                            Modifier
+                                .size(56.dp)
+                                .semantics { contentDescription = muteDesc }
+                                .testTag("voice_live_mute_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                            contentDescription = null,
+                        )
+                    }
                 }
 
                 val hangUpDesc = stringResource(R.string.voice_live_hang_up)
-                FilledIconButton(
-                    onClick = onHangUp,
-                    shape = CircleShape,
-                    colors =
-                        IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                    modifier =
-                        Modifier
-                            .size(64.dp)
-                            .semantics { contentDescription = hangUpDesc }
-                            .testTag("voice_live_hangup_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CallEnd,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                    )
+                HermesTooltip(hangUpDesc) {
+                    FilledIconButton(
+                        onClick = onHangUp,
+                        shape = CircleShape,
+                        colors =
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                        modifier =
+                            Modifier
+                                .size(64.dp)
+                                .semantics { contentDescription = hangUpDesc }
+                                .testTag("voice_live_hangup_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CallEnd,
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
                 }
             }
         }

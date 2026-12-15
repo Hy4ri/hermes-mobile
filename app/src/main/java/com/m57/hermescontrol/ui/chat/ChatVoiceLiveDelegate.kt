@@ -330,9 +330,7 @@ class ChatVoiceLiveDelegate(
                 }
             }
 
-            else -> {
-                Unit
-            }
+            else -> {}
         }
     }
 

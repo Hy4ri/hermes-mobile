@@ -340,7 +340,8 @@ class VoiceNoteGestureTest {
         composeTestRule.onNodeWithTag("mic_button").performTouchInput { down(center) }
         composeTestRule.mainClock.advanceTimeBy(600)
         composeTestRule.onNodeWithTag("mic_button").performTouchInput { moveBy(Offset(0f, -240f)) }
-        composeTestRule.onNodeWithTag("mic_button").performTouchInput { up() }
+        // Locking hides the duplicate flat mic, so lift the finger on the root.
+        composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("voice_note_send_button").performClick()

@@ -561,11 +561,12 @@ fun ComposerToolbar(
                                 contentDescription = stringResource(R.string.chat_voice_stop_generating),
                             )
                         }
-                    } else if (isRecordingVoice) {
-                        // A voice note is recording while a draft is present: the
-                        // recording strip owns Cancel and the rightmost action
-                        // button owns Send, so a second mic/stop control here
-                        // would only duplicate the stop affordance.
+                    } else if (isRecordingVoice && isVoiceNoteLocked) {
+                        // A locked voice note is recording while a draft is present:
+                        // the recording strip owns Cancel and the rightmost action
+                        // button owns Send, so a second mic control here would only
+                        // duplicate the stop affordance. Unlocked holds keep the mic
+                        // node composed because it owns the active gesture.
                     } else if (isTranscribingVoiceNote) {
                         // Server transcription is single-flight and cannot be
                         // stopped by tapping: show progress in the mic slot and
@@ -625,7 +626,6 @@ fun ComposerToolbar(
                 // with a draft it lives in the flat slot above.
                 val actionStops = canInterrupt && !showSend
                 val actionTranscribing = isTranscribingVoiceNote && !showSend
-                val recordingUnlocked = isRecordingVoice && !isVoiceNoteLocked && !showSend
                 val actionEnabled =
                     if (actionTranscribing) {
                         false
@@ -641,7 +641,7 @@ fun ComposerToolbar(
                 val actionCorner by animateDpAsState(
                     targetValue =
                         when {
-                            actionStops || recordingUnlocked -> 12.dp
+                            actionStops -> 12.dp
                             showSend || isVoiceNoteLocked -> 16.dp
                             else -> 24.dp
                         },
@@ -649,17 +649,9 @@ fun ComposerToolbar(
                     label = "composer_action_corner",
                 )
                 val actionContainer =
-                    when {
-                        actionTranscribing -> palette.control
-                        !showSend && recordingUnlocked -> MaterialTheme.colorScheme.errorContainer
-                        else -> palette.action
-                    }
+                    if (actionTranscribing) palette.control else palette.action
                 val actionContent =
-                    when {
-                        actionTranscribing -> palette.onControl
-                        !showSend && recordingUnlocked -> MaterialTheme.colorScheme.onErrorContainer
-                        else -> palette.onAction
-                    }
+                    if (actionTranscribing) palette.onControl else palette.onAction
                 val actionColors =
                     IconButtonDefaults.filledIconButtonColors(
                         containerColor = actionContainer,
@@ -697,7 +689,6 @@ fun ComposerToolbar(
                                     actionStops -> "stop_button"
                                     showSend -> "send_button"
                                     actionTranscribing -> "mic_button"
-                                    recordingUnlocked -> "mic_stop_button"
                                     else -> "mic_button"
                                 },
                             ).then(
@@ -716,7 +707,6 @@ fun ComposerToolbar(
                                 actionStops -> ActionGlyph.STOP
                                 showSend -> ActionGlyph.SEND
                                 actionTranscribing -> ActionGlyph.PROGRESS
-                                recordingUnlocked -> ActionGlyph.STOP
                                 else -> ActionGlyph.VOICE
                             },
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),

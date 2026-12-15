@@ -387,7 +387,7 @@
     <string name="connect_action_show_manual">Inserisci manualmente</string>
     <string name="connect_placeholder_token">Token API</string>
     <string name="connect_server_url_label">URL del server</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ o http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ o http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">Inserisci un URL del server valido (https:// o http://)</string>
     <string name="connect_error_lan_permission_denied">Accesso alla rete locale negato. Concedi l\'autorizzazione Rete locale nelle Impostazioni o connettiti a un URL gateway remoto.</string>
     <string name="action_connect">Connetti</string>
@@ -2091,7 +2091,7 @@
     <string name="auth_login_setup_guide_title">Come configurare la dashboard di Hermes</string>
     <string name="auth_login_setup_step_start">Sul computer che esegue Hermes, esegui questo comando. La prima volta, scegli Nome utente e password, poi imposta i tuoi.</string>
     <string name="auth_login_setup_step_connect_play">Usa HTTPS o un tunnel SSH quando possibile. Per usare HTTP su una rete attendibile, inserisci l\'URL completo http:// della dashboard e conferma prima di connetterti.</string>
-    <string name="auth_login_setup_step_connect">Torna in questa app e digita l\'indirizzo IP del computer e la porta 9119 nel campo URL server, ad esempio %1$s. Poi inserisci qui il nome utente e la password del passaggio 1 per accedere.</string>
+    <string name="auth_login_setup_step_connect">Torna in questa app e digita l\'indirizzo IP del computer e la porta 9120 nel campo URL server, ad esempio %1$s. Poi inserisci qui il nome utente e la password del passaggio 1 per accedere.</string>
     <string name="auth_login_setup_full_guide">Guida completa</string>
     <string name="play_testing_notice_text">Aiuta a testare Hermes Mobile su Google Play</string>
     <string name="play_testing_notice_action">Partecipa</string>

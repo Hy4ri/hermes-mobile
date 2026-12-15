@@ -419,7 +419,7 @@
     <string name="connect_action_show_manual">Ingresar manualmente en su lugar</string>
     <string name="connect_placeholder_token">Token API</string>
     <string name="connect_server_url_label">URL del servidor</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ o http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ o http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">Ingrese una URL de servidor válida (https:// o http://)</string>
     <string name="connect_error_lan_permission_denied">Acceso a la red local denegado. Otorgue el permiso de red local en Configuración o conéctese a una URL de gateway remota.</string>
     <string name="action_connect">Conectar</string>
@@ -2226,7 +2226,7 @@
     <string name="auth_login_setup_guide_title">Cómo configurar el panel de Hermes</string>
     <string name="auth_login_setup_step_start">En el ordenador que ejecuta Hermes, ejecuta este comando. La primera vez, elige Usuario y contraseña y luego elige los tuyos.</string>
     <string name="auth_login_setup_step_connect_play">Usa HTTPS o un túnel SSH siempre que sea posible. Para usar HTTP en una red de confianza, introduce la URL completa http:// del panel y confirma antes de conectar.</string>
-    <string name="auth_login_setup_step_connect">De vuelta en esta aplicación, escribe la dirección IP del ordenador y el puerto 9119 en el campo URL del servidor, por ejemplo %1$s. Luego introduce aquí el usuario y la contraseña del paso 1 para iniciar sesión.</string>
+    <string name="auth_login_setup_step_connect">De vuelta en esta aplicación, escribe la dirección IP del ordenador y el puerto 9120 en el campo URL del servidor, por ejemplo %1$s. Luego introduce aquí el usuario y la contraseña del paso 1 para iniciar sesión.</string>
     <string name="auth_login_setup_full_guide">Guía completa de configuración</string>
     <string name="play_testing_notice_text">Ayuda a probar Hermes Mobile en Google Play</string>
     <string name="play_testing_notice_action">Unirse</string>

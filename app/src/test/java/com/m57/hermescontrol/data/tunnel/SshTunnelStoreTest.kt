@@ -3,6 +3,7 @@ package com.m57.hermescontrol.data.tunnel
 import android.content.SharedPreferences
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -117,6 +118,49 @@ class SshTunnelStoreTest {
         assertEquals("tunnel.internal", config?.host)
         assertEquals("admin", config?.username)
         assertEquals("secretPassword", config?.password)
+    }
+
+    @Test
+    fun `legacy stored config without remotePort keeps port 9119`() {
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.getString("ssh_tunnel_configs", null) } returns
+            """{"http://127.0.0.1:9119":{"host":"tunnel.internal","username":"admin","password":"secretPassword"}}"""
+
+        SshTunnelStore.initialize(prefs)
+
+        assertFalse(SshTunnelStore.loadFailed)
+        val config = SshTunnelStore.get("http://127.0.0.1:9119")
+        assertEquals(9119, config?.remotePort)
+    }
+
+    @Test
+    fun `saving the new default remote port persists it explicitly`() {
+        val saved = slot<String>()
+        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+        every { editor.putString("ssh_tunnel_configs", capture(saved)) } returns editor
+        every { editor.commit() } returns true
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        every { prefs.edit() } returns editor
+        every { prefs.getString("ssh_tunnel_configs", null) } returns null
+
+        SshTunnelStore.initialize(prefs)
+        SshTunnelStore.save(
+            "http://127.0.0.1:9120",
+            SshTunnelConfig(
+                host = "tunnel.internal",
+                username = "admin",
+                password = "secretPassword",
+                remotePort = SshTunnelConfig.DEFAULT_REMOTE_PORT,
+            ),
+        )
+
+        assertTrue(saved.captured.contains("\"remotePort\":9120"))
+
+        val reloadPrefs = mockk<SharedPreferences>(relaxed = true)
+        every { reloadPrefs.getString("ssh_tunnel_configs", null) } returns saved.captured
+        SshTunnelStore.resetForTest()
+        SshTunnelStore.initialize(reloadPrefs)
+        assertEquals(9120, SshTunnelStore.get("http://127.0.0.1:9120")?.remotePort)
     }
 
     @Test

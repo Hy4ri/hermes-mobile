@@ -71,13 +71,13 @@ The app connects to the Hermes dashboard over its REST API and WebSocket gateway
 ## Quick start
 
 1. Install Hermes Mobile from [F-Droid](https://f-droid.org/packages/com.m57.hermescontrol/) or [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2FHy4ri%2Fhermes-mobile), or download the APK from the [latest GitHub release](https://github.com/Hy4ri/hermes-mobile/releases/latest).
-2. On the Hermes host, start the dashboard so your phone can reach it:
+2. On the Hermes host, start the webapp so your phone can reach it:
 
    ```bash
-   hermes dashboard --host 0.0.0.0
+   hermes webapp --host 0.0.0.0 --no-open
    ```
 
-   The dashboard asks for a login when it listens beyond localhost. Set it up with the [Hermes Web Dashboard guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/web-dashboard#usernamepassword-provider-no-oauth-idp).
+   The webapp asks for a login when it listens beyond localhost. Set it up with the [Hermes Web Dashboard guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/web-dashboard#usernamepassword-provider-no-oauth-idp).
 3. Open the app, tap **Sign in**, enter the dashboard host and port, and log in.
 
 Use HTTPS when the dashboard is reachable outside your local network. Plain HTTP does not encrypt the connection.

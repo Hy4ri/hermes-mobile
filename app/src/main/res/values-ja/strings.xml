@@ -430,7 +430,7 @@
     <string name="connect_action_show_manual">手動で入力</string>
     <string name="connect_placeholder_token">APIトークン</string>
     <string name="connect_server_url_label">サーバー URL</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ または http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ または http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">有効なサーバー URL を入力してください (https:// または http://)</string>
     <string name="connect_error_lan_permission_denied">ローカルネットワークへのアクセスが許可されていません。設定でアクセスを許可するか、リモートゲートウェイのURLを指定してください。</string>
     <string name="action_connect">接続</string>
@@ -2057,7 +2057,7 @@
     <string name="auth_login_setup_guide_title">Hermes ダッシュボードの設定方法</string>
     <string name="auth_login_setup_step_start">Hermes を実行しているコンピューターで、次のコマンドを実行します。初回は「ユーザー名とパスワード」を選び、任意のユーザー名とパスワードを設定します。</string>
     <string name="auth_login_setup_step_connect_play">可能な場合は、HTTPS または SSH トンネルを使用してください。信頼されたネットワークで HTTP を使用するには、完全な http:// ダッシュボード URL を入力し、接続する前に確認します。</string>
-    <string name="auth_login_setup_step_connect">このアプリに戻り、[サーバー URL] フィールドにコンピューターの IP アドレスとポート 9119 (例: %1$s) を入力します。次に、ステップ 1 のユーザー名とパスワードを入力してサインインします。</string>
+    <string name="auth_login_setup_step_connect">このアプリに戻り、[サーバー URL] フィールドにコンピューターの IP アドレスとポート 9120 (例: %1$s) を入力します。次に、ステップ 1 のユーザー名とパスワードを入力してサインインします。</string>
     <string name="auth_login_setup_full_guide">完全なセットアップガイド</string>
     <string name="play_testing_notice_text">Google PlayでHermes Mobileのテストにご協力ください</string>
     <string name="play_testing_notice_action">参加</string>

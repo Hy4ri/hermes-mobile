@@ -26,7 +26,7 @@ enum class SshTunnelProblem {
  * One SSH local forward, keyed by the dashboard origin it reaches.
  *
  * The dashboard URL keeps the host and port it would have on the SSH server
- * itself (typically `http://127.0.0.1:9119/`), so cookies, TLS bindings,
+ * itself (typically `http://127.0.0.1:9120/`), so cookies, TLS bindings,
  * custom headers and the WebSocket URL never change when a tunnel is enabled.
  * Only the TCP socket is re-routed: [host] is the SSH server that is dialed,
  * and [remoteHost]:[remotePort] is the dashboard address as seen from it.
@@ -45,7 +45,8 @@ data class SshTunnelConfig(
     val privateKey: String = "",
     val passphrase: String = "",
     val remoteHost: String = DEFAULT_REMOTE_HOST,
-    val remotePort: Int = DEFAULT_REMOTE_PORT,
+    // Stored configs omitted this when 9119 was the default; keep decoding them as 9119.
+    val remotePort: Int = LEGACY_REMOTE_PORT,
 ) {
     /** Null when every required field is filled; the first bad field otherwise. */
     fun problem(): SshTunnelProblem? =
@@ -85,7 +86,12 @@ data class SshTunnelConfig(
     companion object {
         const val DEFAULT_SSH_PORT = 22
         const val DEFAULT_REMOTE_HOST = "127.0.0.1"
-        const val DEFAULT_REMOTE_PORT = 9119
+
+        /** Port new tunnels target: the Hermes webapp's default. */
+        const val DEFAULT_REMOTE_PORT = 9120
+
+        /** Port stored configs used before 9120 when [remotePort] was omitted. */
+        private const val LEGACY_REMOTE_PORT = 9119
     }
 }
 

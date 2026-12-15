@@ -500,7 +500,7 @@
     <string name="connect_action_show_manual">改為手動輸入</string>
     <string name="connect_placeholder_token">API 令牌</string>
     <string name="connect_server_url_label">伺服器 URL</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ 或 http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ 或 http://127.0.0.1:9120/</string>
     <string name="connect_http_confirm_title">使用未加密的 HTTP？</string>
     <string name="connect_http_confirm_body">%1$s 不使用加密。任何可以看到此連接的人都可以讀取您的憑證和訊息。除非您信任此網絡，否則請使用 HTTPS 或 SSH 隧道。</string>
     <string name="connect_http_confirm_action">允許此網關使用 HTTP</string>
@@ -1520,7 +1520,7 @@
     <string name="auth_login_setup_guide_title">如何設定 Hermes 儀表板</string>
     <string name="auth_login_setup_step_start">請在執行 Hermes 的電腦上執行此指令。首次設定時，請選擇「使用者名稱和密碼」，再設定你的登入資料。</string>
     <string name="auth_login_setup_step_connect_play">盡可能使用 HTTPS 或 SSH 隧道。若要在可信任網路上使用 HTTP，請輸入完整的 http:// 儀表板 URL 並在連線前確認。</string>
-    <string name="auth_login_setup_step_connect">回到此 App，在「伺服器 URL」欄位輸入電腦的 IP 位址和連接埠 9119，例如 %1$s。接著輸入步驟 1 設定的使用者名稱和密碼，即可登入。</string>
+    <string name="auth_login_setup_step_connect">回到此 App，在「伺服器 URL」欄位輸入電腦的 IP 位址和連接埠 9120，例如 %1$s。接著輸入步驟 1 設定的使用者名稱和密碼，即可登入。</string>
     <string name="auth_login_setup_full_guide">完整設定指南</string>
     <string name="landing_title">Hermes Mobile</string>
     <string name="landing_subtitle">Hermes Agent 控制面板</string>

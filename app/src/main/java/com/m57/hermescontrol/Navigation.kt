@@ -58,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -470,12 +472,24 @@ internal fun AdaptiveNavigationShell(
     onModalItemClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
+    val softwareKeyboard = LocalSoftwareKeyboardController.current
+    val dismissKeyboard: () -> Unit = {
+        focusManager.clearFocus(force = true)
+        softwareKeyboard?.hide()
+    }
+    // #2079: opening the modal drawer must not leave the IME covering the sheet.
+    LaunchedEffect(drawerState.targetValue, drawerState.isOpen) {
+        if (drawerState.targetValue == DrawerValue.Open || drawerState.isOpen) {
+            dismissKeyboard()
+        }
+    }
     Row(modifier = Modifier.fillMaxSize()) {
         if (wideWindow && sidebarVisible) {
             PermanentDrawerSheet(
                 modifier = Modifier.width(SidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState()),
             ) {
-                drawerBody {}
+                drawerBody { dismissKeyboard() }
             }
         }
         // A closed modal sheet sits at -sheetWidth inside this Box. Without the clip it draws
@@ -488,7 +502,10 @@ internal fun AdaptiveNavigationShell(
                     ModalDrawerSheet(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                     ) {
-                        drawerBody(onModalItemClick)
+                        drawerBody {
+                            dismissKeyboard()
+                            onModalItemClick()
+                        }
                     }
                 },
                 content = content,

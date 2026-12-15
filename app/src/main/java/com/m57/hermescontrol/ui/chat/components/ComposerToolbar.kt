@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
@@ -109,7 +110,6 @@ fun ComposerToolbar(
     isConnected: Boolean,
     currentSessionModel: String?,
     reasoningLevel: String?,
-    isListening: Boolean,
     onAttachTap: () -> Unit,
     onModelTap: () -> Unit,
     onReasoningSelected: (String?) -> Unit,
@@ -135,6 +135,8 @@ fun ComposerToolbar(
     onMicHoldCancel: () -> Unit = {},
     onMicLock: () -> Unit = {},
     isVoiceNoteLocked: Boolean = false,
+    isRecordingVoice: Boolean = false,
+    isTranscribingVoiceNote: Boolean = false,
     onSlideProgress: (Float) -> Unit = {},
     onStopGeneration: () -> Unit = {},
 ) {
@@ -152,6 +154,7 @@ fun ComposerToolbar(
     val currentShowSend = rememberUpdatedState(showSend)
     val currentCanInterrupt = rememberUpdatedState(canInterrupt)
     val currentIsVoiceNoteLocked = rememberUpdatedState(isVoiceNoteLocked)
+    val currentIsTranscribingVoiceNote = rememberUpdatedState(isTranscribingVoiceNote)
     val currentOnMicHoldStart = rememberUpdatedState(onMicHoldStart)
     val currentOnMicHoldEnd = rememberUpdatedState(onMicHoldEnd)
     val currentOnMicHoldCancel = rememberUpdatedState(onMicHoldCancel)
@@ -176,7 +179,7 @@ fun ComposerToolbar(
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
-                        !currentIsVoiceNoteLocked.value
+                        !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
                 onHoldEnd = { currentOnMicHoldEnd.value() },
@@ -197,7 +200,7 @@ fun ComposerToolbar(
             micHoldHandler(
                 isEnabled = {
                     currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
-                        !currentIsVoiceNoteLocked.value
+                        !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
                 onHoldEnd = { currentOnMicHoldEnd.value() },
@@ -558,13 +561,39 @@ fun ComposerToolbar(
                                 contentDescription = stringResource(R.string.chat_voice_stop_generating),
                             )
                         }
+                    } else if (isRecordingVoice) {
+                        // A voice note is recording while a draft is present: the
+                        // recording strip owns Cancel and the rightmost action
+                        // button owns Send, so a second mic/stop control here
+                        // would only duplicate the stop affordance.
+                    } else if (isTranscribingVoiceNote) {
+                        // Server transcription is single-flight and cannot be
+                        // stopped by tapping: show progress in the mic slot and
+                        // keep it non-interactive.
+                        val idleColors = flatIconButtonColors(palette)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(ControlSize)
+                                    .clip(CircleShape)
+                                    .background(idleColors.disabledContainerColor)
+                                    .combinedClickable(enabled = false, onClick = {})
+                                    .testTag("mic_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp).testTag("voice_transcribing_indicator"),
+                                strokeWidth = 2.dp,
+                                color = idleColors.disabledContentColor,
+                            )
+                        }
                     } else {
                         // Plain Box, not FilledIconButton: the hold gesture must sit
                         // innermost in the pointer-modifier chain so it consumes the
                         // release before the tap handler — impossible while the button
                         // supplies its own clickable (review, PR #1280). Same
                         // arrangement as the action button below.
-                        val micColors = if (isListening) listeningIconButtonColors() else flatIconButtonColors(palette)
+                        val micColors = flatIconButtonColors(palette)
                         Box(
                             modifier =
                                 Modifier
@@ -575,16 +604,13 @@ fun ComposerToolbar(
                                     ).combinedClickable(
                                         enabled = isConnected,
                                         onClick = onMicTap,
-                                    ).testTag(if (isListening) "mic_stop_button" else "mic_button")
+                                    ).testTag("mic_button")
                                     .then(flatMicGesture),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (isListening) Icons.Default.Stop else Icons.Outlined.Mic,
-                                contentDescription =
-                                    stringResource(
-                                        if (isListening) R.string.chat_stop_listening else R.string.chat_mic,
-                                    ),
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = stringResource(R.string.chat_mic),
                                 tint = if (isConnected) micColors.contentColor else micColors.disabledContentColor,
                             )
                         }
@@ -598,8 +624,12 @@ fun ComposerToolbar(
                 // Stop owns the action button only when there is no draft to send;
                 // with a draft it lives in the flat slot above.
                 val actionStops = canInterrupt && !showSend
+                val actionTranscribing = isTranscribingVoiceNote && !showSend
+                val recordingUnlocked = isRecordingVoice && !isVoiceNoteLocked && !showSend
                 val actionEnabled =
-                    if (isVoiceNoteLocked) {
+                    if (actionTranscribing) {
+                        false
+                    } else if (isVoiceNoteLocked) {
                         true
                     } else if (showSend) {
                         canSend
@@ -611,7 +641,7 @@ fun ComposerToolbar(
                 val actionCorner by animateDpAsState(
                     targetValue =
                         when {
-                            actionStops || isListening -> 12.dp
+                            actionStops || recordingUnlocked -> 12.dp
                             showSend || isVoiceNoteLocked -> 16.dp
                             else -> 24.dp
                         },
@@ -619,9 +649,17 @@ fun ComposerToolbar(
                     label = "composer_action_corner",
                 )
                 val actionContainer =
-                    if (!showSend && isListening) MaterialTheme.colorScheme.errorContainer else palette.action
+                    when {
+                        actionTranscribing -> palette.control
+                        !showSend && recordingUnlocked -> MaterialTheme.colorScheme.errorContainer
+                        else -> palette.action
+                    }
                 val actionContent =
-                    if (!showSend && isListening) MaterialTheme.colorScheme.onErrorContainer else palette.onAction
+                    when {
+                        actionTranscribing -> palette.onControl
+                        !showSend && recordingUnlocked -> MaterialTheme.colorScheme.onErrorContainer
+                        else -> palette.onAction
+                    }
                 val actionColors =
                     IconButtonDefaults.filledIconButtonColors(
                         containerColor = actionContainer,
@@ -646,6 +684,8 @@ fun ComposerToolbar(
 
                                         actionStops -> onStopGeneration()
 
+                                        actionTranscribing -> Unit
+
                                         showSend -> onSend()
 
                                         else -> onMicTap()
@@ -656,10 +696,17 @@ fun ComposerToolbar(
                                     isVoiceNoteLocked -> "voice_note_send_button"
                                     actionStops -> "stop_button"
                                     showSend -> "send_button"
-                                    isListening -> "mic_stop_button"
+                                    actionTranscribing -> "mic_button"
+                                    recordingUnlocked -> "mic_stop_button"
                                     else -> "mic_button"
                                 },
-                            ).then(if (showSend || canInterrupt) Modifier else actionMicGesture),
+                            ).then(
+                                if (showSend || canInterrupt || isTranscribingVoiceNote) {
+                                    Modifier
+                                } else {
+                                    actionMicGesture
+                                },
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Crossfade(
@@ -668,7 +715,8 @@ fun ComposerToolbar(
                                 isVoiceNoteLocked -> ActionGlyph.SEND
                                 actionStops -> ActionGlyph.STOP
                                 showSend -> ActionGlyph.SEND
-                                isListening -> ActionGlyph.STOP
+                                actionTranscribing -> ActionGlyph.PROGRESS
+                                recordingUnlocked -> ActionGlyph.STOP
                                 else -> ActionGlyph.VOICE
                             },
                         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -701,6 +749,14 @@ fun ComposerToolbar(
                                 )
                             }
 
+                            ActionGlyph.PROGRESS -> {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp).testTag("voice_transcribing_indicator"),
+                                    strokeWidth = 2.dp,
+                                    color = actionTint,
+                                )
+                            }
+
                             ActionGlyph.VOICE -> {
                                 Icon(
                                     imageVector = Icons.Outlined.Mic,
@@ -718,20 +774,13 @@ fun ComposerToolbar(
 
 private val ControlSize = 48.dp
 
-private enum class ActionGlyph { SEND, STOP, VOICE }
+private enum class ActionGlyph { SEND, STOP, PROGRESS, VOICE }
 
 @Composable
 private fun flatIconButtonColors(palette: ComposerPalette): IconButtonColors =
     IconButtonDefaults.filledIconButtonColors(
         containerColor = palette.control,
         contentColor = palette.onControl,
-    )
-
-@Composable
-private fun listeningIconButtonColors(): IconButtonColors =
-    IconButtonDefaults.filledIconButtonColors(
-        containerColor = MaterialTheme.colorScheme.error,
-        contentColor = MaterialTheme.colorScheme.onError,
     )
 
 /**

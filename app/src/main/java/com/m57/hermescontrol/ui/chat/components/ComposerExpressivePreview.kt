@@ -36,6 +36,13 @@ private fun ComposerExpressivePreview() {
                     ComposerFixture(draft = "Review the changes", connected = true)
                     ComposerFixture(draft = "", connected = true, streaming = true)
                     ComposerFixture(draft = "Waiting for connection", connected = false)
+                    ComposerFixture(
+                        draft = "Draft kept while recording",
+                        connected = true,
+                        recording = true,
+                        locked = true,
+                    )
+                    ComposerFixture(draft = "", connected = true, transcribing = true)
                 }
             }
         }
@@ -48,12 +55,14 @@ private fun ComposerFixture(
     draft: String,
     connected: Boolean,
     streaming: Boolean = false,
+    recording: Boolean = false,
+    locked: Boolean = false,
+    transcribing: Boolean = false,
 ) {
     ChatInputBar(
         inputState = rememberTextFieldState(draft),
         onSend = {},
         onMicTap = {},
-        isListening = false,
         isAgentTyping = streaming,
         canInterrupt = streaming,
         isConnected = connected,
@@ -61,5 +70,8 @@ private fun ComposerFixture(
         isSessionReady = connected,
         currentSessionModel = "openai/gpt-5.5",
         reasoningLevel = "medium",
+        isRecordingVoice = recording,
+        isVoiceNoteLocked = locked,
+        isTranscribingVoiceNote = transcribing,
     )
 }

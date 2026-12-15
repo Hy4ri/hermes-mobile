@@ -29,10 +29,3 @@ internal fun TextFieldState.appendSharedComposerDraft(sharedText: String) {
     val current = text.toString()
     replaceComposerDraft(if (current.isBlank()) sharedText else "$current\n\n$sharedText")
 }
-
-/** Speech results arrive asynchronously: append to the draft as it exists at result time. */
-internal fun TextFieldState.appendSpeechComposerDraft(spokenText: String) {
-    if (spokenText.isBlank()) return
-    val current = text.toString()
-    replaceComposerDraft(if (current.isBlank()) spokenText else "$current $spokenText")
-}

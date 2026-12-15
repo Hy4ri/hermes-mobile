@@ -34,15 +34,17 @@ data class HostedCapabilities(
     val renameSupported: Boolean = false,
     val continueSupported: Boolean = false,
     val attachmentsSupported: Boolean = false,
+    val listAllSupported: Boolean = false,
     val seatableProfiles: List<String>? = null,
     val idempotentSendSupported: Boolean = false,
 )
 
-/** Domain list returned by `groups.list`. */
+/** Domain list returned by `groups.list` or `groups.list_all`. */
 @Serializable
 data class HostedRoomList(
     @SerialName("rooms") val rooms: List<HostedRoom> = emptyList(),
     @SerialName("next_offset") val nextOffset: Int? = null,
+    @SerialName("unread_profiles") val unreadProfiles: List<String>? = null,
 )
 
 /** Domain model for a hosted room. */
@@ -50,6 +52,7 @@ data class HostedRoomList(
 data class HostedRoom(
     @SerialName("room_id") val roomId: String,
     @SerialName("name") val name: String,
+    @SerialName("profile") val profile: String? = null,
     @SerialName("latest_seq") val latestSeq: Long? = null,
     @SerialName("disbanded_at") val disbandedAt: Double? = null,
     @SerialName("authority_gateway_id") val authorityGatewayId: String? = null,

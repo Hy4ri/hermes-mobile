@@ -777,6 +777,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val MEDIA_ATTACH_BYTES: RpcMethod<MediaAttachBytesParams, JsonElement> =
+        RpcMethod(
+            WsMethods.MEDIA_ATTACH_BYTES,
+            MediaAttachBytesParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     val GROUPS_CAPABILITIES: RpcMethod<HostedCapabilitiesParams, HostedCapabilitiesWire> =
         RpcMethod(
             WsMethods.GROUPS_CAPABILITIES,
@@ -787,6 +794,13 @@ object RpcMethods {
     val GROUPS_LIST: RpcMethod<HostedListParams, HostedRoomList> =
         RpcMethod(
             WsMethods.GROUPS_LIST,
+            HostedListParams.serializer(),
+            HostedRoomList.serializer(),
+        )
+
+    val GROUPS_LIST_ALL: RpcMethod<HostedListParams, HostedRoomList> =
+        RpcMethod(
+            WsMethods.GROUPS_LIST_ALL,
             HostedListParams.serializer(),
             HostedRoomList.serializer(),
         )
@@ -1011,6 +1025,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val MEDIA_ATTACH: RpcMethod<MediaAttachParams, JsonElement> =
+        RpcMethod(
+            WsMethods.MEDIA_ATTACH,
+            MediaAttachParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     /** Every typed method. GatewayContractTest iterates this; future migrations append here. */
     val all: List<RpcMethod<*, *>> =
         listOf(
@@ -1107,8 +1128,10 @@ object RpcMethods {
             DELEGATION_PAUSE,
             FILE_ATTACH,
             IMAGE_ATTACH_BYTES,
+            MEDIA_ATTACH_BYTES,
             GROUPS_CAPABILITIES,
             GROUPS_LIST,
+            GROUPS_LIST_ALL,
             GROUPS_CREATE,
             GROUPS_DISBAND,
             GROUPS_RENAME,
@@ -1140,5 +1163,6 @@ object RpcMethods {
             PET_GENERATE,
             PET_HATCH,
             IMAGE_ATTACH,
+            MEDIA_ATTACH,
         )
 }

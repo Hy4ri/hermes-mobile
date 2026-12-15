@@ -426,7 +426,12 @@ class BotsViewModel(
                 var offset = 0
                 var pages = 0
                 while (pages < 20) {
-                    val page = hostedRoomsSource.list(profile = profile, offset = offset)
+                    val page =
+                        if (caps.listAllSupported) {
+                            hostedRoomsSource.listAll(profile = profile, offset = offset)
+                        } else {
+                            hostedRoomsSource.list(profile = profile, offset = offset)
+                        }
                     collected += page.rooms
                     val next = page.nextOffset
                     if (next == null || next <= offset) break
@@ -435,7 +440,7 @@ class BotsViewModel(
                 }
                 HostedRoomsFetchResult(
                     capabilities = caps,
-                    rooms = collected.filter { it.disbandedAt == null },
+                    rooms = collected.distinctBy(HostedRoom::roomId).filter { it.disbandedAt == null },
                     error = null,
                 )
             }
@@ -822,8 +827,14 @@ class BotsViewModel(
     ) {
         viewModelScope.launch(ioDispatcher) {
             try {
+                val targetProfile =
+                    _uiState.value.hostedRooms
+                        .firstOrNull { it.roomId == roomId }
+                        ?.profile
+                        ?.takeIf { it.isNotBlank() }
+                        ?: currentHostedProfile()
                 hostedRoomsSource.disband(
-                    profile = currentHostedProfile(),
+                    profile = targetProfile,
                     roomId = roomId,
                     cancelId = hostedRoomIdFactory(),
                 )

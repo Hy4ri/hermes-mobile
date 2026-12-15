@@ -3,6 +3,7 @@ package com.m57.hermescontrol.ui.chat
 import android.util.Log
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.ChatImageUploadResponse
+import com.m57.hermescontrol.data.model.ChatMediaUploadResponse
 import com.m57.hermescontrol.data.model.ManagedFileActionResponse
 import com.m57.hermescontrol.data.model.ManagedFileDelete
 import com.m57.hermescontrol.data.model.ManagedFileEntry
@@ -160,6 +161,74 @@ class HttpChatAttachmentStagerTest {
             val result = stager.stage(Attachment("content://x", "pic.png", "image/png")) { bytes.inputStream() }
 
             assertEquals(GatewayStageResult.TooLarge("Image is too large; cap is 25 MB"), result)
+        }
+
+    @Test
+    fun largeMediaIsUploadedAsAStreamedDataUrlForTheActiveProfile() =
+        runTest {
+            val body = slot<RequestBody>()
+            coEvery { api.uploadChatMedia("work", capture(body)) } returns
+                Response.success(
+                    ChatMediaUploadResponse(
+                        ok = true,
+                        path = "/h/media/clip_1.mp4",
+                        mimeType = "video/mp4",
+                        kind = "video",
+                    ),
+                )
+
+            val result = stager.stage(Attachment("content://x", "clip.mp4", "video/mp4")) { bytes.inputStream() }
+
+            assertEquals(
+                GatewayStageResult.Staged(
+                    GatewayStagedAttachment("/h/media/clip_1.mp4", cleanupPath = null, mimeType = "video/mp4"),
+                ),
+                result,
+            )
+            val json = Json.parseToJsonElement(body.captured.utf8()).jsonObject
+            val dataUrl = json.getValue("data_url").jsonPrimitive.content
+            assertEquals("clip.mp4", json.getValue("filename").jsonPrimitive.content)
+            assertEquals("data:video/mp4;base64,", dataUrl.substringBefore(",") + ",")
+            assertArrayEquals(bytes, Base64.getDecoder().decode(dataUrl.substringAfter(",")))
+        }
+
+    @Test
+    fun missingMediaUploadRouteFallsBackToManagedFileStaging() =
+        runTest {
+            coEvery { api.uploadChatMedia("work", any()) } returns Response.error(404, "{}".toResponseBody())
+            coEvery { api.listManagedFiles(null) } returns Response.success(ManagedFilesListResponse(path = "/home/u"))
+            coEvery { api.uploadManagedFileStream(any(), any(), any()) } returns
+                Response.success(
+                    ManagedFileActionResponse(
+                        ok = true,
+                        path = "/home/u/.hermes-mobile-uploads/u1/voice.m4a",
+                        entry = ManagedFileEntry(path = "/home/u/.hermes-mobile-uploads/u1/voice.m4a"),
+                    ),
+                )
+
+            val result = stager.stage(Attachment("content://x", "voice.m4a", "audio/mp4")) { bytes.inputStream() }
+
+            assertEquals(
+                GatewayStageResult.Staged(
+                    GatewayStagedAttachment(
+                        path = "/home/u/.hermes-mobile-uploads/u1/voice.m4a",
+                        cleanupPath = "/home/u/.hermes-mobile-uploads/u1",
+                    ),
+                ),
+                result,
+            )
+        }
+
+    @Test
+    fun mediaSizeRefusalCarriesTheGatewayDetailWithoutFallback() =
+        runTest {
+            coEvery { api.uploadChatMedia(any(), any()) } returns
+                Response.error(413, """{"detail":"Media is too large; cap is 64 MB"}""".toResponseBody())
+
+            val result = stager.stage(Attachment("content://x", "clip.mp4", "video/mp4")) { bytes.inputStream() }
+
+            assertEquals(GatewayStageResult.TooLarge("Media is too large; cap is 64 MB"), result)
+            coVerify(exactly = 0) { api.listManagedFiles(any()) }
         }
 
     @Test

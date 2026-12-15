@@ -2818,6 +2818,62 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun sendMessage_largeMediaIsUploadedAndAttachedByPath() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            val uriString = "content://large/clip"
+            stubOversizedStream(uriString)
+            fakeStager.result = {
+                GatewayStageResult.Staged(
+                    GatewayStagedAttachment(
+                        path = "/srv/hermes/media/clip.mp4",
+                        cleanupPath = null,
+                        mimeType = "video/mp4",
+                    ),
+                )
+            }
+            val attachRequest = slot<Map<String, Any>>()
+            every { HermesWsClient.request(WsMethods.MEDIA_ATTACH, capture(attachRequest), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "kind" to "video"))
+
+            viewModel.addAttachment(uriString, "clip.mp4", "video/mp4", MAX_CHAT_ATTACHMENT_BYTES + 1)
+            viewModel.sendMessage("Summarize this")
+            advanceUntilIdle()
+
+            assertEquals(
+                "/srv/hermes/media/clip.mp4",
+                (attachRequest.captured["path"] as JsonPrimitive).content,
+            )
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.MEDIA_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "Summarize this", any(), any()) }
+            assertTrue(fakeStager.discarded.isEmpty())
+        }
+
+    @Test
+    fun sendMessage_inlineMediaFallsBackToFileAttachWhenGatewayReturnsMethodNotFound() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            val uriString = "content://inline/audio"
+            stubContentStream(uriString) { "audio".byteInputStream() }
+            val unsupported = CompletableDeferred<Any?>()
+            unsupported.completeExceptionally(HermesWsClient.HermesRpcException("Method not found", -32601))
+            every { HermesWsClient.request(WsMethods.MEDIA_ATTACH_BYTES, any(), any()) } returns unsupported
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("ref_text" to "[File: note.mp3]"))
+
+            viewModel.addAttachment(uriString, "note.mp3", "audio/mpeg", 5)
+            viewModel.sendMessage("Listen")
+            advanceUntilIdle()
+
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.MEDIA_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+            verify(exactly = 1) {
+                HermesWsClient.sendMessage(sessionId, "[File: note.mp3]\n\nListen", any(), any())
+            }
+        }
+
+    @Test
     fun sendMessage_authorityLargeImageSubmitsTheHttpUploadRefWithoutLegacyAttach() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()

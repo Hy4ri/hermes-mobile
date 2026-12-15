@@ -18,6 +18,7 @@ import com.m57.hermescontrol.data.model.BulkDeleteResponse
 import com.m57.hermescontrol.data.model.CancelHermesUpdateRequest
 import com.m57.hermescontrol.data.model.CancelUpdateResponse
 import com.m57.hermescontrol.data.model.ChatImageUploadResponse
+import com.m57.hermescontrol.data.model.ChatMediaUploadResponse
 import com.m57.hermescontrol.data.model.CheckpointsResponse
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
 import com.m57.hermescontrol.data.model.ConfigUpdateRequest
@@ -1179,6 +1180,13 @@ interface HermesApiService : KanbanApiService {
         @Query("profile") profile: String?,
         @Body body: okhttp3.RequestBody,
     ): Response<ChatImageUploadResponse>
+
+    // `{"data_url", "filename"}` JSON, streamed by the caller so a large audio/video clip never sits in memory.
+    @POST("api/chat/media-upload")
+    suspend fun uploadChatMedia(
+        @Query("profile") profile: String?,
+        @Body body: okhttp3.RequestBody,
+    ): Response<ChatMediaUploadResponse>
 
     @POST("api/files/mkdir")
     suspend fun createManagedDirectory(

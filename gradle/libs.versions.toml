@@ -36,6 +36,7 @@ sqlcipher = "4.21.0"
 datastore = "1.3.0"
 latex = "1.8.1"
 unifiedpush = "3.3.6"
+streamWebrtc = "1.3.10"
 
 [libraries]
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "androidxExif" }
@@ -109,6 +110,9 @@ media3-datasource-okhttp = { module = "androidx.media3:media3-datasource-okhttp"
 
 # Push notifications (F-Droid native, zero Google deps)
 unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush" }
+
+# WebRTC (GPT-Live voice transport)
+stream-webrtc-android = { module = "io.getstream:stream-webrtc-android", version.ref = "streamWebrtc" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }

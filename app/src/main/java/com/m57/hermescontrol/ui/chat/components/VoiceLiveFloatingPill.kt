@@ -1,0 +1,224 @@
+package com.m57.hermescontrol.ui.chat.components
+
+import android.content.res.Configuration
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.model.VoiceLiveMode
+import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.voice.live.LiveSpeaker
+import com.m57.hermescontrol.voice.live.VoiceLiveCaption
+import com.m57.hermescontrol.voice.live.VoiceLivePhase
+import com.m57.hermescontrol.voice.live.VoiceLiveUiState
+
+/**
+ * Compact floating pill mounted above `ChatInputBar` when the user collapses the live call sheet
+ * to inspect chat messages, tool outputs, or attachments mid-call.
+ */
+@Composable
+fun VoiceLiveFloatingPill(
+    state: VoiceLiveUiState,
+    onExpand: () -> Unit,
+    onToggleMute: () -> Unit,
+    onHangUp: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestLine =
+        state.activeToolStatus
+            ?: state.liveHearingText.takeIf { it.isNotBlank() }
+            ?: state.captions.lastOrNull()?.text
+            ?: when (state.phase) {
+                VoiceLivePhase.CONNECTING -> stringResource(R.string.voice_live_phase_connecting)
+                VoiceLivePhase.THINKING -> stringResource(R.string.voice_live_phase_thinking)
+                VoiceLivePhase.SPEAKING -> stringResource(R.string.voice_live_phase_speaking)
+                else -> stringResource(R.string.voice_live_phase_listening)
+            }
+    val level =
+        if (state.phase == VoiceLivePhase.SPEAKING) {
+            state.assistantLevel
+        } else if (state.isMuted) {
+            0f
+        } else {
+            state.micLevel
+        }
+
+    Surface(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .testTag("voice_live_floating_pill"),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        tonalElevation = 4.dp,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onExpand)
+                    .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MiniAudioMeter(
+                level = level,
+                modifier = Modifier.size(width = 24.dp, height = 20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = state.engineDisplayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (state.elapsedSeconds > 0L) {
+                        Text(
+                            text = formatElapsedCallTime(state.elapsedSeconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                        )
+                    }
+                }
+                Text(
+                    text = latestLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            IconButton(
+                onClick = onToggleMute,
+                modifier = Modifier.size(38.dp).testTag("voice_live_pill_mute"),
+            ) {
+                Icon(
+                    imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                    contentDescription =
+                        stringResource(
+                            if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute,
+                        ),
+                    tint =
+                        if (state.isMuted) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                )
+            }
+
+            FilledIconButton(
+                onClick = onHangUp,
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                modifier = Modifier.size(36.dp).testTag("voice_live_pill_hangup"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CallEnd,
+                    contentDescription = stringResource(R.string.voice_live_hang_up),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniAudioMeter(
+    level: Float,
+    modifier: Modifier = Modifier,
+) {
+    val barColor = MaterialTheme.colorScheme.primary
+    val weights = listOf(0.45f, 0.85f, 1.0f, 0.75f, 0.4f)
+    Canvas(modifier = modifier) {
+        val count = weights.size
+        val gap = 2.dp.toPx()
+        val barWidth = (size.width - gap * (count - 1)) / count
+        val clamped = level.coerceIn(0.08f, 1f)
+        for (i in 0 until count) {
+            val h = size.height * (0.22f + clamped * weights[i] * 0.78f)
+            val top = (size.height - h) / 2f
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(x = i * (barWidth + gap), y = top),
+                size = Size(width = barWidth, height = h),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+            )
+        }
+    }
+}
+
+@Preview(name = "Light", showBackground = true)
+@Preview(name = "Dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "LargeFont", showBackground = true, fontScale = 1.5f)
+@Preview(name = "Narrow", showBackground = true, widthDp = 320)
+@Preview(name = "RTL", showBackground = true, locale = "ar")
+@Composable
+fun VoiceLiveFloatingPillPreview() {
+    HermesControlTheme {
+        Column(modifier = Modifier.padding(8.dp)) {
+            VoiceLiveFloatingPill(
+                state =
+                    VoiceLiveUiState(
+                        phase = VoiceLivePhase.LISTENING,
+                        engine = VoiceLiveMode.GPT_LIVE,
+                        elapsedSeconds = 42L,
+                        micLevel = 0.5f,
+                        captions =
+                            listOf(
+                                VoiceLiveCaption(
+                                    id = "c1",
+                                    speaker = LiveSpeaker.ASSISTANT,
+                                    text = "Ready when you are.",
+                                ),
+                            ),
+                    ),
+                onExpand = {},
+                onToggleMute = {},
+                onHangUp = {},
+            )
+            Spacer(Modifier.height(4.dp))
+        }
+    }
+}

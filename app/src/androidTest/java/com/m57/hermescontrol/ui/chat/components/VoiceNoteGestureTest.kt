@@ -41,13 +41,13 @@ import java.io.File
 /**
  * Gesture-level coverage for the Telegram-style voice-note mic: a held press
  * arms the recorder, the release submits exactly once, sliding left cancels,
- * sliding up locks hands-free, and the shared click handlers must never
- * re-dispatch the dictation (mic tap) action for a hold.
+ * sliding up locks hands-free, a quick tap starts a locked voice note, and the
+ * shared click handlers must never re-dispatch the mic action for a hold.
  *
  * Regression: the action button's click handler fires on ANY stationary
  * release — including one that ended a hold — so letting go of a voice note
- * also launched the system speech-recognizer intent. The gesture loop now
- * consumes the hold phase, and these tests pin that behavior down.
+ * also launched the tap action. The gesture loop now consumes the hold phase,
+ * and these tests pin that behavior down.
  *
  * The hold threshold runs on the compose test clock, so the tests advance
  * [createAndroidComposeRule]'s mainClock instead of sleeping.
@@ -86,6 +86,18 @@ class VoiceNoteGestureTest {
         composeTestRule.setContent {
             var locked by remember { mutableStateOf(initiallyLocked) }
             var recording by remember { mutableStateOf(initiallyLocked) }
+            // Mirror ChatMediaLaunchers.onMicTap: a tap starts a locked voice
+            // note when idle and finishes the locked note when one is active.
+            val onMicTap = {
+                micTaps++
+                if (locked) {
+                    locked = false
+                    recording = false
+                } else if (!recording) {
+                    locked = true
+                    recording = true
+                }
+            }
             // Bottom-anchor the bar like the real chat screen, so floating
             // overlays above the card render inside the captured frame.
             Column(modifier = Modifier.fillMaxSize()) {
@@ -93,8 +105,7 @@ class VoiceNoteGestureTest {
                 ChatInputBar(
                     inputState = rememberTextFieldState(initialText = draft),
                     onSend = { sendCount++ },
-                    onMicTap = { micTaps++ },
-                    isListening = false,
+                    onMicTap = onMicTap,
                     isAgentTyping = false,
                     isConnected = true,
                     commandCatalog = CommandCatalog(),
@@ -152,7 +163,7 @@ class VoiceNoteGestureTest {
     }
 
     @Test
-    fun quickTap_stillDispatchesMicTap() {
+    fun quickTap_startsLockedVoiceNote() {
         setComposer()
 
         composeTestRule.onNodeWithTag("mic_button").performTouchInput {
@@ -162,10 +173,49 @@ class VoiceNoteGestureTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.runOnIdle {
-            assertEquals("a quick tap must start dictation", 1, micTaps)
+            assertEquals("a quick tap must start a voice note", 1, micTaps)
             assertEquals(0, holdStarts)
             assertEquals(0, holdEnds)
         }
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("voice_note_send_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnIdle {
+            assertEquals("the send action must finish the tapped voice note", 2, micTaps)
+        }
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun quickTapWithDraft_startsLockedVoiceNote_andHidesDuplicateMic() {
+        setComposer(draft = "draft")
+
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput {
+            down(center)
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnIdle {
+            assertEquals("a quick tap must start a voice note", 1, micTaps)
+            assertEquals(0, holdStarts)
+            assertEquals(0, holdEnds)
+        }
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("mic_button").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("voice_note_send_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.runOnIdle {
+            assertEquals("the send action must finish the tapped voice note", 2, micTaps)
+            assertEquals("the draft must not be sent", 0, sendCount)
+        }
+        composeTestRule.onNodeWithTag("chat_input").assertTextEquals("draft")
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
     }
 
     @Test
@@ -181,7 +231,7 @@ class VoiceNoteGestureTest {
         composeTestRule.runOnIdle {
             assertEquals("sliding left must cancel the recording", 1, holdCancels)
             assertEquals("a cancelled hold must not submit", 0, holdEnds)
-            assertEquals("a cancelled hold must not start dictation", 0, micTaps)
+            assertEquals("a cancelled hold must not dispatch a tap action", 0, micTaps)
         }
     }
 
@@ -201,7 +251,7 @@ class VoiceNoteGestureTest {
             assertEquals("sliding up must lock the recording", 1, locks)
             assertEquals("a locked hold must not submit on release", 0, holdEnds)
             assertEquals("a locked hold must not cancel", 0, holdCancels)
-            assertEquals("a locked hold must not start dictation", 0, micTaps)
+            assertEquals("a locked hold must not dispatch a tap action", 0, micTaps)
         }
 
         composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed()
@@ -260,7 +310,7 @@ class VoiceNoteGestureTest {
     }
 
     @Test
-    fun holdReleaseWithDraft_doesNotRouteTapToDictation() {
+    fun holdReleaseWithDraft_doesNotRouteTapToTheMicAction() {
         // With a draft present the secondary mic ("mic_button") appears next to
         // the input. Review, PR #1280: its gesture modifier is chained after
         // the button's own clickable (the reverse of the action button), so a
@@ -290,7 +340,8 @@ class VoiceNoteGestureTest {
         composeTestRule.onNodeWithTag("mic_button").performTouchInput { down(center) }
         composeTestRule.mainClock.advanceTimeBy(600)
         composeTestRule.onNodeWithTag("mic_button").performTouchInput { moveBy(Offset(0f, -240f)) }
-        composeTestRule.onNodeWithTag("mic_button").performTouchInput { up() }
+        // Locking hides the duplicate flat mic, so lift the finger on the root.
+        composeTestRule.onRoot().performTouchInput { up() }
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("voice_note_send_button").performClick()

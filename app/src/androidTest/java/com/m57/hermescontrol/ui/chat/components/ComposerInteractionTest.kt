@@ -46,8 +46,9 @@ import org.junit.runner.RunWith
 
 /**
  * Interaction coverage for the chat composer controls: the morphing action
- * button (dictate / send), stopping dictation from either mic position, and
- * both halves of the combined model/reasoning pill.
+ * button (voice note / send), tap-to-record locking, the single-flight
+ * transcription progress state, and both halves of the combined
+ * model/reasoning pill.
  */
 @RunWith(AndroidJUnit4::class)
 @MediumTest
@@ -105,11 +106,28 @@ class ComposerInteractionTest {
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         showModelProvider: Boolean = false,
         fontScale: Float = 1f,
+        initiallyTranscribing: Boolean = false,
     ) {
         composeTestRule.setContent {
             val input = rememberTextFieldState()
-            var listening by remember { mutableStateOf(false) }
+            var recording by remember { mutableStateOf(false) }
+            var locked by remember { mutableStateOf(false) }
             var currentModel by remember { mutableStateOf(model) }
+            // Mirror ChatMediaLaunchers.onMicTap: a tap starts a locked voice
+            // note when idle, cancels an unlocked recording, and finishes a
+            // locked one.
+            val onMicTap = {
+                micTaps++
+                if (locked) {
+                    locked = false
+                    recording = false
+                } else if (!recording) {
+                    recording = true
+                    locked = true
+                } else {
+                    recording = false
+                }
+            }
 
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -123,11 +141,10 @@ class ComposerInteractionTest {
                             sends++
                             input.clearText()
                         },
-                        onMicTap = {
-                            micTaps++
-                            listening = !listening
-                        },
-                        isListening = listening,
+                        onMicTap = onMicTap,
+                        isRecordingVoice = recording,
+                        isVoiceNoteLocked = locked,
+                        isTranscribingVoiceNote = initiallyTranscribing,
                         isAgentTyping = false,
                         isConnected = true,
                         isSessionReady = true,
@@ -167,64 +184,88 @@ class ComposerInteractionTest {
     }
 
     @Test
-    fun emptyInput_actionButtonStartsDictation() {
+    fun emptyInput_actionButtonStartsLockedVoiceNote_andSendFinishes() {
         setComposer()
 
         composeTestRule.onNodeWithTag("send_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("mic_button").performClick()
 
         composeTestRule.runOnIdle {
-            assertEquals("action button must start dictation", 1, micTaps)
+            assertEquals("action button must start a voice note", 1, micTaps)
             assertEquals("action button must not send without input", 0, sends)
         }
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_note_send_button").performClick()
+        composeTestRule.runOnIdle {
+            assertEquals("start + send must both reach onMicTap", 2, micTaps)
+            assertEquals("finishing the voice note must not send text", 0, sends)
+        }
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
     }
 
     @Test
-    fun typedInput_actionButtonSends_andMicStillDictates() {
+    fun typedInput_actionButtonSends_andMicStartsVoiceNote() {
         setComposer()
 
         composeTestRule.onNodeWithTag("chat_input").performTextInput("Hello Hermes")
         composeTestRule.onNodeWithTag("send_button").performClick()
         composeTestRule.runOnIdle {
             assertEquals("send button must send", 1, sends)
-            assertEquals("send must not trigger dictation", 0, micTaps)
+            assertEquals("send must not trigger the mic", 0, micTaps)
         }
 
         composeTestRule.onNodeWithTag("chat_input").performTextInput("Again")
         composeTestRule.onNodeWithTag("mic_button").performClick()
         composeTestRule.runOnIdle {
-            assertEquals("mic next to send must start dictation", 1, micTaps)
+            assertEquals("mic next to send must start a voice note", 1, micTaps)
             assertEquals("mic must not send", 1, sends)
         }
+        composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed()
     }
 
     @Test
-    fun emptyInput_stopButtonStopsDictation() {
-        setComposer()
-
-        composeTestRule.onNodeWithTag("mic_button").performClick()
-        composeTestRule.onNodeWithTag("mic_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("mic_stop_button").performClick()
-
-        composeTestRule.onNodeWithTag("mic_stop_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
-        composeTestRule.runOnIdle { assertEquals("start + stop must both reach onMicTap", 2, micTaps) }
-    }
-
-    @Test
-    fun typedInput_stopButtonStopsDictation_withoutSending() {
+    fun typedInput_lockedRecordingHidesDuplicateMic_andSendFinishesWithoutSending() {
         setComposer()
 
         composeTestRule.onNodeWithTag("chat_input").performTextInput("Hello Hermes")
         composeTestRule.onNodeWithTag("mic_button").performClick()
-        composeTestRule.onNodeWithTag("send_button").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("mic_stop_button").performClick()
 
-        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("send_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("mic_stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("mic_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("voice_note_send_button").performClick()
+
         composeTestRule.runOnIdle {
-            assertEquals("start + stop must both reach onMicTap", 2, micTaps)
-            assertEquals("stopping dictation must not send", 0, sends)
+            assertEquals("start + finish must both reach onMicTap", 2, micTaps)
+            assertEquals("finishing the voice note must not send the draft", 0, sends)
         }
+        composeTestRule.onNodeWithTag("send_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chat_input").assertTextEquals("Hello Hermes")
+    }
+
+    @Test
+    fun transcribingVoiceNoteWithEmptyDraft_showsProgressInsteadOfStop() {
+        setComposer(initiallyTranscribing = true)
+
+        composeTestRule.onNodeWithTag("mic_stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("voice_transcribing_indicator").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsNotEnabled().performClick()
+        composeTestRule.runOnIdle { assertEquals("transcription is single-flight", 0, micTaps) }
+    }
+
+    @Test
+    fun transcribingVoiceNoteWithDraft_showsProgressInFlatMicSlot() {
+        setComposer(initiallyTranscribing = true)
+
+        composeTestRule.onNodeWithTag("chat_input").performTextInput("Hello Hermes")
+        composeTestRule.onNodeWithTag("mic_stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("voice_transcribing_indicator").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsNotEnabled().performClick()
+        composeTestRule.runOnIdle { assertEquals("transcription is single-flight", 0, micTaps) }
+        composeTestRule.onNodeWithTag("send_button").assertIsDisplayed()
     }
 
     @Test

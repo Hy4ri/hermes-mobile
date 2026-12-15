@@ -101,7 +101,6 @@ fun ChatInputBar(
     inputState: TextFieldState,
     onSend: () -> Unit,
     onMicTap: () -> Unit,
-    isListening: Boolean,
     isAgentTyping: Boolean,
     canInterrupt: Boolean = false,
     isConnected: Boolean,
@@ -138,6 +137,7 @@ fun ChatInputBar(
     onMicLock: () -> Unit = {},
     isVoiceNoteLocked: Boolean = false,
     isRecordingVoice: Boolean = false,
+    isTranscribingVoiceNote: Boolean = false,
     amplitudeProvider: () -> Float = { 0f },
     onStopGeneration: () -> Unit = {},
     receiveContentListener: ReceiveContentListener? = null,
@@ -173,13 +173,20 @@ fun ChatInputBar(
     // late, after the slots already collapsed) and recording-end thaws them.
     val holdShowSend = remember { mutableStateOf(false) }
     val holdCanInterrupt = remember { mutableStateOf(false) }
-    // Snapshot at hold start: whether the keyboard was up (for the restore
+    // Snapshot at hold/tap start: whether the keyboard was up (for the restore
     // safety net) and the trailing slot layout (frozen while recording, see
     // above).
-    val handleMicHoldStart = {
+    val snapshotComposerForRecording = {
         restoreInputFocus = inputFocused
         holdShowSend.value = hasDraft
         holdCanInterrupt.value = canInterrupt
+    }
+    val handleMicTap = {
+        if (!isRecordingVoice) snapshotComposerForRecording()
+        onMicTap()
+    }
+    val handleMicHoldStart = {
+        snapshotComposerForRecording()
         onMicHoldStart()
     }
     // A hold can arm and still fail to start the recorder (permission denied,
@@ -216,11 +223,15 @@ fun ChatInputBar(
     LaunchedEffect(isVoiceNoteLocked) {
         if (isVoiceNoteLocked && !voiceLockHintDone) {
             voiceLockHintDone = true
-            context
-                .getSharedPreferences(VOICE_PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(VOICE_LOCK_HINT_KEY, true)
-                .apply()
+            // Layoutlib previews stub SharedPreferences.Editor methods as null;
+            // a failed hint-pref write must never crash the composer.
+            runCatching {
+                context
+                    .getSharedPreferences(VOICE_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(VOICE_LOCK_HINT_KEY, true)
+                    .apply()
+            }
         }
     }
     val recording = isRecordingVoice
@@ -534,7 +545,8 @@ fun ChatInputBar(
                         isConnected = isConnected,
                         currentSessionModel = currentSessionModel,
                         reasoningLevel = reasoningLevel,
-                        isListening = isListening,
+                        isRecordingVoice = isRecordingVoice,
+                        isTranscribingVoiceNote = isTranscribingVoiceNote,
                         canSend = canSend,
                         showSend = composerShowSend,
                         onSend = onSend,
@@ -543,7 +555,7 @@ fun ChatInputBar(
                         onAttachTap = { showAttachmentTray = !showAttachmentTray },
                         onModelTap = onModelTap,
                         onReasoningSelected = onReasoningTap,
-                        onMicTap = onMicTap,
+                        onMicTap = handleMicTap,
                         onMicHoldStart = handleMicHoldStart,
                         onMicHoldEnd = handleMicHoldEnd,
                         onMicHoldCancel = handleMicHoldCancel,

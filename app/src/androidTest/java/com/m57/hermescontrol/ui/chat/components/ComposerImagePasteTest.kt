@@ -86,7 +86,7 @@ class ComposerImagePasteTest {
                     inputState = input,
                     onSend = { sends++ },
                     onMicTap = {},
-                    isListening = false,
+                    isTranscribingVoiceNote = false,
                     isAgentTyping = false,
                     isConnected = true,
                     isSessionReady = true,

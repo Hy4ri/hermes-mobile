@@ -589,7 +589,6 @@ fun ChatScreen(
 
     val mediaLaunchers =
         rememberChatMediaLaunchers(
-            inputState = inputState,
             onAddAttachment = { uri, name, mimeType, size ->
                 viewModel.addAttachment(uri, name, mimeType, size)
             },
@@ -649,7 +648,7 @@ fun ChatScreen(
                 state.pendingSends.isNotEmpty() || state.pendingPrefillText != null ||
                 state.pendingSharedText != null || state.composerTextToRestore != null || parkedShare != null,
         deferTileNavigation =
-            state.isLoading || mediaLaunchers.isListening || state.isTranscribingVoiceNote,
+            state.isLoading || mediaLaunchers.isRecordingVoice || state.isTranscribingVoiceNote,
         onClearDraft = { inputState.replaceComposerDraft("") },
     )
 
@@ -1283,9 +1282,9 @@ fun ChatScreen(
                     onMicHoldEnd = mediaLaunchers.onMicHoldEnd,
                     onMicHoldCancel = mediaLaunchers.onMicHoldCancel,
                     onMicLock = mediaLaunchers.onMicLock,
-                    isListening = mediaLaunchers.isListening || state.isTranscribingVoiceNote,
                     isRecordingVoice = mediaLaunchers.isRecordingVoice,
                     isVoiceNoteLocked = mediaLaunchers.isVoiceNoteLocked,
+                    isTranscribingVoiceNote = state.isTranscribingVoiceNote,
                     amplitudeProvider = mediaLaunchers.amplitudeProvider,
                     onStopGeneration = { viewModel.interruptSession() },
                     isAgentTyping = state.isAgentTyping,

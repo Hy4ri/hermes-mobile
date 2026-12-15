@@ -47,6 +47,7 @@ import com.m57.hermescontrol.data.model.EnvVarRevealResponse
 import com.m57.hermescontrol.data.model.EnvVarUpdate
 import com.m57.hermescontrol.data.model.GatewayMigrationPlan
 import com.m57.hermescontrol.data.model.GatewayMigrationStartResponse
+import com.m57.hermescontrol.data.model.GeminiLiveModelsResponse
 import com.m57.hermescontrol.data.model.HealthStatus
 import com.m57.hermescontrol.data.model.HookCreateRequest
 import com.m57.hermescontrol.data.model.HookDeleteRequest
@@ -174,6 +175,11 @@ import com.m57.hermescontrol.data.model.UpdateProfileModelRequest
 import com.m57.hermescontrol.data.model.UpdateProfileSoulRequest
 import com.m57.hermescontrol.data.model.UpdateRawConfigRequest
 import com.m57.hermescontrol.data.model.UpdateReceiptResponse
+import com.m57.hermescontrol.data.model.VoiceLiveReleaseRequest
+import com.m57.hermescontrol.data.model.VoiceLiveReleaseResponse
+import com.m57.hermescontrol.data.model.VoiceLiveSessionRequest
+import com.m57.hermescontrol.data.model.VoiceLiveSessionResponse
+import com.m57.hermescontrol.data.model.VoiceLiveStatusResponse
 import com.m57.hermescontrol.data.model.WebhookSubscription
 import com.m57.hermescontrol.data.model.WebhookToggleSubscriptionRequest
 import com.m57.hermescontrol.data.model.WebhooksResponse
@@ -1216,4 +1222,28 @@ interface HermesApiService : KanbanApiService {
         @Body request: TtsSpeakRequest,
         @Query("profile") profile: String? = null,
     ): Response<TtsSpeakResponse>
+
+    // ── Audio: Live Voice broker ─────────────────────────────────────────
+    @GET("api/audio/voice-live/status")
+    suspend fun getVoiceLiveStatus(
+        @Query("profile") profile: String? = null,
+    ): Response<VoiceLiveStatusResponse>
+
+    @POST("api/audio/voice-live/session")
+    suspend fun createVoiceLiveSession(
+        @Body body: VoiceLiveSessionRequest,
+        @Query("profile") profile: String? = null,
+    ): Response<VoiceLiveSessionResponse>
+
+    @POST("api/audio/voice-live/release")
+    suspend fun releaseVoiceLiveSession(
+        @Body body: VoiceLiveReleaseRequest,
+        @Query("profile") profile: String? = null,
+    ): Response<VoiceLiveReleaseResponse>
+
+    @GET("api/audio/voice-live/gemini/models")
+    suspend fun getGeminiLiveModels(
+        @Query("include_all") includeAll: Boolean = false,
+        @Query("profile") profile: String? = null,
+    ): Response<GeminiLiveModelsResponse>
 }

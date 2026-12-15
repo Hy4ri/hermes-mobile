@@ -1,9 +1,12 @@
 package com.m57.hermescontrol.data.remote
 
+import com.m57.hermescontrol.data.model.VoiceLiveApiKeyRejected
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import retrofit2.Response
 import java.io.IOException
 
@@ -23,6 +26,8 @@ sealed interface NetworkError {
     data class Http(
         val code: Int,
         override val message: String,
+        /** FastAPI's structured `detail` object when the error body carried one. */
+        val detail: JsonObject? = null,
     ) : NetworkError
 
     data class Connection(
@@ -48,20 +53,27 @@ fun mapHttpError(
         return NetworkError.AuthExpired()
     }
     // Try to parse FastAPI-style error detail from response body
-    val detail =
+    val parsedDetail =
         if (errorBody != null) {
             try {
-                val parsed = OkHttpProvider.json.parseToJsonElement(errorBody).jsonObject
-                parsed["detail"]?.jsonPrimitive?.content
+                OkHttpProvider.json.parseToJsonElement(errorBody).jsonObject["detail"]
             } catch (_: Exception) {
                 null
             }
         } else {
             null
         }
+    val detailObject = parsedDetail as? JsonObject
+    val detailText =
+        when (parsedDetail) {
+            is JsonNull -> null
+            is JsonPrimitive -> parsedDetail.content
+            is JsonObject -> (parsedDetail["message"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            else -> null
+        }
 
     val message =
-        detail ?: when (code) {
+        detailText ?: when (code) {
             400 -> "Bad Request (HTTP 400): The server could not understand the request."
             403 -> "Forbidden (HTTP 403): You do not have permission to access this resource."
             404 -> "Not Found (HTTP 404): The requested resource could not be found."
@@ -72,8 +84,11 @@ fun mapHttpError(
             in 500..599 -> "Server Error (HTTP $code): The server encountered an error."
             else -> "HTTP Error $code: Unexpected server response."
         }
-    return NetworkError.Http(code, message)
+    return NetworkError.Http(code, message, detailObject)
 }
+
+/** Decode the gateway's structured `api_key_rejected` 502 detail, when present. */
+fun NetworkError.Http.voiceLiveKeyRejection(): VoiceLiveApiKeyRejected? = VoiceLiveApiKeyRejected.fromDetail(detail)
 
 fun isRetryable(e: IOException): Boolean =
     when (e) {

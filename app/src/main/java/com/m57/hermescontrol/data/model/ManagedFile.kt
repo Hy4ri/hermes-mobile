@@ -97,6 +97,16 @@ data class ChatImageUploadResponse(
     val mimeType: String? = null,
 )
 
+/** Response of `POST /api/chat/media-upload`: a gateway-visible audio/video path for `media.attach`. */
+@Serializable
+data class ChatMediaUploadResponse(
+    val ok: Boolean = false,
+    val path: String = "",
+    @SerialName("mime_type")
+    val mimeType: String? = null,
+    val kind: String? = null,
+)
+
 /** Request body for `DELETE /api/files`. */
 @Serializable
 data class ManagedFileDelete(

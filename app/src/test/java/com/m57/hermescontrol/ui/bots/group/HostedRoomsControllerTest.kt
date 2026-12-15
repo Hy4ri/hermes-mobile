@@ -53,6 +53,9 @@ class HostedRoomsControllerTest {
 
         var listPages: MutableList<HostedRoomList> = mutableListOf()
         var listCalls: MutableList<Pair<String, Int>> = mutableListOf()
+        var listAllCalls: MutableList<Pair<String, Int>> = mutableListOf()
+        var stateCalls: MutableList<Pair<String, String>> = mutableListOf()
+        var logCalls: MutableList<Pair<String, String>> = mutableListOf()
 
         var snapshots: MutableMap<String, HostedRoomSnapshot> = mutableMapOf()
         var logPages: MutableMap<String, MutableList<HostedLogPage>> = mutableMapOf()
@@ -187,10 +190,23 @@ class HostedRoomsControllerTest {
             return HostedRoomList(emptyList(), null)
         }
 
+        override suspend fun listAll(
+            profile: String,
+            offset: Int,
+        ): HostedRoomList {
+            listAllCalls.add(profile to offset)
+            if (listPages.isNotEmpty()) {
+                val page = listPages.removeAt(0)
+                return page
+            }
+            return HostedRoomList(emptyList(), null)
+        }
+
         override suspend fun state(
             profile: String,
             roomId: String,
         ): HostedRoomSnapshot {
+            stateCalls.add(profile to roomId)
             stateDeferred?.let { return it.await() }
             return snapshots[roomId] ?: HostedRoomSnapshot(
                 room = HostedRoom(roomId = roomId, name = "Room $roomId"),
@@ -241,6 +257,7 @@ class HostedRoomsControllerTest {
             sinceSeq: Long,
             limit: Int,
         ): HostedLogPage {
+            logCalls.add(profile to roomId)
             onLogCall?.invoke(roomId, sinceSeq)
             logDeferred?.let { return it.await() }
             val pages = logPages[roomId]
@@ -2167,6 +2184,51 @@ class HostedRoomsControllerTest {
                     .single()
                     .single()
                     .name,
+            )
+        }
+
+    @Test
+    fun `listAll uses cross-profile endpoint and routes room actions to room profile`() =
+        runTest {
+            val source =
+                FakeHostedRoomsSource().apply {
+                    capabilitiesResult =
+                        HostedCapabilities(
+                            supported = true,
+                            driver = true,
+                            maxLogLimit = 100,
+                            listAllSupported = true,
+                            renameSupported = true,
+                        )
+                    listPages.add(
+                        HostedRoomList(
+                            rooms =
+                                listOf(
+                                    HostedRoom(roomId = "r-work", name = "Work Room", profile = "work"),
+                                ),
+                            nextOffset = null,
+                        ),
+                    )
+                }
+            val controller = HostedRoomsController(source, { testOwner(profile = "default") })
+            controller.refresh()
+
+            assertEquals(listOf("default" to 0), source.listAllCalls)
+            assertTrue(source.listCalls.isEmpty())
+
+            controller.select("r-work")
+            controller.refresh()
+            controller.send("hello")
+            assertTrue(controller.rename("Renamed Work").isSuccess)
+
+            assertEquals(listOf("work" to "r-work", "work" to "r-work", "work" to "r-work"), source.stateCalls)
+            assertEquals(listOf("work" to "r-work", "work" to "r-work", "work" to "r-work"), source.logCalls)
+            assertEquals("work", source.sendCalls.single()[0])
+            assertEquals(
+                "work",
+                controller.state.value.rooms
+                    .single()
+                    .profile,
             )
         }
 }

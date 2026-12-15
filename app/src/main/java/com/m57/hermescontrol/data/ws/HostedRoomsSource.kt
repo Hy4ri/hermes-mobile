@@ -56,6 +56,11 @@ interface HostedRoomsSource {
         offset: Int = 0,
     ): HostedRoomList
 
+    suspend fun listAll(
+        profile: String,
+        offset: Int = 0,
+    ): HostedRoomList = list(profile, offset)
+
     suspend fun state(
         profile: String,
         roomId: String,
@@ -194,6 +199,7 @@ class HermesHostedRoomsSource(
                 attachmentsSupported =
                     RpcMethods.GROUPS_ATTACHMENT_UPLOAD.name in wire.methods &&
                         RpcMethods.GROUPS_ATTACHMENT_DOWNLOAD.name in wire.methods,
+                listAllSupported = RpcMethods.GROUPS_LIST_ALL.name in wire.methods,
                 seatableProfiles = wire.seatableProfiles,
                 idempotentSendSupported = IDEMPOTENT_SEND_FEATURE in wire.features,
             )
@@ -215,6 +221,11 @@ class HermesHostedRoomsSource(
         profile: String,
         offset: Int,
     ): HostedRoomList = caller.call(RpcMethods.GROUPS_LIST, HostedListParams(profile = profile, offset = offset))
+
+    override suspend fun listAll(
+        profile: String,
+        offset: Int,
+    ): HostedRoomList = caller.call(RpcMethods.GROUPS_LIST_ALL, HostedListParams(profile = profile, offset = offset))
 
     override suspend fun state(
         profile: String,

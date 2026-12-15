@@ -50,6 +50,22 @@ data class ImageAttachBytesParams(
     @SerialName("ext") val ext: String? = null,
 )
 
+/** `path` must be gateway-visible: the gateway queues the audio/video file for the next turn. */
+@Serializable
+data class MediaAttachParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("path") val path: String,
+)
+
+/** The mobile client always sends the payload as `content_base64`; the `data` alias is not modelled. */
+@Serializable
+data class MediaAttachBytesParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("content_base64") val contentBase64: String? = null,
+    @SerialName("filename") val filename: String? = null,
+    @SerialName("ext") val ext: String? = null,
+)
+
 /**
  * Direct `session.mutate` request for canonical authority operations (such as `rewind`, #2055).
  * `request_id`, `expected_revision`, and `expected_generation` are populated and retained by

@@ -79,7 +79,12 @@ class HttpChatAttachmentStager(
     override suspend fun stage(
         attachment: Attachment,
         open: () -> InputStream?,
-    ): GatewayStageResult = if (attachment.isImage) stageImage(attachment, open) else stageFile(attachment, open)
+    ): GatewayStageResult =
+        when {
+            attachment.isImage -> stageImage(attachment, open)
+            attachment.isAudio || attachment.isVideo -> stageMedia(attachment, open)
+            else -> stageFile(attachment, open)
+        }
 
     override suspend fun discard(path: String) {
         val result = safeApiCall(retries = 0) { api().deleteManagedFile(ManagedFileDelete(path, recursive = true)) }
@@ -148,6 +153,34 @@ class HttpChatAttachmentStager(
 
             is NetworkResult.Failure -> {
                 upload.error.toStageResult()
+            }
+        }
+    }
+
+    private suspend fun stageMedia(
+        attachment: Attachment,
+        open: () -> InputStream?,
+    ): GatewayStageResult {
+        val body = ImageDataUrlRequestBody(attachment.mimeType, attachment.name, open)
+        return when (val upload = safeApiCall(retries = 0) { api().uploadChatMedia(profile(), body) }) {
+            is NetworkResult.Success -> {
+                val path = upload.data.path
+                if (path.isBlank()) {
+                    GatewayStageResult.Failed("Gateway returned no media path")
+                } else {
+                    GatewayStageResult.Staged(
+                        GatewayStagedAttachment(path, cleanupPath = null, mimeType = upload.data.mimeType),
+                    )
+                }
+            }
+
+            is NetworkResult.Failure -> {
+                val mapped = upload.error.toStageResult()
+                if (mapped is GatewayStageResult.Unsupported) {
+                    stageFile(attachment, open)
+                } else {
+                    mapped
+                }
             }
         }
     }

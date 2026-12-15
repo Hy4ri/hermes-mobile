@@ -246,6 +246,16 @@ class HostedRoomsController(
         }
     }
 
+    private fun roomProfile(
+        owner: HostedOwner,
+        roomId: String,
+    ): String =
+        state.value.rooms
+            .firstOrNull { it.roomId == roomId }
+            ?.profile
+            ?.takeIf { it.isNotBlank() }
+            ?: owner.profile
+
     private fun owns(
         owner: HostedOwner,
         stamp: Long,
@@ -288,7 +298,12 @@ class HostedRoomsController(
                 val rooms = mutableListOf<HostedRoom>()
                 var offset = 0
                 do {
-                    val page = source.list(owner.profile, offset)
+                    val page =
+                        if (capabilities.listAllSupported) {
+                            source.listAll(owner.profile, offset)
+                        } else {
+                            source.list(owner.profile, offset)
+                        }
                     if (!owns(owner, stamp)) return
                     rooms += page.rooms
                     val next = page.nextOffset
@@ -297,14 +312,15 @@ class HostedRoomsController(
                 } while (true)
                 mutableState.update { it.copy(rooms = rooms.distinctBy(HostedRoom::roomId)) }
             } else {
-                val rawSnapshot = source.state(owner.profile, roomId)
+                val targetProfile = roomProfile(owner, roomId)
+                val rawSnapshot = source.state(targetProfile, roomId)
                 if (!owns(owner, stamp)) return
                 require(rawSnapshot.room.roomId == roomId) { "Hosted room identity mismatch" }
                 val snapshot = reconcileMemberActivity(rawSnapshot)
                 mutableState.update { it.copy(snapshot = snapshot) }
                 do {
                     val before = state.value.cursor
-                    val page = source.log(owner.profile, roomId, before, capabilities.maxLogLimit.coerceIn(1, 100))
+                    val page = source.log(targetProfile, roomId, before, capabilities.maxLogLimit.coerceIn(1, 100))
                     if (!owns(owner, stamp)) return
                     // Validate the entire page before publishing it. Never hide a missing event behind a later cursor.
                     var expected = before + 1
@@ -415,7 +431,7 @@ class HostedRoomsController(
             if (!owns(owner, stamp) || !state.value.copy(contextSaving = false).contextWritable) return
             val receipt =
                 source.context(
-                    profile = owner.profile,
+                    profile = roomProfile(owner, roomId),
                     roomId = roomId,
                     eventId = pending.eventId,
                     purpose = pending.purpose,
@@ -495,7 +511,7 @@ class HostedRoomsController(
             if (!owns(owner, stamp) || !state.value.copy(membersSaving = false).membersWritable) return
             val receipt =
                 source.updateMembers(
-                    profile = owner.profile,
+                    profile = roomProfile(owner, roomId),
                     roomId = roomId,
                     eventId = pending.eventId,
                     expectedRevision = pending.expectedRevision,
@@ -508,7 +524,14 @@ class HostedRoomsController(
             val updatedRoom = receipt.room
             mutableState.update { current ->
                 current.copy(
-                    rooms = current.rooms.map { if (it.roomId == roomId) updatedRoom else it },
+                    rooms =
+                        current.rooms.map {
+                            if (it.roomId == roomId) {
+                                updatedRoom.copy(profile = updatedRoom.profile ?: it.profile)
+                            } else {
+                                it
+                            }
+                        },
                     snapshot = current.snapshot?.copy(room = updatedRoom),
                     pendingMembersUpdate = null,
                     membersSavedEventId = pending.eventId,
@@ -541,7 +564,7 @@ class HostedRoomsController(
         mutate { owner, roomId ->
             val pending = HostedPendingSend(newId(), text, attachments)
             mutableState.update { it.copy(pendingSend = pending) }
-            source.send(owner.profile, roomId, pending.eventId, pending.text, pending.attachments)
+            source.send(roomProfile(owner, roomId), roomId, pending.eventId, pending.text, pending.attachments)
             mutableState.update {
                 if (it.owner == owner) {
                     it.copy(pendingSend = null, stagedAttachments = emptyList())
@@ -556,7 +579,7 @@ class HostedRoomsController(
     suspend fun retryPendingSend() {
         val pending = state.value.pendingSend ?: return
         mutate { owner, roomId ->
-            source.send(owner.profile, roomId, pending.eventId, pending.text, pending.attachments)
+            source.send(roomProfile(owner, roomId), roomId, pending.eventId, pending.text, pending.attachments)
             mutableState.update {
                 if (it.owner == owner) {
                     it.copy(pendingSend = null, stagedAttachments = emptyList())
@@ -578,13 +601,13 @@ class HostedRoomsController(
         mutableState.update { it.copy(pendingSend = null) }
     }
 
-    suspend fun stop() = mutate { owner, roomId -> source.stop(owner.profile, roomId, newId()) }
+    suspend fun stop() = mutate { owner, roomId -> source.stop(roomProfile(owner, roomId), roomId, newId()) }
 
     suspend fun continueDiscussion() {
         val discussionEventId = state.value.pausedDiscussionEventId ?: return
         if (!state.value.canContinueDiscussion) return
         mutate { owner, roomId ->
-            source.continueDiscussion(owner.profile, roomId, discussionEventId)
+            source.continueDiscussion(roomProfile(owner, roomId), roomId, discussionEventId)
         }
     }
 
@@ -609,7 +632,7 @@ class HostedRoomsController(
                 }
                 val receipt =
                     source.rename(
-                        profile = owner.profile,
+                        profile = roomProfile(owner, roomId),
                         roomId = roomId,
                         eventId = newId(),
                         name = trimmed,
@@ -621,7 +644,14 @@ class HostedRoomsController(
                 val updatedRoom = receipt.room
                 mutableState.update { state ->
                     state.copy(
-                        rooms = state.rooms.map { if (it.roomId == roomId) updatedRoom else it },
+                        rooms =
+                            state.rooms.map {
+                                if (it.roomId == roomId) {
+                                    updatedRoom.copy(profile = updatedRoom.profile ?: it.profile)
+                                } else {
+                                    it
+                                }
+                            },
                         snapshot = state.snapshot?.copy(room = updatedRoom),
                         error = null,
                     )
@@ -670,7 +700,7 @@ class HostedRoomsController(
             val encoded = Base64.getEncoder().encodeToString(bytes)
             val receipt =
                 source.uploadAttachment(
-                    profile = owner.profile,
+                    profile = roomProfile(owner, roomId),
                     roomId = roomId,
                     uploadId = newId(),
                     kind = kind,
@@ -725,7 +755,7 @@ class HostedRoomsController(
         return try {
             val bytes =
                 source.downloadAttachment(
-                    profile = owner.profile,
+                    profile = roomProfile(owner, roomId),
                     roomId = roomId,
                     eventId = eventId,
                     attachmentId = attachmentId,
@@ -787,7 +817,7 @@ class HostedRoomsController(
             )
         }
         mutate { owner, roomId ->
-            source.retry(owner.profile, roomId, task)
+            source.retry(roomProfile(owner, roomId), roomId, task)
         }
     }
 
@@ -804,7 +834,7 @@ class HostedRoomsController(
         )
         require(choice in task.approval?.choices.orEmpty() && choice in setOf("once", "deny"))
         val requestId = requireNotNull(task.requestId).also { require(it.isNotBlank()) }
-        source.approve(owner.profile, roomId, task, requestId, choice)
+        source.approve(roomProfile(owner, roomId), roomId, task, requestId, choice)
     }
 
     private suspend fun mutate(block: suspend (HostedOwner, String) -> Unit) {

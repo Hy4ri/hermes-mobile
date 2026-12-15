@@ -68,6 +68,8 @@ import com.m57.hermescontrol.data.ws.contract.EmptyParams
 import com.m57.hermescontrol.data.ws.contract.FileAttachParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachBytesParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachParams
+import com.m57.hermescontrol.data.ws.contract.MediaAttachBytesParams
+import com.m57.hermescontrol.data.ws.contract.MediaAttachParams
 import com.m57.hermescontrol.data.ws.contract.PetScaleParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.ProcessStopParams
@@ -4732,6 +4734,7 @@ class ChatViewModel(
 
                 for (prepared in preparedAttachments) {
                     val attachment = prepared.attachment
+                    val isMedia = attachment.isAudio || attachment.isVideo
                     try {
                         val staged = prepared.staged
                         if (staged != null && attachment.isImage) {
@@ -4753,6 +4756,28 @@ class ChatViewModel(
                             val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
                             if (ok != true) error("Image attachment was not accepted")
                             continue
+                        }
+                        if (staged != null && isMedia && staged.cleanupPath == null) {
+                            val mediaAttached =
+                                try {
+                                    val deferred =
+                                        enqueueOwned {
+                                            wsClient.requestTyped(
+                                                RpcMethods.MEDIA_ATTACH,
+                                                MediaAttachParams(sessionId = owner.agentSessionId, path = staged.path),
+                                            )
+                                        } ?: return@launch
+                                    val response = deferred.await()
+                                    val result = if (response is JsonElement) response.toAny() else response
+
+                                    @Suppress("UNCHECKED_CAST")
+                                    val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
+                                    if (ok != true) error("Media attachment was not accepted")
+                                    true
+                                } catch (e: HermesWsClient.HermesRpcException) {
+                                    if (e.code == -32601) false else throw e
+                                }
+                            if (mediaAttached) continue
                         }
                         if (staged != null) {
                             val deferred =
@@ -4799,6 +4824,50 @@ class ChatViewModel(
                             if (reply["attached"] != true) error("Image attachment was not accepted")
                             if (authorityImages) {
                                 imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
+                            }
+                        } else if (isMedia) {
+                            val mediaAttached =
+                                try {
+                                    val deferred =
+                                        enqueueOwned {
+                                            wsClient.requestTyped(
+                                                RpcMethods.MEDIA_ATTACH_BYTES,
+                                                MediaAttachBytesParams(
+                                                    sessionId = owner.agentSessionId,
+                                                    contentBase64 = "data:${attachment.mimeType};base64,$b64",
+                                                    filename = attachment.name,
+                                                    ext = attachment.fileExtension,
+                                                ),
+                                            )
+                                        } ?: return@launch
+                                    val response = deferred.await()
+                                    val result = if (response is JsonElement) response.toAny() else response
+
+                                    val reply = result as? Map<*, *> ?: error("Invalid media attachment response")
+                                    if (reply["attached"] != true) error("Media attachment was not accepted")
+                                    true
+                                } catch (e: HermesWsClient.HermesRpcException) {
+                                    if (e.code == -32601) false else throw e
+                                }
+                            if (!mediaAttached) {
+                                val deferred =
+                                    enqueueOwned {
+                                        wsClient.requestTyped(
+                                            RpcMethods.FILE_ATTACH,
+                                            FileAttachParams(
+                                                sessionId = owner.agentSessionId,
+                                                dataUrl = "data:${attachment.mimeType};base64,$b64",
+                                                name = attachment.name,
+                                            ),
+                                        )
+                                    } ?: return@launch
+                                val response = deferred.await()
+                                val result = if (response is JsonElement) response.toAny() else response
+
+                                @Suppress("UNCHECKED_CAST")
+                                val refText = (result as? Map<String, Any?>)?.get("ref_text") as? String
+                                if (refText.isNullOrBlank()) error("File attachment was not accepted")
+                                fileRefs.add(refText)
                             }
                         } else {
                             val deferred =

@@ -67,6 +67,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -260,6 +262,8 @@ fun ChatScreen(
     val displayedMessages = transcriptState.messages
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val softwareKeyboard = LocalSoftwareKeyboardController.current
 
     DisposableEffect(lifecycleOwner) {
         val observer =
@@ -1274,6 +1278,8 @@ fun ChatScreen(
                     onSend = {
                         if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
                             composerDraft.accepted()
+                            focusManager.clearFocus(force = true)
+                            softwareKeyboard?.hide()
                             // Jump only after an accepted send. A readiness race keeps the draft intact.
                             scrollController.jumpToBottom(animated = true)
                         }

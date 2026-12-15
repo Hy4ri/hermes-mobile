@@ -1,18 +1,31 @@
 package com.m57.hermescontrol.ui.navigation
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.m57.hermescontrol.AdaptiveNavigationShell
 import com.m57.hermescontrol.theme.HermesControlTheme
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -58,7 +71,106 @@ class AdaptiveNavigationShellTest {
         assertTrue("sidebar item starts off-screen: ${visible.single()}", visible.single().left >= 0f)
     }
 
+    @Test
+    fun openingModalDrawerHidesKeyboardAndClearsFocus() {
+        val keyboard = FakeKeyboardController()
+        lateinit var openDrawer: () -> Unit
+        compose.setContent {
+            HermesControlTheme {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                    val drawerState = rememberDrawerState(DrawerValue.Closed)
+                    val scope = rememberCoroutineScope()
+                    openDrawer = { scope.launch { drawerState.open() } }
+                    AdaptiveNavigationShell(
+                        wideWindow = false,
+                        sidebarVisible = true,
+                        drawerState = drawerState,
+                        gesturesEnabled = true,
+                        drawerBody = {
+                            Text(text = "Chat", modifier = Modifier.fillMaxWidth().testTag(ITEM))
+                        },
+                        onModalItemClick = {},
+                        content = {
+                            BasicTextField(
+                                state = rememberTextFieldState(),
+                                modifier = Modifier.testTag(INPUT),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag(INPUT).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(INPUT).assertIsFocused()
+
+        compose.runOnIdle { openDrawer() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(INPUT).assertIsNotFocused()
+        assertTrue("opening the drawer must hide the keyboard", keyboard.hideCount > 0)
+    }
+
+    @Test
+    fun wideSidebarItemClickHidesKeyboardAndClearsFocus() {
+        val keyboard = FakeKeyboardController()
+        compose.setContent {
+            HermesControlTheme {
+                CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                    AdaptiveNavigationShell(
+                        wideWindow = true,
+                        sidebarVisible = true,
+                        drawerState = rememberDrawerState(DrawerValue.Closed),
+                        gesturesEnabled = true,
+                        drawerBody = { onItemClick ->
+                            Text(
+                                text = "Chat",
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp)
+                                        .testTag(ITEM)
+                                        .clickable(onClick = onItemClick),
+                            )
+                        },
+                        onModalItemClick = {},
+                        content = {
+                            BasicTextField(
+                                state = rememberTextFieldState(),
+                                modifier = Modifier.testTag(INPUT),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithTag(INPUT).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(INPUT).assertIsFocused()
+
+        // The permanent sidebar copy is composed before the closed modal drawer's copy.
+        compose.onAllNodesWithTag(ITEM).onFirst().performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(INPUT).assertIsNotFocused()
+        assertTrue("tapping a sidebar item must hide the keyboard", keyboard.hideCount > 0)
+    }
+
+    private class FakeKeyboardController : SoftwareKeyboardController {
+        var hideCount = 0
+            private set
+
+        override fun show() = Unit
+
+        override fun hide() {
+            hideCount++
+        }
+    }
+
     private companion object {
         const val ITEM = "drawer-item"
+        const val INPUT = "chat_input"
     }
 }

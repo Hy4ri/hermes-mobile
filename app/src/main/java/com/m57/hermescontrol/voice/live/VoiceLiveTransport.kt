@@ -154,3 +154,75 @@ interface VoiceLiveTransport {
 
     fun close()
 }
+
+/** Shared prompt/chunk helpers mirrored from `apps/desktop/src/lib/voice-live.ts`. */
+object VoiceLiveInstructions {
+    const val APPEND_CHAR_LIMIT = 1_400
+
+    fun greetingInstruction(greeting: String): String =
+        "The call just connected. Greet the user now with one short line in your own words, like \"$greeting\", then listen."
+
+    fun progressInstruction(note: String?): String =
+        "The user's task is still running; it is not finished. Latest status: ${note ?: "none yet"} " +
+            "Tell the user in one short first-person sentence what you are doing now, from that status only " +
+            "(such as \"Still on it, checking prices on the last two now.\"). Never say any part is done, added " +
+            "or ready, do not guess the result and do not call a tool."
+
+    fun wrapUpLine(remainingItems: Int): String {
+        val more =
+            if (remainingItems > 0) {
+                if (remainingItems == 1) "There is one more item" else "There are $remainingItems more items"
+            } else {
+                "There's more"
+            }
+        return "$more; the full answer is in the chat."
+    }
+
+    fun wrapUpInstruction(
+        fullAnswer: String,
+        remainingItems: Int,
+    ): String {
+        val extra = if (remainingItems > 0) " ($remainingItems more items)" else ""
+        return "You have just said the start of Hermes' answer; the whole answer is shown in the chat. In at most " +
+            "two short sentences, without repeating what was said, tell the user what else it covers$extra " +
+            "and that the full answer is in the chat. Keep every number exact. Do not call a tool. " +
+            "Full answer: ${fullAnswer.take(APPEND_CHAR_LIMIT)}"
+    }
+
+    fun chunkForCommentary(
+        text: String,
+        limit: Int = APPEND_CHAR_LIMIT,
+    ): List<String> {
+        val clean = text.replace(Regex("\\s+"), " ").trim()
+        if (clean.isEmpty()) return emptyList()
+        if (clean.length <= limit) return listOf(clean)
+
+        val sentences = clean.split(Regex("(?<=[.!?])\\s+"))
+        val chunks = mutableListOf<String>()
+        var current = ""
+        for (sentence in sentences) {
+            if (sentence.length > limit) {
+                if (current.isNotEmpty()) {
+                    chunks += current
+                    current = ""
+                }
+                var offset = 0
+                while (offset < sentence.length) {
+                    val end = minOf(sentence.length, offset + limit)
+                    chunks += sentence.substring(offset, end)
+                    offset = end
+                }
+                continue
+            }
+            val candidate = if (current.isEmpty()) sentence else "$current $sentence"
+            if (candidate.length > limit) {
+                chunks += current
+                current = sentence
+            } else {
+                current = candidate
+            }
+        }
+        if (current.isNotEmpty()) chunks += current
+        return chunks
+    }
+}

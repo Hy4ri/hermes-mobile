@@ -69,6 +69,11 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.ietf.jgss.**
 
+# ── WebRTC (GPT-Live) ────────────────────────────────────────────────────
+# JNI callbacks and PeerConnection native bindings resolve org.webrtc.** by name.
+-keep class org.webrtc.** { *; }
+-dontwarn org.webrtc.**
+
 # ── Reproducible builds (#1823) ──────────────────────────────────────────
 # R8 non-deterministically picks Continuation or ContinuationImpl for the last
 # parameter of emitAbort and of its access$emitAbort bridge, which breaks

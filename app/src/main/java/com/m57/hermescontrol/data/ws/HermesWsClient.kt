@@ -592,7 +592,19 @@ object HermesWsClient {
         text: String,
         onSent: ((String) -> Unit)? = null,
         queued: Boolean = false,
-    ): String = transport.sendMessage(sessionId, text, onSent, queued)
+        surface: String? = null,
+        voiceContext: String? = null,
+        voiceTurn: Boolean? = null,
+    ): String =
+        transport.sendMessage(
+            sessionId,
+            text,
+            onSent,
+            queued,
+            surface = surface,
+            voiceContext = voiceContext,
+            voiceTurn = voiceTurn,
+        )
 
     fun sendMessage(
         sessionId: String,
@@ -600,7 +612,20 @@ object HermesWsClient {
         onSent: ((String) -> Unit)?,
         queued: Boolean,
         submissionId: String,
-    ): String = transport.sendMessage(sessionId, text, onSent, queued, submissionId = submissionId)
+        surface: String? = null,
+        voiceContext: String? = null,
+        voiceTurn: Boolean? = null,
+    ): String =
+        transport.sendMessage(
+            sessionId,
+            text,
+            onSent,
+            queued,
+            submissionId = submissionId,
+            surface = surface,
+            voiceContext = voiceContext,
+            voiceTurn = voiceTurn,
+        )
 
     fun sendMessageWithImages(
         sessionId: String,

@@ -15,10 +15,12 @@ import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.m57.hermescontrol.data.model.Attachment
+import com.m57.hermescontrol.data.model.VoiceLiveStatusResponse
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.common.HermesUpdateController
 import com.m57.hermescontrol.ui.pet.PetState
+import com.m57.hermescontrol.voice.live.VoiceLiveUiState
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -84,6 +86,8 @@ class ChatScreenTest {
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
+        every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -137,6 +141,8 @@ class ChatScreenTest {
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
+        every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -221,6 +227,8 @@ class ChatScreenTest {
             HermesUpdateController(scope = CoroutineScope(Dispatchers.Main))
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
+        every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
         every { mockViewModel.sendMessage(any()) } returns sendResult
         return mockViewModel
     }

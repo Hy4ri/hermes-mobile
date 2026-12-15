@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.DropdownMenuItem
@@ -136,6 +137,8 @@ fun ComposerToolbar(
     isVoiceNoteLocked: Boolean = false,
     isRecordingVoice: Boolean = false,
     isTranscribingVoiceNote: Boolean = false,
+    showLiveCallButton: Boolean = false,
+    onLiveCallTap: () -> Unit = {},
     onSlideProgress: (Float) -> Unit = {},
     onStopGeneration: () -> Unit = {},
 ) {
@@ -532,6 +535,26 @@ fun ComposerToolbar(
                     Box(Modifier.weight(1f)) { modelControl() }
                 } else {
                     Spacer(Modifier.weight(1f))
+                }
+
+                // Dedicated Live Voice call trigger next to the Mic / action buttons.
+                AnimatedVisibility(
+                    visible = showLiveCallButton,
+                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                    exit = fadeOut() + scaleOut(targetScale = 0.8f),
+                ) {
+                    FilledIconButton(
+                        onClick = onLiveCallTap,
+                        shapes = IconButtonDefaults.shapes(),
+                        enabled = isConnected,
+                        colors = flatIconButtonColors(palette),
+                        modifier = Modifier.size(ControlSize).testTag("live_voice_call_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.GraphicEq,
+                            contentDescription = stringResource(R.string.voice_live_start_call),
+                        )
+                    }
                 }
 
                 // Flat slot — mic while idle. While a generation can be interrupted and a

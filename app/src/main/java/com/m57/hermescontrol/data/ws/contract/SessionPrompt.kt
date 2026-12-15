@@ -39,6 +39,9 @@ const val DESKTOP_SESSION_SOURCE = "desktop"
 /** The gateway's `session.create` label for the Desktop surface (`session_policy.SURFACES`). */
 const val GUI_CREATE_SOURCE = "gui"
 
+/** `prompt.submit` surface for turns delegated from a Live Voice call. */
+const val VOICE_LIVE_SURFACE = "voice-live"
+
 @Serializable
 data class SessionResumeParams(
     @SerialName("session_id") val sessionId: String,
@@ -55,6 +58,9 @@ data class PromptSubmitParams(
     @SerialName("clarify_batch") val clarifyBatch: Boolean? = null,
     val attachments: List<PromptImageRef>? = null,
     @SerialName("submission_id") val submissionId: String? = null,
+    @SerialName("surface") val surface: String? = null,
+    @SerialName("voice_context") val voiceContext: String? = null,
+    @SerialName("voice_turn") val voiceTurn: Boolean? = null,
 )
 
 /** A staged gateway image, bound to this turn only on the session-authority route. */
@@ -81,5 +87,6 @@ data class SessionResumeResult(
 @Serializable
 data class PromptSubmitResult(
     val status: String? = null,
+    @SerialName("voice_stopped") val voiceStopped: Boolean? = null,
     @SerialName("admission_id") val admissionId: String? = null,
 )

@@ -2835,4 +2835,15 @@
     <string name="pet_manage_uninstall_body">Uninstall %1$s from this profile? You can re-adopt it from the gallery anytime.</string>
     <string name="agent_switcher_label">Switch agent</string>
     <string name="agent_switcher_no_profiles">No agents available</string>
+    <string name="voice_live_start_call">Start Live Voice call</string>
+    <string name="voice_live_phase_connecting">Connecting…</string>
+    <string name="voice_live_phase_listening">Listening</string>
+    <string name="voice_live_phase_thinking">Hermes is working…</string>
+    <string name="voice_live_phase_speaking">Speaking</string>
+    <string name="voice_live_phase_error">Call ended with an error</string>
+    <string name="voice_live_collapse">Collapse to chat</string>
+    <string name="voice_live_audio_route">Audio output: %1$s</string>
+    <string name="voice_live_mute">Mute microphone</string>
+    <string name="voice_live_unmute">Unmute microphone</string>
+    <string name="voice_live_hang_up">Hang up</string>
 </resources>

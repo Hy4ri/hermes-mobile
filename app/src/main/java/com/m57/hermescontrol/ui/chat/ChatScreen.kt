@@ -1,10 +1,13 @@
 package com.m57.hermescontrol.ui.chat
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -75,6 +78,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -147,6 +151,8 @@ import com.m57.hermescontrol.ui.chat.components.SpeechRequest
 import com.m57.hermescontrol.ui.chat.components.SpeechText
 import com.m57.hermescontrol.ui.chat.components.SubagentInspectionSheet
 import com.m57.hermescontrol.ui.chat.components.TaskProgressChip
+import com.m57.hermescontrol.ui.chat.components.VoiceLiveFloatingPill
+import com.m57.hermescontrol.ui.chat.components.VoiceLiveSheet
 import com.m57.hermescontrol.ui.chat.components.activeConnectionProfile
 import com.m57.hermescontrol.ui.chat.components.appendSharedComposerDraft
 import com.m57.hermescontrol.ui.chat.components.connectionDisplayName
@@ -159,6 +165,7 @@ import com.m57.hermescontrol.ui.chat.components.rememberChatTimelineListState
 import com.m57.hermescontrol.ui.chat.components.rememberPersistentComposerDraft
 import com.m57.hermescontrol.ui.chat.components.replaceComposerDraft
 import com.m57.hermescontrol.ui.chat.components.restoreRejectedComposerDraft
+import com.m57.hermescontrol.ui.chat.components.shouldShowLiveCallButton
 import com.m57.hermescontrol.ui.chat.components.shouldShowProgressChip
 import com.m57.hermescontrol.ui.chat.components.tailContentKey
 import com.m57.hermescontrol.ui.chat.fullbleed.FullBleedChatList
@@ -588,6 +595,39 @@ fun ChatScreen(
                     connectorsViewModel.launchError(browserLaunchError)
                 }
             }
+        }
+    }
+
+    val voiceLiveStatus by viewModel.voiceLiveStatus.collectAsStateWithLifecycle()
+    val voiceLiveState by viewModel.voiceLiveState.collectAsStateWithLifecycle()
+    LaunchedEffect(voiceLiveState.errorMessage) {
+        val err = voiceLiveState.errorMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(err)
+        viewModel.dismissLiveCallError()
+    }
+    val liveCallPermissionLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestMultiplePermissions(),
+        ) { results ->
+            if (results[Manifest.permission.RECORD_AUDIO] == true) {
+                viewModel.startLiveCall()
+            }
+        }
+    val requestStartLiveCall: () -> Unit = {
+        val hasMic =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        if (hasMic) {
+            viewModel.startLiveCall()
+        } else {
+            val perms =
+                buildList {
+                    add(Manifest.permission.RECORD_AUDIO)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            liveCallPermissionLauncher.launch(perms.toTypedArray())
         }
     }
 
@@ -1253,6 +1293,15 @@ fun ChatScreen(
                 )
             }
 
+            if (voiceLiveState.isActive && !voiceLiveState.isExpanded) {
+                VoiceLiveFloatingPill(
+                    state = voiceLiveState,
+                    onExpand = { viewModel.setLiveCallExpanded(true) },
+                    onToggleMute = viewModel::toggleLiveCallMute,
+                    onHangUp = viewModel::endLiveCall,
+                )
+            }
+
             if (state.isReadOnlyTranscript) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1291,6 +1340,14 @@ fun ChatScreen(
                     isRecordingVoice = mediaLaunchers.isRecordingVoice,
                     isVoiceNoteLocked = mediaLaunchers.isVoiceNoteLocked,
                     isTranscribingVoiceNote = state.isTranscribingVoiceNote,
+                    showLiveCallButton =
+                        shouldShowLiveCallButton(
+                            isConnected = state.isConnected,
+                            status = voiceLiveStatus,
+                            isRecordingVoice = mediaLaunchers.isRecordingVoice,
+                            isTranscribingVoiceNote = state.isTranscribingVoiceNote,
+                        ) && !voiceLiveState.isActive,
+                    onLiveCallTap = requestStartLiveCall,
                     amplitudeProvider = mediaLaunchers.amplitudeProvider,
                     onStopGeneration = { viewModel.interruptSession() },
                     isAgentTyping = state.isAgentTyping,
@@ -1552,6 +1609,16 @@ fun ChatScreen(
                 onDismiss = {
                     showMcpToggle = false
                 },
+            )
+        }
+
+        if (voiceLiveState.isActive && voiceLiveState.isExpanded) {
+            VoiceLiveSheet(
+                state = voiceLiveState,
+                onCollapse = { viewModel.setLiveCallExpanded(false) },
+                onToggleMute = viewModel::toggleLiveCallMute,
+                onSelectAudioRoute = viewModel::selectLiveCallAudioRoute,
+                onHangUp = viewModel::endLiveCall,
             )
         }
     }

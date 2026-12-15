@@ -502,7 +502,7 @@
     <string name="connect_action_show_manual">Vietoj to įvesti rankiniu būdu</string>
     <string name="connect_placeholder_token">API prieigos raktas</string>
     <string name="connect_server_url_label">Serverio URL</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ arba http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ arba http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">Įveskite galiojantį serverio URL (https:// arba http://)</string>
     <string name="connect_error_lan_permission_denied">Prieiga prie vietinio tinklo uždrausta. Suteikite vietinio tinklo leidimą nustatymuose arba vietoj jo prisijunkite prie nuotolinio šliuzo URL.</string>
     <string name="action_connect">Prisijungti</string>
@@ -1519,7 +1519,7 @@
     <string name="auth_login_use_profile">Tęsti kaip %1$s</string>
     <string name="auth_login_setup_guide_title">Kaip nustatyti „Hermes“ valdymo skydelį</string>
     <string name="auth_login_setup_step_start">Kompiuteryje, kuriame veikia „Hermes“, paleiskite šią komandą. Pirmą kartą pasirinkite „Naudotojo vardas ir slaptažodis“ ir nustatykite savo prisijungimo duomenis.</string>
-    <string name="auth_login_setup_step_connect">Grįžkite į šią programėlę ir lauke ‚Serverio URL\' įveskite kompiuterio IP adresą bei prievadą 9119, pavyzdžiui, %1$s. Tada, norėdami prisijungti, įveskite naudotojo vardą ir slaptažodį, kuriuos nustatėte atlikdami 1 veiksmą.</string>
+    <string name="auth_login_setup_step_connect">Grįžkite į šią programėlę ir lauke ‚Serverio URL\' įveskite kompiuterio IP adresą bei prievadą 9120, pavyzdžiui, %1$s. Tada, norėdami prisijungti, įveskite naudotojo vardą ir slaptažodį, kuriuos nustatėte atlikdami 1 veiksmą.</string>
     <string name="auth_login_setup_full_guide">Išsamus nustatymo vadovas</string>
     <string name="landing_title">Hermes Mobile</string>
     <string name="landing_subtitle">„Hermes Agent“ valdymo skydelis</string>

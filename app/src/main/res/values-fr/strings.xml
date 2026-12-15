@@ -504,7 +504,7 @@
     <string name="connect_action_show_manual">Saisir manuellement</string>
     <string name="connect_placeholder_token">Jeton API</string>
     <string name="connect_server_url_label">URL du serveur</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ ou http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ ou http://127.0.0.1:9120/</string>
     <string name="connect_http_confirm_title">Utiliser HTTP non chiffré ?</string>
     <string name="connect_http_confirm_body">%1$s n\'utilise pas de cryptage. Toute personne pouvant voir cette connexion peut lire vos informations d\'identification et vos messages. Utilisez HTTPS ou un tunnel SSH, sauf si vous faites confiance à ce réseau.</string>
     <string name="connect_http_confirm_action">Autoriser HTTP pour cette passerelle</string>
@@ -1531,7 +1531,7 @@
     <string name="auth_login_setup_guide_title">Configurer le tableau de bord Hermes</string>
     <string name="auth_login_setup_step_start">Sur l’ordinateur qui exécute Hermes, lancez cette commande. La première fois, choisissez Nom d’utilisateur et mot de passe, puis définissez-les.</string>
     <string name="auth_login_setup_step_connect_play">Utilisez HTTPS ou un tunnel SSH si possible. Pour utiliser HTTP sur un réseau de confiance, saisissez l’URL complète du tableau de bord en http:// et confirmez avant de vous connecter.</string>
-    <string name="auth_login_setup_step_connect">De retour dans l’application, saisissez l’adresse IP de l’ordinateur et le port 9119 dans le champ URL du serveur, par exemple %1$s. Saisissez ensuite ici le nom d’utilisateur et le mot de passe de l’étape 1 pour vous connecter.</string>
+    <string name="auth_login_setup_step_connect">De retour dans l’application, saisissez l’adresse IP de l’ordinateur et le port 9120 dans le champ URL du serveur, par exemple %1$s. Saisissez ensuite ici le nom d’utilisateur et le mot de passe de l’étape 1 pour vous connecter.</string>
     <string name="auth_login_setup_full_guide">Guide complet de configuration</string>
     <string name="landing_title">Hermes Mobile</string>
     <string name="landing_subtitle">Panneau de contrôle de Hermes Agent</string>

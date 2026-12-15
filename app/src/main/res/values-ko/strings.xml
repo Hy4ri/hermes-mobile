@@ -1370,7 +1370,7 @@
     <string name="theme_preset_garnet">가넷</string>
     <string name="settings_desc_theme_preset_dynamic">Material You가 앱 색상을 제공하는 동안 상태 색상으로 사용됩니다.</string>
     <string name="connect_server_url_label">서버 URL</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ 또는 http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ 또는 http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">올바른 서버 URL을 입력하세요 (https:// 또는 http://)</string>
     <string name="connect_error_lan_permission_denied">로컬 네트워크 접근이 거부되었습니다. 설정에서 로컬 네트워크 권한을 허용하거나 원격 게이트웨이 URL로 연결하세요.</string>
     <string name="kanban_bulk_complete_title">작업 %1$d개 완료</string>
@@ -2173,7 +2173,7 @@
     <string name="auth_login_setup_guide_title">Hermes 대시보드 설정 방법</string>
     <string name="auth_login_setup_step_start">Hermes를 실행하는 컴퓨터에서 이 명령을 실행하세요. 처음 실행할 때는 Username &amp; password를 선택한 다음 원하는 값을 입력하세요.</string>
     <string name="auth_login_setup_step_connect_play">가능하면 HTTPS 또는 SSH 터널을 사용하세요. 신뢰할 수 있는 네트워크에서 HTTP를 사용하려면 전체 http:// 대시보드 URL을 입력하고 연결 전에 확인하세요.</string>
-    <string name="auth_login_setup_step_connect">이 앱으로 돌아와서 서버 URL 필드에 컴퓨터의 IP 주소와 포트 9119를 입력하세요(예: %1$s). 그런 다음 1단계의 사용자 이름과 비밀번호를 입력해 로그인하세요.</string>
+    <string name="auth_login_setup_step_connect">이 앱으로 돌아와서 서버 URL 필드에 컴퓨터의 IP 주소와 포트 9120를 입력하세요(예: %1$s). 그런 다음 1단계의 사용자 이름과 비밀번호를 입력해 로그인하세요.</string>
     <string name="auth_login_setup_full_guide">전체 설정 가이드</string>
     <string name="play_testing_notice_text">Google Play에서 Hermes Mobile 테스트 돕기</string>
     <string name="play_testing_notice_action">참여</string>

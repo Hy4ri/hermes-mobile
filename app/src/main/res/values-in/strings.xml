@@ -500,7 +500,7 @@
     <string name="connect_action_show_manual">Masukkan secara manual</string>
     <string name="connect_placeholder_token">Token API</string>
     <string name="connect_server_url_label">URL Server</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ atau http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ atau http://127.0.0.1:9120/</string>
     <string name="connect_http_confirm_title">Gunakan HTTP tidak terenkripsi?</string>
     <string name="connect_http_confirm_body">%1$s tidak menggunakan enkripsi. Siapa pun yang dapat melihat koneksi ini dapat membaca kredensial dan pesan Anda. Gunakan HTTPS atau terowongan SSH kecuali Anda mempercayai jaringan ini.</string>
     <string name="connect_http_confirm_action">Izinkan HTTP untuk gateway ini</string>
@@ -1520,7 +1520,7 @@
     <string name="auth_login_setup_guide_title">Cara mengatur dasbor Hermes</string>
     <string name="auth_login_setup_step_start">Jalankan perintah ini di komputer yang menjalankan Hermes. Pertama kali, pilih Nama pengguna &amp; kata sandi, lalu tentukan kredensial Anda.</string>
     <string name="auth_login_setup_step_connect_play">Gunakan HTTPS atau terowongan SSH jika memungkinkan. Untuk menggunakan HTTP pada jaringan tepercaya, masukkan URL dasbor http:// lengkap dan konfirmasi sebelum menghubungkan.</string>
-    <string name="auth_login_setup_step_connect">Kembali ke aplikasi ini, masukkan alamat IP komputer dan porta 9119 di kolom URL server, misalnya %1$s. Lalu masukkan nama pengguna dan kata sandi dari langkah 1 untuk masuk.</string>
+    <string name="auth_login_setup_step_connect">Kembali ke aplikasi ini, masukkan alamat IP komputer dan porta 9120 di kolom URL server, misalnya %1$s. Lalu masukkan nama pengguna dan kata sandi dari langkah 1 untuk masuk.</string>
     <string name="auth_login_setup_full_guide">Panduan pengaturan lengkap</string>
     <string name="landing_title">Hermes Mobile</string>
     <string name="landing_subtitle">Panel kontrol untuk Hermes Agent</string>

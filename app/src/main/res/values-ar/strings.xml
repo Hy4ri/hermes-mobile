@@ -320,7 +320,7 @@
 <string name="connect_action_show_manual">الإدخال يدويًا بدلاً من ذلك</string>
 <string name="connect_placeholder_token">رمز API token</string>
 <string name="connect_server_url_label">عنوان URL للخادم</string>
-<string name="connect_placeholder_server_url">https://host:9119/ أو http://127.0.0.1:9119/</string>
+<string name="connect_placeholder_server_url">https://host:9120/ أو http://127.0.0.1:9120/</string>
 <string name="connect_error_url_invalid">أدخل عنوان URL صالح للخادم (https:// أو http://)</string>
 <string name="connect_error_lan_permission_denied">تم رفض الوصول إلى الشبكة المحلية. يُرجى منح إذن الشبكة المحلية (LAN) في الإعدادات، أو الاتصال عبر عنوان URL لبوابة بعيدة بدلاً من ذلك.</string>
 <string name="action_connect">اتصال</string>
@@ -2223,7 +2223,7 @@
     <string name="auth_login_setup_guide_title">كيفية إعداد لوحة تحكم Hermes</string>
     <string name="auth_login_setup_step_start">على الحاسوب الذي يشغّل Hermes، نفّذ هذا الأمر. في المرة الأولى، اختر اسم المستخدم وكلمة المرور، ثم اختر بياناتك.</string>
     <string name="auth_login_setup_step_connect_play">استخدم HTTPS أو نفق SSH متى أمكن. لاستخدام HTTP على شبكة موثوقة، أدخل عنوان لوحة التحكم الكامل http:// وأكّد قبل الاتصال.</string>
-    <string name="auth_login_setup_step_connect">بالعودة إلى هذا التطبيق، اكتب عنوان IP الخاص بالحاسوب والمنفذ 9119 في حقل عنوان الخادم، مثل %1$s. ثم أدخل اسم المستخدم وكلمة المرور من الخطوة 1 هنا لتسجيل الدخول.</string>
+    <string name="auth_login_setup_step_connect">بالعودة إلى هذا التطبيق، اكتب عنوان IP الخاص بالحاسوب والمنفذ 9120 في حقل عنوان الخادم، مثل %1$s. ثم أدخل اسم المستخدم وكلمة المرور من الخطوة 1 هنا لتسجيل الدخول.</string>
     <string name="auth_login_setup_full_guide">دليل الإعداد الكامل</string>
     <string name="play_testing_notice_text">ساهم في اختبار Hermes Mobile على Google Play</string>
     <string name="play_testing_notice_action">انضمام</string>

@@ -504,7 +504,7 @@
     <string name="connect_action_show_manual">Insira manualmente</string>
     <string name="connect_placeholder_token">Token de API</string>
     <string name="connect_server_url_label">URL do servidor</string>
-    <string name="connect_placeholder_server_url">https://host:9119/ ou http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://host:9120/ ou http://127.0.0.1:9120/</string>
     <string name="connect_http_confirm_title">Usar HTTP não criptografado?</string>
     <string name="connect_http_confirm_body">%1$s não usa criptografia. Qualquer pessoa que possa ver esta conexão poderá ler suas credenciais e mensagens. Use HTTPS ou um túnel SSH, a menos que você confie nesta rede.</string>
     <string name="connect_http_confirm_action">Permitir HTTP para este gateway</string>
@@ -1531,7 +1531,7 @@
     <string name="auth_login_setup_guide_title">Como configurar o painel Hermes</string>
     <string name="auth_login_setup_step_start">No computador que executa o Hermes, rode este comando. Na primeira vez, selecione Nome de usuário e senha e defina suas credenciais.</string>
     <string name="auth_login_setup_step_connect_play">Use HTTPS ou um túnel SSH quando possível. Para usar HTTP em uma rede confiável, insira o URL completo do painel http:// e confirme antes de conectar.</string>
-    <string name="auth_login_setup_step_connect">De volta ao app, digite o endereço IP do computador e a porta 9119 no campo URL do servidor, por exemplo, %1$s. Depois, informe o nome de usuário e a senha da etapa 1 para entrar.</string>
+    <string name="auth_login_setup_step_connect">De volta ao app, digite o endereço IP do computador e a porta 9120 no campo URL do servidor, por exemplo, %1$s. Depois, informe o nome de usuário e a senha da etapa 1 para entrar.</string>
     <string name="auth_login_setup_full_guide">Guia de configuração completo</string>
     <string name="landing_title">Hermes Mobile</string>
     <string name="landing_subtitle">Painel de controle do Hermes Agent</string>

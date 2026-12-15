@@ -49,8 +49,8 @@ import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 private const val SETUP_GUIDE_URL = "https://github.com/Hy4ri/hermes-mobile/wiki/Connecting-to-Hermes"
 
 // Shell input stays untranslated: the user types it on the Hermes host as-is.
-private const val START_COMMAND = "hermes dashboard --host 0.0.0.0 --no-open"
-private const val URL_EXAMPLE = "http://192.168.1.10:9119"
+private const val START_COMMAND = "hermes webapp --host 0.0.0.0 --no-open"
+private const val URL_EXAMPLE = "http://192.168.1.10:9120"
 
 private val StepNumberWidth = 20.dp
 

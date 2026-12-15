@@ -315,7 +315,7 @@
     <string name="connect_action_show_manual">改为手动输入</string>
     <string name="connect_placeholder_token">API 令牌</string>
     <string name="connect_server_url_label">服务器地址</string>
-    <string name="connect_placeholder_server_url">https://主机:9119/ 或 http://127.0.0.1:9119/</string>
+    <string name="connect_placeholder_server_url">https://主机:9120/ 或 http://127.0.0.1:9120/</string>
     <string name="connect_error_url_invalid">请输入有效的服务器地址（https:// 或 http://）</string>
     <string name="action_connect">连接</string>
     <string name="kanban_board_title">看板</string>
@@ -2080,7 +2080,7 @@
     <string name="auth_login_setup_guide_title">如何设置 Hermes 控制台</string>
     <string name="auth_login_setup_step_start">在运行 Hermes 的电脑上运行此命令。首次运行时，选择 Username &amp; password，然后设置你的用户名和密码。</string>
     <string name="auth_login_setup_step_connect_play">尽量使用 HTTPS 或 SSH 隧道。如需在受信任的网络中使用 HTTP，请输入完整的 http:// 控制台 URL 并在连接前确认。</string>
-    <string name="auth_login_setup_step_connect">回到此应用，在“服务器 URL”栏中输入电脑的 IP 地址和端口 9119，例如 %1$s。然后在此处输入第 1 步中的用户名和密码进行登录。</string>
+    <string name="auth_login_setup_step_connect">回到此应用，在“服务器 URL”栏中输入电脑的 IP 地址和端口 9120，例如 %1$s。然后在此处输入第 1 步中的用户名和密码进行登录。</string>
     <string name="auth_login_setup_full_guide">完整设置指南</string>
     <string name="play_testing_notice_text">帮助在 Google Play 上测试 Hermes Mobile</string>
     <string name="play_testing_notice_action">加入</string>

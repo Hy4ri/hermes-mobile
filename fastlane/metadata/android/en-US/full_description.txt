@@ -13,6 +13,6 @@ What you can do:
 
 It works on your home network, and over the internet when the dashboard is behind HTTPS. The app also supports client certificates (mTLS), private certificate authorities, Cloudflare Access, and a built-in SSH tunnel. Chat history and saved credentials are encrypted on the phone.
 
-You need Hermes Agent with its dashboard running (hermes dashboard). Setup guide: https://github.com/Hy4ri/hermes-mobile/wiki/Connecting-to-Hermes
+You need Hermes Agent with its dashboard running (hermes webapp). Setup guide: https://github.com/Hy4ri/hermes-mobile/wiki/Connecting-to-Hermes
 
 If the app is useful to you, you can support it on Ko-fi: https://ko-fi.com/m_5_7

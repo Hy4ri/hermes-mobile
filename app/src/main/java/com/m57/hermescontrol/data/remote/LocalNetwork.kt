@@ -12,7 +12,7 @@ private const val TAILSCALE_MAGICDNS_SUFFIX = ".ts.net"
  * "local network" excludes loopback (127/8) and covers private RFC1918 ranges,
  * link-local (169.254/16), and CGNAT (100.64/10).
  *
- * Connections to loopback (the default `127.0.0.1:9119` gateway on-device) and
+ * Connections to loopback (the default `127.0.0.1:9120` gateway on-device) and
  * to public/remote hosts do NOT require the permission — only true LAN hosts do.
  *
  * Tailscale MagicDNS hostnames (*.ts.net) resolve to CGNAT addresses (100.64/10)

@@ -1148,7 +1148,7 @@ interface HermesApiService : KanbanApiService {
 
     // ── Managed Files ──────────────────────────────────────────────────
     // Backed by hermes_cli/web_server.py /api/files* endpoints. The mobile app
-    // talks to the dashboard (9119) and authenticates with the standard
+    // talks to the dashboard (9120) and authenticates with the standard
     // Bearer/session-cookie middleware, so no ?token= query param is needed.
     @GET("api/files")
     suspend fun listManagedFiles(

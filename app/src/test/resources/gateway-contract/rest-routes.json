@@ -253,6 +253,18 @@
       "source": "hermes_cli/web_routers/cron.py"
     },
     {
+      "method": "GET",
+      "path": "/api/cron/jobs/paused/{draft_id}",
+      "normalized_path": "/api/cron/jobs/paused/{}",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/cron/jobs/paused/{draft_id}",
+      "normalized_path": "/api/cron/jobs/paused/{}",
+      "source": "hermes_cli/web_routers/cron.py"
+    },
+    {
       "method": "DELETE",
       "path": "/api/cron/jobs/{job_id}",
       "normalized_path": "/api/cron/jobs/{}",
@@ -593,6 +605,18 @@
       "path": "/api/fs/download",
       "normalized_path": "/api/fs/download",
       "source": "hermes_cli/web_routers/files.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/fs/export-report",
+      "normalized_path": "/api/fs/export-report",
+      "source": "hermes_cli/web_routers/report_export.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/fs/export-report/preflight",
+      "normalized_path": "/api/fs/export-report/preflight",
+      "source": "hermes_cli/web_routers/report_export.py"
     },
     {
       "method": "GET",

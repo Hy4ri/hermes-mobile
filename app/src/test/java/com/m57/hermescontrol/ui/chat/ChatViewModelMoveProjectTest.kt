@@ -91,6 +91,7 @@ class ChatViewModelMoveProjectTest {
         every { AuthManager.dataScopeFlow } returns mockDataScopeFlow
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
+        every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.isMessageStatsEnabled() } returns false
         every { AuthManager.isUserMessageTokensEnabled() } returns true

@@ -100,6 +100,7 @@ import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.AttachmentSource
+import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.session.SessionAttentionStore
@@ -633,6 +634,8 @@ fun ChatScreen(
 
     val mediaLaunchers =
         rememberChatMediaLaunchers(
+            inputState = inputState,
+            voiceInputMode = state.voiceInputMode,
             onAddAttachment = { uri, name, mimeType, size ->
                 viewModel.addAttachment(uri, name, mimeType, size)
             },
@@ -692,7 +695,8 @@ fun ChatScreen(
                 state.pendingSends.isNotEmpty() || state.pendingPrefillText != null ||
                 state.pendingSharedText != null || state.composerTextToRestore != null || parkedShare != null,
         deferTileNavigation =
-            state.isLoading || mediaLaunchers.isRecordingVoice || state.isTranscribingVoiceNote,
+            state.isLoading || mediaLaunchers.isListening || mediaLaunchers.isRecordingVoice ||
+                state.isTranscribingVoiceNote,
         onClearDraft = { inputState.replaceComposerDraft("") },
     )
 
@@ -1340,6 +1344,7 @@ fun ChatScreen(
                     isRecordingVoice = mediaLaunchers.isRecordingVoice,
                     isVoiceNoteLocked = mediaLaunchers.isVoiceNoteLocked,
                     isTranscribingVoiceNote = state.isTranscribingVoiceNote,
+                    enableVoiceNoteHold = state.voiceInputMode == VoiceInputMode.GATEWAY,
                     showLiveCallButton =
                         shouldShowLiveCallButton(
                             isConnected = state.isConnected,

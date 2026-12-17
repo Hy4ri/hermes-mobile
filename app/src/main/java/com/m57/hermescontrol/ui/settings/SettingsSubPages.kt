@@ -283,6 +283,8 @@ internal fun SettingsChatPage(
             ChatSection(
                 busySendMode = state.busySendMode,
                 onBusySendModeChange = viewModel::onBusySendModeChange,
+                voiceInputMode = state.voiceInputMode,
+                onVoiceInputModeChange = viewModel::onVoiceInputModeChange,
                 typingEffectEnabled = state.typingEffectEnabled,
                 onTypingEffectEnabledChange = viewModel::onTypingEffectEnabledChange,
                 typingEffectDelayMs = state.typingEffectDelayMs,

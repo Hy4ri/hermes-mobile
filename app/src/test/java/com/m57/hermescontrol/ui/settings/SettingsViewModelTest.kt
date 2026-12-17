@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.SessionStatsResponse
 import com.m57.hermescontrol.data.model.StatusResponse
+import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
@@ -79,6 +80,8 @@ class SettingsViewModelTest {
         every { AuthManager.getThemePreset() } returns ThemePreset.DEFAULT
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
+        every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
+        every { AuthManager.setVoiceInputMode(any()) } returns Unit
         every { AuthManager.setBusySendMode(any()) } returns Unit
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.getChatFontScale() } returns 1.0f
@@ -335,5 +338,16 @@ class SettingsViewModelTest {
         assertEquals(updated, viewModel.uiState.value.profiles)
         assertEquals("prof-3", viewModel.uiState.value.selectedProfileId)
         assertEquals("http://10.0.0.3:9119/", viewModel.uiState.value.baseUrl)
+    }
+
+    @Test
+    fun onVoiceInputModeChangePersistsAndUpdatesState() {
+        val viewModel = createViewModel()
+        assertEquals(VoiceInputMode.GATEWAY, viewModel.uiState.value.voiceInputMode)
+
+        viewModel.onVoiceInputModeChange(VoiceInputMode.ON_DEVICE)
+
+        assertEquals(VoiceInputMode.ON_DEVICE, viewModel.uiState.value.voiceInputMode)
+        verify { AuthManager.setVoiceInputMode(VoiceInputMode.ON_DEVICE) }
     }
 }

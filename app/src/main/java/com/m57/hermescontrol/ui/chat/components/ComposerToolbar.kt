@@ -137,6 +137,7 @@ fun ComposerToolbar(
     isVoiceNoteLocked: Boolean = false,
     isRecordingVoice: Boolean = false,
     isTranscribingVoiceNote: Boolean = false,
+    enableVoiceNoteHold: Boolean = true,
     showLiveCallButton: Boolean = false,
     onLiveCallTap: () -> Unit = {},
     onSlideProgress: (Float) -> Unit = {},
@@ -157,6 +158,7 @@ fun ComposerToolbar(
     val currentCanInterrupt = rememberUpdatedState(canInterrupt)
     val currentIsVoiceNoteLocked = rememberUpdatedState(isVoiceNoteLocked)
     val currentIsTranscribingVoiceNote = rememberUpdatedState(isTranscribingVoiceNote)
+    val currentEnableVoiceNoteHold = rememberUpdatedState(enableVoiceNoteHold)
     val currentOnMicHoldStart = rememberUpdatedState(onMicHoldStart)
     val currentOnMicHoldEnd = rememberUpdatedState(onMicHoldEnd)
     val currentOnMicHoldCancel = rememberUpdatedState(onMicHoldCancel)
@@ -180,7 +182,8 @@ fun ComposerToolbar(
         Modifier.pointerInput(Unit) {
             micHoldHandler(
                 isEnabled = {
-                    currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
+                    currentEnableVoiceNoteHold.value &&
+                        currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
                         !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
@@ -201,7 +204,8 @@ fun ComposerToolbar(
         Modifier.pointerInput(Unit) {
             micHoldHandler(
                 isEnabled = {
-                    currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
+                    currentEnableVoiceNoteHold.value &&
+                        currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
                         !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },

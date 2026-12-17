@@ -187,4 +187,15 @@ class ComposerDraftBindingTest {
             binding.accepted()
             assertEquals(2, failures)
         }
+
+    @Test
+    fun `appendSpeechComposerDraft preserves existing draft and skips blanks`() {
+        val binding = ComposerDraftBinding(store, key)
+        binding.input.appendSpeechComposerDraft("   ")
+        assertEquals("", binding.input.text.toString())
+        binding.input.appendSpeechComposerDraft("hello world")
+        assertEquals("hello world", binding.input.text.toString())
+        binding.input.appendSpeechComposerDraft("from device stt")
+        assertEquals("hello world from device stt", binding.input.text.toString())
+    }
 }

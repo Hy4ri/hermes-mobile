@@ -25,6 +25,7 @@ import com.m57.hermescontrol.data.model.SessionMessagesResponse
 import com.m57.hermescontrol.data.model.SessionTimelineEntry
 import com.m57.hermescontrol.data.model.Toolset
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
+import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.VoiceLiveHistoryContent
 import com.m57.hermescontrol.data.model.VoiceLiveHistoryMessage
 import com.m57.hermescontrol.data.model.VoiceLiveMode
@@ -178,7 +179,7 @@ private const val ACCOUNT_USAGE_REFRESH_MS = 30_000L
 private const val VOICE_NOTE_OFFLINE_MESSAGE = "Voice note not sent — not connected"
 private const val VOICE_NOTE_EMPTY_MESSAGE = "No speech detected in the voice note"
 private const val VOICE_NOTE_FAILED_MESSAGE =
-    "Voice note transcription failed (check speech-to-text setup on the gateway)"
+    "Voice note transcription failed (check gateway STT setup, or switch to On-device in Settings → Chat)"
 private const val VOICE_NOTE_UNSENT_MESSAGE =
     "Voice note not sent — transcript kept in the input field"
 
@@ -253,6 +254,7 @@ data class ChatUiState(
     val isMainTurnBusy: Boolean = false,
     val isSending: Boolean = false,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
+    val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
     val pendingSends: List<PendingSend> = emptyList(),
     /** The owner's shared queue is held after a Stop; a Resume or a new prompt releases it. */
     val queueHeld: Boolean = false,
@@ -7275,6 +7277,7 @@ class ChatViewModel(
             state.copy(
                 typingEffectEnabled = AuthManager.isTypingEffectEnabled(),
                 busySendMode = AuthManager.getBusySendMode(),
+                voiceInputMode = AuthManager.getVoiceInputMode(),
                 typingEffectDelayMs = AuthManager.getTypingEffectDelayMs(),
                 messageStatsEnabled = AuthManager.isMessageStatsEnabled(),
                 showUserMessageTokens = AuthManager.isUserMessageTokensEnabled(),

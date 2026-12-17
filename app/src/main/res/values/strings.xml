@@ -336,6 +336,11 @@
     <string name="chat_busy_queue">Queue next turn</string>
     <string name="chat_busy_guide">Guide at next safe point</string>
     <string name="chat_busy_interrupt">Hard interrupt, then send</string>
+    <string name="settings_voice_input_title">Voice input</string>
+    <string name="settings_voice_input_gateway">Gateway</string>
+    <string name="settings_voice_input_on_device">On-device</string>
+    <string name="settings_voice_input_desc_gateway">Records a voice note and transcribes it through your Hermes gateway.</string>
+    <string name="settings_voice_input_desc_on_device">Uses your device\'s speech recognizer (e.g. Google or FUTO) without server-side STT.</string>
     <string name="chat_busy_interrupt_warning">Hard interrupt can stop child agents. Queue and guide let current work continue.</string>
     <string name="chat_pending_sends">Pending messages</string>
     <string name="chat_pending_sheet_hint">Waiting on this device. Send one now or dismiss it.</string>

@@ -10,6 +10,12 @@ This build opens a single conversation with your own Hermes agent, and search st
 4. Send your first message. The app remembers the conversation for the selected gateway and agent profile, loads older history as you scroll back, and searches everything it has loaded, including the text inside interactive replies.
 5. Use **+** for photos, the camera and files. Hold the microphone to record a voice note and release it to send; the gateway transcribes the note into text. Hermes still needs its own access to whatever apps or services you ask it to use.
 
+## Keep separate bots
+
+Hermes opens your last conversation. Tap the back arrow or swipe back to see **Bots**, with the most recent conversations first. A check marks the open bot. Tap a bot to open its chat, hold it to rename it on this phone, or pull down to refresh the list.
+
+Tap **+** in the Bots list to create a bot. Each bot gets its own cat, and the default bot gets the winged Hermes cat. Enter a name and tap **Shuffle** to try another cat, and no two of your bots share one while a different cat is free. Your choice stays on this phone. An uploaded profile image takes precedence over the mascot. Each bot is a separate Hermes profile on your gateway with its own conversation, memory and skills. A new bot starts with the current bot’s model and keys and an empty chat. The app remembers each bot’s thread separately. Replies and approval requests reach you only for the selected bot.
+
 ## Let Hermes build a reply
 
 Tap the Hermes mark, choose **Set up interactive replies** and then **Add to draft**. Read the instructions, then send them as an ordinary message in this conversation, and send them again if Hermes forgets the format. Nothing changes on the gateway. You can also put the [same instructions](../app/src/main/res/raw/phone_ui.txt) in your agent’s own configuration.

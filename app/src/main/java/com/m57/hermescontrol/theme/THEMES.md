@@ -10,6 +10,8 @@ tokens. When changing tokens or behavior, update the relevant documentation too.
 
 [MessengerTheme.kt](MessengerTheme.kt) is the activity entry point for the phone client. It follows Android night mode and keeps the underlying Hermes semantic colors, motion and shapes. Its Material surface roles provide white or near-black paper, a grey incoming bubble (`surfaceContainerLow`), a grey card (`surfaceContainer`) and an ink outgoing bubble (`primaryContainer` with `onPrimaryContainer`). Primary actions use high-contrast ink and paper. `messengerTypography()` sets every style in DM Sans (`res/font/dm_sans.ttf`, OFL licence in `assets/licenses/`). The base body style is 16 sp with a 22 sp line height and respects the system font scale. The upstream preset machinery remains available to other components.
 
+The phone’s cat mascots are fixed illustrations. Their coats in [MascotColors.kt](MascotColors.kt) each carry their own outline, so the same colours read on both the paper and the night background. The Hermes mark in the chat header still follows the current on-surface ink.
+
 ## Expressive components, existing visual tokens
 
 `HermesControlTheme` uses `MaterialExpressiveTheme` with an explicit

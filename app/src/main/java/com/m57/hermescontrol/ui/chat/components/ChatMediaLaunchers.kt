@@ -20,7 +20,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -97,11 +99,19 @@ fun rememberChatMediaLaunchers(
     // lifted by the time the dialog finishes.
     var pendingMicAction by remember { mutableStateOf(PendingMicAction.NONE) }
 
+    val haptic = LocalHapticFeedback.current
+
+    fun recordingStarted() {
+        isRecordingVoice = true
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
     fun finishVoiceRecording() {
         val recordedFile = voiceNoteRecorder.stop()
         isRecordingVoice = false
         isVoiceNoteLocked = false
         if (recordedFile != null) {
+            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             currentOnVoiceNoteRecorded(recordedFile)
         }
     }
@@ -175,7 +185,7 @@ fun rememberChatMediaLaunchers(
                 when (action) {
                     PendingMicAction.TAP_VOICE_NOTE -> {
                         if (voiceNoteRecorder.start()) {
-                            isRecordingVoice = true
+                            recordingStarted()
                             isVoiceNoteLocked = true
                         } else {
                             currentOnShowMessage(voiceRecordFailedMsg)
@@ -292,7 +302,7 @@ fun rememberChatMediaLaunchers(
             // recognizer is involved, so the button works on de-Googled
             // devices and the recording panel exposes Cancel and Send.
             if (voiceNoteRecorder.start()) {
-                isRecordingVoice = true
+                recordingStarted()
                 isVoiceNoteLocked = true
             } else {
                 currentOnShowMessage(voiceRecordFailedMsg)
@@ -319,7 +329,7 @@ fun rememberChatMediaLaunchers(
             ) == PackageManager.PERMISSION_GRANTED
         ) {
             if (voiceNoteRecorder.start()) {
-                isRecordingVoice = true
+                recordingStarted()
             } else {
                 currentOnShowMessage(voiceRecordFailedMsg)
             }

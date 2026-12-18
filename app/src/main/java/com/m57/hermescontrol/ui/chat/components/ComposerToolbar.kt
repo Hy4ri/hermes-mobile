@@ -71,7 +71,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -695,7 +698,36 @@ fun ComposerToolbar(
                         Modifier
                             .size(ControlSize)
                             .clip(RoundedCornerShape(actionCorner))
-                            .combinedClickable(
+                            .semantics {
+                                customActions =
+                                    when {
+                                        isRecordingVoice -> {
+                                            listOf(
+                                                CustomAccessibilityAction("Discard recording") {
+                                                    onMicHoldCancel()
+                                                    true
+                                                },
+                                                CustomAccessibilityAction("Finish recording") {
+                                                    onMicHoldEnd()
+                                                    true
+                                                },
+                                            )
+                                        }
+
+                                        isConnected && enableVoiceNoteHold && !isTranscribingVoiceNote -> {
+                                            listOf(
+                                                CustomAccessibilityAction("Start locked recording") {
+                                                    onMicTap()
+                                                    true
+                                                },
+                                            )
+                                        }
+
+                                        else -> {
+                                            emptyList()
+                                        }
+                                    }
+                            }.combinedClickable(
                                 enabled = actionEnabled,
                                 onClick = {
                                     when {

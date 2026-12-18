@@ -5,6 +5,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.navigation3.runtime.NavKey
 import com.m57.hermescontrol.ChatScreen
 import com.m57.hermescontrol.HistoryScreen
+import com.m57.hermescontrol.InboxScreen
 import com.m57.hermescontrol.LandingScreen
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.ProjectsScreen
@@ -68,6 +69,7 @@ object ProfileLock {
             LandingScreen,
             ChatScreen,
             HistoryScreen,
+            InboxScreen,
             ProjectsScreen,
             SettingsScreen,
             SettingsAppearance,

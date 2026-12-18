@@ -61,4 +61,5 @@ data class ActiveSessionItem(
 data class LiveSessionSnapshot(
     val statusByStoredId: Map<String, SessionLiveStatus> = emptyMap(),
     val storedIdByRuntimeId: Map<String, String> = emptyMap(),
+    val sessionsByStoredId: Map<String, ActiveSessionItem> = emptyMap(),
 )

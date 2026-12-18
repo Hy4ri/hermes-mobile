@@ -48,11 +48,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.Dialog
@@ -114,34 +111,17 @@ fun CronJobsScreen(
 
     LaunchedEffect(dataScope, wsStatus) {
         if (dataScope != null && wsStatus == ConnectionStatus.CONNECTED) {
-            viewModel.loadInbox(silent = true)
-        }
-    }
-
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (state.inboxSupported && wsStatus == ConnectionStatus.CONNECTED) {
-            viewModel.loadInbox(silent = true)
+            viewModel.probeInboxSupport()
         }
     }
 
     ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
 
-    val showingInbox = state.inboxSupported && state.activeSection == CronSection.INBOX
-
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_cron)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = if (showingInbox) state.inboxLoading else state.isLoading,
-        onRefresh = {
-            if (showingInbox) {
-                viewModel.loadInbox(silent = false)
-            } else {
-                viewModel.loadCronJobs(forceRefresh = true)
-                if (wsStatus == ConnectionStatus.CONNECTED) {
-                    viewModel.loadInbox(silent = true)
-                }
-            }
-        },
+        isRefreshing = state.isLoading,
+        onRefresh = { viewModel.loadCronJobs(forceRefresh = true) },
         actions = {
             HermesIconButton(
                 imageVector = Icons.Filled.Add,
@@ -150,257 +130,229 @@ fun CronJobsScreen(
             )
         },
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (state.inboxSupported) {
-                CronSectionTabs(
-                    activeSection = state.activeSection,
-                    unreadCount = state.inboxUnreadCount,
-                    onSelectSection = viewModel::selectSection,
+        when {
+            state.isLoading && state.jobs.isEmpty() -> {
+                SkeletonListState()
+            }
+
+            state.errorMessage != null -> {
+                ErrorState(
+                    message = state.errorMessage ?: "Unknown error",
+                    onRetry = { viewModel.loadCronJobs() },
                 )
             }
 
-            if (showingInbox) {
-                CronInboxContent(
-                    items = state.inboxItems,
-                    isLoading = state.inboxLoading,
-                    errorMessage = state.inboxErrorMessage,
-                    pendingReadIds = state.pendingInboxReadIds,
-                    onRetry = { viewModel.loadInbox(silent = false) },
-                    onOpenItem = { item ->
-                        viewModel.openInboxItem(item) { sessionId, readOnly ->
-                            NavigationController.openChatSession(sessionId, readOnly = readOnly)
-                        }
-                    },
-                    onToggleRead = { item ->
-                        viewModel.markInboxItemRead(item.sessionId, read = item.unread)
-                    },
+            state.jobs.isEmpty() -> {
+                EmptyState(
+                    icon = Icons.Filled.Schedule,
+                    title = stringResource(R.string.cron_empty_title),
+                    subtitle = stringResource(R.string.cron_empty_desc),
+                    actionLabel = stringResource(R.string.empty_action_create_job),
+                    onAction = { viewModel.openNewJobDialog() },
                 )
-            } else {
-                when {
-                    state.isLoading && state.jobs.isEmpty() -> {
-                        SkeletonListState()
-                    }
+            }
 
-                    state.errorMessage != null -> {
-                        ErrorState(
-                            message = state.errorMessage ?: "Unknown error",
-                            onRetry = { viewModel.loadCronJobs() },
-                        )
-                    }
-
-                    state.jobs.isEmpty() -> {
-                        EmptyState(
-                            icon = Icons.Filled.Schedule,
-                            title = stringResource(R.string.cron_empty_title),
-                            subtitle = stringResource(R.string.cron_empty_desc),
-                            actionLabel = stringResource(R.string.empty_action_create_job),
-                            onAction = { viewModel.openNewJobDialog() },
-                        )
-                    }
-
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = listContentPadding,
-                            verticalArrangement = listItemSpacing,
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = listContentPadding,
+                    verticalArrangement = listItemSpacing,
+                ) {
+                    items(state.jobs, key = { it.id }) { job ->
+                        Card(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable(onClick = { selectedJobScopeId = dataScope to job.id }),
+                            colors =
+                                CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                ),
                         ) {
-                            items(state.jobs, key = { it.id }) { job ->
-                                Card(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clickable(onClick = { selectedJobScopeId = dataScope to job.id }),
-                                    colors =
-                                        CardDefaults.cardColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                        ),
+                            Column(modifier = Modifier.padding(spacing.md)) {
+                                val displayState = CronJobDisplayState.from(job.state)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Column(modifier = Modifier.padding(spacing.md)) {
-                                        val displayState = CronJobDisplayState.from(job.state)
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = job.name,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            if (job.isRunInFlight) {
-                                                StatusBadge(
-                                                    text = stringResource(R.string.cron_status_running),
-                                                    status = StatusBadgeType.INFO,
-                                                )
-                                            }
+                                    Text(
+                                        text = job.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (job.isRunInFlight) {
+                                        StatusBadge(
+                                            text = stringResource(R.string.cron_status_running),
+                                            status = StatusBadgeType.INFO,
+                                        )
+                                    }
+                                    StatusBadge(
+                                        text =
+                                            when (displayState) {
+                                                CronJobDisplayState.ACTIVE -> {
+                                                    stringResource(R.string.cron_status_scheduled)
+                                                }
+
+                                                CronJobDisplayState.COMPLETED -> {
+                                                    stringResource(R.string.cron_status_completed)
+                                                }
+
+                                                CronJobDisplayState.ERROR -> {
+                                                    stringResource(R.string.cron_status_error)
+                                                }
+
+                                                CronJobDisplayState.PAUSED -> {
+                                                    stringResource(R.string.cron_status_paused)
+                                                }
+                                            },
+                                        status =
+                                            when (displayState) {
+                                                CronJobDisplayState.ACTIVE -> StatusBadgeType.SUCCESS
+                                                CronJobDisplayState.COMPLETED -> StatusBadgeType.INFO
+                                                CronJobDisplayState.ERROR -> StatusBadgeType.ERROR
+                                                CronJobDisplayState.PAUSED -> StatusBadgeType.NEUTRAL
+                                            },
+                                    )
+                                    // Run-status badge: blocked_config looks like a
+                                    // failure with no reason — surface it distinctly.
+                                    when (job.lastRunStatus) {
+                                        "blocked_config" -> {
                                             StatusBadge(
-                                                text =
-                                                    when (displayState) {
-                                                        CronJobDisplayState.ACTIVE -> {
-                                                            stringResource(R.string.cron_status_scheduled)
-                                                        }
-
-                                                        CronJobDisplayState.COMPLETED -> {
-                                                            stringResource(R.string.cron_status_completed)
-                                                        }
-
-                                                        CronJobDisplayState.ERROR -> {
-                                                            stringResource(R.string.cron_status_error)
-                                                        }
-
-                                                        CronJobDisplayState.PAUSED -> {
-                                                            stringResource(R.string.cron_status_paused)
-                                                        }
-                                                    },
-                                                status =
-                                                    when (displayState) {
-                                                        CronJobDisplayState.ACTIVE -> StatusBadgeType.SUCCESS
-                                                        CronJobDisplayState.COMPLETED -> StatusBadgeType.INFO
-                                                        CronJobDisplayState.ERROR -> StatusBadgeType.ERROR
-                                                        CronJobDisplayState.PAUSED -> StatusBadgeType.NEUTRAL
-                                                    },
+                                                text = stringResource(R.string.cron_status_blocked_config),
+                                                status = StatusBadgeType.ERROR,
                                             )
-                                            // Run-status badge: blocked_config looks like a
-                                            // failure with no reason — surface it distinctly.
-                                            when (job.lastRunStatus) {
-                                                "blocked_config" -> {
-                                                    StatusBadge(
-                                                        text = stringResource(R.string.cron_status_blocked_config),
-                                                        status = StatusBadgeType.ERROR,
-                                                    )
-                                                }
-
-                                                "no_change" -> {
-                                                    StatusBadge(
-                                                        text = stringResource(R.string.cron_status_no_change),
-                                                        status = StatusBadgeType.INFO,
-                                                    )
-                                                }
-                                            }
-                                            // Run-continuity badge: the job's own previous
-                                            // output is injected into each run.
-                                            if (job.context_from?.contains("self") == true) {
-                                                StatusBadge(
-                                                    text = stringResource(R.string.cron_badge_continuity),
-                                                    status = StatusBadgeType.INFO,
-                                                )
-                                            }
-                                            // Dispatch error badge: a scheduled fire was missed
-                                            // (gateway unreachable / api_server not bound).
-                                            if (job.last_fire_error != null) {
-                                                StatusBadge(
-                                                    text = stringResource(R.string.cron_badge_dispatch_error),
-                                                    status = StatusBadgeType.ERROR,
-                                                )
-                                            }
                                         }
-                                        Spacer(modifier = Modifier.height(spacing.xs))
-                                        Text(
-                                            text = CronExpressionFormatter.cronToHumanReadable(job.scheduleText),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                                        "no_change" -> {
+                                            StatusBadge(
+                                                text = stringResource(R.string.cron_status_no_change),
+                                                status = StatusBadgeType.INFO,
+                                            )
+                                        }
+                                    }
+                                    // Run-continuity badge: the job's own previous
+                                    // output is injected into each run.
+                                    if (job.context_from?.contains("self") == true) {
+                                        StatusBadge(
+                                            text = stringResource(R.string.cron_badge_continuity),
+                                            status = StatusBadgeType.INFO,
                                         )
-                                        Spacer(modifier = Modifier.height(spacing.xs))
-                                        Text(
-                                            text = job.scheduleText,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    }
+                                    // Dispatch error badge: a scheduled fire was missed
+                                    // (gateway unreachable / api_server not bound).
+                                    if (job.last_fire_error != null) {
+                                        StatusBadge(
+                                            text = stringResource(R.string.cron_badge_dispatch_error),
+                                            status = StatusBadgeType.ERROR,
                                         )
-                                        Spacer(modifier = Modifier.height(spacing.sm))
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.End,
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(spacing.xs))
+                                Text(
+                                    text = CronExpressionFormatter.cronToHumanReadable(job.scheduleText),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(spacing.xs))
+                                Text(
+                                    text = job.scheduleText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                )
+                                Spacer(modifier = Modifier.height(spacing.sm))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                ) {
+                                    HermesTooltip(stringResource(R.string.cron_action_edit)) {
+                                        IconButton(
+                                            onClick = { viewModel.openEditJobDialog(job.id) },
                                         ) {
-                                            HermesTooltip(stringResource(R.string.cron_action_edit)) {
-                                                IconButton(
-                                                    onClick = { viewModel.openEditJobDialog(job.id) },
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Edit,
-                                                        contentDescription = stringResource(R.string.cron_action_edit),
-                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            Icon(
+                                                imageVector = Icons.Filled.Edit,
+                                                contentDescription = stringResource(R.string.cron_action_edit),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                    if (job.isRunInFlight || state.stoppingJobIds.contains(job.id)) {
+                                        HermesTooltip(stringResource(R.string.cron_action_stop)) {
+                                            IconButton(
+                                                onClick = { viewModel.stopCronJob(job.id) },
+                                                enabled = !state.stoppingJobIds.contains(job.id),
+                                            ) {
+                                                if (state.stoppingJobIds.contains(job.id)) {
+                                                    CircularProgressIndicator(
+                                                        modifier = Modifier.height(18.dp).width(18.dp),
+                                                        strokeWidth = 2.dp,
+                                                        color = MaterialTheme.colorScheme.error,
                                                     )
-                                                }
-                                            }
-                                            if (job.isRunInFlight || state.stoppingJobIds.contains(job.id)) {
-                                                HermesTooltip(stringResource(R.string.cron_action_stop)) {
-                                                    IconButton(
-                                                        onClick = { viewModel.stopCronJob(job.id) },
-                                                        enabled = !state.stoppingJobIds.contains(job.id),
-                                                    ) {
-                                                        if (state.stoppingJobIds.contains(job.id)) {
-                                                            CircularProgressIndicator(
-                                                                modifier = Modifier.height(18.dp).width(18.dp),
-                                                                strokeWidth = 2.dp,
-                                                                color = MaterialTheme.colorScheme.error,
-                                                            )
-                                                        } else {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.Stop,
-                                                                contentDescription =
-                                                                    stringResource(
-                                                                        R.string.cron_action_stop,
-                                                                    ),
-                                                                tint = MaterialTheme.colorScheme.error,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            if (displayState.canPause) {
-                                                HermesTooltip(stringResource(R.string.cron_action_pause)) {
-                                                    IconButton(
-                                                        onClick = { viewModel.pauseCronJob(job.id) },
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Pause,
-                                                            contentDescription =
-                                                                stringResource(
-                                                                    R.string.cron_action_pause,
-                                                                ),
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                        )
-                                                    }
-                                                }
-                                            } else if (displayState.canResume) {
-                                                HermesTooltip(stringResource(R.string.cron_action_resume)) {
-                                                    IconButton(
-                                                        onClick = { viewModel.resumeCronJob(job.id) },
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.PlayArrow,
-                                                            contentDescription =
-                                                                stringResource(
-                                                                    R.string.cron_action_resume,
-                                                                ),
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            HermesTooltip(stringResource(R.string.cron_action_run)) {
-                                                IconButton(
-                                                    onClick = { viewModel.triggerCronJob(job.id) },
-                                                ) {
+                                                } else {
                                                     Icon(
-                                                        imageVector = Icons.Filled.Refresh,
-                                                        contentDescription = stringResource(R.string.cron_action_run),
-                                                        tint = MaterialTheme.colorScheme.secondary,
-                                                    )
-                                                }
-                                            }
-                                            HermesTooltip(stringResource(R.string.action_delete)) {
-                                                IconButton(
-                                                    onClick = { viewModel.requestDeleteJob(job) },
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Delete,
-                                                        contentDescription = stringResource(R.string.action_delete),
+                                                        imageVector = Icons.Filled.Stop,
+                                                        contentDescription =
+                                                            stringResource(
+                                                                R.string.cron_action_stop,
+                                                            ),
                                                         tint = MaterialTheme.colorScheme.error,
                                                     )
                                                 }
                                             }
+                                        }
+                                    }
+                                    if (displayState.canPause) {
+                                        HermesTooltip(stringResource(R.string.cron_action_pause)) {
+                                            IconButton(
+                                                onClick = { viewModel.pauseCronJob(job.id) },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Pause,
+                                                    contentDescription =
+                                                        stringResource(
+                                                            R.string.cron_action_pause,
+                                                        ),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    } else if (displayState.canResume) {
+                                        HermesTooltip(stringResource(R.string.cron_action_resume)) {
+                                            IconButton(
+                                                onClick = { viewModel.resumeCronJob(job.id) },
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.PlayArrow,
+                                                    contentDescription =
+                                                        stringResource(
+                                                            R.string.cron_action_resume,
+                                                        ),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    HermesTooltip(stringResource(R.string.cron_action_run)) {
+                                        IconButton(
+                                            onClick = { viewModel.triggerCronJob(job.id) },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = stringResource(R.string.cron_action_run),
+                                                tint = MaterialTheme.colorScheme.secondary,
+                                            )
+                                        }
+                                    }
+                                    HermesTooltip(stringResource(R.string.action_delete)) {
+                                        IconButton(
+                                            onClick = { viewModel.requestDeleteJob(job) },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Delete,
+                                                contentDescription = stringResource(R.string.action_delete),
+                                                tint = MaterialTheme.colorScheme.error,
+                                            )
                                         }
                                     }
                                 }

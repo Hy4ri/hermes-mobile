@@ -1,0 +1,373 @@
+package com.m57.hermescontrol.ui.inbox
+
+import android.app.Application
+import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.ActiveSessionItem
+import com.m57.hermescontrol.data.model.LiveSessionSnapshot
+import com.m57.hermescontrol.data.model.LiveWorkCounts
+import com.m57.hermescontrol.data.model.LiveWorkRoster
+import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.ws.AgentsSource
+import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
+import com.m57.hermescontrol.data.ws.CronInboxSource
+import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.SessionLiveStatusSource
+import com.m57.hermescontrol.data.ws.WsEvent
+import com.m57.hermescontrol.data.ws.contract.InboxItem
+import com.m57.hermescontrol.data.ws.contract.InboxListResult
+import com.m57.hermescontrol.data.ws.contract.InboxReadResult
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class InboxViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+    private val mockApp = mockk<Application>(relaxed = true)
+
+    private val workScope =
+        DataScope(
+            connectionProfileId = "conn-1",
+            baseUrl = "https://gw.example",
+            activeProfileId = "work",
+        )
+    private val personalScope =
+        DataScope(
+            connectionProfileId = "conn-1",
+            baseUrl = "https://gw.example",
+            activeProfileId = "personal",
+        )
+
+    private val finishedUnread =
+        InboxItem(
+            sessionId = "cron-1",
+            jobId = "job-1",
+            jobName = "Morning brief",
+            deliveredAt = 1_760_000_000.0,
+            preview = "All systems green.",
+            unread = true,
+            running = false,
+        )
+
+    private val runningUnread =
+        InboxItem(
+            sessionId = "cron-2",
+            jobId = "job-2",
+            jobName = "Nightly backup",
+            deliveredAt = 1_760_000_120.0,
+            preview = "",
+            unread = true,
+            running = true,
+        )
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+        CronInboxBadgeStore.clear(null)
+    }
+
+    @After
+    fun tearDown() {
+        CronInboxBadgeStore.clear(null)
+        Dispatchers.resetMain()
+    }
+
+    private class FakeLiveStatusSource(
+        var snapshot: LiveSessionSnapshot? = LiveSessionSnapshot(),
+        var roster: LiveWorkRoster = LiveWorkRoster.Counts(emptyMap()),
+    ) : SessionLiveStatusSource {
+        override val events: Flow<WsEvent> = MutableSharedFlow()
+        override val connectionStatus: StateFlow<ConnectionStatus> = MutableStateFlow(ConnectionStatus.CONNECTED)
+
+        override suspend fun fetchActiveSessionsSnapshot(): LiveSessionSnapshot? = snapshot
+
+        override suspend fun fetchLiveWorkRoster(): LiveWorkRoster = roster
+    }
+
+    private fun createVm(
+        cronSource: CronInboxSource =
+            object : CronInboxSource {
+                override suspend fun list(
+                    profile: String?,
+                    limit: Int,
+                ): InboxListResult = InboxListResult()
+
+                override suspend fun markRead(
+                    profile: String?,
+                    sessionId: String,
+                    read: Boolean,
+                ): InboxReadResult = InboxReadResult(sessionId = sessionId, unread = !read)
+            },
+        agentsSource: AgentsSource =
+            object : AgentsSource {
+                override suspend fun listProcesses(sessionId: String): List<ProcessInfo> = emptyList()
+            },
+        liveSource: SessionLiveStatusSource = FakeLiveStatusSource(),
+        attentionMarks: MutableMap<String, SessionLiveStatus> = mutableMapOf(),
+        scope: () -> DataScope? = { workScope },
+    ): InboxViewModel =
+        InboxViewModel(mockApp).apply {
+            ioDispatcher = testDispatcher
+            this.cronInboxSource = cronSource
+            this.agentsSource = agentsSource
+            this.liveStatusSource = liveSource
+            this.scopeProvider = scope
+            this.attentionMarksProvider = { attentionMarks.toMap() }
+            this.clearAttentionMark = { _, id -> attentionMarks.remove(id) }
+        }
+
+    private fun settle() {
+        testDispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun `unsupported inbox and agents methods degrade quietly without error banners`() {
+        val cronSource =
+            object : CronInboxSource {
+                override suspend fun list(
+                    profile: String?,
+                    limit: Int,
+                ): InboxListResult =
+                    throw HermesWsClient.HermesRpcException("Method not found: inbox.list", code = -32601)
+
+                override suspend fun markRead(
+                    profile: String?,
+                    sessionId: String,
+                    read: Boolean,
+                ): InboxReadResult = error("unused")
+            }
+        val agentsSource =
+            object : AgentsSource {
+                override suspend fun listProcesses(sessionId: String): List<ProcessInfo> =
+                    throw HermesWsClient.HermesRpcException("Method not found: process.list", code = -32601)
+            }
+        val liveSource =
+            FakeLiveStatusSource(
+                roster =
+                    LiveWorkRoster.Counts(
+                        mapOf("sess-work" to LiveWorkCounts(subagents = 0, background = 1)),
+                    ),
+            )
+        val vm = createVm(cronSource = cronSource, agentsSource = agentsSource, liveSource = liveSource)
+
+        vm.refresh()
+        settle()
+
+        val state = vm.uiState.value
+        assertFalse(state.cronInboxSupported)
+        assertFalse(state.agentsSupported)
+        assertEquals(null, state.errorMessage)
+        assertEquals(null, state.agentsErrorMessage)
+        assertEquals(0, CronInboxBadgeStore.state.value.unreadCountFor(workScope))
+    }
+
+    @Test
+    fun `profile switch drops stale in-flight refresh and isolates badge`() {
+        var activeScope: DataScope = workScope
+        val workDeferred = CompletableDeferred<InboxListResult>()
+        val requestedProfiles = mutableListOf<String?>()
+        val cronSource =
+            object : CronInboxSource {
+                override suspend fun list(
+                    profile: String?,
+                    limit: Int,
+                ): InboxListResult {
+                    requestedProfiles += profile
+                    return if (profile == "work") {
+                        workDeferred.await()
+                    } else {
+                        InboxListResult(items = emptyList(), unreadCount = 0)
+                    }
+                }
+
+                override suspend fun markRead(
+                    profile: String?,
+                    sessionId: String,
+                    read: Boolean,
+                ): InboxReadResult = error("unused")
+            }
+        val vm = createVm(cronSource = cronSource) { activeScope }
+
+        vm.refresh()
+        testDispatcher.scheduler.runCurrent()
+
+        activeScope = personalScope
+        vm.clearScopeOwnedState()
+        vm.refresh()
+        settle()
+
+        workDeferred.complete(InboxListResult(items = listOf(finishedUnread), unreadCount = 1))
+        settle()
+
+        assertEquals(listOf("work", "personal"), requestedProfiles)
+        assertTrue(
+            vm.uiState.value.cronItems
+                .isEmpty(),
+        )
+        assertEquals(0, vm.uiState.value.cronUnreadCount)
+        assertEquals(0, CronInboxBadgeStore.state.value.unreadCountFor(personalScope))
+        assertEquals(0, CronInboxBadgeStore.state.value.unreadCountFor(workScope))
+    }
+
+    @Test
+    fun `markCronItemRead updates optimistically and rolls back on RPC error`() {
+        val cronSource =
+            object : CronInboxSource {
+                override suspend fun list(
+                    profile: String?,
+                    limit: Int,
+                ): InboxListResult = InboxListResult(items = listOf(finishedUnread, runningUnread), unreadCount = 2)
+
+                override suspend fun markRead(
+                    profile: String?,
+                    sessionId: String,
+                    read: Boolean,
+                ): InboxReadResult = throw HermesWsClient.HermesRpcException("temporary failure", code = 5000)
+            }
+        val vm = createVm(cronSource = cronSource)
+        vm.refresh()
+        settle()
+        assertEquals(2, vm.uiState.value.cronUnreadCount)
+
+        vm.markCronItemRead(finishedUnread.sessionId, read = true)
+        assertEquals(1, vm.uiState.value.cronUnreadCount)
+        assertFalse(
+            vm.uiState.value.cronItems
+                .first { it.sessionId == finishedUnread.sessionId }
+                .unread,
+        )
+
+        settle()
+
+        assertEquals(2, vm.uiState.value.cronUnreadCount)
+        assertTrue(
+            vm.uiState.value.cronItems
+                .first { it.sessionId == finishedUnread.sessionId }
+                .unread,
+        )
+        assertNotNull(vm.uiState.value.feedbackMessage)
+        assertEquals(2, CronInboxBadgeStore.state.value.unreadCountFor(workScope))
+    }
+
+    @Test
+    fun `refresh combines waiting sessions, finished attention marks, cron inbox, and global agents`() {
+        val attentionMarks =
+            mutableMapOf(
+                "sess-done" to SessionLiveStatus.DONE,
+                "sess-fail" to SessionLiveStatus.FAILED,
+                // Live waiting status must win over any stale finished mark for the same session.
+                "sess-wait" to SessionLiveStatus.DONE,
+            )
+        val liveSource =
+            FakeLiveStatusSource(
+                snapshot =
+                    LiveSessionSnapshot(
+                        statusByStoredId =
+                            mapOf(
+                                "sess-wait" to SessionLiveStatus.WAITING,
+                                "sess-work" to SessionLiveStatus.WORKING,
+                            ),
+                        storedIdByRuntimeId = mapOf("rt-1" to "sess-wait", "rt-2" to "sess-work"),
+                        sessionsByStoredId =
+                            mapOf(
+                                "sess-wait" to
+                                    ActiveSessionItem(
+                                        id = "rt-1",
+                                        sessionKey = "sess-wait",
+                                        status = "waiting",
+                                        title = "Deploy gateway",
+                                    ),
+                                "sess-work" to
+                                    ActiveSessionItem(
+                                        id = "rt-2",
+                                        sessionKey = "sess-work",
+                                        status = "working",
+                                        title = "Audit repo",
+                                    ),
+                            ),
+                    ),
+                roster =
+                    LiveWorkRoster.Counts(
+                        mapOf(
+                            "sess-work" to LiveWorkCounts(subagents = 2, background = 1),
+                        ),
+                    ),
+            )
+        val agentsSource =
+            object : AgentsSource {
+                override suspend fun listProcesses(sessionId: String): List<ProcessInfo> =
+                    if (sessionId == "sess-work") {
+                        listOf(
+                            ProcessInfo(
+                                sessionId = "proc-1",
+                                command = "./gradlew test",
+                                status = "running",
+                                uptimeSeconds = 95,
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
+            }
+        val cronSource =
+            object : CronInboxSource {
+                override suspend fun list(
+                    profile: String?,
+                    limit: Int,
+                ): InboxListResult = InboxListResult(items = listOf(finishedUnread), unreadCount = 1)
+
+                override suspend fun markRead(
+                    profile: String?,
+                    sessionId: String,
+                    read: Boolean,
+                ): InboxReadResult = InboxReadResult(sessionId = sessionId, unread = !read)
+            }
+        val vm =
+            createVm(
+                cronSource = cronSource,
+                agentsSource = agentsSource,
+                liveSource = liveSource,
+                attentionMarks = attentionMarks,
+            )
+
+        vm.refresh()
+        settle()
+
+        val state = vm.uiState.value
+        assertEquals(listOf("sess-wait", "sess-fail", "sess-done"), state.attentionItems.map { it.sessionId })
+        assertEquals(1, state.actionItems.size)
+        assertEquals(2, state.finishedItems.size)
+        assertEquals(4, state.totalInboxBadgeCount)
+
+        // Agents tab shows active sessions + background processes.
+        assertEquals(listOf("sess-wait", "sess-work"), state.activeAgents.map { it.sessionId })
+        assertEquals(2, state.activeAgents.first { it.sessionId == "sess-work" }.subagents)
+        assertEquals(1, state.backgroundProcesses.size)
+        assertEquals(3, state.agentsTotalCount)
+
+        // Dismissing a finished attention mark removes it immediately.
+        vm.dismissAttention("sess-done")
+        assertEquals(
+            listOf("sess-wait", "sess-fail"),
+            vm.uiState.value.attentionItems
+                .map { it.sessionId },
+        )
+    }
+}

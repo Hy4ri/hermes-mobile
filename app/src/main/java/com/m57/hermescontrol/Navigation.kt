@@ -72,6 +72,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.update.WhatsNewNotice
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
@@ -654,7 +655,10 @@ private fun NavigationDrawerBody(
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
     val inboxBadgeState by CronInboxBadgeStore.state.collectAsState()
-    val cronInboxUnread = inboxBadgeState.unreadCountFor(dataScope)
+    val attentionMarks by SessionAttentionStore.marks.collectAsState()
+    val inboxUnreadTotal =
+        inboxBadgeState.unreadCountFor(dataScope) +
+            (dataScope?.persistentKey()?.let { attentionMarks[it]?.size } ?: 0)
     for (section in DrawerSection.entries) {
         val entries =
             ScreenRegistry.ALL_SCREENS.filter {
@@ -680,10 +684,10 @@ private fun NavigationDrawerBody(
                     icon = { Icon(entry.icon, contentDescription = null) },
                     label = { Text(stringResource(entry.labelRes)) },
                     badge =
-                        if (entry.key == CronJobsScreen && cronInboxUnread > 0) {
+                        if (entry.key == InboxScreen && inboxUnreadTotal > 0) {
                             {
-                                Badge(modifier = Modifier.testTag("nav_drawer_cron_inbox_badge")) {
-                                    Text(if (cronInboxUnread > 99) "99+" else cronInboxUnread.toString())
+                                Badge(modifier = Modifier.testTag("nav_drawer_inbox_badge")) {
+                                    Text(if (inboxUnreadTotal > 99) "99+" else inboxUnreadTotal.toString())
                                 }
                             }
                         } else {

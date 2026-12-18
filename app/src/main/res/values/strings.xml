@@ -201,6 +201,7 @@
     <string name="screen_kanban">Kanban</string>
     <string name="screen_achievements">Achievements</string>
     <string name="screen_history">History</string>
+    <string name="screen_inbox">Inbox</string>
     <string name="screen_projects">Projects</string>
     <string name="projects_action_new">New project</string>
     <string name="projects_action_create">Create</string>
@@ -1542,6 +1543,34 @@
     <string name="cron_inbox_minutes_ago">%1$dm ago</string>
     <string name="cron_inbox_hours_ago">%1$dh ago</string>
     <string name="cron_inbox_days_ago">%1$dd ago</string>
+
+    <!-- Unified Inbox & Global Agents Screen -->
+    <string name="inbox_tab_inbox">Inbox</string>
+    <string name="inbox_tab_agents">Agents</string>
+    <string name="inbox_action_refresh">Refresh</string>
+    <string name="inbox_action_dismiss">Dismiss</string>
+    <string name="inbox_filter_all">All</string>
+    <string name="inbox_filter_action">Needs action</string>
+    <string name="inbox_filter_cron">Cron</string>
+    <string name="inbox_filter_finished">Finished</string>
+    <string name="inbox_section_needs_action">Needs action (%1$d)</string>
+    <string name="inbox_section_finished">Finished runs (%1$d)</string>
+    <string name="inbox_section_cron">Cron inbox (%1$d)</string>
+    <string name="inbox_empty_title">All caught up</string>
+    <string name="inbox_empty_desc">Approvals, input requests, finished runs, and cron inbox deliveries will appear here.</string>
+    <string name="inbox_load_failed">Failed to load inbox</string>
+    <string name="inbox_status_waiting">Waiting</string>
+    <string name="inbox_status_finished">Finished</string>
+    <string name="inbox_status_failed">Failed</string>
+    <string name="inbox_agents_section_sessions">Active sessions (%1$d)</string>
+    <string name="inbox_agents_section_processes">Background processes (%1$d)</string>
+    <string name="inbox_agents_subagent_count">%1$d subagents</string>
+    <string name="inbox_agents_process_count">%1$d processes</string>
+    <string name="inbox_agents_unknown_command">Background process</string>
+    <string name="inbox_agents_empty_title">No active agents</string>
+    <string name="inbox_agents_empty_desc">Running agent sessions, subagents, and background processes will appear here.</string>
+    <string name="inbox_agents_unsupported_desc">This gateway does not expose the global background process list.</string>
+    <string name="inbox_agents_load_failed">Failed to load agents</string>
 
     <!-- Achievements Screen -->
     <string name="achievements_empty_title">No achievements yet</string>

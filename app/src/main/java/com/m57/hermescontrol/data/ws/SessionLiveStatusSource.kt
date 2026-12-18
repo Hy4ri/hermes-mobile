@@ -53,6 +53,7 @@ object SessionLiveStatusDecoder {
 
         val statusByStoredId = mutableMapOf<String, SessionLiveStatus>()
         val storedIdByRuntimeId = mutableMapOf<String, String>()
+        val sessionsByStoredId = mutableMapOf<String, com.m57.hermescontrol.data.model.ActiveSessionItem>()
 
         for (item in response.sessions) {
             val runtimeId = item.id?.trim()
@@ -61,6 +62,7 @@ object SessionLiveStatusDecoder {
                 continue
             }
             storedIdByRuntimeId[runtimeId] = storedId
+            sessionsByStoredId[storedId] = item
             when (item.status?.trim()?.lowercase()) {
                 "working" -> {
                     statusByStoredId[storedId] = SessionLiveStatus.WORKING
@@ -79,6 +81,7 @@ object SessionLiveStatusDecoder {
         return LiveSessionSnapshot(
             statusByStoredId = statusByStoredId,
             storedIdByRuntimeId = storedIdByRuntimeId,
+            sessionsByStoredId = sessionsByStoredId,
         )
     }
 

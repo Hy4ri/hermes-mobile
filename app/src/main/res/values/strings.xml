@@ -106,6 +106,7 @@
 
     <!-- Screen Names -->
     <string name="screen_chat">Chat</string>
+    <string name="screen_capabilities">Capabilities</string>
     <string name="screen_skills">Skills</string>
     <string name="screen_cron">Cron</string>
     <string name="screen_system">System</string>
@@ -760,7 +761,6 @@
     <string name="skills_status_enabled">Enabled</string>
     <string name="skills_status_disabled">Disabled</string>
     <string name="skills_category_all">All</string>
-    <string name="skills_screen_title">Skills</string>
     <string name="skills_search_placeholder">Search skills\u2026</string>
     <string name="skills_edit_title">Edit: %1$s</string>
     <string name="skills_preview_title">Preview: %1$s</string>

@@ -686,7 +686,6 @@
     <string name="skills_status_enabled">已啟用</string>
     <string name="skills_status_disabled">已停用</string>
     <string name="skills_category_all">全部</string>
-    <string name="skills_screen_title">技能</string>
     <string name="skills_search_placeholder">搜尋技巧\u2026</string>
     <string name="skills_edit_title">編輯：%1$s</string>
     <string name="skills_preview_title">預覽：%1$s</string>

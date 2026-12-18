@@ -500,7 +500,6 @@
     <string name="skills_status_enabled">활성</string>
     <string name="skills_status_disabled">비활성</string>
     <string name="skills_category_all">전체</string>
-    <string name="skills_screen_title">스킬</string>
     <string name="skills_search_placeholder">스킬 검색…</string>
     <string name="skills_edit_title">편집: %1$s</string>
     <string name="skills_preview_title">미리보기: %1$s</string>

@@ -496,7 +496,6 @@
     <string name="skills_status_enabled">已启用</string>
     <string name="skills_status_disabled">已停用</string>
     <string name="skills_category_all">全部</string>
-    <string name="skills_screen_title">技能</string>
     <string name="skills_search_placeholder">搜索技能…</string>
     <string name="skills_edit_title">编辑：%1$s</string>
     <string name="skills_preview_title">预览：%1$s</string>

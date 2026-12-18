@@ -179,8 +179,8 @@ class NavigationControllerTest {
         NavigationController.openChatSession("stored-session")
         assertEquals(HistoryScreen, NavigationController.chatReturnScreen)
 
-        // User opens the drawer and picks Skills instead of pressing back.
-        NavigationController.navigateTo(SkillsScreen)
+        // User opens the drawer and picks Capabilities instead of pressing back.
+        NavigationController.navigateTo(CapabilitiesScreen)
 
         assertNull("explicit navigation must invalidate the return", NavigationController.consumeChatReturnScreen())
     }

@@ -615,7 +615,6 @@
     <string name="skills_status_enabled">有効</string>
     <string name="skills_status_disabled">無効</string>
     <string name="skills_category_all">すべて</string>
-    <string name="skills_screen_title">スキル</string>
     <string name="skills_search_placeholder">スキル検索</string>
     <string name="skills_edit_title">編集: %1$s</string>
     <string name="skills_preview_title">プレビュー: %1$s</string>

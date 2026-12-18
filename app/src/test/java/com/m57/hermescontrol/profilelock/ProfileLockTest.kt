@@ -2,6 +2,7 @@ package com.m57.hermescontrol.profilelock
 
 import com.m57.hermescontrol.AuthLoginScreen
 import com.m57.hermescontrol.BotsScreen
+import com.m57.hermescontrol.CapabilitiesScreen
 import com.m57.hermescontrol.ChatScreen
 import com.m57.hermescontrol.ClientCertificatesScreen
 import com.m57.hermescontrol.ConfigScreen
@@ -25,7 +26,6 @@ import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.SettingsVault
-import com.m57.hermescontrol.SkillsScreen
 import com.m57.hermescontrol.ToolsetDetailKey
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,7 +96,7 @@ class ProfileLockTest {
             listOf(
                 ProfilesScreen,
                 BotsScreen,
-                SkillsScreen,
+                CapabilitiesScreen,
                 CronJobsScreen,
                 ConfigScreen,
                 ProvidersScreen,

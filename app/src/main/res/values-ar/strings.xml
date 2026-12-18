@@ -175,6 +175,8 @@
 <string name="chat_input_placeholder_waiting">في انتظار الرد\u2026</string>
 <string name="chat_input_placeholder_queue">في قائمة الانتظار \u2014 سيتم الإرسال عند تفرغ الوكيل\u2026</string>
 <string name="chat_input_placeholder_type_message">اكتب رسالة\u2026</string>
+<string name="chat_prompt_suggestion_cd">اقتراح للرسالة: %1$s. انقر للتعبئة.</string>
+<string name="chat_prompt_suggestion_dismiss">إغلاق الاقتراح</string>
 <string name="chat_tool_execution_error">خطأ في التنفيذ: %1$s</string>
 <string name="chat_tool_exit_code">رمز الخروج: %1$d</string>
 <string name="chat_tool_output_omitted">تم حذف %1$d حرف من مخرجات العملية</string>

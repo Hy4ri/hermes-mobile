@@ -143,4 +143,23 @@ class ChatWsEventFirewallTest {
             }
         }
     }
+
+    @Test
+    fun promptSuggestionIsSessionScoped() {
+        val bound =
+            ActiveConversation.Bound(
+                generation = 4L,
+                storageId = "stored-1",
+                runtimeId = "runtime-1",
+                persistence = SessionPersistence.CONFIRMED,
+            )
+        val matching = WsEvent.PromptSuggestion(text = "Ship it", turnId = "t-1", sessionId = "runtime-1")
+        val other = WsEvent.PromptSuggestion(text = "Ship it", turnId = "t-1", sessionId = "runtime-2")
+
+        assertTrue(ChatWsEventFirewall.shouldAccept(matching, bound, allowUnscopedLegacyEvents = false))
+        assertFalse(ChatWsEventFirewall.shouldAccept(other, bound, allowUnscopedLegacyEvents = false))
+        for (conversation in nonBoundConversations) {
+            assertFalse(ChatWsEventFirewall.shouldAccept(matching, conversation, allowUnscopedLegacyEvents = false))
+        }
+    }
 }

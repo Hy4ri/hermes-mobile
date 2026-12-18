@@ -84,6 +84,8 @@ internal object ChatWsEventFirewall {
 
             is WsEvent.BtwComplete -> EventScope.Session(event.sessionId)
 
+            is WsEvent.PromptSuggestion -> EventScope.Session(event.sessionId)
+
             is WsEvent.ConnectionRequest -> EventScope.Session(event.snapshot.sessionId)
 
             is WsEvent.ConnectionUpdate -> EventScope.Session(event.snapshot.sessionId)

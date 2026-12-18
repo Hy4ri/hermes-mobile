@@ -226,6 +226,17 @@ sealed class WsEvent {
         val sessionId: String? = null,
     ) : WsEvent()
 
+    /**
+     * Composer prompt suggestion emitted after a finished turn while the session is idle.
+     * Accepting fills the composer draft and never auto-sends.
+     * Payload: { text: "...", turn_id: "..." }
+     */
+    data class PromptSuggestion(
+        val text: String,
+        val turnId: String,
+        val sessionId: String? = null,
+    ) : WsEvent()
+
     data class ConnectionRequest(
         val snapshot: ConnectionOperationSnapshot,
     ) : WsEvent()

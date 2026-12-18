@@ -49,6 +49,36 @@ private fun ComposerExpressivePreview() {
     }
 }
 
+@Preview(name = "Suggestion Light", widthDp = 360)
+@Preview(name = "Suggestion Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Suggestion Narrow Arabic large text", widthDp = 320, fontScale = 1.5f, locale = "ar")
+@Composable
+private fun ComposerPromptSuggestionPreview() {
+    val direction =
+        if (LocalConfiguration.current.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+    val sample =
+        if (direction == LayoutDirection.Rtl) {
+            "شغّل الاختبارات وتحقق من أن كل شيء يعمل بشكل سليم"
+        } else {
+            "Run the unit tests and open a draft PR with the diff"
+        }
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        HermesControlTheme {
+            Surface {
+                ComposerFixture(
+                    draft = "",
+                    connected = true,
+                    promptSuggestion = sample,
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComposerFixture(
@@ -58,6 +88,7 @@ private fun ComposerFixture(
     recording: Boolean = false,
     locked: Boolean = false,
     transcribing: Boolean = false,
+    promptSuggestion: String? = null,
 ) {
     ChatInputBar(
         inputState = rememberTextFieldState(draft),
@@ -73,5 +104,6 @@ private fun ComposerFixture(
         isRecordingVoice = recording,
         isVoiceNoteLocked = locked,
         isTranscribingVoiceNote = transcribing,
+        promptSuggestion = promptSuggestion,
     )
 }

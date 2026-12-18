@@ -994,4 +994,48 @@ class EventParserTest {
             rowEvent,
         )
     }
+
+    @Test
+    fun testParsePromptSuggestion_validAndMissingFields() {
+        val valid =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "prompt.suggestion",
+                    "session_id" to "sess-42",
+                    "payload" to
+                        mapOf(
+                            "text" to "  Run the tests next  ",
+                            "turn_id" to "turn-7",
+                        ),
+                ),
+            )
+        assertEquals(
+            WsEvent.PromptSuggestion(
+                text = "Run the tests next",
+                turnId = "turn-7",
+                sessionId = "sess-42",
+            ),
+            valid,
+        )
+
+        val blankText =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "prompt.suggestion",
+                    "session_id" to "sess-42",
+                    "payload" to mapOf("text" to "   ", "turn_id" to "turn-7"),
+                ),
+            )
+        assertTrue(blankText is WsEvent.Unknown)
+
+        val missingTurnId =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "prompt.suggestion",
+                    "session_id" to "sess-42",
+                    "payload" to mapOf("text" to "Continue"),
+                ),
+            )
+        assertTrue(missingTurnId is WsEvent.Unknown)
+    }
 }

@@ -941,6 +941,11 @@ object AuthManager {
 
     fun getLastOpenedSessionId(): String? = serverStore.getLatestState().lastOpenedSessionIds[currentSessionScopeKey()]
 
+    internal fun lastOpenedSessionForBot(
+        connection: String,
+        profile: String,
+    ): String? = serverStore.getLatestState().lastOpenedSessionIds["$connection:$profile"]
+
     fun setLastOpenedSessionId(sessionId: String?) {
         val key = currentSessionScopeKey()
         serverStore.update { state ->

@@ -23,6 +23,10 @@ object AgentDisplayName {
     const val MAX_LENGTH = 40
     private const val FILE_NAME = "agent_display_names"
 
+    private const val MASCOT_PREFIX = "mascot:"
+    private val mascotSelections = MutableStateFlow<Map<String, Int>>(emptyMap())
+    internal val mascots = mascotSelections.asStateFlow()
+
     private var prefs: SharedPreferences? = null
     private val _names = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -38,6 +42,11 @@ object AgentDisplayName {
     fun init(context: Context) {
         val p = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
         prefs = p
+        mascotSelections.value =
+            p.all
+                .mapNotNull { (k, v) ->
+                    if (k.startsWith(MASCOT_PREFIX) && v is Int) k.removePrefix(MASCOT_PREFIX) to v else null
+                }.toMap()
         _names.value =
             p.all.mapNotNull { (k, v) -> (v as? String)?.takeIf { it.isNotBlank() }?.let { k to it } }.toMap()
     }
@@ -70,12 +79,37 @@ object AgentDisplayName {
         prefs?.edit()?.apply { if (clean.isEmpty()) remove(k) else putString(k, clean) }?.apply()
     }
 
+    internal fun mascotVariant(
+        connection: String?,
+        profile: String,
+        variants: Map<String, Int> = mascots.value,
+    ): Int = variants[key(connection, profile)] ?: 0
+
+    internal fun setMascot(
+        connection: String?,
+        profile: String,
+        variant: Int,
+    ) {
+        val k = key(connection, profile)
+        mascotSelections.value =
+            if (variant == 0) mascotSelections.value - k else mascotSelections.value + (k to variant)
+        prefs
+            ?.edit()
+            ?.apply {
+                if (variant == 0) remove(MASCOT_PREFIX + k) else putInt(MASCOT_PREFIX + k, variant)
+            }?.apply()
+    }
+
     /** Moves a custom name to the new profile name after a server-side rename. */
     fun rename(
         connectionProfileId: String?,
         oldProfileName: String,
         newProfileName: String,
     ) {
+        mascotSelections.value[key(connectionProfileId, oldProfileName)]?.let {
+            setMascot(connectionProfileId, oldProfileName, 0)
+            setMascot(connectionProfileId, newProfileName, it)
+        }
         val name = custom(connectionProfileId, oldProfileName) ?: return
         set(connectionProfileId, oldProfileName, null)
         set(connectionProfileId, newProfileName, name)
@@ -95,6 +129,7 @@ object AgentDisplayName {
     @VisibleForTesting
     internal fun resetForTest() {
         prefs = null
+        mascotSelections.value = emptyMap()
         _names.value = emptyMap()
     }
 }

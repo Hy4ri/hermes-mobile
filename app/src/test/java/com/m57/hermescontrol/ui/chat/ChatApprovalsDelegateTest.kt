@@ -32,7 +32,6 @@ class ChatApprovalsDelegateTest {
     private val sentMethods = mutableListOf<String>()
     private val sentParams = mutableListOf<JsonObject>()
     private val trackedRequests = mutableListOf<Pair<String, String>>()
-    private val systemMessages = mutableListOf<String>()
 
     private val delegate =
         ChatApprovalsDelegate(
@@ -57,7 +56,6 @@ class ChatApprovalsDelegateTest {
                     }
                 },
             trackRequest = { id, method -> trackedRequests.add(id to method) },
-            addSystemMessage = { text -> systemMessages.add(text) },
         )
 
     @Test
@@ -113,8 +111,26 @@ class ChatApprovalsDelegateTest {
             advanceUntilIdle()
             assertEquals(1, uiState.value.messages.count { it.approvalInfo?.requestId == "prompt-canonical-1" })
 
-            delegate.handleApprovalRespondResult(mapOf("status" to "resolved", "prompt_id" to "prompt-canonical-1"))
-            assertEquals(listOf("Approval submitted"), systemMessages)
+            delegate.respondToApproval("approve")
+            delegate.respondToApproval("deny", "prompt-canonical-1")
+            assertEquals(
+                ApprovalStatus.SUBMITTING,
+                uiState.value.messages
+                    .single()
+                    .approvalReceipt
+                    ?.status,
+            )
+            testDispatcher.scheduler.runCurrent()
+            val rpcId = trackedRequests.single { it.second == WsMethods.APPROVAL_RESPOND }.first
+            delegate.handleApprovalRespondResult(mapOf("status" to "resolved"), rpcId)
+            advanceUntilIdle()
+            val receipt =
+                uiState.value.messages
+                    .single()
+                    .approvalReceipt!!
+            assertEquals(ApprovalStatus.APPROVED, receipt.status)
+            assertEquals("once", receipt.choice)
+            assertEquals("rm -rf /tmp/test", receipt.info.command)
         }
 
     @Test
@@ -238,10 +254,46 @@ class ChatApprovalsDelegateTest {
     }
 
     @Test
-    fun handleApprovalRespondResult_appendsDesktopParitySystemMessage() {
-        delegate.handleApprovalRespondResult(mapOf("resolved" to 1))
-        assertEquals(listOf("Approval submitted"), systemMessages)
-    }
+    fun lostAcknowledgement_reconnectOnlyReopensMatchingPendingRequest() =
+        testScope.runTest {
+            val first = mapOf("request_id" to "a", "command" to "pwd")
+            delegate.maybeSurfacePendingApproval(first, "session")
+            delegate.respondToApproval("deny", "a")
+            advanceUntilIdle()
+            assertEquals(
+                ApprovalStatus.UNCONFIRMED,
+                uiState.value.messages
+                    .single()
+                    .approvalReceipt
+                    ?.status,
+            )
+            delegate.replayPendingApproval("session")
+            advanceUntilIdle()
+            val check = trackedRequests.last { it.second == WsMethods.APPROVAL_PENDING }.first
+            delegate.maybeSurfacePendingApproval(mapOf("request_id" to "b", "command" to "ls"), "session")
+            delegate.handleApprovalPendingResult(mapOf("approvals" to listOf(first)), check)
+            advanceUntilIdle()
+            assertEquals(listOf("a", "b"), uiState.value.messages.map { it.approvalInfo?.requestId })
+            assertEquals(1, sentMethods.count { it == WsMethods.APPROVAL_RESPOND })
+            delegate.respondToApproval("deny", "a")
+            testDispatcher.scheduler.runCurrent()
+            val response = trackedRequests.last { it.second == WsMethods.APPROVAL_RESPOND }.first
+            delegate.handleApprovalRespondResult(mapOf("resolved" to 1), response)
+            assertEquals(
+                ApprovalStatus.DENIED,
+                uiState.value.messages
+                    .first()
+                    .approvalReceipt
+                    ?.status,
+            )
+            assertEquals(
+                "b",
+                uiState.value.messages
+                    .last()
+                    .approvalInfo
+                    ?.requestId,
+            )
+        }
 
     @Test
     fun cancelServerRequest_matchesServerRequestIdOnly() {
@@ -321,7 +373,6 @@ class ChatApprovalsDelegateTest {
                         ): String = error("new approval must not use legacy response")
                     },
                 trackRequest = { _, _ -> },
-                addSystemMessage = { },
                 respondToServerRequest = { id, result -> responses += id to result },
             )
         serverDelegate.handleApprovalRequest(
@@ -338,6 +389,15 @@ class ChatApprovalsDelegateTest {
         serverDelegate.respondToApproval("approve")
         testDispatcher.scheduler.advanceUntilIdle()
 
+        serverDelegate.respondToApproval("deny", "srq-approval")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(
+            ApprovalStatus.UNCONFIRMED,
+            uiState.value.messages
+                .single()
+                .approvalReceipt
+                ?.status,
+        )
         assertEquals("srq-approval", responses.single().first)
         assertEquals(
             "once",
@@ -453,7 +513,6 @@ class ChatApprovalsDelegateTest {
                         ): String = error("new approval must not use legacy response")
                     },
                 trackRequest = { _, _ -> },
-                addSystemMessage = { },
                 respondToServerRequest = { id, result -> responses += id to result },
             )
 

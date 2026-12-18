@@ -70,6 +70,7 @@ data class ChatMessage(
      */
     val toolCallId: String = "",
     val approvalInfo: ApprovalInfo? = null,
+    val approvalReceipt: ApprovalReceipt? = null,
     /** Transient clarify request data — when present, renders [ClarifyBubble] inline. */
     val clarifyInfo: ClarifyUi? = null,
     /** Files attached to this message — shown inline in the bubble. */
@@ -261,3 +262,14 @@ enum class ToolStatus {
     COMPLETED,
     FAILED,
 }
+
+data class ApprovalReceipt(
+    val info: ApprovalInfo,
+    val choice: String,
+    val status: ApprovalStatus,
+    val rpcId: String? = null,
+    val checkId: String? = null,
+    val attempt: String = UUID.randomUUID().toString(),
+)
+
+enum class ApprovalStatus { SUBMITTING, APPROVED, DENIED, EXPIRED, UNCONFIRMED }

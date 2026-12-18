@@ -34,6 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -112,7 +115,9 @@ internal fun SystemBubble(
         PluginCardBubble(message = message, modifier = modifier)
         return
     }
-    if (message.approvalInfo == null && message.content.contains("Self-improvement review:", ignoreCase = true)) {
+    if (message.approvalInfo == null && message.approvalReceipt == null &&
+        message.content.contains("Self-improvement review:", ignoreCase = true)
+    ) {
         SelfImprovementReviewCard(content = message.content, modifier = modifier)
         return
     }
@@ -127,6 +132,44 @@ internal fun SystemBubble(
                 .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        message.approvalReceipt?.let { receipt ->
+            val info = receipt.info
+            if (info.kind.isSandbox) {
+                Text(info.path ?: info.host ?: info.description.orEmpty(), fontFamily = FontFamily.Monospace)
+            } else {
+                CommandApproval(info, receipt.status) {}
+            }
+            Text(
+                when (receipt.status) {
+                    ApprovalStatus.SUBMITTING -> {
+                        "Submitting…"
+                    }
+
+                    ApprovalStatus.DENIED -> {
+                        "Denied"
+                    }
+
+                    ApprovalStatus.EXPIRED -> {
+                        "Expired"
+                    }
+
+                    ApprovalStatus.UNCONFIRMED -> {
+                        "Decision unconfirmed"
+                    }
+
+                    ApprovalStatus.APPROVED -> {
+                        when (receipt.choice) {
+                            "session" -> "Approved for this session"
+                            "always" -> "Always allowed"
+                            else -> "Approved once"
+                        }
+                    }
+                },
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            return@Column
+        }
         if (approvalInfo != null && approvalInfo.kind.isSandbox) {
             SandboxApprovalCard(
                 info = approvalInfo,
@@ -160,6 +203,7 @@ internal fun SystemBubble(
 @Composable
 private fun CommandApproval(
     info: ApprovalInfo,
+    status: ApprovalStatus? = null,
     onRespond: (String) -> Unit,
 ) {
     val card = remember(info.description) { info.description?.let(::parseReplyCard) }
@@ -187,6 +231,7 @@ private fun CommandApproval(
                     Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
                 }
             }
+            if (status != null && status != ApprovalStatus.SUBMITTING) return@Column
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -194,6 +239,7 @@ private fun CommandApproval(
             ) {
                 if ("deny" in choices) {
                     FilledTonalButton(
+                        enabled = status == null,
                         onClick = { onRespond("deny") },
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("deny_button"),
                         shape = CircleShape,
@@ -206,6 +252,7 @@ private fun CommandApproval(
                 }
                 if (once != null && !info.command.isNullOrBlank()) {
                     Button(
+                        enabled = status == null,
                         onClick = { onRespond(once) },
                         modifier = Modifier.weight(1.4f).heightIn(min = 48.dp).testTag("approve_button"),
                         shape = CircleShape,

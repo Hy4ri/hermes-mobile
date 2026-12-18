@@ -30,13 +30,12 @@ class ChatApprovalsDelegate(
     private val runtimeSessionId: () -> String?,
     private val rpc: TypedRpcSender,
     private val trackRequest: (id: String, method: String) -> Unit,
-    private val addSystemMessage: (text: String) -> Unit,
     private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
 ) {
     fun handleApprovalRequest(event: WsEvent.ApprovalRequest) {
         val existingIndex =
             uiState.value.messages.indexOfLast { message ->
-                val approval = message.approvalInfo ?: return@indexOfLast false
+                val approval = message.approvalInfo ?: message.approvalReceipt?.info ?: return@indexOfLast false
                 (event.serverRequestId != null && approval.serverRequestId == event.serverRequestId) ||
                     (event.requestId != null && approval.requestId == event.requestId)
             }
@@ -129,20 +128,77 @@ class ChatApprovalsDelegate(
         }
     }
 
-    fun replayPendingApproval(sessionId: String) {
+    private fun updateReceipts(transform: (ApprovalReceipt) -> ApprovalReceipt) {
+        uiState.update { state ->
+            state.copy(
+                messages =
+                    state.messages.map { msg ->
+                        val receipt = msg.approvalReceipt ?: return@map msg
+                        msg.copy(approvalReceipt = transform(receipt))
+                    },
+            )
+        }
+    }
+
+    fun replayPendingApproval(
+        sessionId: String,
+        reconnect: Boolean = true,
+    ) {
+        if (reconnect) {
+            updateReceipts {
+                if (it.status == ApprovalStatus.SUBMITTING) it.copy(status = ApprovalStatus.UNCONFIRMED) else it
+            }
+        }
+        val attempts =
+            uiState.value.messages
+                .mapNotNull {
+                    it.approvalReceipt?.takeIf { receipt -> receipt.status == ApprovalStatus.UNCONFIRMED }?.attempt
+                }.toSet()
         val targetSessionId = runtimeSessionId() ?: sessionId
         scope.launch(ioDispatcher) {
             rpc.send(
                 RpcMethods.APPROVAL_PENDING,
                 ApprovalPendingParams(sessionId = targetSessionId),
-            ) { id -> trackRequest(id, WsMethods.APPROVAL_PENDING) }
+            ) { id ->
+                updateReceipts { if (it.attempt in attempts) it.copy(checkId = id) else it }
+                trackRequest(id, WsMethods.APPROVAL_PENDING)
+            }
         }
     }
 
-    fun handleApprovalPendingResult(result: Any?) {
+    fun handleApprovalPendingResult(
+        result: Any?,
+        id: String? = null,
+    ) {
         @Suppress("UNCHECKED_CAST")
         val approvals = (result as? Map<*, *>)?.get("approvals") as? List<*>
         val sessionId = runtimeSessionId() ?: uiState.value.currentSessionId
+        if (id != null && approvals != null) {
+            val pending =
+                approvals
+                    .filterIsInstance<Map<*, *>>()
+                    .mapNotNull { entry ->
+                        parseApprovalMap(entry, sessionId)?.requestId
+                    }.toSet()
+            uiState.update { state ->
+                state.copy(
+                    messages =
+                        state.messages.map { msg ->
+                            val receipt = msg.approvalReceipt ?: return@map msg
+                            if (receipt.checkId == id && receipt.status == ApprovalStatus.UNCONFIRMED &&
+                                receipt.info.requestId in pending
+                            ) {
+                                msg.copy(
+                                    approvalInfo = receipt.info.copy(serverRequestId = null),
+                                    approvalReceipt = null,
+                                )
+                            } else {
+                                msg
+                            }
+                        },
+                )
+            }
+        }
         // A malformed folder/site entry is not parked and not acknowledged: skip to the next valid one.
         val (requestId, event) =
             approvals
@@ -160,12 +216,30 @@ class ChatApprovalsDelegate(
         handleApprovalRequest(event)
     }
 
-    fun handleApprovalRespondResult(result: Any?) {
+    fun handleApprovalRespondResult(
+        result: Any?,
+        id: String,
+    ) {
         val map = result as? Map<*, *>
         val resolved = (map?.get("resolved") as? Number)?.toInt() ?: 0
         val canonicalResolved = map?.get("status") == "resolved"
-        if (resolved > 0 || canonicalResolved) {
-            addSystemMessage("Approval submitted")
+        updateReceipts {
+            if (it.rpcId != id || it.status == ApprovalStatus.EXPIRED) return@updateReceipts it
+            val status =
+                when {
+                    resolved > 0 || canonicalResolved -> {
+                        if (it.choice == "deny") ApprovalStatus.DENIED else ApprovalStatus.APPROVED
+                    }
+
+                    map?.get("status") == "expired" -> {
+                        ApprovalStatus.EXPIRED
+                    }
+
+                    else -> {
+                        ApprovalStatus.UNCONFIRMED
+                    }
+                }
+            it.copy(status = status)
         }
     }
 
@@ -211,44 +285,63 @@ class ChatApprovalsDelegate(
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() && choice == "deny" && approvalMsg.approvalInfo?.kind?.isSandbox == true }
 
-        // Clear buttons immediately
-        uiState.update { s ->
-            s.copy(
+        val receipt = ApprovalReceipt(approvalMsg.approvalInfo ?: return, choice, ApprovalStatus.SUBMITTING)
+        val claimed =
+            state.copy(
                 messages =
-                    s.messages.map {
-                        if (it.id == approvalMsg.id) {
-                            it.copy(approvalInfo = null)
-                        } else {
-                            it
-                        }
+                    state.messages.map {
+                        if (it.id == approvalMsg.id) it.copy(approvalInfo = null, approvalReceipt = receipt) else it
                     },
             )
+        if (!uiState.compareAndSet(state, claimed)) return
+
+        fun unconfirmed() {
+            updateReceipts {
+                if (it.attempt == receipt.attempt && it.status == ApprovalStatus.SUBMITTING) {
+                    it.copy(status = ApprovalStatus.UNCONFIRMED)
+                } else {
+                    it
+                }
+            }
         }
 
         scope.launch(ioDispatcher) {
-            if (serverRequestId != null && respondToServerRequest != null) {
-                respondToServerRequest.invoke(
-                    serverRequestId,
-                    buildJsonObject {
-                        put("choice", choice)
-                        put("all", false)
-                        if (denyReason != null) put("reason", denyReason)
-                    },
-                )
-                return@launch
+            try {
+                if (serverRequestId != null && respondToServerRequest != null) {
+                    respondToServerRequest.invoke(
+                        serverRequestId,
+                        buildJsonObject {
+                            put("choice", choice)
+                            put("all", false)
+                            if (denyReason != null) put("reason", denyReason)
+                        },
+                    )
+                    // A server response has no JSON-RPC acknowledgement.
+                    return@launch
+                }
+                rpc.send(
+                    RpcMethods.APPROVAL_RESPOND,
+                    ApprovalRespondParams(
+                        sessionId = sessionId,
+                        choice = choice,
+                        all = false,
+                        requestId = requestId,
+                        reason = denyReason,
+                    ),
+                ) { id ->
+                    updateReceipts { if (it.attempt == receipt.attempt) it.copy(rpcId = id) else it }
+                    trackRequest(id, WsMethods.APPROVAL_RESPOND)
+                }
+                // The queue can hold more pendings — surface the next one.
+                replayPendingApproval(sessionId, reconnect = false)
+                kotlinx.coroutines.delay(15000)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Transport failures cannot establish whether a mutation reached the gateway.
+            } finally {
+                unconfirmed()
             }
-            rpc.send(
-                RpcMethods.APPROVAL_RESPOND,
-                ApprovalRespondParams(
-                    sessionId = sessionId,
-                    choice = choice,
-                    all = false,
-                    requestId = requestId,
-                    reason = denyReason,
-                ),
-            ) { id -> trackRequest(id, WsMethods.APPROVAL_RESPOND) }
-            // The queue can hold more pendings — surface the next one.
-            replayPendingApproval(sessionId)
         }
     }
 
@@ -257,7 +350,7 @@ class ChatApprovalsDelegate(
             state.copy(
                 messages =
                     state.messages.map { message ->
-                        val info = message.approvalInfo
+                        val info = message.approvalInfo ?: message.approvalReceipt?.info
                         val matches =
                             info != null &&
                                 (
@@ -265,8 +358,13 @@ class ChatApprovalsDelegate(
                                         info.requestId == requestId ||
                                         message.id == requestId
                                 )
-                        if (matches) {
-                            message.copy(approvalInfo = null)
+                        if (matches && info != null && message.approvalReceipt?.status !in
+                            listOf(ApprovalStatus.APPROVED, ApprovalStatus.DENIED)
+                        ) {
+                            message.copy(
+                                approvalInfo = null,
+                                approvalReceipt = ApprovalReceipt(info, "", ApprovalStatus.EXPIRED),
+                            )
                         } else {
                             message
                         }

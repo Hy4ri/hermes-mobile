@@ -1256,7 +1256,6 @@ class ChatViewModel(
                     ): String = wsClient.send(method, params, onSent)
                 },
             trackRequest = { id, method -> trackRequest(id, method) },
-            addSystemMessage = { text -> addSystemMessage(text) },
             respondToServerRequest = { id, result -> wsClient.respondToServerRequest(id, result) },
         )
 
@@ -3115,11 +3114,11 @@ class ChatViewModel(
             }
 
             WsMethods.APPROVAL_RESPOND -> {
-                approvalsDelegate.handleApprovalRespondResult(result)
+                approvalsDelegate.handleApprovalRespondResult(result, id)
             }
 
             WsMethods.APPROVAL_PENDING -> {
-                approvalsDelegate.handleApprovalPendingResult(result)
+                approvalsDelegate.handleApprovalPendingResult(result, id)
             }
 
             WsMethods.CONFIG_SET -> {
@@ -3207,6 +3206,7 @@ class ChatViewModel(
             return
         }
         val method = idToMethod.remove(id) ?: return
+        if (method == WsMethods.APPROVAL_RESPOND) approvalsDelegate.handleApprovalRespondResult(null, id)
         val errorCode =
             (error as? JsonRpcError)?.code
                 ?: (error as? Map<*, *>)?.get("code") as? Int

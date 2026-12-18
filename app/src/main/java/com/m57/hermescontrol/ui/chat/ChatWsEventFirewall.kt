@@ -94,6 +94,8 @@ internal object ChatWsEventFirewall {
 
             is WsEvent.SessionUsage -> EventScope.Session(event.sessionId)
 
+            is WsEvent.SessionControlUpdated -> EventScope.Session(event.sessionId)
+
             is WsEvent.TodoUpdated -> EventScope.Session(event.sessionId)
 
             is WsEvent.ServerRequestCancelled -> EventScope.Session(event.sessionId)

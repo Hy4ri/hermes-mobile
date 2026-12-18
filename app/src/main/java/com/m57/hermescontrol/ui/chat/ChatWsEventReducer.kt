@@ -201,6 +201,7 @@ object ChatWsEventReducer {
                 is WsEvent.BtwComplete -> event.sessionId
                 is WsEvent.PromptSuggestion -> event.sessionId
                 is WsEvent.SessionUsage -> event.sessionId
+                is WsEvent.SessionControlUpdated -> event.sessionId
                 is WsEvent.TodoUpdated -> event.sessionId
                 is WsEvent.TranscriptResyncRequired -> event.sessionId
                 is WsEvent.MessageReactionUpdated -> event.sessionId
@@ -291,6 +292,9 @@ object ChatWsEventReducer {
             is WsEvent.PromptSuggestion -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.SessionUsage -> onSessionUsage(state, streamingState, event, allowModelUpdate)
+
+            // Handled by ChatViewModel -> ChatSessionControlDelegate (#1247).
+            is WsEvent.SessionControlUpdated -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.TodoUpdated -> onTodoUpdated(state, streamingState, event)
 

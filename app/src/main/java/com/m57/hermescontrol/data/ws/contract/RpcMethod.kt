@@ -137,6 +137,20 @@ object RpcMethods {
             SessionInterruptResult.serializer(),
         )
 
+    val SESSION_CONTROL_READ: RpcMethod<SessionControlReadParams, SessionControlReadResult> =
+        RpcMethod(
+            WsMethods.SESSION_CONTROL_READ,
+            SessionControlReadParams.serializer(),
+            SessionControlReadResult.serializer(),
+        )
+
+    val SESSION_CONTROL: RpcMethod<SessionControlParams, SessionControlResult> =
+        RpcMethod(
+            WsMethods.SESSION_CONTROL,
+            SessionControlParams.serializer(),
+            SessionControlResult.serializer(),
+        )
+
     val SESSION_STEER: RpcMethod<SessionCorrectionParams, SessionCorrectionResult> =
         RpcMethod(
             WsMethods.SESSION_STEER,
@@ -1043,6 +1057,8 @@ object RpcMethods {
             PROMPT_RECEIPT,
             CLARIFY_LOCK,
             SESSION_INTERRUPT,
+            SESSION_CONTROL_READ,
+            SESSION_CONTROL,
             SESSION_STEER,
             SESSION_REDIRECT,
             SESSION_LIST,

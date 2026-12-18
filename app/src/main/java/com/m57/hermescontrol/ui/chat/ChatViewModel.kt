@@ -93,6 +93,7 @@ import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionBranchParams
 import com.m57.hermescontrol.data.ws.contract.SessionBranchWholeParams
 import com.m57.hermescontrol.data.ws.contract.SessionCompressParams
+import com.m57.hermescontrol.data.ws.contract.SessionControlArgs
 import com.m57.hermescontrol.data.ws.contract.SessionCorrectionParams
 import com.m57.hermescontrol.data.ws.contract.SessionCreateParams
 import com.m57.hermescontrol.data.ws.contract.SessionIdParams
@@ -1311,6 +1312,15 @@ class ChatViewModel(
             runtimeSessionId = { runtimeSessionId },
         )
 
+    private val sessionControlDelegate =
+        ChatSessionControlDelegate(
+            scope = viewModelScope,
+            ioDispatcher = ioDispatcher,
+            runtimeSessionId = { runtimeSessionId },
+        )
+
+    val sessionControlState: StateFlow<SessionControlUiState> = sessionControlDelegate.state
+
     private val streamingController =
         ChatStreamingController(
             scope = viewModelScope,
@@ -1450,6 +1460,7 @@ class ChatViewModel(
                         }
                     _uiState.update { it.copy(isLoading = false) }
                     subagentsDelegate.closeSubagentTranscript()
+                    sessionControlDelegate.reset()
                     // The runtime session id is only valid while the socket
                     // owns it — a dropped connection may mean the gateway
                     // closed/pruned the session (or restarted, wiping the
@@ -1743,6 +1754,9 @@ class ChatViewModel(
         } else if (event is WsEvent.ConnectionUpdate) {
             if (!isCurrentSession(event.snapshot.sessionId)) return
             connectionOperationDelegate.acceptUpdate(event.snapshot)
+        } else if (event is WsEvent.SessionControlUpdated) {
+            if (!isCurrentSession(event.sessionId)) return
+            sessionControlDelegate.applyUpdate(event.control)
         }
 
         // The interrupted partial is already sealed. Discard trailing deltas before
@@ -1934,6 +1948,7 @@ class ChatViewModel(
                     }
                     retireReceiptForPersistedTurn(parsePersistedTurn(event.rawPayload))
                     refreshSendReceipts()
+                    sessionControlDelegate.refreshAfterTurn(event.sessionId ?: runtimeSessionId)
                     // Buffers cleared before reduce; ViewModel resets them after
                     streamingController.resetStreaming()
                 }
@@ -3043,6 +3058,7 @@ class ChatViewModel(
                 finishResumeWhenHydrated(generation)
                 publishPendingSends()
                 subagentsDelegate.hydrateSubagents(runtimeSessionId ?: sessionId)
+                sessionControlDelegate.hydrate(runtimeSessionId ?: sessionId, background = true)
                 // Reconnect replay: resume payload can carry `pending_approval`
                 // (server `_session_info_payload`); surface it, then ask for
                 // the full queue in case more are parked.
@@ -6989,6 +7005,25 @@ class ChatViewModel(
         subagentsDelegate.hydrateSubagents(sessionId ?: runtimeSessionId)
     }
 
+    fun hydrateSessionControl(background: Boolean = false) {
+        sessionControlDelegate.hydrate(runtimeSessionId, background = background)
+    }
+
+    fun runSessionControlAction(
+        action: String,
+        args: SessionControlArgs? = null,
+    ) {
+        sessionControlDelegate.runAction(action, args)
+    }
+
+    fun dismissSessionControlError() {
+        sessionControlDelegate.dismissError()
+    }
+
+    fun dismissSessionControlNotice() {
+        sessionControlDelegate.dismissNotice()
+    }
+
     fun refreshBackgroundProcesses() {
         processesDelegate.refresh()
     }
@@ -8419,6 +8454,7 @@ class ChatViewModel(
         queueDrainJob = null
         connectionOperationDelegate.reset()
         subagentsDelegate.closeSubagentTranscript()
+        sessionControlDelegate.reset()
         mainTurnBusy = false
         activeMainTurnId = null
         lastCompletedMainTurnId = null
@@ -9933,6 +9969,7 @@ class ChatViewModel(
         super.onCleared()
         voiceLiveDelegate.endCall("viewmodel_cleared")
         subagentsDelegate.closeSubagentTranscript()
+        sessionControlDelegate.reset()
         // PERF-16: Don't disconnect the global HermesWsClient singleton when
         // leaving the Chat screen — it's used by background notification reply.
     }

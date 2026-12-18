@@ -12,6 +12,8 @@ interface PrimaryScreen : NavKey
 
 @Serializable data object AddGatewayScreen : NavKey
 
+@Serializable data object PhoneBotsScreen : NavKey
+
 @Serializable data object ChatScreen : PrimaryScreen
 
 @Serializable data object SettingsScreen : PrimaryScreen

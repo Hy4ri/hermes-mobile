@@ -76,6 +76,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
+import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.PhoneBotsScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
@@ -129,6 +131,7 @@ import com.m57.hermescontrol.ui.common.CredentialWarningBanner
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.ReadableContentMaxWidth
 import com.m57.hermescontrol.util.ConnectorUrlValidator
+import com.m57.hermescontrol.voice.live.VoiceLivePhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -232,6 +235,7 @@ fun ChatScreen(
     val scrollScope = rememberCoroutineScope()
     val scrollController = rememberChatScrollController(listState, scrollScope)
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val bots = rememberPhoneBots(connected = state.connectionStatus == ConnectionStatus.CONNECTED)
     var showScreen by remember(state.currentSessionId) { mutableStateOf(false) }
     var showActivity by remember(state.currentSessionId, state.isAgentTyping) { mutableStateOf(false) }
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -379,6 +383,13 @@ fun ChatScreen(
     // Live voice opens from the header's voice button (design: Sentence + Ink header).
     val voiceLiveStatus by viewModel.voiceLiveStatus.collectAsStateWithLifecycle()
     val voiceLiveState by viewModel.voiceLiveState.collectAsStateWithLifecycle()
+    val mascotState =
+        when {
+            !state.isConnected -> MascotState.Offline
+            voiceLiveState.phase == VoiceLivePhase.LISTENING && !voiceLiveState.isMuted -> MascotState.Listening
+            state.isAgentTyping || voiceLiveState.phase == VoiceLivePhase.THINKING -> MascotState.Working
+            else -> MascotState.Idle
+        }
     LaunchedEffect(voiceLiveState.errorMessage) {
         val err = voiceLiveState.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(err)
@@ -486,6 +497,14 @@ fun ChatScreen(
                         onSearch = { viewModel.toggleSearch() },
                         onSettings = { showSettings = true },
                         onVoice = if (canCall) requestStartLiveCall else null,
+                        bot = bots.current,
+                        mascotState = mascotState,
+                        onBack =
+                            if (profileLocked) {
+                                null
+                            } else {
+                                { NavigationController.goBack(PhoneBotsScreen) }
+                            },
                     )
                 }
             }
@@ -608,6 +627,15 @@ fun ChatScreen(
                         listState = listState,
                         scrollController = scrollController,
                         chatFontScale = LocalChatFontScale.current,
+                        emptyState = {
+                            PhoneWelcome(
+                                bot = bots.current,
+                                onSuggestion = { text ->
+                                    inputState.appendSharedComposerDraft(text)
+                                    scrollController.jumpToBottom(animated = true)
+                                },
+                            )
+                        },
                         replyErrorContent =
                             state.replyFailure?.takeUnless { timelineState.isHistorical }?.let { failure ->
                                 {
@@ -671,6 +699,8 @@ fun ChatScreen(
                 state.messages.none { it.approvalInfo != null }
             ) {
                 PhoneActivity(
+                    bot = bots.current,
+                    mascotState = mascotState,
                     messages = transcriptState.messages,
                     writing = !streamingState.streamingMessage?.content.isNullOrBlank(),
                     onClick = { showActivity = true },
@@ -815,6 +845,8 @@ fun ChatScreen(
                     inputState.appendSharedComposerDraft(text)
                     showSettings = false
                 },
+                botName = bots.current.name,
+                botCat = bots.current.cat,
             )
         }
 

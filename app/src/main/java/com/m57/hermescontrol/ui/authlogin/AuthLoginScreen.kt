@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.authlogin
 
 import android.app.Application
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,12 +30,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,12 +53,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +72,10 @@ import com.m57.hermescontrol.data.remote.ClientCertificates
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.profilelock.LockedLandingContent
 import com.m57.hermescontrol.profilelock.ProfileLock
+import com.m57.hermescontrol.theme.MessengerTheme
+import com.m57.hermescontrol.ui.chat.HERMES_CAT
+import com.m57.hermescontrol.ui.chat.MascotState
+import com.m57.hermescontrol.ui.chat.PhoneMascot
 import com.m57.hermescontrol.ui.common.CustomHeadersButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -295,18 +307,40 @@ internal fun AuthLoginContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!addGateway) {
-            com.m57.hermescontrol.ui.chat
-                .HermesMark(Modifier.size(64.dp))
+            // The winged Hermes cat from the welcome screen, a little smaller, so sign-in feels like the next step.
+            PhoneMascot(
+                cat = HERMES_CAT,
+                name = stringResource(R.string.phone_hermes),
+                state = MascotState.Idle,
+                modifier = Modifier.size(88.dp),
+            )
             Text(
                 text = stringResource(R.string.phone_sign_in),
                 style = MaterialTheme.typography.headlineMedium,
             )
-            Text(
-                text = stringResource(R.string.phone_network),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.phone_network),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             if (state.loggedInProfiles.isNotEmpty()) {
                 Text(
@@ -414,14 +448,27 @@ internal fun AuthLoginContent(
 
         // Probe / probing indicator
         if (state.probing && !addGateway) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-            Text(
-                text = stringResource(R.string.auth_login_probing_dashboard),
-                style =
-                    MaterialTheme.typography.bodySmall.copy(
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    Text(
+                        text = stringResource(R.string.auth_login_probing_dashboard),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-            )
+                    )
+                }
+            }
         }
 
         // ── Dynamic fields based on auth mode ──
@@ -654,13 +701,28 @@ internal fun AuthLoginContent(
                 exit = fadeOut(),
             ) {
                 state.errorMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        style =
-                            MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.error,
-                            ),
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ErrorOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(text = msg, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
 
@@ -712,4 +774,94 @@ internal fun AuthLoginContent(
             }
         }
     }
+}
+
+@Composable
+private fun SignInPreview(state: AuthLoginUiState) {
+    MessengerTheme {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.Center) {
+                AuthLoginContent(
+                    state = state,
+                    savedCertificateOrigin = null,
+                    addGateway = false,
+                    onBaseUrlChange = {},
+                    onTokenChange = {},
+                    onUsernameChange = {},
+                    onPasswordChange = {},
+                    onProviderSelected = {},
+                    onExistingProfileClick = {},
+                    onConnectionOptionsSaved = {},
+                    onPrimaryAction = {},
+                    onCancelBrowser = {},
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Sign-in Light", widthDp = 360, heightDp = 780)
+@Composable
+private fun SignInLightPreview() {
+    SignInPreview(AuthLoginUiState(baseUrl = "https://hermes.lan"))
+}
+
+@Preview(name = "Sign-in Dark", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SignInDarkPreview() {
+    SignInPreview(AuthLoginUiState(baseUrl = "https://hermes.lan"))
+}
+
+@Preview(name = "Sign-in Credentials", widthDp = 360, heightDp = 780)
+@Composable
+private fun SignInCredentialsPreview() {
+    SignInPreview(
+        AuthLoginUiState(
+            baseUrl = "http://192.168.1.10:9120",
+            authMode = DashboardAuthMode.BASIC_AUTH,
+            providers =
+                listOf(
+                    AuthProviderOption(name = "basic", displayName = "Username & Password", supportsPassword = true),
+                ),
+            selectedProvider = "basic",
+            username = "admin",
+        ),
+    )
+}
+
+@Preview(name = "Sign-in Probing", widthDp = 360, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SignInProbingPreview() {
+    SignInPreview(AuthLoginUiState(baseUrl = "http://192.168.1.10:9120", probing = true))
+}
+
+@Preview(name = "Sign-in Error", widthDp = 360, heightDp = 780)
+@Composable
+private fun SignInErrorPreview() {
+    SignInPreview(
+        AuthLoginUiState(
+            baseUrl = "http://192.168.1.10:9120",
+            authMode = DashboardAuthMode.BASIC_AUTH,
+            providers =
+                listOf(
+                    AuthProviderOption(name = "basic", displayName = "Username & Password", supportsPassword = true),
+                ),
+            selectedProvider = "basic",
+            username = "admin",
+            errorMessage = "Dashboard unreachable. Check the address and that your VPN is on.",
+        ),
+    )
+}
+
+@Preview(
+    name = "Sign-in Large Text",
+    widthDp = 320,
+    heightDp = 720,
+    fontScale = 1.6f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun SignInLargeTextPreview() {
+    SignInPreview(AuthLoginUiState(baseUrl = "https://hermes.lan", authMode = DashboardAuthMode.BASIC_AUTH))
 }

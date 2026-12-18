@@ -101,6 +101,8 @@ fun FullBleedChatList(
     listState: androidx.compose.foundation.lazy.LazyListState,
     scrollController: ChatScrollController,
     replyErrorContent: (@Composable () -> Unit)? = null,
+    /** Replaces the default landing greeting when a caller wants a bot-aware welcome (the phone chat). */
+    emptyState: (@Composable () -> Unit)? = null,
     /** Live chat text scale (pinch-to-zoom overrides the persisted value). */
     chatFontScale: Float = LocalChatFontScale.current,
 ) {
@@ -132,8 +134,12 @@ fun FullBleedChatList(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            com.m57.hermescontrol.ui.landing
-                .ConversationGreeting(onSuggestion = actions.onDraft)
+            if (emptyState != null) {
+                emptyState()
+            } else {
+                com.m57.hermescontrol.ui.landing
+                    .ConversationGreeting(onSuggestion = actions.onDraft)
+            }
         }
     } else {
         // Keep only the incoming older prefix out of layout during a drag/fling.

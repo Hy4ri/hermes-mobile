@@ -4,8 +4,12 @@ package com.m57.hermescontrol.ui.chat
 
 import android.animation.ValueAnimator
 import android.content.Intent
+import android.content.res.Configuration
 import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
@@ -13,6 +17,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +40,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
@@ -61,11 +71,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.BuildConfig
@@ -74,8 +88,10 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.applock.ModalBottomSheet
+import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.theme.MessengerTheme
 import com.m57.hermescontrol.ui.chat.fullbleed.FullBleedToolRow
 import com.m57.hermescontrol.ui.chat.fullbleed.isHiddenTool
 import com.m57.hermescontrol.ui.chat.fullbleed.toolStatusLabelRes
@@ -92,31 +108,127 @@ internal fun PhoneHeader(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onVoice: (() -> Unit)? = null,
+    bot: PhoneBot,
+    onBack: (() -> Unit)?,
+    mascotState: MascotState = MascotState.Still,
 ) {
-    Box(Modifier.fillMaxWidth().padding(end = 12.dp), contentAlignment = Alignment.Center) {
-        HeaderButton(
-            icon = Icons.Outlined.Search,
-            label = stringResource(R.string.chat_action_search),
-            onClick = onSearch,
-            modifier = Modifier.align(Alignment.CenterStart).testTag("phone_search"),
-        )
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onSettings)
-                .testTag("phone_settings"),
-            contentAlignment = Alignment.Center,
-        ) {
-            HermesMark(Modifier.size(34.dp), stringResource(R.string.screen_settings))
+    Row(
+        Modifier.fillMaxWidth().padding(end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) {
+            HeaderButton(
+                Icons.AutoMirrored.Outlined.ArrowBack,
+                stringResource(R.string.phone_bots_back),
+                onBack,
+                Modifier.testTag("phone_back"),
+            )
         }
+        BotPortrait(bot, 34.dp, mascotState)
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(horizontal = 8.dp),
+        ) {
+            Text(
+                bot.name,
+                Modifier
+                    .clearAndSetSemantics {}
+                    .testTag("phone_bot_name_header"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            HeaderStatusLine(mascotState)
+        }
+        HeaderButton(
+            Icons.Outlined.Search,
+            stringResource(R.string.chat_action_search),
+            onSearch,
+            Modifier.testTag("phone_search"),
+        )
         if (onVoice != null) {
             HeaderButton(
-                icon = Icons.Outlined.Mic,
-                label = stringResource(R.string.voice_live_start_call),
-                onClick = onVoice,
-                modifier = Modifier.align(Alignment.CenterEnd).testTag("phone_voice"),
+                Icons.Outlined.Mic,
+                stringResource(R.string.voice_live_start_call),
+                onVoice,
+                Modifier.testTag("phone_voice"),
             )
+        }
+        SettingsMarkButton(
+            label = stringResource(R.string.screen_settings),
+            onClick = onSettings,
+        )
+    }
+}
+
+/**
+ * A quiet status line under the bot's name while it works, listens or is offline. It stays hidden
+ * while the bot idles so the header reads as a clean name row, and it fades and grows in when a
+ * state arrives. The text lingers through the exit so the animation never shows an empty gap.
+ */
+@Composable
+private fun HeaderStatusLine(mascotState: MascotState) {
+    val label =
+        when (mascotState) {
+            MascotState.Working -> stringResource(R.string.phone_chat_status_working)
+            MascotState.Listening -> stringResource(R.string.phone_chat_status_listening)
+            MascotState.Offline -> stringResource(R.string.phone_chat_status_offline)
+            else -> null
+        }
+    if (!ValueAnimator.areAnimatorsEnabled()) {
+        label?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        return
+    }
+    val effects = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    AnimatedContent(
+        targetState = label,
+        transitionSpec = { (fadeIn(effects) togetherWith fadeOut(effects)).using(SizeTransform(clip = false)) },
+        label = "header_status",
+    ) { current ->
+        current?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * The settings affordance: the dotted Hermes mark inside the same soft circle as the other header
+ * buttons, so it reads as one more control rather than a stray logo. Tapping it still opens
+ * settings, matching "tap the Hermes mark".
+ */
+@Composable
+private fun SettingsMarkButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .testTag("phone_settings"),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            HermesMark(Modifier.size(24.dp), label)
         }
     }
 }
@@ -173,8 +285,8 @@ internal fun HermesMark(
     }
 }
 
-private const val MARK_GRID = 48f * 0.86f
-private val MARK_RINGS = listOf(0f to 1, 6f to 6, 12f to 12, 17f to 18)
+internal const val MARK_GRID = 48f * 0.86f
+internal val MARK_RINGS = listOf(0f to 1, 6f to 6, 12f to 12, 17f to 18)
 
 @Composable
 private fun OptionRow(
@@ -203,7 +315,8 @@ private fun OptionRow(
 
 @Composable
 internal fun Modifier.phoneEntrance(step: Int = 0): Modifier {
-    if (!ValueAnimator.areAnimatorsEnabled()) return this
+    // Previews capture one frame, so they show the settled layout instead of the first faded frame.
+    if (!ValueAnimator.areAnimatorsEnabled() || LocalInspectionMode.current) return this
     val progress = remember { Animatable(0f) }
     val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     LaunchedEffect(progress) {
@@ -231,7 +344,11 @@ private fun SettingsGroup(
 }
 
 @Composable
-private fun SettingsIdentity(status: ConnectionStatus) {
+private fun SettingsIdentity(
+    status: ConnectionStatus,
+    botName: String,
+    cat: Int,
+) {
     val label =
         when (status) {
             ConnectionStatus.CONNECTED -> R.string.phone_connected
@@ -243,14 +360,15 @@ private fun SettingsIdentity(status: ConnectionStatus) {
         }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val dot = if (status == ConnectionStatus.CONNECTED) LocalHermesStatusColors.current.success else quiet
+    val mascotState = if (status == ConnectionStatus.CONNECTED) MascotState.Idle else MascotState.Offline
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HermesMark(Modifier.size(48.dp))
+        PhoneMascot(cat, botName, mascotState, Modifier.size(52.dp))
         Column {
-            Text(stringResource(R.string.phone_hermes), style = MaterialTheme.typography.titleLarge)
+            Text(botName, style = MaterialTheme.typography.titleLarge)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -270,6 +388,8 @@ internal fun PhoneSettings(
     onDismiss: () -> Unit,
     onScreen: () -> Unit,
     onDraftInstructions: (String) -> Unit,
+    botName: String = stringResource(R.string.phone_hermes),
+    botCat: Int = HERMES_CAT,
 ) {
     val context = LocalContext.current
     var showHelp by remember { mutableStateOf(false) }
@@ -308,7 +428,7 @@ internal fun PhoneSettings(
                     }
                 }
             }
-            item { SettingsIdentity(connectionStatus) }
+            item { SettingsIdentity(connectionStatus, botName, botCat) }
             item {
                 SettingsGroup(step = 1) {
                     if (!locked) {
@@ -376,6 +496,8 @@ internal fun PhoneSettings(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PhoneActivity(
+    bot: PhoneBot,
+    mascotState: MascotState,
     messages: List<ChatMessage>,
     writing: Boolean,
     onClick: () -> Unit,
@@ -407,7 +529,7 @@ internal fun PhoneActivity(
             .testTag("phone_activity"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PulseDot()
+        BotPortrait(bot, 24.dp, mascotState)
         Spacer(Modifier.width(8.dp))
         Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "activity") {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -437,24 +559,29 @@ internal fun PhoneActivity(
     }
 }
 
-/** The live dot on the status line. It fades rather than moves, and stays still with animations off. */
+@Preview(name = "Header light", widthDp = 400, heightDp = 200)
+@Preview(name = "Header dark", widthDp = 400, heightDp = 200, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(
+    name = "Header large text",
+    widthDp = 320,
+    heightDp = 200,
+    fontScale = 1.6f,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Composable
-private fun PulseDot() {
-    if (!ValueAnimator.areAnimatorsEnabled()) {
-        Spacer(Modifier.size(8.dp).background(MaterialTheme.colorScheme.onSurface, CircleShape))
-        return
+private fun PhoneHeaderPreview() {
+    MessengerTheme {
+        Surface {
+            Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                val bot = PhoneBot(ProfileInfo("default"), "Hermes")
+                PhoneHeader({}, {}, {}, bot, {}, MascotState.Idle)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = Dp.Hairline)
+                PhoneHeader({}, {}, {}, bot, {}, MascotState.Working)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = Dp.Hairline)
+                PhoneHeader({}, {}, {}, bot, {}, MascotState.Offline)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = Dp.Hairline)
+                PhoneHeader({}, {}, null, bot, null, MascotState.Listening)
+            }
+        }
     }
-    val pulse = rememberInfiniteTransition(label = "phone_activity_pulse")
-    val alpha by pulse.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 600), RepeatMode.Reverse),
-        label = "phone_activity_alpha",
-    )
-    Box(
-        Modifier
-            .size(8.dp)
-            .graphicsLayer { this.alpha = alpha }
-            .background(MaterialTheme.colorScheme.onSurface, CircleShape),
-    )
 }

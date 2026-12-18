@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import com.m57.hermescontrol.ChatScreen
 import com.m57.hermescontrol.HistoryScreen
 import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.PhoneBotsScreen
 import com.m57.hermescontrol.data.local.DataScope
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,7 +50,8 @@ class ShortcutNavigationTest {
         assertEquals("chat/id", request.sessionId)
         assertEquals(scope, request.scope)
         assertEquals(true, request.scrollToBottom)
-        assertEquals(listOf(ChatScreen), NavigationController.backStack?.toList())
+        // The chat opens above the Bots list, so Back from a shortcut lands on the list.
+        assertEquals(listOf(PhoneBotsScreen, ChatScreen), NavigationController.backStack?.toList())
     }
 
     @Test

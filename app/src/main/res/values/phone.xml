@@ -4,6 +4,7 @@
     <string name="phone_morning">Good morning</string>
     <string name="phone_afternoon">Good afternoon</string>
     <string name="phone_evening">Good evening</string>
+    <string name="phone_onboard_tagline">Your personal Hermes, ready on your phone.</string>
     <string-array name="phone_suggestions">
         <item>Find a flight</item>
         <item>Reply to an email</item>
@@ -55,4 +56,20 @@
     </plurals>
     <string name="phone_search_cap">Showing the first %1$d matches</string>
     <string name="phone_search_today">Today</string>
+    <string name="phone_bot_new">New bot</string>
+    <string name="phone_bot_name">Name</string>
+    <string name="phone_bot_name_example">Work</string>
+    <string name="phone_bot_help">It gets its own chat and memory, and starts with this bot’s model and keys.</string>
+    <string name="phone_bot_create">Create</string>
+    <string name="phone_bot_rename">Rename</string>
+    <string name="phone_bot_load_failed">Couldn’t load the bot list.</string>
+    <string name="phone_bots">Bots</string>
+    <string name="phone_bots_back">Back to bots</string>
+    <string name="phone_bots_empty">No bots yet</string>
+    <string name="phone_bot_no_messages">No messages yet</string>
+    <string name="phone_bot_shuffle">Shuffle</string>
+    <string name="phone_chat_status_working">Working…</string>
+    <string name="phone_chat_status_listening">Listening…</string>
+    <string name="phone_chat_status_offline">Offline</string>
+    <string name="phone_chat_welcome_greeting">Hi, I’m %1$s</string>
 </resources>

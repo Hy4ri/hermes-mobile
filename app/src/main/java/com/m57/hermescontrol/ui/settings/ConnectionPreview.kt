@@ -61,7 +61,11 @@ private fun ConnectionPagePreview() {
                 Button(
                     onClick = {},
                     modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
                 ) { Text(stringResource(R.string.settings_logout)) }
             }
         }

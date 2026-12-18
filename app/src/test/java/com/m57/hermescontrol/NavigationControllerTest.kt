@@ -196,6 +196,22 @@ class NavigationControllerTest {
         assertNull(NavigationController.consumeChatReturnScreen())
     }
 
+    @Test
+    fun `login restores chat above bots and reopening never duplicates either destination`() {
+        val stack = NavBackStack<NavKey>(LandingScreen, AuthLoginScreen)
+        NavigationController.backStack = stack
+        NavigationController.resetTo(ChatScreen)
+        assertEquals(listOf(PhoneBotsScreen, ChatScreen), stack.toList())
+        NavigationController.goBack()
+        NavigationController.goBack()
+        assertEquals(listOf(PhoneBotsScreen), stack.toList())
+        NavigationController.navigateTo(ChatScreen)
+        NavigationController.navigateTo(ChatScreen)
+        NavigationController.navigateTo(SettingsSecurity)
+        NavigationController.goBack()
+        assertEquals(listOf(PhoneBotsScreen, ChatScreen), stack.toList())
+    }
+
     // ── resetTo: atomic clear + navigate ──────────────────────────────────
 
     // ── goBack: pops stack, preserves chat root ───────────────────────────

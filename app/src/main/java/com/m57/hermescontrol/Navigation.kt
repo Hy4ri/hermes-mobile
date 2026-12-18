@@ -84,6 +84,10 @@ private fun appEntryProvider() =
             DisableDrawerGestures()
         }
 
+        entry<PhoneBotsScreen> {
+            com.m57.hermescontrol.ui.chat
+                .PhoneBotList()
+        }
         entry<ChatScreen> {
             com.m57.hermescontrol.ui.chat
                 .ChatScreen()
@@ -115,7 +119,15 @@ fun MainNavigation() {
     val token by AuthManager.tokenFlow.collectAsState()
     val hasToken = !token.isNullOrBlank()
     val startScreen: NavKey = if (hasToken) ChatScreen else LandingScreen
-    val backStack = remember(startScreen) { NavBackStack(startScreen) }
+    val locked by ProfileLock.state.collectAsState()
+    val backStack =
+        remember(startScreen, locked.locked) {
+            if (hasToken && !locked.locked) {
+                NavBackStack<NavKey>(PhoneBotsScreen, ChatScreen)
+            } else {
+                NavBackStack(startScreen)
+            }
+        }
     NavigationController.backStack = backStack
     ProfileLockEnforcer(hasToken)
     NavDisplay(

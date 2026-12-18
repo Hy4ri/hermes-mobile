@@ -105,9 +105,12 @@ object NavigationController {
 
         if (stack.lastOrNull() == key) return
 
-        if (key == ChatScreen) {
-            stack.clear()
-            stack.add(ChatScreen)
+        if (key == ChatScreen || key == PhoneBotsScreen) {
+            if (key == ChatScreen && stack.lastOrNull() == PhoneBotsScreen) {
+                stack.add(ChatScreen)
+            } else {
+                resetTo(key)
+            }
             return
         }
 
@@ -120,8 +123,12 @@ object NavigationController {
         if (isPrimaryScreen(key)) {
             // Connection management must return to Landing before the first login.
             val root = if (stack.firstOrNull() == LandingScreen) LandingScreen else ChatScreen
-            stack.clear()
-            stack.add(root)
+            if (stack.firstOrNull() == PhoneBotsScreen) {
+                resetTo(ChatScreen)
+            } else {
+                stack.clear()
+                stack.add(root)
+            }
             stack.add(key)
             return
         }
@@ -279,6 +286,7 @@ object NavigationController {
         val target = if (ProfileLock.allows(screen)) screen else ChatScreen
         chatReturnScreen = null
         stack.clear()
+        if (target == ChatScreen && ProfileLock.allows(PhoneBotsScreen)) stack.add(PhoneBotsScreen)
         stack.add(target)
     }
 
@@ -303,6 +311,7 @@ object NavigationController {
      */
     fun goBack(fallback: NavKey = ChatScreen) {
         val stack = backStack ?: return
+        if (stack.size == 1 && stack.first() == PhoneBotsScreen) return
         if (stack.size > 1) {
             stack.removeLastOrNull()
         } else if (stack.size == 1) {

@@ -64,7 +64,9 @@ jobs:
 
     - name: Build Codebase (Compile Only)
       run: |
-        ./gradlew compileDebugSources --no-daemon --no-build-cache
+        ./gradlew compileDebugSources --no-daemon --no-build-cache \
+          -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
+          -Pkotlin.daemon.jvmargs="-Xmx4g"
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4

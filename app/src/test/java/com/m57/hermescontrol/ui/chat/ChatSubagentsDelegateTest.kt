@@ -489,4 +489,51 @@ class ChatSubagentsDelegateTest {
             coVerify(atMost = 2) { mockRepository.tailSubagent("session-123", "sub-1") }
             delegate.closeSubagentTranscript()
         }
+
+    @Test
+    fun testMergeSubagentList_preservesStreamedThinkingAndToolsOnReconnect() {
+        val liveIndicator =
+            SubagentIndicator(
+                type = "subagent.tool",
+                goal = "Audit parser",
+                status = "running",
+                subagentId = "sub-1",
+                childSessionId = "child-1",
+                thinkingChunks = listOf("Checking parser"),
+                toolCalls = listOf(SubagentToolCall("read_file", "EventParser.kt")),
+                toolCount = 2,
+                lastEventTimestamp = 1000L,
+            )
+
+        val hydrated =
+            listOf(
+                SubagentListItem(
+                    subagentId = "sub-1",
+                    childSessionId = "child-1",
+                    goal = "Audit parser",
+                    status = "running",
+                    lastTool = "read_file",
+                    toolCount = 2,
+                ),
+                SubagentListItem(
+                    subagentId = "sub-2",
+                    goal = "Cold reconnected child",
+                    status = "running",
+                    lastTool = "terminal",
+                    toolCount = 1,
+                ),
+            )
+
+        val merged = delegate.mergeSubagentList(listOf(liveIndicator), hydrated, requestTime = 2000L)
+        assertEquals(2, merged.size)
+
+        val existing = merged.first { it.subagentId == "sub-1" }
+        assertEquals(listOf("Checking parser"), existing.thinkingChunks)
+        assertEquals(listOf(SubagentToolCall("read_file", "EventParser.kt")), existing.toolCalls)
+        assertEquals(2, existing.toolCount)
+
+        val cold = merged.first { it.subagentId == "sub-2" }
+        assertEquals(listOf(SubagentToolCall("terminal")), cold.toolCalls)
+        assertEquals(1, cold.toolCount)
+    }
 }

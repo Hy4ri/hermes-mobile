@@ -194,7 +194,13 @@ object EventParser {
                 WsEvent.ToolGenerating(name, sessionId, toolId)
             }
 
-            "subagent.spawn_requested", "subagent.start", "subagent.progress", "subagent.complete" -> {
+            "subagent.spawn_requested",
+            "subagent.start",
+            "subagent.progress",
+            "subagent.thinking",
+            "subagent.tool",
+            "subagent.complete",
+            -> {
                 WsEvent.SubagentEvent(eventType, payload, sessionId)
             }
 

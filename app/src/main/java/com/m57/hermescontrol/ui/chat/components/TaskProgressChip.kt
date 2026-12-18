@@ -83,6 +83,10 @@ internal fun TaskProgressChip(
                             display.activeAgents,
                         ),
                     )
+                    if (display.activeAgents == 1 && !display.activeToolName.isNullOrBlank()) {
+                        append(" · ")
+                        append(display.activeToolName)
+                    }
                 }
                 if (display.hasTodos && display.activeAgents > 0) {
                     append(" · ")
@@ -166,6 +170,7 @@ internal data class ChipDisplay(
     val currentTaskContent: String?,
     val activeAgents: Int,
     val runningProcesses: Int = 0,
+    val activeToolName: String? = null,
 )
 
 internal fun computeChipDisplay(
@@ -184,7 +189,9 @@ internal fun computeChipDisplay(
         }
     val currentTaskNumber = if (selectedIndex >= 0) selectedIndex + 1 else todos.count { it.isCompleted }
     val selected = if (selectedIndex >= 0) todos[selectedIndex] else null
-    val activeAgents = indicators.count { it.isRunning }
+    val runningIndicators = indicators.filter { it.isRunning }
+    val activeAgents = runningIndicators.size
+    val activeToolName = if (activeAgents == 1) runningIndicators.first().latestToolName else null
     return ChipDisplay(
         hasTodos = todos.isNotEmpty(),
         currentTaskNumber = currentTaskNumber,
@@ -192,6 +199,7 @@ internal fun computeChipDisplay(
         currentTaskContent = selected?.content,
         activeAgents = activeAgents,
         runningProcesses = processes.count { it.isRunning },
+        activeToolName = activeToolName,
     )
 }
 

@@ -1,11 +1,14 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.automirrored.filled.AltRoute
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Terminal
@@ -63,15 +68,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.chat.SubagentControlState
 import com.m57.hermescontrol.ui.chat.SubagentIndicator
+import com.m57.hermescontrol.ui.chat.SubagentToolCall
 import com.m57.hermescontrol.ui.chat.SubagentTranscriptUiState
 import com.m57.hermescontrol.ui.chat.TodoItem
 import com.m57.hermescontrol.ui.common.HermesTooltip
@@ -607,6 +615,7 @@ private fun TodoInspectionCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InspectionItemCard(
     indicator: SubagentIndicator,
@@ -616,9 +625,13 @@ private fun InspectionItemCard(
     onRetryTranscript: (() -> Unit)? = null,
     onSteer: ((String) -> Unit)? = null,
     onStop: (() -> Unit)? = null,
+    initialThinkingExpanded: Boolean = false,
 ) {
     var showSteerInput by remember { mutableStateOf(false) }
     var steerText by remember { mutableStateOf("") }
+    var showThinking by remember(indicator.subagentId ?: indicator.goal) {
+        mutableStateOf(initialThinkingExpanded)
+    }
     val statusColors = LocalHermesStatusColors.current
     val controlsEnabled =
         !indicator.subagentId.isNullOrBlank() && !indicator.isControlPending && !indicator.controlsUnavailable
@@ -747,6 +760,149 @@ private fun InspectionItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            // Live Tool-Call Badges (#1248)
+            if (indicator.toolCalls.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                val visibleTools = indicator.toolCalls.takeLast(MAX_VISIBLE_TOOL_BADGES)
+                val totalTools = maxOf(indicator.toolCount ?: 0, indicator.toolCalls.size)
+                val hiddenCount = (totalTools - visibleTools.size).coerceAtLeast(0)
+                FlowRow(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .testTag("subagent_tool_badges_${indicator.subagentId ?: "active"}"),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (hiddenCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.subagent_tools_more, hiddenCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    visibleTools.forEachIndexed { index, toolCall ->
+                        val isLatestActive = indicator.isRunning && index == visibleTools.lastIndex
+                        val badgeContainer =
+                            if (isLatestActive) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLowest
+                            }
+                        val badgeContent =
+                            if (isLatestActive) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = badgeContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Build,
+                                    contentDescription = null,
+                                    tint = badgeContent,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                                Text(
+                                    text =
+                                        if (!toolCall.preview.isNullOrBlank()) {
+                                            "${toolCall.toolName}: ${toolCall.preview}"
+                                        } else {
+                                            toolCall.toolName
+                                        },
+                                    style =
+                                        MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                        ),
+                                    color = badgeContent,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Expandable Live Thinking Stream (#1248)
+            if (indicator.thinkingChunks.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                ) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { showThinking = !showThinking }
+                                .testTag("subagent_thinking_toggle_${indicator.subagentId ?: "active"}")
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Psychology,
+                            contentDescription = null,
+                            tint =
+                                if (indicator.isRunning) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.subagent_thinking_header, indicator.thinkingChunks.size),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = if (showThinking) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    AnimatedVisibility(visible = showThinking) {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            indicator.thinkingChunks.forEach { chunk ->
+                                Text(
+                                    text = chunk,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // Live Transcript Logs
@@ -1132,6 +1288,46 @@ private fun SubagentTranscriptView(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private const val MAX_VISIBLE_TOOL_BADGES = 6
+
+@Preview(name = "Live Subagent Light", widthDp = 360)
+@Preview(name = "Live Subagent Dark", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Live Subagent Narrow Large", widthDp = 320, fontScale = 1.5f)
+@Composable
+private fun InspectionItemCardLiveStreamPreview() {
+    HermesControlTheme {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                InspectionItemCard(
+                    indicator =
+                        SubagentIndicator(
+                            type = "subagent.tool",
+                            goal = "Audit websocket event parser for reconnect gaps",
+                            taskIndex = 1,
+                            status = "running",
+                            subagentId = "sub-42",
+                            model = "gemini-2.5-pro",
+                            durationSeconds = 14.2,
+                            toolCount = 4,
+                            toolCalls =
+                                listOf(
+                                    SubagentToolCall("read_file", "EventParser.kt"),
+                                    SubagentToolCall("grep", "subagent.thinking"),
+                                    SubagentToolCall("terminal", "./gradlew testDebugUnitTest"),
+                                ),
+                            thinkingChunks =
+                                listOf(
+                                    "Checking how child_session_id maps onto existing SubagentIndicator entries.",
+                                    "Need to preserve streamed tool badges when subagent.list hydrates on reconnect.",
+                                ),
+                        ),
+                    initialThinkingExpanded = true,
+                )
             }
         }
     }

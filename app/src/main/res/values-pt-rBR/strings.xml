@@ -690,7 +690,6 @@
     <string name="skills_status_enabled">ativado</string>
     <string name="skills_status_disabled">Desativado</string>
     <string name="skills_category_all">Todos</string>
-    <string name="skills_screen_title">Habilidades</string>
     <string name="skills_search_placeholder">Habilidades de pesquisa\u2026</string>
     <string name="skills_edit_title">Edição : %1$s</string>
     <string name="skills_preview_title">Visualização : %1$s</string>

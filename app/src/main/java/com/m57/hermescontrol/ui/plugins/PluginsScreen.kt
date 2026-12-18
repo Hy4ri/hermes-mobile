@@ -29,10 +29,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,13 +40,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.MemoryProviderDetailKey
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
-import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.PluginCatalogEntry
 import com.m57.hermescontrol.data.model.PluginInfo
 import com.m57.hermescontrol.data.ws.PluginAutoUpdateState
@@ -56,12 +54,10 @@ import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.ExposedDropdownField
 import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
 import com.m57.hermescontrol.ui.common.HermesIconButton
-import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.ManageableFilterRow
 import com.m57.hermescontrol.ui.common.ManageableItemCard
 import com.m57.hermescontrol.ui.common.ManageableToggle
-import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
@@ -79,27 +75,35 @@ import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButto
 import com.m57.hermescontrol.ui.common.ExpressiveSwitch as Switch
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PluginsScreen(
-    modifier: Modifier = Modifier,
-    onOpenDrawer: (() -> Unit)? = null,
-    viewModel: PluginsViewModel = viewModel { PluginsViewModel() },
+fun PluginsActions(
+    viewModel: PluginsViewModel,
+    onOpenInstallSheet: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    if (state.selectedTab == PluginsTab.INSTALLED) {
+        HermesIconButton(
+            imageVector = Icons.Default.InstallDesktop,
+            label = stringResource(R.string.plugins_install_heading),
+            onClick = onOpenInstallSheet,
+        )
+    }
+}
 
-    var query by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PluginsBody(
+    viewModel: PluginsViewModel,
+    showInstallSheet: Boolean,
+    onDismissInstallSheet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var query by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf(StatusFilter.ALL) }
     var showDetail by remember { mutableStateOf<PluginInfo?>(null) }
     var showCatalogDetail by remember { mutableStateOf<PluginCatalogEntry?>(null) }
-    var showInstallSheet by remember { mutableStateOf(false) }
-
-    LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
-        viewModel.loadPlugins()
-        viewModel.loadAutoUpdate()
-    }
 
     val filteredPlugins =
         remember(query, statusFilter, state.plugins) {
@@ -249,147 +253,125 @@ fun PluginsScreen(
         )
     }
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.screen_plugins)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = if (state.selectedTab == PluginsTab.INSTALLED) state.isLoading else state.isCatalogLoading,
-        onRefresh = {
-            if (state.selectedTab == PluginsTab.INSTALLED) {
-                viewModel.loadPlugins(forceRefresh = true)
-            } else {
-                viewModel.loadCatalog(isRefresh = true)
-            }
-        },
-        actions = {
-            if (state.selectedTab == PluginsTab.INSTALLED) {
-                HermesIconButton(
-                    imageVector = Icons.Default.InstallDesktop,
-                    label = stringResource(R.string.plugins_install_heading),
-                    onClick = { showInstallSheet = true },
-                )
-            }
-        },
-    ) { _ ->
-        Column(modifier = Modifier.fillMaxSize()) {
-            ExpressiveChoiceRow(
-                options =
-                    listOf(
-                        stringResource(R.string.plugins_tab_installed),
-                        stringResource(R.string.plugins_tab_catalog),
-                    ),
-                selectedIndex = if (state.selectedTab == PluginsTab.INSTALLED) 0 else 1,
-                onSelect = { index ->
-                    viewModel.setTab(if (index == 0) PluginsTab.INSTALLED else PluginsTab.CATALOG)
-                },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+    Column(modifier = modifier.fillMaxSize()) {
+        ExpressiveChoiceRow(
+            options =
+                listOf(
+                    stringResource(R.string.plugins_tab_installed),
+                    stringResource(R.string.plugins_tab_catalog),
+                ),
+            selectedIndex = if (state.selectedTab == PluginsTab.INSTALLED) 0 else 1,
+            onSelect = { index ->
+                viewModel.setTab(if (index == 0) PluginsTab.INSTALLED else PluginsTab.CATALOG)
+            },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+        )
 
-            when (state.selectedTab) {
-                PluginsTab.INSTALLED -> {
-                    when {
-                        state.isLoading && state.plugins.isEmpty() -> {
-                            SkeletonListState()
-                        }
+        when (state.selectedTab) {
+            PluginsTab.INSTALLED -> {
+                when {
+                    state.isLoading && state.plugins.isEmpty() -> {
+                        SkeletonListState()
+                    }
 
-                        state.errorMessage != null && state.plugins.isEmpty() -> {
-                            ErrorState(
-                                message = state.errorMessage ?: "",
-                                onRetry = { viewModel.loadPlugins() },
-                            )
-                        }
+                    state.errorMessage != null && state.plugins.isEmpty() -> {
+                        ErrorState(
+                            message = state.errorMessage ?: "",
+                            onRetry = { viewModel.loadPlugins() },
+                        )
+                    }
 
-                        state.plugins.isEmpty() && state.orphanPlugins.isEmpty() -> {
-                            EmptyState(
-                                title = stringResource(R.string.plugins_empty_title),
-                                subtitle = stringResource(R.string.plugins_empty_desc),
-                                onAction = { viewModel.loadPlugins() },
-                                actionLabel = stringResource(R.string.content_desc_refresh),
-                            )
-                        }
+                    state.plugins.isEmpty() && state.orphanPlugins.isEmpty() -> {
+                        EmptyState(
+                            title = stringResource(R.string.plugins_empty_title),
+                            subtitle = stringResource(R.string.plugins_empty_desc),
+                            onAction = { viewModel.loadPlugins() },
+                            actionLabel = stringResource(R.string.content_desc_refresh),
+                        )
+                    }
 
-                        else -> {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = listContentPadding,
-                                verticalArrangement = listItemSpacing,
-                            ) {
-                                // Update all + the profile's auto-update switch
-                                item(key = "updates") {
-                                    PluginUpdatesSection(state, viewModel)
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = listContentPadding,
+                            verticalArrangement = listItemSpacing,
+                        ) {
+                            // Update all + the profile's auto-update switch
+                            item(key = "updates") {
+                                PluginUpdatesSection(state, viewModel)
+                            }
+
+                            // Provider selection section
+                            if (state.memoryOptions.isNotEmpty() || state.contextOptions.isNotEmpty()) {
+                                item(key = "providers") {
+                                    ProviderSelectionSection(state, viewModel)
                                 }
+                            }
 
-                                // Provider selection section
-                                if (state.memoryOptions.isNotEmpty() || state.contextOptions.isNotEmpty()) {
-                                    item(key = "providers") {
-                                        ProviderSelectionSection(state, viewModel)
-                                    }
-                                }
+                            item(key = "search") {
+                                ManageableFilterRow(
+                                    query = query,
+                                    onQueryChange = { query = it },
+                                    placeholder = stringResource(R.string.plugins_search_placeholder),
+                                    status = statusFilter,
+                                    onStatusChange = { statusFilter = it },
+                                )
+                            }
 
-                                item(key = "search") {
-                                    ManageableFilterRow(
-                                        query = query,
-                                        onQueryChange = { query = it },
-                                        placeholder = stringResource(R.string.plugins_search_placeholder),
-                                        status = statusFilter,
-                                        onStatusChange = { statusFilter = it },
+                            // Plugin list
+                            items(filteredPlugins, key = { it.name }) { plugin ->
+                                PluginCard(
+                                    plugin = plugin,
+                                    state = state,
+                                    viewModel = viewModel,
+                                    onClick = { viewModel.openPluginDetail(plugin) },
+                                )
+                            }
+
+                            // Orphan dashboard plugins section
+                            if (state.orphanPlugins.isNotEmpty()) {
+                                item(key = "orphan-header") {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.plugins_orphan_heading),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 8.dp),
                                     )
                                 }
-
-                                // Plugin list
-                                items(filteredPlugins, key = { it.name }) { plugin ->
-                                    PluginCard(
+                                items(state.orphanPlugins, key = { "orphan-${it.name}" }) { plugin ->
+                                    OrphanPluginCard(
                                         plugin = plugin,
-                                        state = state,
-                                        viewModel = viewModel,
                                         onClick = { viewModel.openPluginDetail(plugin) },
                                     )
-                                }
-
-                                // Orphan dashboard plugins section
-                                if (state.orphanPlugins.isNotEmpty()) {
-                                    item(key = "orphan-header") {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Text(
-                                            text = stringResource(R.string.plugins_orphan_heading),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(vertical = 8.dp),
-                                        )
-                                    }
-                                    items(state.orphanPlugins, key = { "orphan-${it.name}" }) { plugin ->
-                                        OrphanPluginCard(
-                                            plugin = plugin,
-                                            onClick = { viewModel.openPluginDetail(plugin) },
-                                        )
-                                    }
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                PluginsTab.CATALOG -> {
-                    CatalogPluginsView(
-                        state = state,
-                        filteredEntries = filteredCatalogEntries,
-                        onQueryChange = viewModel::setCatalogQuery,
-                        onTierFilterChange = viewModel::setCatalogTierFilter,
-                        onInstall = { viewModel.installCatalogPlugin(it) },
-                        onUpdate = { viewModel.installCatalogPlugin(it, force = true) },
-                        onShowDetail = { showCatalogDetail = it },
-                        onRetry = { viewModel.loadCatalog(isRefresh = true) },
-                    )
-                }
+            PluginsTab.CATALOG -> {
+                CatalogPluginsView(
+                    state = state,
+                    filteredEntries = filteredCatalogEntries,
+                    onQueryChange = viewModel::setCatalogQuery,
+                    onTierFilterChange = viewModel::setCatalogTierFilter,
+                    onInstall = { viewModel.installCatalogPlugin(it) },
+                    onUpdate = { viewModel.installCatalogPlugin(it, force = true) },
+                    onShowDetail = { showCatalogDetail = it },
+                    onRetry = { viewModel.loadCatalog(isRefresh = true) },
+                )
             }
         }
     }
 
     if (showInstallSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showInstallSheet = false },
+            onDismissRequest = onDismissInstallSheet,
         ) {
             InstallSection(
                 state = state,

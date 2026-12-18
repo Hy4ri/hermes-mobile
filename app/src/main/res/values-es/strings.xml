@@ -605,7 +605,6 @@
     <string name="skills_status_enabled">Habilitado</string>
     <string name="skills_status_disabled">Deshabilitado</string>
     <string name="skills_category_all">Todas las</string>
-    <string name="skills_screen_title">Habilidades</string>
     <string name="skills_search_placeholder">Habilidades de búsqueda\u2026</string>
     <string name="skills_edit_title">Editar:%1$s</string>
     <string name="skills_preview_title">Vista previa:%1$s</string>

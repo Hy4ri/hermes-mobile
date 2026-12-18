@@ -686,7 +686,6 @@
     <string name="skills_status_enabled">Diaktifkan</string>
     <string name="skills_status_disabled">Dinonaktifkan</string>
     <string name="skills_category_all">Semua</string>
-    <string name="skills_screen_title">Keterampilan</string>
     <string name="skills_search_placeholder">Keterampilan pencarian\u2026</string>
     <string name="skills_edit_title">Sunting: %1$s</string>
     <string name="skills_preview_title">Pratinjau : %1$s</string>

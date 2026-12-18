@@ -570,7 +570,6 @@
     <string name="skills_status_enabled">Abilitato</string>
     <string name="skills_status_disabled">Disabilitato</string>
     <string name="skills_category_all">Tutte</string>
-    <string name="skills_screen_title">Skill</string>
     <string name="skills_search_placeholder">Cerca skill\u2026</string>
     <string name="skills_edit_title">Modifica: %1$s</string>
     <string name="skills_preview_title">Anteprima: %1$s</string>

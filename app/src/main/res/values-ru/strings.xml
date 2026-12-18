@@ -711,7 +711,6 @@
     <string name="skills_status_enabled">Включён</string>
     <string name="skills_status_disabled">Выключен</string>
     <string name="skills_category_all">Все</string>
-    <string name="skills_screen_title">Навыки</string>
     <string name="skills_search_placeholder">Поиск навыков…</string>
     <string name="skills_edit_title">Изменить: %1$s</string>
     <string name="skills_preview_title">Просмотр: %1$s</string>

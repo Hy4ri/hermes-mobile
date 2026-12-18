@@ -108,6 +108,7 @@ class TopBarIconActionRatchetTest {
                 "ui/sessions/SessionsScreen.kt",
                 "ui/chat/ChatScreen.kt",
                 "ui/logs/LogsScreen.kt",
+                "ui/capabilities/CapabilitiesScreen.kt",
                 "ui/skills/SkillsScreen.kt",
                 "ui/achievements/AchievementsScreen.kt",
             )

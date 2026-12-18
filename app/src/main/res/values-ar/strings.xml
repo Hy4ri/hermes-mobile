@@ -504,7 +504,6 @@
 <string name="skills_status_enabled">مفعَّلة</string>
 <string name="skills_status_disabled">معطَّلة</string>
 <string name="skills_category_all">الكل</string>
-<string name="skills_screen_title">المهارات</string>
 <string name="skills_search_placeholder">البحث في المهارات\u2026</string>
 <string name="skills_edit_title">تعديل: %1$s</string>
 <string name="skills_preview_title">معاينة: %1$s</string>

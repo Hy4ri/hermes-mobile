@@ -6,7 +6,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Devices
@@ -17,10 +16,8 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Power
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Sensors
@@ -38,10 +35,10 @@ import com.m57.hermescontrol.ui.achievements.AchievementsScreen as AchievementsS
 import com.m57.hermescontrol.ui.analytics.AnalyticsScreen as AnalyticsScreenContent
 import com.m57.hermescontrol.ui.billing.BillingScreen as BillingScreenContent
 import com.m57.hermescontrol.ui.bots.BotsScreen as BotsScreenContent
+import com.m57.hermescontrol.ui.capabilities.CapabilitiesScreen as CapabilitiesScreenContent
 import com.m57.hermescontrol.ui.channels.ChannelsScreen as ChannelsScreenContent
 import com.m57.hermescontrol.ui.chat.ChatScreen as ChatScreenContent
 import com.m57.hermescontrol.ui.config.ConfigScreen as ConfigScreenContent
-import com.m57.hermescontrol.ui.connectors.ConnectorsScreen as ConnectorsScreenContent
 import com.m57.hermescontrol.ui.cron.CronJobsScreen as CronJobsScreenContent
 import com.m57.hermescontrol.ui.files.FilesScreen as FilesScreenContent
 import com.m57.hermescontrol.ui.inbox.InboxScreen as InboxScreenContent
@@ -52,15 +49,12 @@ import com.m57.hermescontrol.ui.logs.LogsScreen as LogsScreenContent
 import com.m57.hermescontrol.ui.memory.MemoryScreen as MemoryScreenContent
 import com.m57.hermescontrol.ui.model.ModelScreen as ModelScreenContent
 import com.m57.hermescontrol.ui.pairing.PairingScreen as PairingScreenContent
-import com.m57.hermescontrol.ui.plugins.PluginsScreen as PluginsScreenContent
 import com.m57.hermescontrol.ui.profiles.ProfilesScreen as ProfilesScreenContent
 import com.m57.hermescontrol.ui.projects.ProjectsScreen as ProjectsScreenContent
 import com.m57.hermescontrol.ui.providers.ProvidersScreen as ProvidersScreenContent
 import com.m57.hermescontrol.ui.sessions.SessionsScreen as HistoryScreenContent
 import com.m57.hermescontrol.ui.settings.SettingsScreen as SettingsScreenContent
-import com.m57.hermescontrol.ui.skills.SkillsScreen as SkillsScreenContent
 import com.m57.hermescontrol.ui.system.SystemScreen as SystemScreenContent
-import com.m57.hermescontrol.ui.toolsets.ToolsetsScreen as ToolsetsScreenContent
 import com.m57.hermescontrol.ui.webhooks.WebhooksScreen as WebhooksScreenContent
 
 enum class DrawerSection(
@@ -138,35 +132,17 @@ object ScreenRegistry {
                 DrawerSection.AUTOMATE,
             ) { sessionId, openDrawer -> KanbanScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
-                SkillsScreen,
-                R.string.screen_skills,
-                Icons.Filled.Inventory2,
-                DrawerSection.CONFIGURE,
-            ) { sessionId, openDrawer -> SkillsScreenContent(onOpenDrawer = openDrawer) },
-            ScreenDefinition(
-                ToolsetsScreen,
-                R.string.screen_toolsets,
-                Icons.Filled.Build,
-                DrawerSection.CONFIGURE,
-            ) { sessionId, openDrawer -> ToolsetsScreenContent(onOpenDrawer = openDrawer) },
-            ScreenDefinition(
-                PluginsScreen,
-                R.string.screen_plugins,
+                CapabilitiesScreen,
+                R.string.screen_capabilities,
                 Icons.Filled.Extension,
                 DrawerSection.CONFIGURE,
-            ) { sessionId, openDrawer -> PluginsScreenContent(onOpenDrawer = openDrawer) },
+            ) { sessionId, openDrawer -> CapabilitiesScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 ConfigScreen,
                 R.string.screen_config,
                 Icons.Filled.Code,
                 DrawerSection.CONFIGURE,
             ) { sessionId, openDrawer -> ConfigScreenContent(onOpenDrawer = openDrawer) },
-            ScreenDefinition(
-                ConnectorsScreen,
-                R.string.screen_account_connectors,
-                Icons.Filled.Power,
-                DrawerSection.CONFIGURE,
-            ) { sessionId, openDrawer -> ConnectorsScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 MemoryScreen,
                 R.string.screen_memory,

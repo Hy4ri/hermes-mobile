@@ -643,7 +643,6 @@
     <string name="skills_status_enabled">Aktiviert</string>
     <string name="skills_status_disabled">Deaktiviert</string>
     <string name="skills_category_all">Alle</string>
-    <string name="skills_screen_title">Skills</string>
     <string name="skills_search_placeholder">Skills suchen…</string>
     <string name="skills_edit_title">Bearbeiten: %1$s</string>
 

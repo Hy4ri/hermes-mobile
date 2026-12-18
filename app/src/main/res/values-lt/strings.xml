@@ -685,7 +685,6 @@
     <string name="skills_status_enabled">Įjungti</string>
     <string name="skills_status_disabled">Išjungti</string>
     <string name="skills_category_all">Visos</string>
-    <string name="skills_screen_title">Įgūdžiai</string>
     <string name="skills_search_placeholder">Ieškoti įgūdžių…</string>
     <string name="skills_edit_title">Redaguoti: %1$s</string>
     <string name="skills_preview_title">Peržiūra: %1$s</string>

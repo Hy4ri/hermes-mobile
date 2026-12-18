@@ -2005,6 +2005,8 @@
     <string name="subagent_transcript_empty">No transcript output available.</string>
     <string name="subagent_transcript_retry">Retry</string>
     <string name="subagent_transcript_truncated">Rolling 16KB tail (older output truncated)</string>
+    <string name="subagent_thinking_header">Thinking (%1$d)</string>
+    <string name="subagent_tools_more">+%1$d more</string>
     <string name="system_auth_required">Auth required</string>
     <string name="system_checkpoint_prune">Checkpoint prune</string>
     <string name="system_config_migrate">Config migrate</string>

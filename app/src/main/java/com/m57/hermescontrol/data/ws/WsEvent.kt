@@ -160,8 +160,10 @@ sealed class WsEvent {
     /**
      * Subagent execution and delegation events.
      *
-     * Events: `subagent.spawn_requested`, `subagent.start`, `subagent.progress`, `subagent.complete`
-     * Payload includes goal, task_index, task_count, subagent_id, child_session_id, text, status, summary, duration_seconds.
+     * Events: `subagent.spawn_requested`, `subagent.start`, `subagent.progress`,
+     * `subagent.thinking`, `subagent.tool`, `subagent.complete`
+     * Payload includes goal, task_index, task_count, subagent_id, child_session_id,
+     * text, status, summary, duration_seconds, tool_name, tool_preview, tool_count.
      */
     data class SubagentEvent(
         val type: String,

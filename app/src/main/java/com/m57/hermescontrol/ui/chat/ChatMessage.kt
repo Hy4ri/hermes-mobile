@@ -194,8 +194,13 @@ data class TodoItem(
  *
  * Events: `subagent.spawn_requested`, `subagent.start`, `subagent.progress`, `subagent.complete`
  */
+data class SubagentToolCall(
+    val toolName: String,
+    val preview: String? = null,
+)
+
 data class SubagentIndicator(
-    val type: String, // subagent.spawn_requested / start / progress / complete
+    val type: String, // subagent.spawn_requested / start / progress / thinking / tool / complete
     val goal: String? = null,
     val taskIndex: Int? = null,
     val taskCount: Int? = null,
@@ -206,11 +211,15 @@ data class SubagentIndicator(
     /** Stored session holding the subagent transcript; null until the gateway reports it. */
     val childSessionId: String? = null,
     val logs: List<SubagentLogLine> = emptyList(),
+    val thinkingChunks: List<String> = emptyList(),
+    val toolCalls: List<SubagentToolCall> = emptyList(),
+    val toolCount: Int? = null,
     val durationSeconds: Double? = null,
     val model: String? = null,
     val lastEventTimestamp: Long = 0L,
     val controlState: SubagentControlState? = null,
 ) {
+    val latestToolName: String? get() = toolCalls.lastOrNull()?.toolName
     val isControlPending: Boolean
         get() = controlState == SubagentControlState.STEERING || controlState == SubagentControlState.STOPPING
     val controlsUnavailable: Boolean

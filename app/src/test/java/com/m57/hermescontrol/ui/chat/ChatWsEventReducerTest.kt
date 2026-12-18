@@ -1905,4 +1905,100 @@ class ChatWsEventReducerTest {
         assertEquals("a1", autoSpeak.messageId)
         assertEquals("Streamed reply", autoSpeak.content)
     }
+
+    @Test
+    fun subagentThinkingAndTool_mergeByChildSessionIdAndDeduplicateReplay() {
+        val start =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(),
+                WsEvent.SubagentEvent(
+                    type = "subagent.start",
+                    sessionId = "session-1",
+                    payload =
+                        mapOf(
+                            "subagent_id" to "sub-1",
+                            "child_session_id" to "child-1",
+                            "goal" to "Audit parser",
+                            "status" to "running",
+                        ),
+                ),
+                "session-1",
+            )
+
+        // Child-only subagent.thinking merges onto sub-1 without creating a duplicate card or log line
+        val thinking1 =
+            ChatWsEventReducer.reduce(
+                start.state,
+                start.streamingState,
+                WsEvent.SubagentEvent(
+                    type = "subagent.thinking",
+                    sessionId = "session-1",
+                    payload =
+                        mapOf(
+                            "child_session_id" to "child-1",
+                            "text" to "Checking WS frame parsing",
+                        ),
+                ),
+                "session-1",
+            )
+        val thinkingReplay =
+            ChatWsEventReducer.reduce(
+                thinking1.state,
+                thinking1.streamingState,
+                WsEvent.SubagentEvent(
+                    type = "subagent.thinking",
+                    sessionId = "session-1",
+                    payload =
+                        mapOf(
+                            "child_session_id" to "child-1",
+                            "text" to "Checking WS frame parsing",
+                        ),
+                ),
+                "session-1",
+            )
+
+        val tool1 =
+            ChatWsEventReducer.reduce(
+                thinkingReplay.state,
+                thinkingReplay.streamingState,
+                WsEvent.SubagentEvent(
+                    type = "subagent.tool",
+                    sessionId = "session-1",
+                    payload =
+                        mapOf(
+                            "child_session_id" to "child-1",
+                            "tool_name" to "read_file",
+                            "tool_preview" to "EventParser.kt",
+                            "tool_count" to 2,
+                        ),
+                ),
+                "session-1",
+            )
+        val toolReplay =
+            ChatWsEventReducer.reduce(
+                tool1.state,
+                tool1.streamingState,
+                WsEvent.SubagentEvent(
+                    type = "subagent.tool",
+                    sessionId = "session-1",
+                    payload =
+                        mapOf(
+                            "child_session_id" to "child-1",
+                            "tool_name" to "read_file",
+                            "tool_preview" to "EventParser.kt",
+                            "tool_count" to 2,
+                        ),
+                ),
+                "session-1",
+            )
+
+        val indicator = toolReplay.state.subagentIndicators.single()
+        assertEquals("sub-1", indicator.subagentId)
+        assertEquals("child-1", indicator.childSessionId)
+        assertEquals(listOf("Checking WS frame parsing"), indicator.thinkingChunks)
+        assertEquals(listOf(SubagentToolCall("read_file", "EventParser.kt")), indicator.toolCalls)
+        assertEquals(2, indicator.toolCount)
+        assertTrue(indicator.logs.isEmpty())
+    }
 }

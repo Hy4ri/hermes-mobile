@@ -231,14 +231,35 @@ class ChatSubagentsDelegate(
 
         for (item in listItems) {
             val subagentId = item.subagentId.trim()
+            val itemChildSessionId = item.childSessionId?.trim()?.takeIf { it.isNotEmpty() }
             if (subagentId.isEmpty() && item.goal.isNullOrBlank()) continue
 
             val idx =
-                if (subagentId.isNotEmpty()) {
-                    merged.indexOfFirst { it.subagentId == subagentId }
-                } else {
-                    merged.indexOfFirst { it.subagentId == null && it.goal == item.goal }
+                when {
+                    subagentId.isNotEmpty() -> {
+                        merged.indexOfFirst {
+                            it.subagentId == subagentId ||
+                                (itemChildSessionId != null && it.childSessionId == itemChildSessionId) ||
+                                (itemChildSessionId != null && it.subagentId == itemChildSessionId)
+                        }
+                    }
+
+                    itemChildSessionId != null -> {
+                        merged.indexOfFirst {
+                            it.childSessionId == itemChildSessionId || it.subagentId == itemChildSessionId
+                        }
+                    }
+
+                    else -> {
+                        merged.indexOfFirst { it.subagentId == null && it.goal == item.goal }
+                    }
                 }
+
+            val seededToolCall =
+                item.lastTool
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { SubagentToolCall(toolName = it) }
 
             if (idx >= 0) {
                 val existing = merged[idx]
@@ -301,7 +322,19 @@ class ChatSubagentsDelegate(
                                 item.elapsedSeconds ?: existing.durationSeconds
                             },
                         model = item.model ?: existing.model,
-                        childSessionId = item.childSessionId ?: existing.childSessionId,
+                        childSessionId = itemChildSessionId ?: existing.childSessionId,
+                        toolCalls =
+                            if (existing.toolCalls.isNotEmpty()) {
+                                existing.toolCalls
+                            } else {
+                                listOfNotNull(seededToolCall)
+                            },
+                        toolCount =
+                            if (isPushEventNewer) {
+                                existing.toolCount ?: item.toolCount
+                            } else {
+                                item.toolCount ?: existing.toolCount
+                            },
                         lastEventTimestamp = maxOf(existing.lastEventTimestamp, requestTime),
                     )
             } else {
@@ -317,7 +350,9 @@ class ChatSubagentsDelegate(
                         subagentId = subagentId.takeIf { it.isNotEmpty() },
                         durationSeconds = item.elapsedSeconds,
                         model = item.model,
-                        childSessionId = item.childSessionId,
+                        childSessionId = itemChildSessionId,
+                        toolCalls = listOfNotNull(seededToolCall),
+                        toolCount = item.toolCount,
                         lastEventTimestamp = requestTime,
                     ),
                 )

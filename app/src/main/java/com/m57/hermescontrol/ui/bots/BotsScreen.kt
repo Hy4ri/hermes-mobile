@@ -116,7 +116,6 @@ fun BotsScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var editingBot by remember { mutableStateOf<ProfileInfo?>(null) }
-    var disbandingGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var disbandingHostedRoom by remember { mutableStateOf<HostedRoom?>(null) }
     val scope = rememberCoroutineScope()
 
@@ -181,42 +180,6 @@ fun BotsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { disbandingHostedRoom = null }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
-
-    disbandingGroup?.let { group ->
-        AlertDialog(
-            onDismissRequest = { disbandingGroup = null },
-            title = {
-                Text(
-                    text = stringResource(R.string.bots_group_disband_confirm_title, group.name),
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(stringResource(R.string.bots_group_disband_confirm_msg))
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.disbandGroupChat(group.name) {
-                            disbandingGroup = null
-                        }
-                    },
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                ) {
-                    Text(stringResource(R.string.bots_group_disband))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { disbandingGroup = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -515,16 +478,6 @@ fun BotsScreen(
                             },
                             onHostedRoomDisbandClick = { room ->
                                 disbandingHostedRoom = room
-                            },
-                            onLegacyGroupClick = { group ->
-                                if (group.members.isNotEmpty()) {
-                                    NavigationController.navigateTo(
-                                        com.m57.hermescontrol.GroupChatKey(group.name),
-                                    )
-                                }
-                            },
-                            onLegacyGroupDisbandClick = { group ->
-                                disbandingGroup = group
                             },
                         )
                     }
@@ -849,81 +802,21 @@ private fun GroupCardMenu(
 }
 
 @Composable
-private fun GroupCard(
-    group: GroupInfo,
-    onClick: () -> Unit,
-    onDisbandClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .clickable(onClick = onClick)
-                .testTag("group_card_${group.name}"),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            GroupLeadingIcon(hosted = false)
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = group.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = stringResource(R.string.bots_group_members_count, group.members.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (group.members.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    MemberAvatarRow(
-                        entries = group.members.map { it.name to it.displayAvatarMeta },
-                    )
-                }
-            }
-            GroupCardMenu(
-                expanded = menuOpen,
-                onExpandedChange = { menuOpen = it },
-                onDisbandClick = onDisbandClick,
-                testTag = "group_disband_button_${group.name}",
-            )
-        }
-    }
-}
-
-@Composable
 internal fun BotsGroupsContent(
     state: BotsUiState,
     onHostedRoomClick: (HostedRoom) -> Unit,
     onHostedRoomDisbandClick: (HostedRoom) -> Unit,
-    onLegacyGroupClick: (GroupInfo) -> Unit,
-    onLegacyGroupDisbandClick: (GroupInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hostedRooms = state.displayHostedRooms
-    val legacyGroups = state.displayGroups
     val profilesByName = remember(state.profiles) { state.profiles.associateBy { it.name.lowercase() } }
 
     when {
-        hostedRooms.isEmpty() && legacyGroups.isEmpty() && state.hostedRoomsLoading -> {
+        hostedRooms.isEmpty() && state.hostedRoomsLoading -> {
             SkeletonListState()
         }
 
-        hostedRooms.isEmpty() && legacyGroups.isEmpty() -> {
+        hostedRooms.isEmpty() -> {
             EmptyState(
                 title = stringResource(R.string.bots_groups_empty_title),
                 subtitle = stringResource(R.string.bots_groups_empty_desc),
@@ -943,56 +836,24 @@ internal fun BotsGroupsContent(
                     ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (hostedRooms.isNotEmpty()) {
-                    item(key = "section_hosted_rooms") {
-                        GroupSectionHeader(
-                            title = stringResource(R.string.hosted_rooms_title),
-                            count = hostedRooms.size,
-                            accent = true,
-                        )
-                    }
-                    items(
-                        items = hostedRooms,
-                        key = { "hosted_${it.roomId}" },
-                    ) { room ->
-                        HostedRoomCard(
-                            room = room,
-                            profilesByName = profilesByName,
-                            canDisband = state.canDisbandHostedRooms,
-                            onClick = { onHostedRoomClick(room) },
-                            onDisbandClick = { onHostedRoomDisbandClick(room) },
-                        )
-                    }
+                item(key = "section_hosted_rooms") {
+                    GroupSectionHeader(
+                        title = stringResource(R.string.hosted_rooms_title),
+                        count = hostedRooms.size,
+                        accent = true,
+                    )
                 }
-
-                if (legacyGroups.isNotEmpty()) {
-                    item(key = "section_legacy_groups") {
-                        GroupSectionHeader(
-                            title = stringResource(R.string.bots_groups_legacy_title),
-                            count = legacyGroups.size,
-                            accent = false,
-                            modifier =
-                                Modifier.padding(
-                                    top = if (hostedRooms.isNotEmpty()) 12.dp else 0.dp,
-                                ),
-                            hint =
-                                if (state.hostedCapabilities?.supported == true) {
-                                    stringResource(R.string.bots_groups_legacy_hint)
-                                } else {
-                                    null
-                                },
-                        )
-                    }
-                    items(
-                        items = legacyGroups,
-                        key = { "legacy_${it.name}" },
-                    ) { group ->
-                        GroupCard(
-                            group = group,
-                            onClick = { onLegacyGroupClick(group) },
-                            onDisbandClick = { onLegacyGroupDisbandClick(group) },
-                        )
-                    }
+                items(
+                    items = hostedRooms,
+                    key = { "hosted_${it.roomId}" },
+                ) { room ->
+                    HostedRoomCard(
+                        room = room,
+                        profilesByName = profilesByName,
+                        canDisband = state.canDisbandHostedRooms,
+                        onClick = { onHostedRoomClick(room) },
+                        onDisbandClick = { onHostedRoomDisbandClick(room) },
+                    )
                 }
             }
         }
@@ -1137,8 +998,6 @@ private fun BotsGroupsUnifiedPreview() {
                 state = previewBotsGroupsState(),
                 onHostedRoomClick = {},
                 onHostedRoomDisbandClick = {},
-                onLegacyGroupClick = {},
-                onLegacyGroupDisbandClick = {},
             )
         }
     }
@@ -1153,8 +1012,6 @@ private fun BotsGroupsUnifiedDarkLargePreview() {
                 state = previewBotsGroupsState(),
                 onHostedRoomClick = {},
                 onHostedRoomDisbandClick = {},
-                onLegacyGroupClick = {},
-                onLegacyGroupDisbandClick = {},
             )
         }
     }

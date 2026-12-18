@@ -1743,34 +1743,6 @@
     <string name="system_action_started">%1$s gestartet</string>
     <string name="system_action_failed">%1$s fehlgeschlagen: %2$s</string>
     <!-- Group Chat Room -->
-    <string name="group_chat_composer_hint">Nachricht an %1$s… (@bot zum Erwähnen)</string>
-    <string name="group_chat_empty_title">Noch keine Nachrichten</string>
-    <string name="group_chat_empty_subtitle">Erwähne einen Bot oder nutze @all, um die Zusammenarbeit zu starten.</string>
-    <string name="group_chat_thinking">%1$s denkt nach…</string>
-    <string name="group_chat_bot_passed">%1$s hat gepasst</string>
-    <string name="group_chat_typing">Schreibt…</string>
-    <string name="group_chat_tool_running">Läuft…</string>
-    <string name="group_chat_tool_no_output">Keine Ausgabe</string>
-    <string name="group_chat_tool_no_output_success">Exit-Code 0 (keine Ausgabe)</string>
-    <string name="group_chat_members_count">%1$d Mitglieder</string>
-    <string name="group_chat_capped_limit">Diskussion pausiert (Zuglimit erreicht) — antworte, um fortzufahren</string>
-    <string name="group_chat_settings_title">Gruppenchat-Einstellungen</string>
-    <string name="group_chat_settings_max_messages">Max. Bot-Nachrichten</string>
-    <string name="group_chat_settings_max_messages_desc">Obergrenze für Bot-Antworten insgesamt pro Nachricht (%1$d)</string>
-    <string name="group_chat_settings_max_handoffs">Max. Übergaben</string>
-    <string name="group_chat_settings_max_handoffs_desc">Wie oft Bots sich gegenseitig auslösen können (%1$d)</string>
-    <string name="group_chat_settings_save">Speichern</string>
-    <string name="group_chat_settings_reset_default">Auf Standard zurücksetzen</string>
-    <string name="group_chat_settings_system_prompt">Raumanweisungen / Prompt</string>
-    <string name="group_chat_settings_system_prompt_hint">Eigene Regeln, Tonalität oder Kontext für diese Gruppe (optional)…</string>
-    <string name="group_chat_settings_system_prompt_desc">Eigene Richtlinien für alle Bots in diesem Raum</string>
-    <string name="group_chat_settings_high_limits_warning_title">Warnung: Hohe Limits</string>
-    <string name="group_chat_settings_high_limits_warning_desc">Hohe Nachrichten- (%1$d) oder Übergabelimits (%2$d) können viele API-Token verbrauchen und zu langen, endlosen Bot-Diskussionen führen.</string>
-    <string name="group_chat_settings_high_limits_confirm">Trotzdem speichern</string>
-    <string name="group_chat_settings_high_limits_adjust">Limits anpassen</string>
-    <string name="group_chat_action_settings">Einstellungen</string>
-    <string name="group_chat_stopped_by_user">Diskussion gestoppt</string>
-    <string name="group_chat_action_stop">Generierung stoppen</string>
 
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">Zugangsdaten-Tresor</string>

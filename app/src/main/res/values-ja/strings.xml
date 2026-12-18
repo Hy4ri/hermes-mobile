@@ -1653,34 +1653,6 @@
     <string name="system_action_started">%1$sを開始しました</string>
     <string name="system_action_failed">%1$sに失敗しました：%2$s</string>
     <!-- Group Chat Room -->
-    <string name="group_chat_composer_hint">%1$sにメッセージ…（@botでメンション）</string>
-    <string name="group_chat_empty_title">メッセージがありません</string>
-    <string name="group_chat_empty_subtitle">Botをメンションするか、@allで共同作業を開始しましょう。</string>
-    <string name="group_chat_thinking">%1$sが考えています…</string>
-    <string name="group_chat_bot_passed">%1$sが次に引き継ぎました</string>
-    <string name="group_chat_typing">入力中…</string>
-    <string name="group_chat_tool_running">実行中…</string>
-    <string name="group_chat_tool_no_output">出力なし</string>
-    <string name="group_chat_tool_no_output_success">終了コード0（出力なし）</string>
-    <string name="group_chat_members_count">%1$d人のメンバー</string>
-    <string name="group_chat_capped_limit">ターン数の上限に達したため一時停止しました。返信すると続行できます。</string>
-    <string name="group_chat_settings_title">グループチャットの設定</string>
-    <string name="group_chat_settings_max_messages">Botの最大返信数</string>
-    <string name="group_chat_settings_max_messages_desc">1件のメッセージに対するBotの返信数の上限（%1$d）</string>
-    <string name="group_chat_settings_max_handoffs">最大引き継ぎ回数</string>
-    <string name="group_chat_settings_max_handoffs_desc">Bot同士が処理を引き継げる回数（%1$d）</string>
-    <string name="group_chat_settings_save">保存</string>
-    <string name="group_chat_settings_reset_default">初期設定に戻す</string>
-    <string name="group_chat_settings_system_prompt">グループへの指示・プロンプト</string>
-    <string name="group_chat_settings_system_prompt_hint">このグループのルール、話し方、前提情報（任意）…</string>
-    <string name="group_chat_settings_system_prompt_desc">このグループに参加する全Botへの共通指示</string>
-    <string name="group_chat_settings_high_limits_warning_title">上限値が高く設定されています</string>
-    <string name="group_chat_settings_high_limits_warning_desc">返信数（%1$d）や引き継ぎ回数（%2$d）を増やすと、大量のAPIトークンを消費したり、長時間Bot同士が会話し続けたりする可能性があります。</string>
-    <string name="group_chat_settings_high_limits_confirm">この設定で保存</string>
-    <string name="group_chat_settings_high_limits_adjust">上限を調整</string>
-    <string name="group_chat_action_settings">設定</string>
-    <string name="group_chat_stopped_by_user">会話を停止しました</string>
-    <string name="group_chat_action_stop">生成を停止</string>
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">認証情報の保管庫</string>
     <string name="settings_summary_vault">パスワード管理と認証情報</string>

@@ -102,11 +102,11 @@ class GatewayContractTest {
          */
         val CALL_SITE_PARAM_KEYS: Map<String, Set<String>> =
             mapOf(
-                // ChatViewModel, GroupChatViewModel
+                // ChatViewModel
                 "session.create" to setOf("profile", "title", "source", "hidden"),
                 // ChatViewModel.resumeSession, NotificationReplyReceiver
                 "session.resume" to setOf("session_id", "source", "omit_messages"),
-                // ChatViewModel, GroupChatViewModel
+                // ChatViewModel
                 "session.interrupt" to setOf("session_id"),
             )
     }

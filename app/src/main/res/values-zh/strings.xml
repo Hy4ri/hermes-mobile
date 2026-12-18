@@ -1411,28 +1411,6 @@
     <string name="system_action_started">%1$s 已开始</string>
     <string name="system_action_failed">%1$s 失败：%2$s</string>
     <!-- Group Chat Room -->
-    <string name="group_chat_composer_hint">发消息给 %1$s…（使用 @bot 提及）</string>
-    <string name="group_chat_empty_title">暂无消息</string>
-    <string name="group_chat_empty_subtitle">提及某个 Bot 或使用 @all 开始协同。</string>
-    <string name="group_chat_thinking">%1$s 正在思考…</string>
-    <string name="group_chat_typing">正在输入…</string>
-    <string name="group_chat_members_count">%1$d 个成员</string>
-    <string name="group_chat_capped_limit">讨论已暂停（达到轮次上限）— 发送消息继续</string>
-    <string name="group_chat_settings_title">群聊设置</string>
-    <string name="group_chat_settings_max_messages">最大 Bot 回复数</string>
-    <string name="group_chat_settings_max_messages_desc">单次发送的最大 Bot 回复总数 (%1$d)</string>
-    <string name="group_chat_settings_max_handoffs">最大交接轮次</string>
-    <string name="group_chat_settings_max_handoffs_desc">Bot 间互相触发的最大次数 (%1$d)</string>
-    <string name="group_chat_settings_save">保存</string>
-    <string name="group_chat_settings_reset_default">重置为默认</string>
-    <string name="group_chat_settings_system_prompt">房间指令 / 提示词</string>
-    <string name="group_chat_settings_system_prompt_hint">此群聊的自定义规则、语气或上下文（可选）…</string>
-    <string name="group_chat_settings_system_prompt_desc">适用于此房间内所有 Bot 的自定义准则</string>
-    <string name="group_chat_settings_high_limits_warning_title">高上限警告</string>
-    <string name="group_chat_settings_high_limits_warning_desc">设置较高的消息数 (%1$d) 或交接次数 (%2$d) 可能会消耗大量 API 令牌，并导致机器人之间产生长时间的连续讨论循环。</string>
-    <string name="group_chat_settings_high_limits_confirm">仍要保存</string>
-    <string name="group_chat_settings_high_limits_adjust">调整限制</string>
-    <string name="group_chat_action_settings">设置</string>
 
     <!-- Session Integrations (issue #1091) -->
     <string name="session_integrations_title">集成</string>
@@ -1581,12 +1559,6 @@
     <string name="detail_dialog_repository">仓库</string>
     <string name="detail_dialog_requires_hermes">需要 Hermes</string>
     <string name="detail_dialog_tier">层级</string>
-    <string name="group_chat_action_stop">停止生成</string>
-    <string name="group_chat_bot_passed">%1$s 本轮未发言</string>
-    <string name="group_chat_stopped_by_user">用户停止了讨论</string>
-    <string name="group_chat_tool_no_output">无输出</string>
-    <string name="group_chat_tool_no_output_success">退出码 0（无输出）</string>
-    <string name="group_chat_tool_running">运行中…</string>
     <string name="kanban_bulk_complete_title">完成 %1$d 项任务</string>
     <string name="notif_input_needed">Hermes 需要你的输入</string>
     <string name="plugins_catalog_empty_desc">没有匹配筛选条件或搜索词的插件</string>

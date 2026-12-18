@@ -1480,34 +1480,6 @@
 <string name="system_dump">تفريغ الذاكرة (Dump)</string>
 <string name="system_action_started">بدأ %1$s</string>
 <string name="system_action_failed">فشل %1$s: %2$s</string>
-<string name="group_chat_composer_hint">إرسال رسالة إلى %1$s… (استخدم @bot للإشارة)</string>
-<string name="group_chat_empty_title">لا توجد رسائل بعد</string>
-<string name="group_chat_empty_subtitle">أشر إلى بوت أو استخدم @all لبدء التعاون.</string>
-<string name="group_chat_thinking">%1$s يفكّر الآن…</string>
-<string name="group_chat_bot_passed">تخطى %1$s دوره</string>
-<string name="group_chat_typing">جارٍ الكتابة…</string>
-<string name="group_chat_tool_running">جارٍ التشغيل…</string>
-<string name="group_chat_tool_no_output">لا يوجد مخرجات</string>
-<string name="group_chat_tool_no_output_success">رمز الخروج 0 (لا يوجد مخرجات)</string>
-<string name="group_chat_members_count">%1$d أعضاء</string>
-<string name="group_chat_capped_limit">المحادثة متوقفة مؤقتًا (تم الوصول إلى الحد الأقصى لعدد الردود) — أرسل ردًا للمتابعة</string>
-<string name="group_chat_settings_title">إعدادات المحادثة الجماعية</string>
-<string name="group_chat_settings_max_messages">الحد الأقصى لرسائل البوت</string>
-<string name="group_chat_settings_max_messages_desc">الحد الأقصى لإجمالي ردود البوت لكل رسالة (%1$d)</string>
-<string name="group_chat_settings_max_handoffs">الحد الأقصى لمرات التمرير</string>
-<string name="group_chat_settings_max_handoffs_desc">عدد المرات التي يمكن للبوتات فيها تفعيل بعضها البعض (%1$d)</string>
-<string name="group_chat_settings_save">حفظ</string>
-<string name="group_chat_settings_reset_default">إعادة التعيين إلى الإعدادات الافتراضية</string>
-<string name="group_chat_settings_system_prompt">تعليمات / موجه الغرفة</string>
-<string name="group_chat_settings_system_prompt_hint">قواعد مخصصة، أو أسلوب، أو سياق لهذه المجموعة (اختياري)…</string>
-<string name="group_chat_settings_system_prompt_desc">إرشادات مخصصة لجميع البوتات في هذه الغرفة</string>
-<string name="group_chat_settings_high_limits_warning_title">تحذير من الحدود المرتفعة</string>
-<string name="group_chat_settings_high_limits_warning_desc">قد يؤدي تعيين حدود مرتفعة للرسائل (%1$d) أو التمريرات (%2$d) إلى استهلاك كبير للرموز (Tokens) وحدوث حلقات نقاش طويلة ومستمرة بين البوتات.</string>
-<string name="group_chat_settings_high_limits_confirm">حفظ على أي حال</string>
-<string name="group_chat_settings_high_limits_adjust">تعديل الحدود</string>
-<string name="group_chat_action_settings">الإعدادات</string>
-<string name="group_chat_stopped_by_user">تم إيقاف النقاش</string>
-<string name="group_chat_action_stop">إيقاف التوليد</string>
 
     <!-- Session Integrations (issue #1091) -->
     <string name="session_integrations_title">التكاملات</string>

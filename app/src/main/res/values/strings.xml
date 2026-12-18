@@ -1547,7 +1547,6 @@
     <!-- Unified Inbox & Global Agents Screen -->
     <string name="inbox_tab_inbox">Inbox</string>
     <string name="inbox_tab_agents">Agents</string>
-    <string name="inbox_action_refresh">Refresh</string>
     <string name="inbox_action_dismiss">Dismiss</string>
     <string name="inbox_filter_all">All</string>
     <string name="inbox_filter_action">Needs action</string>
@@ -1564,8 +1563,14 @@
     <string name="inbox_status_failed">Failed</string>
     <string name="inbox_agents_section_sessions">Active sessions (%1$d)</string>
     <string name="inbox_agents_section_processes">Background processes (%1$d)</string>
-    <string name="inbox_agents_subagent_count">%1$d subagents</string>
-    <string name="inbox_agents_process_count">%1$d processes</string>
+    <plurals name="inbox_agents_subagent_count">
+        <item quantity="one">%1$d subagent</item>
+        <item quantity="other">%1$d subagents</item>
+    </plurals>
+    <plurals name="inbox_agents_process_count">
+        <item quantity="one">%1$d process</item>
+        <item quantity="other">%1$d processes</item>
+    </plurals>
     <string name="inbox_agents_unknown_command">Background process</string>
     <string name="inbox_agents_empty_title">No active agents</string>
     <string name="inbox_agents_empty_desc">Running agent sessions, subagents, and background processes will appear here.</string>

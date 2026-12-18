@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -193,7 +194,12 @@ private fun ActiveAgentCard(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
-                            text = stringResource(R.string.inbox_agents_subagent_count, agent.subagents),
+                            text =
+                                pluralStringResource(
+                                    R.plurals.inbox_agents_subagent_count,
+                                    agent.subagents,
+                                    agent.subagents,
+                                ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -211,7 +217,12 @@ private fun ActiveAgentCard(
                             tint = MaterialTheme.colorScheme.secondary,
                         )
                         Text(
-                            text = stringResource(R.string.inbox_agents_process_count, agent.backgroundProcesses),
+                            text =
+                                pluralStringResource(
+                                    R.plurals.inbox_agents_process_count,
+                                    agent.backgroundProcesses,
+                                    agent.backgroundProcesses,
+                                ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

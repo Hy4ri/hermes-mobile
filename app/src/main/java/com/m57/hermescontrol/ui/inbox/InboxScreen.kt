@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Memory
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -63,7 +62,6 @@ import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
-import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -149,13 +147,6 @@ internal fun InboxScreenScaffold(
         navigationIcon = NavIcon.Menu(onOpenDrawer),
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
-        actions = {
-            HermesIconButton(
-                imageVector = Icons.Filled.Refresh,
-                label = stringResource(R.string.inbox_action_refresh),
-                onClick = onRefresh,
-            )
-        },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TriageTabs(

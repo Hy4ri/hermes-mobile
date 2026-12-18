@@ -140,9 +140,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -679,7 +679,7 @@ class ChatViewModel(
     val voiceLiveState: StateFlow<VoiceLiveUiState> = voiceLiveDelegate.uiState
 
     private val _autoSpeakEvents = MutableSharedFlow<AutoSpeakEvent>(extraBufferCapacity = 4)
-    val autoSpeakEvents: SharedFlow<AutoSpeakEvent> = _autoSpeakEvents.asSharedFlow()
+    val autoSpeakEvents: Flow<AutoSpeakEvent> = _autoSpeakEvents.asSharedFlow()
 
     fun refreshVoiceLiveStatus() = voiceLiveDelegate.refreshStatus()
 

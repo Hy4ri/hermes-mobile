@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -65,10 +66,12 @@ internal fun PluginCardBubble(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTag("plugin_card_header"),
             )
-            MarkdownText(
-                text = message.content,
-                textColor = MaterialTheme.colorScheme.onSurface,
-            )
+            val reply = remember(message.content) { parseReplyCard(message.content) }
+            if (reply == null) {
+                MarkdownText(text = message.content, textColor = MaterialTheme.colorScheme.onSurface)
+            } else {
+                ReplyCardContent(reply)
+            }
             if (card.directiveName != null || attrs.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

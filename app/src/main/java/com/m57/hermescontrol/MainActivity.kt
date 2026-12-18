@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,24 +46,15 @@ import com.m57.hermescontrol.data.local.DatabaseUnavailableException
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.remote.requiresLocalNetworkPermission
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
-import com.m57.hermescontrol.data.update.UpdateNoticeManager
-import com.m57.hermescontrol.data.update.WhatsNewNotice
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.notification.NotificationHelper
-import com.m57.hermescontrol.notification.NotificationReplyReceiver
-import com.m57.hermescontrol.notification.ReplyNotificationTracker
-import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.share.ShareInbox
-import com.m57.hermescontrol.shortcuts.LauncherShortcuts
-import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
-import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.LoadingState
 import com.m57.hermescontrol.util.LocaleContextWrapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -102,7 +92,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_KANBAN_BOARD = "com.m57.hermescontrol.EXTRA_KANBAN_BOARD"
         const val EXTRA_KANBAN_TASK = "com.m57.hermescontrol.EXTRA_KANBAN_TASK"
         const val ACTION_NEW_CHAT_FROM_TILE = "com.m57.hermescontrol.ACTION_NEW_CHAT_FROM_TILE"
-        private const val STATE_PENDING_TILE = "pending_new_chat_tile"
     }
 
     private var baseContextLanguageCode: String = LocaleContextWrapper.SYSTEM_LANGUAGE
@@ -126,20 +115,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         appLockController = AppLockController(this)
 
-        if (savedInstanceState?.getBoolean(STATE_PENDING_TILE) == true) {
-            NavigationController.queueNewChatFromTile()
-        }
-        consumeTileIntent(intent)
         consumeNotificationIntent(intent)
-        // A recreated activity (rotation, process restore) still holds the original intent.
         if (savedInstanceState == null) consumeShareIntent(intent)
-
-        if (!BuildConfig.PLAY_DISTRIBUTION) {
-            lifecycleScope.launch {
-                AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-                WhatsNewNotice.checkOnLaunch(this@MainActivity)
-            }
-        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -163,18 +140,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun ThemedContent() {
-        val themePreference by AuthManager.themePreferenceFlow.collectAsState()
-        val useDynamicColors by AuthManager.useDynamicColorsFlow.collectAsState()
-        val themePreset by AuthManager.themePresetFlow.collectAsState()
-        val customTheme by AuthManager.customThemeFlow.collectAsState()
-        val chatFontScale by AuthManager.chatFontScaleFlow.collectAsState()
-        HermesControlTheme(
-            themePreference = themePreference,
-            useDynamicColors = useDynamicColors,
-            themePreset = themePreset,
-            chatFontScale = chatFontScale,
-            customTheme = customTheme,
-        ) {
+        com.m57.hermescontrol.theme.MessengerTheme {
             AppLockHost(appLockController, onExit = { moveTaskToBack(true) }) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -396,33 +362,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        consumeTileIntent(intent)
         consumeNotificationIntent(intent)
         consumeShareIntent(intent)
-    }
-
-    override fun onSaveInstanceState(outState: Bundle) {
-        outState.putBoolean(STATE_PENDING_TILE, NavigationController.pendingNewChatNavigation?.fromTile == true)
-        super.onSaveInstanceState(outState)
-    }
-
-    private fun consumeTileIntent(intent: Intent?) {
-        if (intent?.action != ACTION_NEW_CHAT_FROM_TILE) return
-        intent.action = null
-        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        NavigationController.queueNewChatFromTile()
     }
 
     override fun onResume() {
         super.onResume()
         appLockController.resume()
-        if (!BuildConfig.PLAY_DISTRIBUTION) {
-            lifecycleScope.launch {
-                AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-                UpdateNoticeManager.checkOnLaunch()
-            }
-        }
-        ShortcutRefreshEvents.refresh()
         HermesWsClient.setCanAlert(NotificationManagerCompat.from(this).areNotificationsEnabled())
         NotificationHelper.setAppForeground(this, true)
         ExternalActivityLifecycleGuard.onHostResumed()
@@ -465,66 +411,17 @@ class MainActivity : ComponentActivity() {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
         ShareInbox.ingest(this, intent)
+        if (!AuthManager.tokenFlow.value.isNullOrBlank()) NavigationController.navigateTo(ChatScreen)
         // Parked once: a later recreate or setIntent replay must not stage it a second time.
         intent.action = null
     }
 
     private fun consumeNotificationIntent(intent: Intent?) {
-        LauncherShortcuts.accept(intent)
-        // Issue #832: MainActivity is exported (launcher requirement) — only
-        // honor intents stamped with our own notification action.
+        // The phone has one destination. Never let an external intent select a different conversation.
         when (intent?.action) {
-            ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION -> {
-                val scope = intent.getStringExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
-                val sessionId = intent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
+            ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION, ACTION_OPEN_CHAT_FROM_NOTIFICATION -> {
                 intent.action = null
-                intent.removeExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
-                intent.removeExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
-                if (!scope.isNullOrBlank() && !sessionId.isNullOrBlank()) {
-                    lifecycleScope.launch {
-                        AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-                        if (scope == replyNotificationScopeId()) {
-                            NavigationController.openChatSessionFromNotification(sessionId)
-                        }
-                    }
-                }
-            }
-
-            ACTION_OPEN_CHAT_FROM_NOTIFICATION -> {
-                val sessionId = intent.getStringExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
-                intent.removeExtra(NotificationReplyReceiver.EXTRA_SESSION_ID)
-                sessionId?.takeIf { it.isNotBlank() }?.let(NavigationController::openChatSessionFromNotification)
-            }
-
-            ACTION_OPEN_CRON_FROM_NOTIFICATION -> {
-                intent.action = Intent.ACTION_MAIN
-                NavigationController.openCronJobsFromNotification()
-            }
-
-            ACTION_OPEN_PET_CREATE_FROM_NOTIFICATION -> {
-                intent.action = Intent.ACTION_MAIN
-                NavigationController.openPetCreateFromNotification()
-            }
-
-            ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION -> {
-                val board = intent.getStringExtra(EXTRA_KANBAN_BOARD)
-                val taskId = intent.getStringExtra(EXTRA_KANBAN_TASK)
-                val scope = intent.getStringExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
-                intent.action = null
-                intent.removeExtra(EXTRA_KANBAN_BOARD)
-                intent.removeExtra(EXTRA_KANBAN_TASK)
-                intent.removeExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID)
-                if (!scope.isNullOrBlank() && !board.isNullOrBlank() && !taskId.isNullOrBlank()) {
-                    lifecycleScope.launch {
-                        AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
-                        if (scope == replyNotificationScopeId() &&
-                            com.m57.hermescontrol.profilelock.ProfileLock
-                                .allows(KanbanScreen)
-                        ) {
-                            NavigationController.openKanbanTaskFromNotification(board, taskId)
-                        }
-                    }
-                }
+                if (!AuthManager.tokenFlow.value.isNullOrBlank()) NavigationController.navigateTo(ChatScreen)
             }
         }
     }

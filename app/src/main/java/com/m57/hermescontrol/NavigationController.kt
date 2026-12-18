@@ -86,7 +86,8 @@ object NavigationController {
      * Navigating to any of these clears the stack to `[ChatScreen, key]` (or `[ChatScreen]` for Chat),
      * ensuring swiping back returns to ChatScreen.
      */
-    fun isPrimaryScreen(key: NavKey): Boolean = key == ChatScreen || ScreenRegistry.ALL_SCREENS.any { it.key == key }
+    fun isPrimaryScreen(key: NavKey): Boolean =
+        key is PrimaryScreen && (key != BillingScreen || !BuildConfig.PLAY_DISTRIBUTION)
 
     /** Returns the armed return screen and disarms it. */
     fun consumeChatReturnScreen(): NavKey? = chatReturnScreen.also { chatReturnScreen = null }

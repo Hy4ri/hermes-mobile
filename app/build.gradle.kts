@@ -76,6 +76,7 @@ android {
         }
 
         release {
+            if (providers.gradleProperty("personalBuild").isPresent) applicationIdSuffix = ".personal"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

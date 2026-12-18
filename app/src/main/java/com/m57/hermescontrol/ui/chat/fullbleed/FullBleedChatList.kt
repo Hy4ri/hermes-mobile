@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.m57.hermescontrol.ui.chat.fullbleed
 
 import androidx.compose.foundation.layout.Box
@@ -27,10 +29,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.m57.hermescontrol.R
 import com.m57.hermescontrol.theme.LocalChatFontScale
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.chat.ChatMessage
@@ -49,8 +49,8 @@ import com.m57.hermescontrol.ui.chat.components.ReasoningCard
 import com.m57.hermescontrol.ui.chat.components.VaultCodeCard
 import com.m57.hermescontrol.ui.chat.components.VaultSaveLoginCard
 import com.m57.hermescontrol.ui.chat.components.VaultUnlockCard
+import com.m57.hermescontrol.ui.chat.phoneEntrance
 import com.m57.hermescontrol.ui.chat.toolCallMilestones
-import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 
 private object FullBleedContentType {
@@ -132,10 +132,8 @@ fun FullBleedChatList(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            EmptyState(
-                title = stringResource(R.string.chat_empty_title),
-                subtitle = stringResource(R.string.chat_empty_subtitle),
-            )
+            com.m57.hermescontrol.ui.landing
+                .ConversationGreeting(onSuggestion = actions.onDraft)
         }
     } else {
         // Keep only the incoming older prefix out of layout during a drag/fling.
@@ -337,6 +335,8 @@ fun FullBleedChatList(
             }
 
         CompositionLocalProvider(LocalDensity provides chatDensity) {
+            val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            val placement = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
@@ -353,7 +353,14 @@ fun FullBleedChatList(
                                     key = "user-${userMessage.id}",
                                     contentType = FullBleedContentType.USER,
                                 ) {
-                                    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                                    val sending =
+                                        remember(userMessage.id) {
+                                            transcript.pendingSendStates[userMessage.id] == PendingSendState.SENDING
+                                        }
+                                    val entrance = if (sending) Modifier.phoneEntrance() else Modifier
+                                    Column(
+                                        modifier = entrance.animateItem(fade, placement, null).padding(bottom = 12.dp),
+                                    ) {
                                         renderUserBubble(
                                             message = userMessage,
                                             searchQuery = if (searchState.isActive) searchState.query else "",
@@ -479,7 +486,15 @@ fun FullBleedChatList(
                                                     key = "prose-${proseMessage.id}",
                                                     contentType = FullBleedContentType.PROSE,
                                                 ) {
-                                                    Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                                                    Column(
+                                                        modifier =
+                                                            Modifier
+                                                                .animateItem(
+                                                                    fade,
+                                                                    placement,
+                                                                    null,
+                                                                ).padding(bottom = 12.dp),
+                                                    ) {
                                                         if (proseMessage.isStreaming && typingEffectEnabled) {
                                                             StreamingFullBleedWithTypingEffect(
                                                                 streaming = proseMessage,
@@ -494,6 +509,7 @@ fun FullBleedChatList(
                                                                 { actions.onToggleSpeak(proseMessage) }
                                                             FullBleedAgentMessage(
                                                                 message = proseMessage,
+                                                                onDraft = actions.onDraft,
                                                                 // Highlight only bubbles that actually contain a match —
                                                                 // the rest skip the highlight scan entirely.
                                                                 searchQuery =
@@ -607,7 +623,15 @@ fun FullBleedChatList(
                                                 key = "sys-${sysMessage.id}",
                                                 contentType = FullBleedContentType.SYSTEM_EVENT,
                                             ) {
-                                                Column(modifier = Modifier.padding(bottom = 6.dp)) {
+                                                Column(
+                                                    modifier =
+                                                        Modifier
+                                                            .animateItem(
+                                                                fade,
+                                                                placement,
+                                                                null,
+                                                            ).padding(bottom = 6.dp),
+                                                ) {
                                                     if (sysMessage.pluginCard != null) {
                                                         // Not a timeline marker: unknown kinds render nothing.
                                                         PluginCardBubble(message = sysMessage)

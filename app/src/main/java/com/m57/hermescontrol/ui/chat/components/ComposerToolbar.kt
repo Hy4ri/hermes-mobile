@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.GraphicEq
@@ -48,7 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +72,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,9 +141,12 @@ fun ComposerToolbar(
     onLiveCallTap: () -> Unit = {},
     onSlideProgress: (Float) -> Unit = {},
     onStopGeneration: () -> Unit = {},
+    inlineField: (@Composable () -> Unit)? = null,
 ) {
     var showReasoningMenu by remember { mutableStateOf(false) }
-    val palette = composerPalette()
+    val compact = inlineField != null
+    val regular = composerPalette()
+    val palette = if (compact) regular.copy(control = regular.card) else regular
     val reasoningDisabledForModel = supportsReasoning == false
     val canDisable = canDisableReasoning
 
@@ -506,7 +508,7 @@ fun ComposerToolbar(
     BoxWithConstraints(modifier = modifier.fillMaxWidth().testTag("composer_toolbar")) {
         // Use the worst-case action count so starting a draft/recording never
         // moves the gesture owner between rows. Only width/font changes adapt.
-        val separateModelRow = maxWidth < 192.dp + 136.dp * LocalDensity.current.fontScale
+        val separateModelRow = !compact && maxWidth < 192.dp + 136.dp * LocalDensity.current.fontScale
         Column {
             if (separateModelRow) {
                 Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 6.dp)) {
@@ -517,10 +519,10 @@ fun ComposerToolbar(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
-                        .padding(top = 6.dp),
+                        .padding(horizontal = if (compact) 0.dp else 12.dp)
+                        .padding(top = if (compact) 0.dp else 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 8.dp),
             ) {
                 FilledIconButton(
                     onClick = onAttachTap,
@@ -535,7 +537,9 @@ fun ComposerToolbar(
                     )
                 }
 
-                if (!separateModelRow) {
+                if (inlineField != null) {
+                    Box(Modifier.weight(1f)) { inlineField() }
+                } else if (!separateModelRow) {
                     Box(Modifier.weight(1f)) { modelControl() }
                 } else {
                     Spacer(Modifier.weight(1f))
@@ -568,7 +572,7 @@ fun ComposerToolbar(
                 // here and the action button is a disabled send: Stop must not appear
                 // when there is nothing to interrupt (review, PR #1250).
                 AnimatedVisibility(
-                    visible = showSend,
+                    visible = showSend && (!compact || canInterrupt),
                     enter = fadeIn() + scaleIn(initialScale = 0.8f),
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
                 ) {
@@ -667,6 +671,7 @@ fun ComposerToolbar(
                 val actionCorner by animateDpAsState(
                     targetValue =
                         when {
+                            compact -> 24.dp
                             actionStops -> 12.dp
                             showSend || isVoiceNoteLocked -> 16.dp
                             else -> 24.dp
@@ -674,10 +679,11 @@ fun ComposerToolbar(
                     animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
                     label = "composer_action_corner",
                 )
+                val quietMic = compact && !actionStops && !showSend && !isVoiceNoteLocked
                 val actionContainer =
-                    if (actionTranscribing) palette.control else palette.action
+                    if (actionTranscribing || quietMic) palette.control else palette.action
                 val actionContent =
-                    if (actionTranscribing) palette.onControl else palette.onAction
+                    if (actionTranscribing || quietMic) palette.onControl else palette.onAction
                 val actionColors =
                     IconButtonDefaults.filledIconButtonColors(
                         containerColor = actionContainer,
@@ -689,9 +695,7 @@ fun ComposerToolbar(
                         Modifier
                             .size(ControlSize)
                             .clip(RoundedCornerShape(actionCorner))
-                            .background(
-                                if (actionEnabled) actionColors.containerColor else actionColors.disabledContainerColor,
-                            ).combinedClickable(
+                            .combinedClickable(
                                 enabled = actionEnabled,
                                 onClick = {
                                     when {
@@ -723,6 +727,10 @@ fun ComposerToolbar(
                                 } else {
                                     actionMicGesture
                                 },
+                            ).padding(if (compact) 5.dp else 0.dp)
+                            .background(
+                                if (actionEnabled) actionColors.containerColor else actionColors.disabledContainerColor,
+                                RoundedCornerShape(actionCorner),
                             ),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -741,7 +749,12 @@ fun ComposerToolbar(
                         when (glyph) {
                             ActionGlyph.SEND -> {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    imageVector =
+                                        if (compact) {
+                                            Icons.Filled.ArrowUpward
+                                        } else {
+                                            Icons.AutoMirrored.Filled.Send
+                                        },
                                     contentDescription =
                                         if (isVoiceNoteLocked) {
                                             stringResource(R.string.chat_voice_send_desc)

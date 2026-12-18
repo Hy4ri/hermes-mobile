@@ -1,0 +1,58 @@
+<resources>
+    <string name="phone_hermes">Hermes</string>
+    <string name="phone_sign_in">Connect to Hermes</string>
+    <string name="phone_morning">Good morning</string>
+    <string name="phone_afternoon">Good afternoon</string>
+    <string name="phone_evening">Good evening</string>
+    <string-array name="phone_suggestions">
+        <item>Find a flight</item>
+        <item>Reply to an email</item>
+        <item>Text someone</item>
+        <item>Change a booking</item>
+    </string-array>
+    <string name="phone_message">Message</string>
+    <string name="phone_alerts">Reply and approval notifications</string>
+    <string name="phone_activity">Activity</string>
+    <string name="phone_working">Working…</string>
+    <string name="phone_writing">Writing a reply…</string>
+    <string name="phone_override_warning">Review this action carefully before overriding the safety check that blocked it.</string>
+    <string name="phone_once">Allow once</string>
+    <string name="phone_deny">Deny</string>
+    <string name="phone_decision_closed">Approval request closed</string>
+    <string name="phone_card_instructions">Set up interactive replies</string>
+    <string name="phone_card_help">Add instructions to your draft so Hermes can create forms, comparisons and itineraries in this chat.</string>
+    <string name="phone_card_add">Add to draft</string>
+    <string name="phone_network">If your dashboard is on a private network, connect to your VPN before entering its URL.</string>
+    <string name="phone_screen">View Hermes’s screen</string>
+    <string name="phone_keyboard">Open keyboard</string>
+    <string name="phone_tab">Tab</string>
+    <string name="phone_close">Close</string>
+    <string name="phone_start">Start screen</string>
+    <string name="phone_stopped">Hermes’s screen is off, and starting it will open a desktop on your gateway.</string>
+    <string name="phone_unavailable">To open Hermes’s screen, check your connection and make sure Agent Screen is installed on your Linux gateway.</string>
+    <string name="phone_lost">If you had control when the connection dropped, sign-in may still be paused until you reconnect and hand control back to Hermes.</string>
+    <string name="phone_occupied">Hermes’s screen is hidden while another viewer has control.</string>
+    <string name="phone_take_over">Take over</string>
+    <string name="phone_hand_back">Hand back to Hermes</string>
+    <string name="phone_return_notice">Before you hand control back to Hermes, finish signing in or clear any private fields.</string>
+    <string name="phone_take_notice">Before you pause Hermes’s screen controls and type directly on the remote computer, check the browser address and make sure you trust the host and network.</string>
+    <string name="phone_reclaim_notice">Taking over disconnects the current viewer, so continue only if this was your session and you trust the host and network.</string>
+    <string name="phone_cancel">Cancel</string>
+    <string name="phone_retry">Try again</string>
+    <string name="phone_server">Server</string>
+    <string name="phone_connected">Connected</string>
+    <string name="phone_version">Hermes %1$s</string>
+    <string name="phone_display_title">Hermes’s screen</string>
+    <string name="phone_display_connecting">Connecting…</string>
+    <string name="phone_display_live">Live</string>
+    <string name="phone_display_expand">Enlarge screen</string>
+    <string name="phone_display_restore">Restore screen controls</string>
+    <string name="phone_display_watch">Watch</string>
+    <string name="phone_display_typing">You’re typing</string>
+    <plurals name="phone_search_count">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="phone_search_cap">Showing the first %1$d matches</string>
+    <string name="phone_search_today">Today</string>
+</resources>

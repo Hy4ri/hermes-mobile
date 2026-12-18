@@ -1,65 +1,41 @@
 package com.m57.hermescontrol.ui.chat.fullbleed
 
-import android.content.ClipData
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.ui.chat.ChatMessage
 import com.m57.hermescontrol.ui.chat.ImageViewerModel
 import com.m57.hermescontrol.ui.chat.InlineAttachment
 import com.m57.hermescontrol.ui.chat.MarkdownText
 import com.m57.hermescontrol.ui.chat.MessageSegment
-import com.m57.hermescontrol.ui.chat.TokenEstimator
+import com.m57.hermescontrol.ui.chat.ReplyCardContent
+import com.m57.hermescontrol.ui.chat.ReplyPart
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.components.MessageReactionChips
 import com.m57.hermescontrol.ui.chat.components.ReasoningCard
-import com.m57.hermescontrol.ui.chat.components.SpeechPlaybackButton
-import com.m57.hermescontrol.ui.chat.components.rememberCopyFeedback
+import com.m57.hermescontrol.ui.chat.replyParts
 import com.m57.hermescontrol.ui.chat.splitByMedia
-import kotlinx.coroutines.launch
-import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 
-/**
- * Full-bleed renderer for ONE agent (assistant) message (issue #866).
- *
- * Unlike [com.m57.hermescontrol.ui.chat.UserBubble], agent prose renders
- * directly on the background — no bubble container, no width cap — with a
- * trailing copy affordance. User messages keep their bubbles; this composable
- * is only used for ASSISTANT messages.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FullBleedAgentMessage(
@@ -84,18 +60,14 @@ internal fun FullBleedAgentMessage(
     showAssistantMessageTokens: Boolean = true,
     showTokensPerSecond: Boolean = true,
     modifier: Modifier = Modifier,
+    onDraft: ((String) -> Unit)? = null,
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    // Copy feedback: briefly show ✓ then revert
-    var copied by rememberCopyFeedback()
-
     Column(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
                 .testTag("fullbleed_agent_message"),
     ) {
         if (showReasoning && message.reasoningText.isNotBlank()) {
@@ -122,16 +94,60 @@ internal fun FullBleedAgentMessage(
         segments.forEach { segment ->
             when (segment) {
                 is MessageSegment.Text -> {
-                    SelectionContainer {
-                        MarkdownText(
-                            text = segment.text,
-                            textColor = textColor,
-                            isStreaming = message.isStreaming,
-                            searchQuery = searchQuery,
-                            isCurrentMatch = isCurrentMatch,
-                            onImageClick = onImageClick,
-                            onArtifactClick = onArtifactClick,
-                        )
+                    val parts =
+                        remember(segment.text, message.isStreaming) {
+                            replyParts(segment.text, message.isStreaming)
+                        }
+                    parts.forEachIndexed { index, part ->
+                        if (index > 0) Spacer(Modifier.height(8.dp))
+                        val panel = part as? ReplyPart.Panel
+                        val width = if (panel == null) 0.8f else 1f
+                        val inner =
+                            if (panel == null) {
+                                PaddingValues(horizontal = 14.dp, vertical = 9.dp)
+                            } else {
+                                PaddingValues(18.dp)
+                            }
+                        val showMatch =
+                            panel != null && isCurrentMatch && searchQuery.isNotEmpty() &&
+                                panel.card.readableText().contains(searchQuery, ignoreCase = true)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(width).wrapContentWidth(Alignment.Start),
+                            // Replies are grey bubbles; cards Hermes builds get the rounder card surface.
+                            shape = RoundedCornerShape(if (panel == null) 20.dp else 28.dp),
+                            color =
+                                when {
+                                    showMatch -> MaterialTheme.colorScheme.surfaceContainerHigh
+                                    panel != null -> MaterialTheme.colorScheme.surfaceContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                        ) {
+                            Box(Modifier.padding(inner)) {
+                                when (part) {
+                                    is ReplyPart.Panel -> {
+                                        ReplyCardContent(
+                                            card = part.card,
+                                            onDraft = if (message.isStreaming) null else onDraft,
+                                            query = searchQuery,
+                                        )
+                                    }
+
+                                    is ReplyPart.Prose -> {
+                                        SelectionContainer {
+                                            MarkdownText(
+                                                text = part.text,
+                                                textColor = textColor,
+                                                isStreaming = message.isStreaming,
+                                                searchQuery = searchQuery,
+                                                isCurrentMatch = isCurrentMatch,
+                                                onImageClick = onImageClick,
+                                                onArtifactClick = onArtifactClick,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -155,85 +171,5 @@ internal fun FullBleedAgentMessage(
         if (!message.isStreaming) {
             MessageReactionChips(message.reactions, Modifier.padding(top = 2.dp))
         }
-
-        AnimatedVisibility(
-            visible = !message.isStreaming && message.content.isNotBlank(),
-            enter =
-                fadeIn(animationSpec = tween(durationMillis = 180)) +
-                    expandVertically(
-                        animationSpec = tween(durationMillis = 180),
-                        expandFrom = Alignment.Top,
-                    ),
-            exit = fadeOut(animationSpec = tween(durationMillis = 120)),
-        ) {
-            val showTokenStat =
-                messageStatsEnabled && showAssistantMessageTokens &&
-                    message.tokenCount != null && message.tokenCount > 0
-            val showTpsStat =
-                messageStatsEnabled && showTokensPerSecond &&
-                    TokenEstimator.isDisplayableTps(message.tps)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.content)))
-                        }
-                        copied = true
-                    },
-                    modifier = Modifier.size(28.dp).testTag("fullbleed_copy"),
-                ) {
-                    Icon(
-                        imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                        contentDescription = stringResource(R.string.content_desc_copy),
-                        modifier = Modifier.size(14.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (onToggleSpeak != null) {
-                    SpeechPlaybackButton(
-                        isActive = isSpeaking,
-                        isPreparing = isPreparingSpeech,
-                        onClick = onToggleSpeak,
-                    )
-                }
-                if (showTokenStat) {
-                    AssistantStatItem(
-                        value =
-                            stringResource(
-                                R.string.chat_msg_tokens,
-                                TokenEstimator.formatTokenCount(message.tokenCount),
-                            ),
-                        testTag = "fullbleed_token_count",
-                    )
-                }
-                if (showTpsStat) {
-                    AssistantStatItem(
-                        value =
-                            stringResource(
-                                R.string.chat_msg_tps,
-                                TokenEstimator.formatTps(message.tps ?: 0.0),
-                            ),
-                        testTag = "fullbleed_tps",
-                    )
-                }
-            }
-        }
     }
-}
-
-@Composable
-private fun AssistantStatItem(
-    value: String,
-    testTag: String,
-) {
-    Text(
-        text = value,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.testTag(testTag),
-    )
 }

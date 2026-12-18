@@ -24,13 +24,10 @@ import com.m57.hermescontrol.data.session.SessionAttentionTracker
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
 import com.m57.hermescontrol.notification.TurnCorrelationTracker
-import com.m57.hermescontrol.notification.startCronBackgroundAlerts
 import com.m57.hermescontrol.notification.startDetachedReplyAlerts
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.SHARE_INBOX_DIRECTORY
-import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import com.m57.hermescontrol.ui.chat.cleanStalePastedImages
-import com.m57.hermescontrol.widget.AnalyticsWidgetLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,8 +54,6 @@ class HermesControlApp :
         AuthManager.init(this)
         AgentDisplayName.init(this)
         ComposerDraftStore.get(this)
-        LauncherShortcuts.initialize(this, appScope)
-        AnalyticsWidgetLifecycle.initialize(this, appScope)
         NetworkMonitor.init(this)
         SessionListCacheStore.init(this)
         // Issue #1642: "finished, not opened yet" marks for History.
@@ -69,7 +64,6 @@ class HermesControlApp :
         TurnCorrelationTracker.attach(this)
         NotificationEnrollmentCleanup.start(this, appScope)
         startDetachedReplyAlerts(this, appScope)
-        startCronBackgroundAlerts(this, appScope)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

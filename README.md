@@ -1,3 +1,5 @@
+> **Personal Android edition** · Start with [the phone setup guide](docs/personal-hermes.md) for the single conversation, interactive replies and live screen. The original control panel documentation and release links below refer to upstream Hermes Mobile.
+
 <h1 align="center">Hermes Mobile</h1>
 <p align="center"><strong>Native Android companion app for your Hermes AI agent.</strong></p>
 

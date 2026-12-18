@@ -16,7 +16,7 @@ data class ServerStoreState(
     val port: Int = 9119,
     val baseUrl: String? = null,
     val autoReconnect: Boolean = true,
-    val restoreLastSession: Boolean = false,
+    val restoreLastSession: Boolean = true,
     val lastOpenedSessionIds: Map<String, String> = emptyMap(),
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val useDynamicColors: Boolean = false,
@@ -52,7 +52,7 @@ data class ServerStoreState(
     val notifyCronCompletions: Boolean = false,
     val cronNotificationRevision: String = "initial",
     val notifyCronAcrossConnections: Boolean = false,
-    val notifyKanbanAlerts: Boolean = true,
+    val notifyKanbanAlerts: Boolean = false,
     // Opt-in update channel: when true the in-app update check also considers
     // pre-release release-candidate GitHub releases, not just stable ones.
     val checkReleaseCandidateUpdates: Boolean = false,

@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -50,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -76,6 +74,7 @@ import okhttp3.HttpUrl
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 fun AuthLoginScreen(
@@ -296,35 +295,18 @@ internal fun AuthLoginContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (!addGateway) {
-            Box(
-                modifier = Modifier.size(64.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp),
-                )
-            }
-
+            com.m57.hermescontrol.ui.chat
+                .HermesMark(Modifier.size(64.dp))
             Text(
-                text = stringResource(R.string.auth_login_title),
-                style =
-                    MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
+                text = stringResource(R.string.phone_sign_in),
+                style = MaterialTheme.typography.headlineMedium,
             )
-
             Text(
-                text = stringResource(R.string.auth_login_desc),
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+                text = stringResource(R.string.phone_network),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
-
-            DashboardSetupGuideButton()
 
             if (state.loggedInProfiles.isNotEmpty()) {
                 Text(
@@ -397,17 +379,18 @@ internal fun AuthLoginContent(
         )
 
         if (!addGateway) {
-            CustomHeadersButton(
-                baseUrl = state.baseUrl,
-                enabled = !state.probing && !state.isLoading && !state.lanPermissionNeeded,
-                onSaved = onConnectionOptionsSaved,
-            )
-
-            SshTunnelButton(
-                baseUrl = state.baseUrl,
-                enabled = !state.probing && !state.isLoading && !state.lanPermissionNeeded,
-                onSaved = onConnectionOptionsSaved,
-            )
+            TextButton(onClick = { showConnectionOptions = !showConnectionOptions }) {
+                Text(stringResource(R.string.auth_add_gateway_connection_options))
+            }
+            if (showConnectionOptions) {
+                CustomHeadersButton(
+                    baseUrl = state.baseUrl,
+                    enabled = !state.probing && !state.isLoading && !state.lanPermissionNeeded,
+                    onSaved = onConnectionOptionsSaved,
+                )
+                sshTunnelButton(!state.probing && !state.isLoading && !state.lanPermissionNeeded)
+                DashboardSetupGuideButton()
+            }
         }
 
         // Cleartext transport warning

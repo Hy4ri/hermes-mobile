@@ -1,9 +1,13 @@
 package com.m57.hermescontrol.ui.landing
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,31 +16,103 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.profilelock.ProfileLockCard
-import com.m57.hermescontrol.theme.LocalSpacing
+import com.m57.hermescontrol.ui.chat.HermesMark
+import com.m57.hermescontrol.ui.chat.phoneEntrance
 import com.m57.hermescontrol.ui.common.AppLanguageMenu
+import java.time.LocalTime
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
-import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
+
+@Composable
+internal fun WelcomeArt(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.phoneEntrance(), horizontalAlignment = Alignment.CenterHorizontally) {
+        HermesMark(Modifier.size(64.dp))
+        Spacer(Modifier.height(20.dp))
+        Text(title, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+    }
+}
+
+/**
+ * The empty thread: mark, greeting and a few starting points. A suggestion only drafts the text,
+ * so nothing reaches Hermes until you press send.
+ */
+@Composable
+internal fun ConversationGreeting(onSuggestion: ((String) -> Unit)? = null) {
+    val greeting =
+        when (LocalTime.now().hour) {
+            in 5..11 -> R.string.phone_morning
+            in 12..16 -> R.string.phone_afternoon
+            else -> R.string.phone_evening
+        }
+    // Fills the screen when it fits and scrolls at large font sizes; chips stay at the bottom.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .padding(horizontal = 28.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Spacer(Modifier.height(0.dp))
+            WelcomeArt(stringResource(greeting))
+            if (onSuggestion != null) {
+                SuggestionChips(onSuggestion)
+            } else {
+                Spacer(Modifier.height(0.dp))
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SuggestionChips(onSuggestion: (String) -> Unit) {
+    val suggestions = stringArrayResource(R.array.phone_suggestions)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        suggestions.forEachIndexed { index, suggestion ->
+            Text(
+                suggestion,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier =
+                    Modifier
+                        .phoneEntrance(step = index + 2)
+                        .clip(CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable(role = Role.Button) { onSuggestion(suggestion) }
+                        .heightIn(min = 40.dp)
+                        .wrapContentHeight()
+                        .padding(horizontal = 14.dp),
+            )
+        }
+    }
+}
 
 @Composable
 fun LandingScreen(
@@ -47,95 +123,43 @@ fun LandingScreen(
     onConnections: () -> Unit = {},
     locked: Boolean = false,
 ) {
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .safeDrawingPadding(),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 32.dp, vertical = 16.dp),
+            Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 28.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!locked) {
-                AppLanguageMenu(appLanguage = appLanguage, onAppLanguageChange = onAppLanguageChange) { openMenu ->
-                    TextButton(onClick = openMenu) {
-                        Icon(Icons.Filled.Language, contentDescription = null)
-                        Spacer(Modifier.width(LocalSpacing.current.sm))
-                        Text(stringResource(R.string.settings_item_language))
+                Box(Modifier.align(Alignment.End)) {
+                    AppLanguageMenu(appLanguage = appLanguage, onAppLanguageChange = onAppLanguageChange) { open ->
+                        TextButton(onClick = open) { Text(stringResource(R.string.settings_item_language)) }
                     }
                 }
             }
-
-            Box(
-                modifier =
-                    Modifier
-                        .size(80.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Bolt,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(44.dp),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.landing_title),
-                style =
-                    MaterialTheme.typography.displayMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    ),
-                textAlign = TextAlign.Center,
-            )
-
-            Text(
-                text = stringResource(R.string.landing_subtitle),
-                style =
-                    MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
+            Spacer(Modifier.weight(1f))
+            WelcomeArt(stringResource(R.string.phone_hermes))
             if (locked) {
-                // #1643: sign-in and connections are protected; show the owner's way out instead.
+                Spacer(Modifier.height(10.dp))
                 Text(
-                    text = stringResource(R.string.profile_lock_landing_body),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(R.string.profile_lock_landing_body),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                 )
+            }
+            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(32.dp))
+            if (locked) {
                 ProfileLockCard(modifier = Modifier.fillMaxWidth())
-                return@Column
-            }
-
-            OutlinedButton(onClick = onConnections, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.screen_connections))
-            }
-            Button(
-                onClick = onAuthLogin,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.landing_action_auth_login),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            } else {
+                Button(onClick = onAuthLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+                    Text(stringResource(R.string.phone_sign_in), style = MaterialTheme.typography.titleMedium)
+                }
+                TextButton(onClick = onConnections, modifier = Modifier.heightIn(min = 56.dp)) {
+                    Text(stringResource(R.string.screen_connections))
+                }
             }
         }
     }

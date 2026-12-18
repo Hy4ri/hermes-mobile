@@ -118,7 +118,7 @@ fun nextAudioRoute(
 
 /**
  * Full-screen reactive Live Voice call overlay with engine badge, elapsed timer, collapse-to-chat
- * control, central [VoiceLiveOrb], Hermes tool status chip, live captions, and bottom call dock.
+ * control, central [VoiceLiveWaveform], Hermes tool status chip, live captions, and bottom call dock.
  */
 @Composable
 fun VoiceLiveSheet(
@@ -163,38 +163,16 @@ fun VoiceLiveSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top bar: engine badge + elapsed timer + collapse button
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = state.engineDisplayName },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = state.engineDisplayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (state.elapsedSeconds > 0L) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = formatElapsedCallTime(state.elapsedSeconds),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
-                            )
-                        }
-                    }
-                }
-
+                Text(
+                    text = formatElapsedCallTime(state.elapsedSeconds),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 val collapseDesc = stringResource(R.string.voice_live_collapse)
                 HermesTooltip(collapseDesc) {
                     FilledTonalIconButton(
@@ -211,12 +189,12 @@ fun VoiceLiveSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            // Central reactive orb
+            // Central level meter, in the orb's old footprint so the layout keeps its balance.
             Box(
-                modifier = Modifier.padding(vertical = 8.dp),
+                modifier = Modifier.padding(vertical = 8.dp).height(188.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                VoiceLiveOrb(
+                VoiceLiveWaveform(
                     phase = state.phase,
                     micLevel = state.micLevel,
                     assistantLevel = state.assistantLevel,

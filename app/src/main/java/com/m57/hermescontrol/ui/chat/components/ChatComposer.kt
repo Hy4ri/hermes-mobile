@@ -51,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -81,12 +81,10 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.Attachment
-import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.CommandBlocklist
 import com.m57.hermescontrol.data.ws.CommandCatalog
 import com.m57.hermescontrol.ui.chat.ChatInputPolicy
 import com.m57.hermescontrol.ui.chat.canOptimizePhoto
-import com.m57.hermescontrol.ui.common.BotAvatar
 import com.m57.hermescontrol.util.BidiUtils
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
@@ -145,6 +143,7 @@ fun ChatInputBar(
     onStopGeneration: () -> Unit = {},
     receiveContentListener: ReceiveContentListener? = null,
     isReceivingContent: Boolean = false,
+    compact: Boolean = false,
 ) {
     val inputText = inputState.text.toString()
     // Allow sending while the agent is mid-turn or awaiting approval: the
@@ -252,16 +251,33 @@ fun ChatInputBar(
         ) {
             // One floating card holds the whole composer: suggestions, attachments,
             // the input and the controls row. Flat fill, hairline edge, no shadow.
+            // Compact is the phone composer: a floating pill with a hairline and a soft drop shadow.
+            val shape = if (compact) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
+            val shadowColor = MaterialTheme.colorScheme.scrim
             Surface(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = MaterialTheme.shapes.large,
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .then(
+                            if (compact) {
+                                Modifier.shadow(
+                                    elevation = 10.dp,
+                                    shape = shape,
+                                    ambientColor = shadowColor.copy(alpha = 0.05f),
+                                    spotColor = shadowColor.copy(alpha = 0.14f),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                shape = shape,
                 color = palette.card,
                 border = BorderStroke(width = 1.dp, color = palette.cardBorder),
             ) {
-                Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                Column(
+                    modifier = if (compact) Modifier.padding(3.dp) else Modifier.padding(top = 8.dp, bottom = 10.dp),
+                ) {
                     if (isReceivingContent) {
                         val loadingLabel = stringResource(R.string.chat_image_paste_loading)
                         LinearProgressIndicator(
@@ -272,33 +288,76 @@ fun ChatInputBar(
                                     .semantics { contentDescription = loadingLabel },
                         )
                     }
-                    // Commands hidden from the suggestion menu — desktop/CLI-only and
-                    // TUI-only commands that don't function on mobile (issue #574).
-                    // Single source of truth: CommandBlocklist.UNSUPPORTED, which is
-                    // also enforced at dispatch time (issue #576, deliverable #3).
-                    val commandNames =
-                        (
-                            CommandBlocklist.visibleCatalogCommands(commandCatalog) +
-                                listOf("/btw", "/queue", "/fork", "/model", "/new", "/stop", "/pet", "/hatch")
-                        ).distinct()
-                            .filterNot(CommandBlocklist::contains)
+                    if (!compact) {
+                        // Commands hidden from the suggestion menu — desktop/CLI-only and
+                        // TUI-only commands that don't function on mobile (issue #574).
+                        // Single source of truth: CommandBlocklist.UNSUPPORTED, which is
+                        // also enforced at dispatch time (issue #576, deliverable #3).
+                        val commandNames =
+                            (
+                                CommandBlocklist.visibleCatalogCommands(commandCatalog) +
+                                    listOf("/btw", "/queue", "/fork", "/model", "/new", "/stop", "/pet", "/hatch")
+                            ).distinct()
+                                .filterNot(CommandBlocklist::contains)
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = inputText.startsWith("/") && !inputText.contains(" "),
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
-                        val filteredCommands =
-                            ChatInputPolicy.sortSlashSuggestions(
-                                commandNames.filter { it.startsWith(inputText, ignoreCase = true) },
-                                slashUsageCounts,
-                            )
-                        if (filteredCommands.isNotEmpty()) {
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = inputText.startsWith("/") && !inputText.contains(" "),
+                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                        ) {
+                            val filteredCommands =
+                                ChatInputPolicy.sortSlashSuggestions(
+                                    commandNames.filter { it.startsWith(inputText, ignoreCase = true) },
+                                    slashUsageCounts,
+                                )
+                            if (filteredCommands.isNotEmpty()) {
+                                androidx.compose.material3.Surface(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border =
+                                        BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                        ),
+                                ) {
+                                    LazyColumn(
+                                        modifier = Modifier.heightIn(max = 200.dp),
+                                    ) {
+                                        items(filteredCommands, key = { it }) { cmd ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        cmd,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                },
+                                                onClick = { inputState.replaceComposerDraft(cmd) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Prompt-history autocomplete: shared typed prompts from other surfaces
+                        // (prompt.history.list) matching the current draft prefix.
+                        val historyMatches = promptHistorySuggestions(promptHistory, inputText)
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = historyMatches.isNotEmpty(),
+                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+                            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                        ) {
                             androidx.compose.material3.Surface(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .testTag("prompt_history_suggestions"),
                                 shape = RoundedCornerShape(12.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 border =
@@ -308,67 +367,25 @@ fun ChatInputBar(
                                     ),
                             ) {
                                 LazyColumn(
-                                    modifier = Modifier.heightIn(max = 200.dp),
+                                    modifier = Modifier.heightIn(max = 160.dp),
                                 ) {
-                                    items(filteredCommands, key = { it }) { cmd ->
+                                    items(historyMatches, key = { it }) { entry ->
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
-                                                    cmd,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                    entry,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             },
-                                            onClick = { inputState.replaceComposerDraft(cmd) },
+                                            onClick = { inputState.replaceComposerDraft(entry) },
                                         )
                                     }
                                 }
                             }
                         }
                     }
-
-                    // Prompt-history autocomplete: shared typed prompts from other surfaces
-                    // (prompt.history.list) matching the current draft prefix.
-                    val historyMatches = promptHistorySuggestions(promptHistory, inputText)
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = historyMatches.isNotEmpty(),
-                        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-                    ) {
-                        androidx.compose.material3.Surface(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                    .testTag("prompt_history_suggestions"),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            border =
-                                BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                                ),
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.heightIn(max = 160.dp),
-                            ) {
-                                items(historyMatches, key = { it }) { entry ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                entry,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        },
-                                        onClick = { inputState.replaceComposerDraft(entry) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
                     // Attachment preview chips
                     AnimatedVisibility(
                         visible = pendingAttachments.isNotEmpty(),
@@ -409,142 +426,147 @@ fun ChatInputBar(
                         )
                     }
 
-                    // ── TOP ROW: Borderless input field ──
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val placeholderText =
-                            when {
-                                !isConnected -> {
-                                    stringResource(R.string.chat_input_placeholder_not_connected)
-                                }
-
-                                ChatInputPolicy.showQueuePlaceholder(inputText, isAgentTyping) -> {
-                                    stringResource(R.string.chat_input_placeholder_queue)
-                                }
-
-                                isAgentTyping -> {
-                                    stringResource(R.string.chat_input_placeholder_waiting)
-                                }
-
-                                else -> {
-                                    stringResource(R.string.chat_input_placeholder_type_message)
-                                }
-                            }
-
-                        val ambientLayoutDirection = LocalLayoutDirection.current
-                        val inputLayoutDirection =
-                            remember(inputText, ambientLayoutDirection) {
-                                BidiUtils.resolveLayoutDirection(
-                                    inputText,
-                                    fallback = ambientLayoutDirection,
-                                )
-                            }
-                        val isInputRtl = inputLayoutDirection == LayoutDirection.Rtl
-
-                        // The field stays composed while a voice note records —
-                        // drawn transparent, with the strip overlaid on top — so
-                        // focus and the keyboard survive the hold (device
-                        // follow-up, #1247). The overlay is a sibling, not the
-                        // field's decoration content: decorationBox content does
-                        // not size the field, so the strip would be clipped to
-                        // the empty field's line height and vanish (CI, PR
-                        // #1351). Keystrokes mid-hold are swallowed, and the
-                        // composer's send/stop slots stay frozen — flipping them
-                        // under the finger would drop the hold.
-                        Box(
+                    val inputField: @Composable () -> Unit = {
+                        Row(
                             modifier =
                                 Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 42.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = if (compact) 0.dp else 20.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            BasicTextField(
-                                state = inputState,
+                            val placeholderText =
+                                when {
+                                    !isConnected -> {
+                                        stringResource(R.string.chat_input_placeholder_not_connected)
+                                    }
+
+                                    compact -> {
+                                        stringResource(R.string.phone_message)
+                                    }
+
+                                    ChatInputPolicy.showQueuePlaceholder(inputText, isAgentTyping) -> {
+                                        stringResource(R.string.chat_input_placeholder_queue)
+                                    }
+
+                                    isAgentTyping -> {
+                                        stringResource(R.string.chat_input_placeholder_waiting)
+                                    }
+
+                                    else -> {
+                                        stringResource(R.string.chat_input_placeholder_type_message)
+                                    }
+                                }
+
+                            val ambientLayoutDirection = LocalLayoutDirection.current
+                            val inputLayoutDirection =
+                                remember(inputText, ambientLayoutDirection) {
+                                    BidiUtils.resolveLayoutDirection(
+                                        inputText,
+                                        fallback = ambientLayoutDirection,
+                                    )
+                                }
+                            val isInputRtl = inputLayoutDirection == LayoutDirection.Rtl
+
+                            // The field stays composed while a voice note records —
+                            // drawn transparent, with the strip overlaid on top — so
+                            // focus and the keyboard survive the hold (device
+                            // follow-up, #1247). The overlay is a sibling, not the
+                            // field's decoration content: decorationBox content does
+                            // not size the field, so the strip would be clipped to
+                            // the empty field's line height and vanish (CI, PR
+                            // #1351). Keystrokes mid-hold are swallowed, and the
+                            // composer's send/stop slots stay frozen — flipping them
+                            // under the finger would drop the hold.
+                            Box(
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth()
-                                        .alpha(if (isRecordingVoice) 0f else 1f)
-                                        .heightIn(min = 42.dp, max = 200.dp)
-                                        .padding(vertical = 4.dp)
-                                        .focusRequester(inputFocusRequester)
-                                        .onFocusChanged { focusState ->
-                                            inputFocused = focusState.isFocused
-                                        }.testTag("chat_input")
-                                        .then(
-                                            if (receiveContentListener != null) {
-                                                Modifier.contentReceiver(receiveContentListener)
-                                            } else {
-                                                Modifier
-                                            },
+                                        .weight(1f)
+                                        .heightIn(min = if (compact && !recording) 32.dp else 42.dp),
+                            ) {
+                                BasicTextField(
+                                    state = inputState,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .alpha(if (isRecordingVoice) 0f else 1f)
+                                            .heightIn(min = if (compact) 32.dp else 42.dp, max = 170.dp)
+                                            .padding(vertical = 4.dp)
+                                            .focusRequester(inputFocusRequester)
+                                            .onFocusChanged { focusState ->
+                                                inputFocused = focusState.isFocused
+                                            }.testTag("chat_input")
+                                            .then(
+                                                if (receiveContentListener != null) {
+                                                    Modifier.contentReceiver(receiveContentListener)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                    enabled = isConnected,
+                                    inputTransformation =
+                                        InputTransformation {
+                                            if (isRecordingVoice) revertAllChanges()
+                                        },
+                                    textStyle =
+                                        MaterialTheme.typography.bodyLarge.copy(
+                                            color = palette.text,
+                                            textAlign = if (isInputRtl) TextAlign.Right else TextAlign.Left,
+                                            textDirection = if (isInputRtl) TextDirection.Rtl else TextDirection.Ltr,
                                         ),
-                                enabled = isConnected,
-                                inputTransformation =
-                                    InputTransformation {
-                                        if (isRecordingVoice) revertAllChanges()
-                                    },
-                                textStyle =
-                                    MaterialTheme.typography.bodyLarge.copy(
-                                        color = palette.text,
-                                        textAlign = if (isInputRtl) TextAlign.Right else TextAlign.Left,
-                                        textDirection = if (isInputRtl) TextDirection.Rtl else TextDirection.Ltr,
-                                    ),
-                                lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-                                cursorBrush = SolidColor(palette.text),
-                                decorator = { innerTextField ->
-                                    Box(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        contentAlignment =
-                                            if (isInputRtl) {
-                                                Alignment.CenterEnd
-                                            } else {
-                                                Alignment.CenterStart
-                                            },
-                                    ) {
-                                        CompositionLocalProvider(
-                                            LocalLayoutDirection provides inputLayoutDirection,
+                                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                                    cursorBrush = SolidColor(palette.text),
+                                    decorator = { innerTextField ->
+                                        Box(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            contentAlignment =
+                                                if (isInputRtl) {
+                                                    Alignment.CenterEnd
+                                                } else {
+                                                    Alignment.CenterStart
+                                                },
                                         ) {
-                                            if (inputText.isEmpty() && !isRecordingVoice) {
-                                                Text(
-                                                    text = placeholderText,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    textAlign =
-                                                        if (isInputRtl) TextAlign.Right else TextAlign.Left,
-                                                    color = palette.placeholder,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                )
-                                            }
-                                            // Full width so the caret/text anchor to the row edge
-                                            // (start in RTL), not a wrap-sized box floating mid-row.
-                                            Box(modifier = Modifier.fillMaxWidth()) {
-                                                innerTextField()
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides inputLayoutDirection,
+                                            ) {
+                                                if (inputText.isEmpty() && !isRecordingVoice) {
+                                                    Text(
+                                                        text = placeholderText,
+                                                        style = MaterialTheme.typography.bodyLarge,
+                                                        textAlign =
+                                                            if (isInputRtl) TextAlign.Right else TextAlign.Left,
+                                                        color = palette.placeholder,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                    )
+                                                }
+                                                // Full width so the caret/text anchor to the row edge
+                                                // (start in RTL), not a wrap-sized box floating mid-row.
+                                                Box(modifier = Modifier.fillMaxWidth()) {
+                                                    innerTextField()
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                            )
-                            if (isRecordingVoice) {
-                                // On top of the transparent field: keeps the
-                                // strip's real 42 dp+ geometry instead of being
-                                // clipped to the empty field's line height.
-                                VoiceNoteRecordingPanel(
-                                    slideProgress = voiceSlideProgress,
-                                    locked = isVoiceNoteLocked,
-                                    onCancel = onMicHoldCancel,
-                                    amplitude = amplitudeProvider,
-                                    modifier = Modifier.matchParentSize(),
+                                    },
                                 )
+                                if (isRecordingVoice) {
+                                    // On top of the transparent field: keeps the
+                                    // strip's real 42 dp+ geometry instead of being
+                                    // clipped to the empty field's line height.
+                                    VoiceNoteRecordingPanel(
+                                        slideProgress = voiceSlideProgress,
+                                        locked = isVoiceNoteLocked,
+                                        onCancel = onMicHoldCancel,
+                                        amplitude = amplitudeProvider,
+                                        modifier = Modifier.matchParentSize(),
+                                    )
+                                }
                             }
                         }
                     }
-
-                    // ── BOTTOM ROW: Toolbar ──
+                    if (!compact) inputField()
                     ComposerToolbar(
+                        inlineField = if (compact) inputField else null,
                         isConnected = isConnected,
                         currentSessionModel = currentSessionModel,
                         reasoningLevel = reasoningLevel,

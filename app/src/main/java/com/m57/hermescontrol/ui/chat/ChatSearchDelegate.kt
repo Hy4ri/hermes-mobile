@@ -36,6 +36,7 @@ class ChatSearchDelegate(
     private val searchController: ChatSearchController = ChatSearchController(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val debounceMs: Long = SEARCH_DEBOUNCE_MS,
+    private val present: (List<ChatMessage>) -> List<ChatMessage> = { it },
 ) {
     private var searchJob: Job? = null
     private var queryEpoch = 0L
@@ -100,8 +101,8 @@ class ChatSearchDelegate(
         if (query.isNotBlank()) searchState.isActive = true
         lastScannedMessages = null
 
+        resetMatches()
         if (query.isBlank()) {
-            resetMatches()
             return
         }
 
@@ -200,9 +201,11 @@ class ChatSearchDelegate(
     // Keep search indices in the same presentation space as the transcript (custom queue UI).
     private fun searchableMessages(state: ChatUiState): List<ChatMessage> {
         searchableMessagesCallsForTest++
-        return messagesWithoutUnsentQueue(
-            messagesWithoutUnconfirmedReceipts(state.messages, state.pendingSends),
-            state.pendingSends,
+        return present(
+            messagesWithoutUnsentQueue(
+                messagesWithoutUnconfirmedReceipts(state.messages, state.pendingSends),
+                state.pendingSends,
+            ),
         )
     }
 

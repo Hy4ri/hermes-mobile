@@ -1,6 +1,13 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.m57.hermescontrol.ui.chat.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -56,60 +65,57 @@ fun VoiceLiveFloatingPill(
     onHangUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val latestLine =
-        state.activeToolStatus
-            ?: state.liveHearingText.takeIf { it.isNotBlank() }
-            ?: state.captions.lastOrNull()?.text
-            ?: when (state.phase) {
-                VoiceLivePhase.CONNECTING -> stringResource(R.string.voice_live_phase_connecting)
-                VoiceLivePhase.THINKING -> stringResource(R.string.voice_live_phase_thinking)
-                VoiceLivePhase.SPEAKING -> stringResource(R.string.voice_live_phase_speaking)
-                else -> stringResource(R.string.voice_live_phase_listening)
-            }
-    val level =
-        if (state.phase == VoiceLivePhase.SPEAKING) {
-            state.assistantLevel
-        } else if (state.isMuted) {
-            0f
-        } else {
-            state.micLevel
-        }
-
-    Surface(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .testTag("voice_live_floating_pill"),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        tonalElevation = 4.dp,
+    val motion = MaterialTheme.motionScheme
+    val visible = state.isActive && !state.isExpanded
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motion.fastEffectsSpec()) + slideInVertically(motion.fastSpatialSpec()) { it / 5 },
+        exit = fadeOut(motion.fastEffectsSpec()) + slideOutVertically(motion.fastSpatialSpec()) { it / 5 },
     ) {
-        Row(
+        val latestLine =
+            state.activeToolStatus
+                ?: state.liveHearingText.takeIf { it.isNotBlank() }
+                ?: state.captions.lastOrNull()?.text
+                ?: when (state.phase) {
+                    VoiceLivePhase.CONNECTING -> stringResource(R.string.voice_live_phase_connecting)
+                    VoiceLivePhase.THINKING -> stringResource(R.string.voice_live_phase_thinking)
+                    VoiceLivePhase.SPEAKING -> stringResource(R.string.voice_live_phase_speaking)
+                    else -> stringResource(R.string.voice_live_phase_listening)
+                }
+        val level =
+            if (state.phase == VoiceLivePhase.SPEAKING) {
+                state.assistantLevel
+            } else if (state.isMuted) {
+                0f
+            } else {
+                state.micLevel
+            }
+
+        Surface(
             modifier =
-                Modifier
+                modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onExpand)
-                    .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("voice_live_floating_pill"),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            tonalElevation = 4.dp,
         ) {
-            MiniAudioMeter(
-                level = level,
-                modifier = Modifier.size(width = 24.dp, height = 20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = state.engineDisplayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = state.engineDisplayName }
+                        .clickable(enabled = visible, onClick = onExpand)
+                        .padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MiniAudioMeter(
+                    level = level,
+                    modifier = Modifier.size(width = 24.dp, height = 20.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     if (state.elapsedSeconds > 0L) {
                         Text(
                             text = formatElapsedCallTime(state.elapsedSeconds),
@@ -117,45 +123,47 @@ fun VoiceLiveFloatingPill(
                             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
                         )
                     }
-                }
-                Text(
-                    text = latestLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            HermesIconButton(
-                imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                label = stringResource(if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute),
-                onClick = onToggleMute,
-                tint =
-                    if (state.isMuted) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    },
-                modifier = Modifier.size(38.dp).testTag("voice_live_pill_mute"),
-            )
-
-            val hangUpDesc = stringResource(R.string.voice_live_hang_up)
-            HermesTooltip(hangUpDesc) {
-                FilledIconButton(
-                    onClick = onHangUp,
-                    colors =
-                        IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError,
-                        ),
-                    modifier = Modifier.size(36.dp).testTag("voice_live_pill_hangup"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.CallEnd,
-                        contentDescription = hangUpDesc,
-                        modifier = Modifier.size(18.dp),
+                    Text(
+                        text = latestLine,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                }
+
+                HermesIconButton(
+                    imageVector = if (state.isMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                    label = stringResource(if (state.isMuted) R.string.voice_live_unmute else R.string.voice_live_mute),
+                    onClick = onToggleMute,
+                    enabled = visible,
+                    tint =
+                        if (state.isMuted) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                    modifier = Modifier.size(38.dp).testTag("voice_live_pill_mute"),
+                )
+
+                val hangUpDesc = stringResource(R.string.voice_live_hang_up)
+                HermesTooltip(hangUpDesc) {
+                    FilledIconButton(
+                        onClick = onHangUp,
+                        enabled = visible,
+                        colors =
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                        modifier = Modifier.size(36.dp).testTag("voice_live_pill_hangup"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CallEnd,
+                            contentDescription = hangUpDesc,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -200,6 +208,7 @@ fun VoiceLiveFloatingPillPreview() {
                 state =
                     VoiceLiveUiState(
                         phase = VoiceLivePhase.LISTENING,
+                        isExpanded = false,
                         engine = VoiceLiveMode.GPT_LIVE,
                         elapsedSeconds = 42L,
                         micLevel = 0.5f,

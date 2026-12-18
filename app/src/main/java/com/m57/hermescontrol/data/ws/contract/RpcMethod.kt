@@ -81,6 +81,17 @@ object SilentHermesRpcCaller : TypedRpcCaller {
 }
 
 object RpcMethods {
+    val DISPLAY_STATUS =
+        RpcMethod(WsMethods.DISPLAY_STATUS, EmptyParams.serializer(), DisplayStatus.serializer())
+    val DISPLAY_START =
+        RpcMethod(WsMethods.DISPLAY_START, EmptyParams.serializer(), DisplayStatus.serializer())
+    val DISPLAY_OBSERVE =
+        RpcMethod(WsMethods.DISPLAY_OBSERVE, EmptyParams.serializer(), DisplayObservation.serializer())
+    val DISPLAY_LEASE_ACQUIRE =
+        RpcMethod(WsMethods.DISPLAY_LEASE_ACQUIRE, DisplayViewerParams.serializer(), DisplayLeaseResult.serializer())
+    val DISPLAY_LEASE_RELEASE =
+        RpcMethod(WsMethods.DISPLAY_LEASE_RELEASE, DisplayViewerParams.serializer(), DisplayLeaseResult.serializer())
+
     val SESSION_EVENTS_SINCE: RpcMethod<SessionEventsSinceParams, SessionEventsSinceResult> =
         RpcMethod(
             WsMethods.SESSION_EVENTS_SINCE,
@@ -1035,6 +1046,11 @@ object RpcMethods {
     /** Every typed method. GatewayContractTest iterates this; future migrations append here. */
     val all: List<RpcMethod<*, *>> =
         listOf(
+            DISPLAY_STATUS,
+            DISPLAY_START,
+            DISPLAY_OBSERVE,
+            DISPLAY_LEASE_ACQUIRE,
+            DISPLAY_LEASE_RELEASE,
             SESSION_EVENTS_SINCE,
             SESSION_CREATE,
             SESSION_RESUME,

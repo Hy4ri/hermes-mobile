@@ -1173,6 +1173,7 @@ class ChatViewModel(
             scope = viewModelScope,
             uiState = _uiState,
             dispatcher = searchDispatcher,
+            present = ::phoneMessages,
         )
 
     /** Snapshot-backed in-chat search state (see [ChatSearchDelegate]). */
@@ -4294,12 +4295,13 @@ class ChatViewModel(
     fun sendMessage(
         text: String,
         modeOverride: BusySendMode? = null,
+        interpretCommands: Boolean = true,
     ): Boolean {
         if (!canSubmitMessage()) return false
         if (text.isBlank() && _uiState.value.pendingAttachments.isEmpty()) return false
 
         val trimmed = text.trim()
-        if (trimmed.startsWith("/", ignoreCase = true)) {
+        if (interpretCommands && trimmed.startsWith("/", ignoreCase = true)) {
             // Issue #589: a bare "/model" (no argument) opens the picker instead
             // of requiring the user to hand-type the provider/model.
             if (modelSwitchDelegate.isModelPickerCommand(trimmed)) {
@@ -4617,7 +4619,7 @@ class ChatViewModel(
         // pending), so the data scope is the ownership check that catches
         // that move (review, PR #1250).
         val scopeChanged = AuthManager.currentDataScope() != recordedDataScope
-        if (sessionChanged || scopeChanged || !sendMessage(transcript)) {
+        if (sessionChanged || scopeChanged || !sendMessage(transcript, interpretCommands = false)) {
             _uiState.update {
                 it.copy(
                     composerTextToRestore = transcript,

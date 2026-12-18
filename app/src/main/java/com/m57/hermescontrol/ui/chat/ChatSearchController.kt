@@ -29,9 +29,17 @@ internal fun searchTextFor(
     target: SearchTarget,
 ): String =
     when (target) {
-        SearchTarget.CONTENT -> message.content
-        SearchTarget.REASONING -> message.reasoningText
-        SearchTarget.TOOL -> searchableToolText(message)
+        SearchTarget.CONTENT -> {
+            if (message.role == MessageRole.ASSISTANT) searchableReplyText(message.content) else message.content
+        }
+
+        SearchTarget.REASONING -> {
+            message.reasoningText
+        }
+
+        SearchTarget.TOOL -> {
+            searchableToolText(message)
+        }
     }
 
 /**
@@ -97,7 +105,10 @@ class ChatSearchController {
 
                 MessageRole.ASSISTANT -> {
                     if (message.reasoningText.isNotBlank()) scan(idx, message.reasoningText, SearchTarget.REASONING)
-                    if (message.content.isNotBlank()) scan(idx, message.content, SearchTarget.CONTENT)
+                    if (message.content.isNotBlank()) {
+                        val visible = searchableReplyText(message.content)
+                        scan(idx, visible, SearchTarget.CONTENT)
+                    }
                 }
 
                 MessageRole.TOOL -> {

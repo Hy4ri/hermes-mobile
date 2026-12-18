@@ -9,13 +9,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
         <intent>
@@ -27,7 +25,7 @@
         android:name=".HermesControlApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="@string/phone_hermes"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:networkSecurityConfig="@xml/network_security_config"
@@ -39,8 +37,6 @@
             android:launchMode="singleTop"
             android:exported="true" />
 
-        <!-- The active alias owns the LAUNCHER entry and static shortcuts. MainActivity
-             stays enabled as the target for notifications, widgets and explicit intents. -->
         <activity-alias
             android:name=".launcher.IconDefault"
             android:targetActivity=".MainActivity"
@@ -51,7 +47,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".launcher.IconGlacier"
@@ -63,7 +58,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".launcher.IconDusk"
@@ -75,7 +69,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
         <activity-alias
             android:name=".launcher.IconEmber"
@@ -87,7 +80,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity
@@ -116,40 +108,6 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
-
-        <!-- User-added action tile; no background connection or microphone (#1603). -->
-        <service
-            android:name=".tile.NewChatTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_new_chat_tile"
-            android:label="@string/content_desc_new_chat"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
-        <service
-            android:name=".assistant.AssistantService"
-            android:permission="android.permission.BIND_VOICE_INTERACTION"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.voice.VoiceInteractionService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.voice_interaction"
-                android:resource="@xml/voice_interaction_service" />
-        </service>
-
-        <service
-            android:name=".assistant.AssistantSessionService"
-            android:permission="android.permission.BIND_VOICE_INTERACTION"
-            android:exported="true" />
-
-        <service
-            android:name=".assistant.AssistantRecognitionService"
-            android:permission="android.permission.BIND_RECOGNITION_SERVICE"
-            android:exported="true" />
 
         <service
             android:name=".notification.ChatNotificationService"
@@ -196,91 +154,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-        <!-- Home-screen widgets (all builds). -->
-        <receiver
-            android:name=".widget.NewChatWidget"
-            android:exported="false"
-            android:label="@string/widget_new_chat_title">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/new_chat_widget" />
-        </receiver>
-        <activity
-            android:name=".widget.NewChatWidgetSettingsActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:label="@string/widget_sessions_choose_profile">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".widget.NewChatWidgetTapActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
-        <receiver
-            android:name=".widget.TokenUsageWidget"
-            android:exported="false"
-            android:label="@string/widget_title_tokens">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/token_usage_widget" />
-        </receiver>
-        <receiver
-            android:name=".widget.DailyActivityWidget"
-            android:exported="false"
-            android:label="@string/widget_title_daily_activity">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/daily_activity_widget" />
-        </receiver>
-        <receiver
-            android:name=".widget.SystemStatsWidget"
-            android:exported="false"
-            android:label="@string/widget_stats_title">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/system_stats_widget" />
-        </receiver>
-        <receiver
-            android:name=".widget.SessionActivityWidget"
-            android:exported="false"
-            android:label="@string/widget_sessions_title">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/session_activity_widget" />
-        </receiver>
-        <activity
-            android:name=".widget.SessionActivityWidgetSettingsActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:label="@string/widget_sessions_choose_profile">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-        <activity
-            android:name=".widget.TokenWidgetSettingsActivity"
-            android:exported="true"
-            android:excludeFromRecents="true"
-            android:label="@string/widget_settings_title">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
-            </intent-filter>
-        </activity>
-
-        <service
-            android:name=".voice.live.VoiceLiveCallService"
-            android:exported="false"
-            android:foregroundServiceType="microphone" />
-
     </application>
 
 </manifest>

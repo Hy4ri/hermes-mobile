@@ -116,4 +116,5 @@ class TranscriptActions(
     val onRespondVaultCode: (String) -> Unit,
     val onDismissVaultCode: () -> Unit,
     val onToggleSpeak: (ChatMessage) -> Unit,
+    val onDraft: ((String) -> Unit)? = null,
 )

@@ -8,24 +8,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,13 +34,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.applock.AlertDialog
+import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
-import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @Composable
 private fun SelfImprovementReviewCard(
@@ -57,9 +59,9 @@ private fun SelfImprovementReviewCard(
     val icon: ImageVector = if (isSkill) Icons.Filled.Build else Icons.Filled.Psychology
     val title =
         if (isSkill) {
-            "Self-Improvement Review • Skill Patched"
+            "Skill updated"
         } else {
-            "Self-Improvement Review • Memory Updated"
+            "Memory updated"
         }
 
     Card(
@@ -110,14 +112,13 @@ internal fun SystemBubble(
         PluginCardBubble(message = message, modifier = modifier)
         return
     }
-    if (message.content.contains("Self-improvement review:", ignoreCase = true)) {
+    if (message.approvalInfo == null && message.content.contains("Self-improvement review:", ignoreCase = true)) {
         SelfImprovementReviewCard(content = message.content, modifier = modifier)
         return
     }
 
     val approvalInfo = message.approvalInfo
     val targetRequestId = approvalInfo?.requestId ?: approvalInfo?.serverRequestId ?: message.id
-    var confirmAlways by remember(message.id) { mutableStateOf(false) }
 
     Column(
         modifier =
@@ -133,9 +134,15 @@ internal fun SystemBubble(
             )
             return@Column
         }
+        if (approvalInfo != null) {
+            CommandApproval(approvalInfo) { onRespondApproval(it, targetRequestId, null) }
+            return@Column
+        }
         Text(
             text =
-                if (message.content == GatewayNotice.CONTINUING) {
+                if (message.content.startsWith("**Approval Required**\n")) {
+                    stringResource(R.string.phone_decision_closed)
+                } else if (message.content == GatewayNotice.CONTINUING) {
                     stringResource(R.string.chat_reply_continuing)
                 } else {
                     message.content
@@ -146,145 +153,64 @@ internal fun SystemBubble(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
         )
+    }
+}
 
-        // Approval action buttons — dynamic from backend `choices`
-        // (desktop `approval.tsx` parity: once/session/always/deny,
-        // smart-denied → once/deny only, allowPermanent=false hides Always).
-        if (approvalInfo != null) {
-            Spacer(Modifier.height(8.dp))
-            val rawChoices = approvalInfo.choices ?: listOf("once", "deny")
-            val visibleChoices =
-                rawChoices.filter { choice ->
-                    when (choice) {
-                        "always" -> approvalInfo.allowPermanent != false
-                        else -> true
-                    }
-                }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (choice in visibleChoices) {
-                    when (choice) {
-                        "deny" -> {
-                            FilledTonalButton(
-                                onClick = { onRespondApproval("deny", targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("deny_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Deny")
-                            }
-                        }
-
-                        "session" -> {
-                            FilledTonalButton(
-                                onClick = { onRespondApproval("session", targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("session_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Allow session")
-                            }
-                        }
-
-                        "always" -> {
-                            FilledTonalButton(
-                                onClick = { confirmAlways = true },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("always_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Always allow")
-                            }
-                        }
-
-                        else -> {
-                            // "once" (+ legacy "approve" → normalized to once in VM)
-                            FilledTonalButton(
-                                onClick = { onRespondApproval(choice, targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("approve_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (choice == "approve") "Approve" else "Run")
-                            }
-                        }
-                    }
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommandApproval(
+    info: ApprovalInfo,
+    onRespond: (String) -> Unit,
+) {
+    val card = remember(info.description) { info.description?.let(::parseReplyCard) }
+    val choices = info.choices ?: listOf("once", "deny")
+    val once = choices.firstOrNull { it == "once" || it == "approve" }
+    // Sentence card: one plain-language headline, the facts, then a black pill to commit.
+    Surface(
+        modifier = Modifier.fillMaxWidth().testTag("phone_approval"),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(28.dp),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (info.smartDenied == true) {
+                Text(stringResource(R.string.phone_override_warning), color = LocalHermesStatusColors.current.error)
+            }
+            info.risk?.takeIf { it.isNotBlank() }?.let { Text(it, color = LocalHermesStatusColors.current.warning) }
+            if (card != null) {
+                ReplyCardContent(card)
+            } else {
+                info.description?.takeIf { it.isNotBlank() && it != info.command }?.let { Text(it) }
+            }
+            // The generated summary must never obscure or replace what the gateway will execute.
+            info.command?.takeIf { it.isNotBlank() }?.let {
+                SelectionContainer {
+                    Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
                 }
             }
-            // "Always allow" persists the pattern permanently — confirm first
-            // (desktop confirm-modal parity).
-            if (confirmAlways) {
-                AlertDialog(
-                    onDismissRequest = { confirmAlways = false },
-                    title = { Text("Always allow this command?") },
-                    text = {
-                        Text(
-                            "This persists the pattern permanently so future " +
-                                "matching commands run without asking.",
-                        )
-                    },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                confirmAlways = false
-                                onRespondApproval("always", targetRequestId, null)
-                            },
-                        ) {
-                            Text("Always allow")
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { confirmAlways = false }) {
-                            Text("Cancel")
-                        }
-                    },
-                )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if ("deny" in choices) {
+                    FilledTonalButton(
+                        onClick = { onRespond("deny") },
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("deny_button"),
+                        shape = CircleShape,
+                        colors =
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                    ) { Text(stringResource(R.string.phone_deny)) }
+                }
+                if (once != null && !info.command.isNullOrBlank()) {
+                    Button(
+                        onClick = { onRespond(once) },
+                        modifier = Modifier.weight(1.4f).heightIn(min = 48.dp).testTag("approve_button"),
+                        shape = CircleShape,
+                    ) { Text(stringResource(R.string.phone_once)) }
+                }
             }
         }
     }

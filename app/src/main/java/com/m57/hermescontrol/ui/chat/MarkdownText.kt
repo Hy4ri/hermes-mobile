@@ -1,7 +1,6 @@
 package com.m57.hermescontrol.ui.chat
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -13,10 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -37,19 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.BaselineShift
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,25 +45,19 @@ import com.hrm.latex.renderer.measure.LatexMeasurerState
 import com.hrm.latex.renderer.measure.rememberLatexMeasurer
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
-import com.m57.hermescontrol.data.local.AuthManager
-import com.m57.hermescontrol.data.remote.GatewayFileClient
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.SearchHighlightColors
 import com.m57.hermescontrol.theme.searchHighlightColors
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.markdown.BulletRun
-import com.m57.hermescontrol.ui.chat.markdown.FnNote
-import com.m57.hermescontrol.ui.chat.markdown.InlineMathSegment
 import com.m57.hermescontrol.ui.chat.markdown.MarkdownInlineStyler
 import com.m57.hermescontrol.ui.chat.markdown.MarkdownInlineText
 import com.m57.hermescontrol.ui.chat.markdown.MarkdownMediaResolver
 import com.m57.hermescontrol.ui.chat.markdown.MarkdownTable
 import com.m57.hermescontrol.ui.chat.markdown.MdBlock
-import com.m57.hermescontrol.ui.chat.markdown.TableAlign
 import com.m57.hermescontrol.ui.chat.markdown.buildBulletRunText
 import com.m57.hermescontrol.ui.chat.markdown.coalesceBulletRuns
 import com.m57.hermescontrol.ui.chat.markdown.parseBlocks
-import com.m57.hermescontrol.ui.chat.markdown.splitInlineMath
 import com.m57.hermescontrol.ui.chat.markdown.splitStreamingMarkdown
 import com.m57.hermescontrol.util.BidiUtils
 
@@ -124,7 +105,7 @@ fun MarkdownText(
         }
     val latexMeasurer = rememberLatexMeasurer()
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         if (settledBlocks.isNotEmpty()) {
             MarkdownBlockList(
                 blocks = settledBlocks,
@@ -644,14 +625,14 @@ private fun MarkdownBlockList(
                         textColor = textColor,
                         latexMeasurer = latexMeasurer,
                         style =
-                            MaterialTheme.typography.bodyMedium.copy(
+                            MaterialTheme.typography.bodyLarge.copy(
                                 textDirection = bidiTextDirection(isRtl),
                             ),
                         searchQuery = searchQuery,
                         isCurrentMatch = isCurrentMatch,
                         linkColor = linkColor,
                         highlights = highlights,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        modifier = Modifier.padding(vertical = 2.dp),
                     )
                 }
             }

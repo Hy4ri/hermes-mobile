@@ -2,6 +2,12 @@ package com.m57.hermescontrol.data.ws
 
 /** JSON-RPC method name constants used with [HermesWsClient.send]. */
 object WsMethods {
+    const val DISPLAY_STATUS = "display.status"
+    const val DISPLAY_START = "display.start"
+    const val DISPLAY_OBSERVE = "display.observe"
+    const val DISPLAY_LEASE_ACQUIRE = "display.lease.acquire"
+    const val DISPLAY_LEASE_RELEASE = "display.lease.release"
+
     // ── Session ───────────────────────────────────────────────────────────
     const val SESSION_LIST = "session.list"
     const val SESSION_ACTIVE_LIST = "session.active_list"
@@ -294,6 +300,11 @@ object WsMethods {
         setOf(
             // Category (b): manual params.get("profile") / _profile_db
             // Evidence: methods_session.py lines 42, 164, 232, 317, 845
+            DISPLAY_STATUS,
+            DISPLAY_START,
+            DISPLAY_OBSERVE,
+            DISPLAY_LEASE_ACQUIRE,
+            DISPLAY_LEASE_RELEASE,
             SESSION_CREATE, // session.create
             SESSION_LIST, // session.list
             MODEL_OPTIONS, // model.options: @_profile_scoped

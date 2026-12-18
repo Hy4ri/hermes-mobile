@@ -6,6 +6,10 @@ This is the implementation guide. [DESIGN.md](../../../../../../../../DESIGN.md)
 defines visual and interaction requirements; the Kotlin sources define the actual
 tokens. When changing tokens or behavior, update the relevant documentation too.
 
+## Personal phone theme
+
+[MessengerTheme.kt](MessengerTheme.kt) is the activity entry point for the phone client. It follows Android night mode and keeps the underlying Hermes semantic colors, motion and shapes. Its Material surface roles provide white or near-black paper, a grey incoming bubble (`surfaceContainerLow`), a grey card (`surfaceContainer`) and an ink outgoing bubble (`primaryContainer` with `onPrimaryContainer`). Primary actions use high-contrast ink and paper. `messengerTypography()` sets every style in DM Sans (`res/font/dm_sans.ttf`, OFL licence in `assets/licenses/`). The base body style is 16 sp with a 22 sp line height and respects the system font scale. The upstream preset machinery remains available to other components.
+
 ## Expressive components, existing visual tokens
 
 `HermesControlTheme` uses `MaterialExpressiveTheme` with an explicit

@@ -1,0 +1,88 @@
+// All stories are local examples. No accounts, credentials, or network requests.
+const pages=['Chat','Flights','Approval','Sign-in','Voice','Search','Settings','Welcome'];
+const styles=[
+ // Name, initial appearance, type, identity, layout, notes, day and night palettes.
+ ['Ink',1,'Sans','wing','center','Quiet circles, warm plum bubbles and a single floating composer.',
+ 'FFFFFF 19181A 69676D F1F0F3 40283C FFFFFF 1E1D21 FFFFFF F5F4F5',
+ '000000 FAF9F7 A5A3A8 1C1B1E 483031 FFFFFF FFFFFF 151416 1D1C1E'],
+ ['Air Mail',0,'Sans','swallow','greeting','A watercolor messenger, sky washes and a little scenery for each journey.',
+ 'EFF7FB 233846 576E7F FFFFFF 396680 FFFFFF 26546D FFFFFF FFFFFF',
+ '14222D E5F2FF A4BCCA 233947 425F73 FFFFFF B7DDF2 122736 203543'],
+ ['Pip',0,'Round','pip','tiny','A pocket-sized companion with soft messages and tactile reply sheets.',
+ 'FBFBFA 212228 6C6D71 EFEFEE 25272D FFFFFF 1560E4 FFFFFF FFFFFF',
+ '161717 F4F4F4 B3B4B4 282828 44474C FFFFFF 88BDFF 142639 282A2A'],
+ ['Edition',0,'Editorial','word','mast','A print-inspired masthead, open paragraphs and ruled travel summaries.',
+ 'FAF6EB 28221E 736C63 EEE7D8 E7DFCD 302822 933C2A FFF9F1 F4EEDF',
+ '211F1B F6EDDC B5AB9B 302D27 3A362C F5EAD6 E9B49D 30201B 2B2822'],
+ ['Fjord',1,'Modern','peak','left','An alpine horizon, translucent glass and a compact journey pass.',
+ 'E4F1EF 133B39 4D6D69 F6FFFB 145855 FFFFFF 154E49 FFFFFF F8FFFC',
+ '0E2427 E6F4F0 A0BDB7 203C40 305954 F1FFF9 A3E5CE 103631 1C3839'],
+ ['Relay',0,'Sans','chat','contact','Familiar blue speech tails, a contact header and a simple inline list.',
+ 'FFFFFF 121315 70737B ECECEF 1269E8 FFFFFF 0763DD FFFFFF FFFFFF',
+ '090A0C F7F7F9 A7ABB4 24262A 1065D9 FFFFFF 7AB7FF 0F1B2C 1C1D21'],
+ ['Deck',1,'Sans','sprig','left','Layered destination cards with a botanical mark and a citrus accent.',
+ 'F2F4E9 263523 687260 E2E9D8 3E5D3F F8FFF1 375737 F6F9EE FBFCF6',
+ '171A16 EEF2EB ABB7A7 272F29 354339 F6F9EE DEF3A0 253621 303B35'],
+ ['Echo',1,'Modern','orb','center','An ambient voice waveform, borderless replies and soft blue light.',
+ 'F6F6FF 232843 636881 EAE9FA 474684 FFFFFF 414889 FFFFFF FFFFFF',
+ '0C0C1C F3F2FF A9ACCB 1F203B 333263 F5F5FF C9C6FF 191936 1C1D32'],
+ ['Transit',0,'Modern','plane','bar','A graphic boarding pass with perforated edges, airport codes and orange cues.',
+ 'F4F3F0 161719 646464 EAE8E3 222326 FFFFFF FD6528 201507 FFFFFF',
+ '18191A F4F3F1 B8B9B8 262729 393C3F FFFFFF FF854B 21150A 262728'],
+ ['Sentence',0,'Sans','grain','agent','Actions read as one plain sentence. Black pills commit, green confirms, nothing else shouts.',
+ 'FFFFFF 111113 8B8B90 F3F3F4 111113 FFFFFF 111113 FFFFFF F5F5F6',
+ '0B0B0C F4F4F5 8E8E93 1C1C1E F4F4F5 0B0B0C F4F4F5 0B0B0C 161618'],
+ ['Oxblood',1,'Editorial','seal','mast','A wax seal, fine gold rules and the warmth of a private letter.',
+ 'F6EFE9 41222A 825B60 F0DED5 652A38 FFF9F5 74293B FFFFFF FBF6EE',
+ '261419 FBF1E8 C7A69B 3B2228 59303B FFF4F1 F0CB95 412020 381F27'],
+ ['Lumen',0,'Modern','glass','center','Pale mist, frosted glass dials and one quiet dark button at the bottom.',
+ 'E9EDF0 15181B 7A838B FFFFFF 1D2124 FFFFFF 1D2124 FFFFFF F6F8FA',
+ '111417 EEF2F5 8E979F 1E2327 E8ECEF 111417 E8ECEF 111417 1A1F23'],
+ ['Verbatim',0,'Sans','spark','tiny','Immersive replies. Key words become tappable chips instead of walls of text.',
+ 'FBFAF8 1C1B19 8C8984 F1EFEB 1C1B19 FFFFFF 6B4EFF FFFFFF FFFFFF',
+ '0E0E10 EDEBE7 8F8C87 1E1E21 EDEBE7 0E0E10 A897FF 140F2E 18181B'],
+ ['Postcard',0,'Soft','sun','greeting','A stamped sun, painted coastlines and handwritten travel-journal details.',
+ 'FEF4E4 442E23 845F45 F9E6CC 9E492F FFFFFF A14125 FFFFFF FFFAF1',
+ '29211E FCEEDC D9B48F 3B2D26 733E2B FFEFE5 FFB191 422119 3C2B24'],
+ ['Still',0,'Modern','dot','plain','Almost no chrome. White space and a soft spoken voice carry the thread.',
+ 'FFFFFF 1F1F1D 71706C F4F3F1 EFEFED 252523 242422 FFFFFF F9F9F7',
+ '101110 ECEDE9 A8A9A2 222320 2A2B29 F9F9F7 ECEDE9 252623 1C1D1B'],
+ ['Sentence + Ink',0,'Sans','grain','center','My suggestion: Sentence cards and approvals, with Ink’s grey reply bubbles and centered header.',
+ 'FFFFFF 111113 8B8B90 F2F2F3 111113 FFFFFF 111113 FFFFFF F5F5F6',
+ '0B0B0C F4F4F5 8E8E93 1C1C1E F4F4F5 0B0B0C F4F4F5 0B0B0C 161618']
+].map(([name,night,font,mark,header,note,day,dark],index)=>({id:index+1,name,night,font,mark,header,note,day,dark}));
+const num=n=>String(n).padStart(2,'0');
+function theme(s,night){
+ const colors=(night?s.dark:s.day).split(' ');
+ return ['paper','ink','mutedInk','recv','sent','mine','act','onact','tile'].map((k,i)=>'--'+k+':#'+colors[i]).join(';')+';--type:'+s.font+', sans-serif';
+}
+const marks={
+  search:'<circle cx="10.8" cy="10.8" r="6.9"/><path d="m16 16 5 5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 18v3"/>',
+  up:'<path d="M12 20V4m-7 7 7-7 7 7"/>',
+  arrow:'<path d="M4 12h16m-7-7 7 7-7 7"/>',
+  next:'<path d="m9 6 6 6-6 6"/>', prev:'<path d="m15 6-6 6 6 6"/>', down:'<path d="m6 9 6 6 6-6"/>',
+  close:'<path d="M6 6l12 12M6 18 18 6"/>', check:'<path d="m4 13 5 5L20 6"/>',
+  heart:'<path d="M20.6 5.6a5.25 5.25 0 0 0-7.4 0L12 6.8l-1.2-1.2a5.25 5.25 0 0 0-7.4 7.5L12 21l8.6-7.9a5.25 5.25 0 0 0 0-7.5Z"/>',
+  plane:'<path fill="currentColor" stroke="none" d="M2 10.5l1.5-4h1.6L5 10l5.6-.7 3.6-7.4h2.1L15 9.1l5.2.4c1.3.1 2.6 1.2 2.6 2.2s-1.3 2-2.6 2.1l-5.2.4 1.3 7.2h-2.1L10.6 14 5 13.4l.1 3.5H3.5L2 13z"/>',
+  lock:'<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/>',
+  shield:'<path d="M4 5l8-3 8 3v6q0 7-8 11-8-4-8-11z"/><path d="m8.8 11.5 2.3 2.3 4.3-4.4"/>',
+  bell:'<path d="M5.8 10a6.2 6.2 0 0 1 12.4 0c0 5.5 2.5 6.6 2.5 7.6H3.3c0-1 2.5-2.1 2.5-7.6Zm4 11h4.4"/>',
+  server:'<path d="M6 18.5a4.5 4.5 0 1 1 .6-9A6.5 6.5 0 0 1 19 10a4.4 4.4 0 0 1-.8 8.5Z"/>',
+  desktop:'<rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M12 18v3m-5 0h10"/>',
+  mail:'<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="m4 7 8 6 8-6"/>',
+  cards:'<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 11h18M9 12v7"/>',
+  chat:'<path d="M5 17a8 8 0 0 1-2-5.5C3 6.9 7.1 3 12 3s9 3.9 9 8.5-4.1 8.4-9 8.4a9 9 0 0 1-3.4-.6L4 21Z"/>',
+  bag:'<rect x="3.5" y="7.3" width="17" height="13" rx="3"/><path d="M9 7V4h6v3m-7 1v12m8-12v12"/>',
+  copy:'<rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 15H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h8a2 2 0 0 1 2 2v1"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  auto:'<circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3a9 9 0 0 1 0 18Z"/>',
+  moon:'<path d="M21 14A9.2 9.2 0 0 1 10 3a9.2 9.2 0 1 0 11 11Z"/>',
+  light:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+  pin:'<path d="m15 3 6 6-4 1-4 4v4l-7-7h4l4-4zM9 15l-6 6"/>',
+  keyboard:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M9 15h6"/>',
+  enlarge:'<path d="M4 10V4h6M14 4h6v6M4 14v6h6M20 14v6h-6"/>'
+};
+function icon(name,size=20){return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${marks[name]}</svg>`}
+

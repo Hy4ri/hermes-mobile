@@ -1,5 +1,17 @@
 # Hermes Mobile Design System
 
+## Personal phone edition
+
+The [phone client](docs/personal-hermes.md) takes precedence over the dashboard guidance below for the active Android app. It is built around one continuing conversation: on launch it returns to the last phone thread for the connected profile, the centred Hermes mark opens basic settings, and search stays inside the transcript. The drawer, dashboard, session picker, model controls and permanent tool counters stay out of it.
+
+- **Look.** The style is "Sentence + Ink", chosen by A/B comparison of HTML mockups ([design study](design/Hermes.html), [reference renders](design/reference/)). It follows the system light and dark modes and uses DM Sans throughout, with black ink on white paper that inverts in dark mode. Agent cards stay neutral grey rather than tinted, and the Hermes mark is a dotted sphere drawn in code. Body text is 16 sp on 22 sp lines, bubbles have 20 dp corners and cards 28 dp.
+- **Layout.** Outgoing ink bubbles sit on the right at up to 80 percent of the screen width and incoming grey bubbles on the left, while interactive content gets most of the width. Controls are at least 48 dp across, and multiline drafts grow above the keyboard.
+- **Copy.** Don't put eyebrow labels or kicker lines above a heading or group when the content already says what it is, and don't add helper or footer notes the screen doesn't need. Write in whole, natural sentences instead of clipped fragments. Keep a label only where it carries meaning, such as a field label, and put anything that is only for screen readers in semantics.
+- **Motion.** Use `MaterialTheme.motionScheme` so movement stays calm and consistent. New messages rise and fade in, cards and details expand in place, the header and search field swap with a transition, and controls such as the Watch / Take over switch slide rather than jump. When Android's animator scale is zero, skip decorative motion and keep only what explains a change of state.
+- **Activity.** A turn shows a single activity line led by a pulsing dot, and tapping it reveals the tools or the live screen. Live voice shows a bar waveform rather than an orb. Questions, risk warnings and real approval requests stay inline, and an approval always shows the original command next to any generated summary.
+- **Generated replies.** Hermes's replies render as native content. Choices and fields fill a draft, a screen block opens watch mode on the connected host, and sending, taking control and handing back each need an explicit tap. A generated block can't choose the target, pose as a gateway permission or send a keystroke.
+- **Remote screen.** The remote desktop opens in a secure full-window dialog that shows the gateway host. It blocks input until you confirm control, and it keeps a dropped connection distinct from a deliberate handback.
+
 ## Scope and sources of truth
 
 This document defines visual and interaction requirements for new or changed UI.

@@ -401,6 +401,16 @@ object EventParser {
                 WsEvent.BtwComplete(taskId, question, text, sessionId)
             }
 
+            "prompt.suggestion" -> {
+                val text = (payload?.get("text") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                val turnId = turnIdOf(payload?.get("turn_id"))
+                if (text == null || turnId == null) {
+                    WsEvent.Unknown(rawJson)
+                } else {
+                    WsEvent.PromptSuggestion(text = text, turnId = turnId, sessionId = sessionId)
+                }
+            }
+
             "session.updated" -> {
                 WsEvent.SessionUpdated(payload)
             }

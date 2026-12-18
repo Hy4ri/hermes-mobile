@@ -1364,6 +1364,8 @@ fun ChatScreen(
                     commandCatalog = state.commandCatalog,
                     slashUsageCounts = state.slashUsageCounts,
                     promptHistory = state.promptHistory,
+                    promptSuggestion = state.promptSuggestion,
+                    onDismissPromptSuggestion = viewModel::dismissPromptSuggestion,
                     pendingAttachments = state.pendingAttachments,
                     onCameraTap = mediaLaunchers.onCameraTap,
                     onImageTap = mediaLaunchers.onImageTap,

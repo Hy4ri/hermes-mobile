@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.DropdownMenuItem
@@ -145,6 +146,8 @@ fun ChatInputBar(
     onStopGeneration: () -> Unit = {},
     receiveContentListener: ReceiveContentListener? = null,
     isReceivingContent: Boolean = false,
+    promptSuggestion: String? = null,
+    onDismissPromptSuggestion: () -> Unit = {},
 ) {
     val inputText = inputState.text.toString()
     // Allow sending while the agent is mid-turn or awaiting approval: the
@@ -155,6 +158,12 @@ fun ChatInputBar(
         !isReceivingContent && pendingReasoningLevel == null &&
             ChatInputPolicy.canSend(inputText, pendingAttachments, isConnected, isSessionReady)
     val hasDraft = inputText.isNotBlank() || pendingAttachments.isNotEmpty()
+
+    LaunchedEffect(promptSuggestion, hasDraft) {
+        if (promptSuggestion != null && hasDraft) {
+            onDismissPromptSuggestion()
+        }
+    }
 
     // Attachment tray state
     var showAttachmentTray by remember { mutableStateOf(false) }
@@ -407,6 +416,35 @@ fun ChatInputBar(
                             color = palette.placeholder,
                             modifier = Modifier.padding(horizontal = 20.dp).testTag("chat_session_preparing"),
                         )
+                    }
+
+                    val visiblePromptSuggestion =
+                        promptSuggestion?.takeIf {
+                            it.isNotBlank() &&
+                                !hasDraft &&
+                                !isAgentTyping &&
+                                !isRecordingVoice &&
+                                !isTranscribingVoiceNote &&
+                                isConnected &&
+                                isSessionReady
+                        }
+                    AnimatedVisibility(
+                        visible = visiblePromptSuggestion != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        visiblePromptSuggestion?.let { suggestion ->
+                            PromptSuggestionChip(
+                                text = suggestion,
+                                onAccept = {
+                                    inputState.replaceComposerDraft(suggestion)
+                                    onDismissPromptSuggestion()
+                                    inputFocusRequester.requestFocus()
+                                    softwareKeyboard?.show()
+                                },
+                                onDismiss = onDismissPromptSuggestion,
+                            )
+                        }
                     }
 
                     // ── TOP ROW: Borderless input field ──
@@ -746,6 +784,77 @@ fun AttachmentChip(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.chat_attach_remove_desc),
                     modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PromptSuggestionChip(
+    text: String,
+    onAccept: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val ambientDirection = LocalLayoutDirection.current
+    val textDirection =
+        remember(text, ambientDirection) {
+            if (BidiUtils.resolveLayoutDirection(text, fallback = ambientDirection) == LayoutDirection.Rtl) {
+                TextDirection.Rtl
+            } else {
+                TextDirection.Ltr
+            }
+        }
+    val chipDescription = stringResource(R.string.chat_prompt_suggestion_cd, text)
+
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onAccept)
+                .testTag("composer_prompt_suggestion")
+                .semantics { contentDescription = chipDescription },
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border =
+            BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+            ),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = textDirection),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(40.dp).testTag("composer_prompt_suggestion_dismiss"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.chat_prompt_suggestion_dismiss),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

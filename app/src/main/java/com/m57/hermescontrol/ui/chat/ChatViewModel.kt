@@ -422,6 +422,8 @@ data class ChatUiState(
     val pendingPrefillText: String? = null,
     /** Shared-in text (#1601), appended to the live draft by the screen; never replaces it. */
     val pendingSharedText: String? = null,
+    /** Tap-to-fill composer prompt suggestion for the latest finished turn. */
+    val promptSuggestion: String? = null,
 ) {
     /** Convenience — derived from [connectionStatus]. */
     val isConnected: Boolean get() = connectionStatus == ConnectionStatus.CONNECTED
@@ -870,6 +872,8 @@ class ChatViewModel(
             }
         }
 
+    private var activeMainTurnId: String? = null
+    private var lastCompletedMainTurnId: String? = null
     private var lastMainCompletionAt = 0L
     private var lastSubmissionKey: String? = null
     private var lastSubmissionAt = 0L
@@ -1856,17 +1860,26 @@ class ChatViewModel(
             }
 
             is WsEvent.MessageToken -> {
-                if (isCurrentSession(event.sessionId)) mainTurnBusy = true
+                if (isCurrentSession(event.sessionId)) {
+                    mainTurnBusy = true
+                    dismissPromptSuggestion()
+                }
                 streamingController.handleMessageToken(effectiveEvent as WsEvent.MessageToken)
             }
 
             is WsEvent.ThinkingDelta -> {
-                if (isCurrentSession(event.sessionId)) mainTurnBusy = true
+                if (isCurrentSession(event.sessionId)) {
+                    mainTurnBusy = true
+                    dismissPromptSuggestion()
+                }
                 streamingController.handleThinkingDelta(event)
             }
 
             is WsEvent.ReasoningDelta -> {
-                if (isCurrentSession(event.sessionId)) mainTurnBusy = true
+                if (isCurrentSession(event.sessionId)) {
+                    mainTurnBusy = true
+                    dismissPromptSuggestion()
+                }
                 streamingController.handleReasoningDelta(event)
             }
 
@@ -1875,6 +1888,8 @@ class ChatViewModel(
                     if (replyPaused) continueReplyPause()
                     mainTurnEpoch++
                     mainTurnBusy = true
+                    activeMainTurnId = event.turnId
+                    dismissPromptSuggestion()
                     activeTurnModelGeneration = modelGeneration
                     // The server accepted a prompt for this session — its DB row
                     // now exists (created lazily at prompt.submit), so a reconnect
@@ -1893,8 +1908,12 @@ class ChatViewModel(
                     }
                     mainTurnBusy = false
                     lastMainCompletionAt = System.currentTimeMillis()
+                    val completedTurnId =
+                        (event.rawPayload?.get("turn_id") as? String)?.takeIf { it.isNotEmpty() }
+                    lastCompletedMainTurnId = completedTurnId ?: activeMainTurnId
+                    activeMainTurnId = null
                     event.sessionId?.let { sid ->
-                        (event.rawPayload?.get("turn_id") as? String)?.let { tid ->
+                        completedTurnId?.let { tid ->
                             streamSegmentGate.markTurnCompleted(sid, tid)
                         }
                     }
@@ -1909,14 +1928,31 @@ class ChatViewModel(
                 if (isCurrentSession(event.sessionId)) {
                     mainTurnBusy = false
                     lastMainCompletionAt = System.currentTimeMillis()
+                    if (activeMainTurnId != null) {
+                        lastCompletedMainTurnId = activeMainTurnId
+                        activeMainTurnId = null
+                    }
                     refreshSendReceipts()
                     streamingController.resetStreaming()
+                }
+            }
+
+            is WsEvent.PromptSuggestion -> {
+                if (
+                    isCurrentSession(event.sessionId) &&
+                    !mainTurnBusy &&
+                    lastCompletedMainTurnId != null &&
+                    event.turnId == lastCompletedMainTurnId &&
+                    event.text.isNotBlank()
+                ) {
+                    _uiState.update { it.copy(promptSuggestion = event.text) }
                 }
             }
 
             is WsEvent.MessageInterim -> {
                 if (isCurrentSession(event.sessionId)) {
                     mainTurnBusy = true
+                    dismissPromptSuggestion()
                     streamingController.clearStreamingBuffers()
                 }
             }
@@ -1924,6 +1960,7 @@ class ChatViewModel(
             is WsEvent.ToolStart -> {
                 if (isCurrentSession(event.sessionId)) {
                     mainTurnBusy = true
+                    dismissPromptSuggestion()
                     // Issue #771: the reducer keeps the streaming message (and its
                     // reasoning) alive across the tool call so the finalized answer
                     // retains the thinking card. Only the token buffers are cleared
@@ -4291,12 +4328,19 @@ class ChatViewModel(
      * 6. For each file → await `file.attach` (requires session_id), collect @file: refs
      * 7. Send `prompt.submit` with text + @file: refs and any authority image refs
      */
+    fun dismissPromptSuggestion() {
+        if (_uiState.value.promptSuggestion != null) {
+            _uiState.update { it.copy(promptSuggestion = null) }
+        }
+    }
+
     fun sendMessage(
         text: String,
         modeOverride: BusySendMode? = null,
     ): Boolean {
         if (!canSubmitMessage()) return false
         if (text.isBlank() && _uiState.value.pendingAttachments.isEmpty()) return false
+        dismissPromptSuggestion()
 
         val trimmed = text.trim()
         if (trimmed.startsWith("/", ignoreCase = true)) {
@@ -8347,6 +8391,8 @@ class ChatViewModel(
         connectionOperationDelegate.reset()
         subagentsDelegate.closeSubagentTranscript()
         mainTurnBusy = false
+        activeMainTurnId = null
+        lastCompletedMainTurnId = null
         lastMainCompletionAt = 0L
         cancelResumeRetry()
         contextUsageJob?.cancel()
@@ -8447,6 +8493,7 @@ class ChatViewModel(
                 resumeError = null,
                 isResumeRetrying = false,
                 pendingPrefillText = null,
+                promptSuggestion = null,
                 stagedProject = null,
                 sessionProjectId = null,
                 isMovingProject = false,

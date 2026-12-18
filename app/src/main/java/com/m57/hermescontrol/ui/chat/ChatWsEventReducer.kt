@@ -199,6 +199,7 @@ object ChatWsEventReducer {
                 is WsEvent.SubagentEvent -> event.sessionId
                 is WsEvent.ReviewSummary -> event.sessionId
                 is WsEvent.BtwComplete -> event.sessionId
+                is WsEvent.PromptSuggestion -> event.sessionId
                 is WsEvent.SessionUsage -> event.sessionId
                 is WsEvent.TodoUpdated -> event.sessionId
                 is WsEvent.TranscriptResyncRequired -> event.sessionId
@@ -285,6 +286,9 @@ object ChatWsEventReducer {
             is WsEvent.ReviewSummary -> onReviewSummary(state, streamingState, event)
 
             is WsEvent.BtwComplete -> onBtwComplete(state, streamingState, event)
+
+            // Handled by ChatViewModel (needs latest completed turn_id and idle state).
+            is WsEvent.PromptSuggestion -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.SessionUsage -> onSessionUsage(state, streamingState, event, allowModelUpdate)
 

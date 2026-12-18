@@ -1,0 +1,619 @@
+package com.m57.hermescontrol.ui.inbox
+
+import android.app.Application
+import androidx.annotation.VisibleForTesting
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.ActiveSessionItem
+import com.m57.hermescontrol.data.model.LiveWorkCounts
+import com.m57.hermescontrol.data.model.LiveWorkRoster
+import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.ws.AgentsSource
+import com.m57.hermescontrol.data.ws.ChangeEventHub
+import com.m57.hermescontrol.data.ws.ChangeEvents
+import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
+import com.m57.hermescontrol.data.ws.CronInboxSource
+import com.m57.hermescontrol.data.ws.HermesSessionLiveStatusSource
+import com.m57.hermescontrol.data.ws.SessionLiveStatusSource
+import com.m57.hermescontrol.data.ws.WsAgentsSource
+import com.m57.hermescontrol.data.ws.WsCronInboxSource
+import com.m57.hermescontrol.data.ws.contract.InboxItem
+import com.m57.hermescontrol.data.ws.isAgentsListUnsupported
+import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
+import com.m57.hermescontrol.ui.sessions.SessionLiveStatusReducer
+import com.m57.hermescontrol.ui.sessions.SessionLiveTrackingState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class TriageTab {
+    INBOX,
+    AGENTS,
+}
+
+enum class InboxFilter {
+    ALL,
+    ACTION,
+    CRON,
+    FINISHED,
+}
+
+/** A session surfaced in the Unified Inbox because it is blocked on the user or recently finished. */
+data class AttentionSessionItem(
+    val sessionId: String,
+    val title: String,
+    val status: SessionLiveStatus,
+    val source: String? = null,
+    val lastActive: Double? = null,
+    val liveWork: LiveWorkCounts? = null,
+)
+
+/** A live agent session shown in the Global Agents monitor (`/agents`). */
+data class ActiveAgentItem(
+    val sessionId: String,
+    val title: String,
+    val status: SessionLiveStatus,
+    val source: String? = null,
+    val subagents: Int = 0,
+    val backgroundProcesses: Int = 0,
+)
+
+/** A background process owned by a profile session, surfaced in the Agents monitor. */
+data class AgentProcessEntry(
+    val ownerSessionId: String,
+    val ownerTitle: String,
+    val processId: String,
+    val command: String,
+    val status: String,
+    val uptimeSeconds: Long,
+)
+
+data class InboxUiState(
+    val activeTab: TriageTab = TriageTab.INBOX,
+    val activeFilter: InboxFilter = InboxFilter.ALL,
+    val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val errorMessage: String? = null,
+    val cronInboxSupported: Boolean = true,
+    val cronItems: List<InboxItem> = emptyList(),
+    val cronUnreadCount: Int = 0,
+    val pendingReadIds: Set<String> = emptySet(),
+    val attentionItems: List<AttentionSessionItem> = emptyList(),
+    val agentsSupported: Boolean = true,
+    val agentsLoading: Boolean = false,
+    val agentsErrorMessage: String? = null,
+    val backgroundProcesses: List<AgentProcessEntry> = emptyList(),
+    val activeAgents: List<ActiveAgentItem> = emptyList(),
+    val feedbackMessage: String? = null,
+) {
+    val actionItems: List<AttentionSessionItem>
+        get() = attentionItems.filter { it.status.isWaiting }
+
+    val finishedItems: List<AttentionSessionItem>
+        get() = attentionItems.filter { it.status == SessionLiveStatus.DONE || it.status == SessionLiveStatus.FAILED }
+
+    val totalInboxBadgeCount: Int
+        get() = cronUnreadCount.coerceAtLeast(0) + attentionItems.size
+
+    val agentsTotalCount: Int
+        get() = activeAgents.size + backgroundProcesses.size
+}
+
+class InboxViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
+    private val _uiState = MutableStateFlow(InboxUiState())
+    val uiState: StateFlow<InboxUiState> = _uiState.asStateFlow()
+
+    @VisibleForTesting
+    internal var cronInboxSource: CronInboxSource = WsCronInboxSource
+
+    @VisibleForTesting
+    internal var agentsSource: AgentsSource = WsAgentsSource
+
+    @VisibleForTesting
+    internal var liveStatusSource: SessionLiveStatusSource = HermesSessionLiveStatusSource()
+
+    @VisibleForTesting
+    internal var scopeProvider: () -> DataScope? = { AuthManager.currentDataScope() }
+
+    @VisibleForTesting
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    @VisibleForTesting
+    internal var attentionMarksProvider: (String?) -> Map<String, SessionLiveStatus> = {
+        SessionAttentionStore.marksFor(it)
+    }
+
+    @VisibleForTesting
+    internal var clearAttentionMark: (String, String) -> Unit = { scopeKey, sessionId ->
+        SessionAttentionStore.clear(scopeKey, sessionId)
+    }
+
+    private var refreshJob: Job? = null
+    private var loadGeneration: Long = 0L
+    private var liveTracking = SessionLiveTrackingState()
+    private var sessionMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
+    private var liveWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+    private var liveObserversStarted = false
+
+    fun startObserving() {
+        if (liveObserversStarted) return
+        liveObserversStarted = true
+
+        viewModelScope.launch {
+            ChangeEventHub.events
+                .filter { it.type == ChangeEvents.CRON || it.type == ChangeEvents.SESSIONS }
+                .collect {
+                    if (scopeProvider() != null) {
+                        refresh(silent = true)
+                    }
+                }
+        }
+
+        viewModelScope.launch {
+            SessionAttentionStore.marks.collect {
+                rebuildDerivedLists()
+            }
+        }
+
+        viewModelScope.launch {
+            liveStatusSource.events.collect { event ->
+                val updated = SessionLiveStatusReducer.applyWsEvent(liveTracking, event)
+                if (updated != liveTracking) {
+                    liveTracking = updated
+                    rebuildDerivedLists()
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            liveStatusSource.connectionStatus.collect { status ->
+                if (status == ConnectionStatus.CONNECTED && scopeProvider() != null) {
+                    refresh(silent = true)
+                }
+            }
+        }
+    }
+
+    fun selectTab(tab: TriageTab) {
+        if (_uiState.value.activeTab == tab) return
+        _uiState.update { it.copy(activeTab = tab) }
+        refresh(silent = true)
+    }
+
+    fun selectFilter(filter: InboxFilter) {
+        _uiState.update { it.copy(activeFilter = filter) }
+    }
+
+    fun clearScopeOwnedState() {
+        loadGeneration++
+        refreshJob?.cancel()
+        liveTracking = SessionLiveTrackingState()
+        sessionMetaByStoredId = emptyMap()
+        liveWorkByStoredId = emptyMap()
+        _uiState.update {
+            InboxUiState(
+                activeTab = it.activeTab,
+                activeFilter = it.activeFilter,
+            )
+        }
+    }
+
+    fun refresh(silent: Boolean = false) {
+        val requestScope = scopeProvider()
+        if (requestScope == null) {
+            clearScopeOwnedState()
+            return
+        }
+        val generation = ++loadGeneration
+        refreshJob?.cancel()
+        val hasExisting =
+            _uiState.value.cronItems.isNotEmpty() ||
+                _uiState.value.attentionItems.isNotEmpty() ||
+                _uiState.value.activeAgents.isNotEmpty() ||
+                _uiState.value.backgroundProcesses.isNotEmpty()
+        if (!silent) {
+            _uiState.update {
+                it.copy(
+                    isLoading = !hasExisting,
+                    isRefreshing = hasExisting,
+                    agentsLoading = !hasExisting,
+                    errorMessage = null,
+                    agentsErrorMessage = null,
+                )
+            }
+        }
+
+        val profile = requestScope.activeProfileId.takeIf { it.isNotBlank() }
+
+        refreshJob =
+            viewModelScope.launch {
+                try {
+                    val outcome =
+                        withContext(ioDispatcher) {
+                            coroutineScope {
+                                val cronDeferred =
+                                    async {
+                                        runCatching { cronInboxSource.list(profile = profile) }
+                                    }
+                                val activeDeferred =
+                                    async {
+                                        runCatching { liveStatusSource.fetchActiveSessionsSnapshot() }
+                                    }
+                                val rosterDeferred =
+                                    async {
+                                        runCatching { liveStatusSource.fetchLiveWorkRoster() }
+                                    }
+                                val snapshot = activeDeferred.await().getOrNull()
+                                val roster = rosterDeferred.await().getOrDefault(LiveWorkRoster.Unavailable)
+                                val processTargets =
+                                    when (roster) {
+                                        is LiveWorkRoster.Counts -> {
+                                            roster.bySessionId
+                                                .filterValues { it.background > 0 }
+                                                .keys
+                                                .toList()
+                                        }
+
+                                        LiveWorkRoster.Unsupported, LiveWorkRoster.Unavailable -> {
+                                            snapshot
+                                                ?.statusByStoredId
+                                                ?.keys
+                                                ?.take(MAX_PROCESS_POLL_SESSIONS)
+                                                .orEmpty()
+                                        }
+                                    }
+                                val processResults =
+                                    processTargets
+                                        .map { sid ->
+                                            sid to async { runCatching { agentsSource.listProcesses(sid) } }
+                                        }.map { (sid, deferred) -> sid to deferred.await() }
+                                RefreshOutcome(
+                                    cron = cronDeferred.await(),
+                                    processResults = processResults,
+                                    snapshot = snapshot,
+                                    roster = roster,
+                                )
+                            }
+                        }
+
+                    if (generation != loadGeneration || scopeProvider() != requestScope) return@launch
+
+                    outcome.snapshot?.let { snapshot ->
+                        liveTracking = SessionLiveStatusReducer.applySnapshot(liveTracking, snapshot)
+                        sessionMetaByStoredId = snapshot.sessionsByStoredId
+                    }
+                    when (val roster = outcome.roster) {
+                        is LiveWorkRoster.Counts -> liveWorkByStoredId = roster.bySessionId
+                        LiveWorkRoster.Unsupported -> liveWorkByStoredId = emptyMap()
+                        LiveWorkRoster.Unavailable -> Unit
+                    }
+
+                    val cronResult = outcome.cron
+                    val cronSupported: Boolean
+                    val cronItems: List<InboxItem>
+                    val cronUnread: Int
+                    val cronError: String?
+                    if (cronResult.isSuccess) {
+                        val res = cronResult.getOrThrow()
+                        cronSupported = true
+                        cronItems = res.items
+                        cronUnread = res.unreadCount.coerceAtLeast(0)
+                        cronError = null
+                        CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = cronUnread)
+                    } else {
+                        val err = cronResult.exceptionOrNull()!!
+                        if (err is CancellationException) throw err
+                        if (isInboxMethodUnsupported(err)) {
+                            cronSupported = false
+                            cronItems = emptyList()
+                            cronUnread = 0
+                            cronError = null
+                            CronInboxBadgeStore.publish(requestScope, supported = false, unreadCount = 0)
+                        } else {
+                            cronSupported = _uiState.value.cronInboxSupported
+                            cronItems = _uiState.value.cronItems
+                            cronUnread = _uiState.value.cronUnreadCount
+                            cronError =
+                                err.message ?: getApplication<Application>().getString(R.string.inbox_load_failed)
+                        }
+                    }
+
+                    val processErrors =
+                        outcome.processResults.mapNotNull { (_, result) -> result.exceptionOrNull() }
+                    processErrors.firstOrNull { it is CancellationException }?.let { throw it }
+                    val allUnsupported =
+                        outcome.processResults.isNotEmpty() &&
+                            processErrors.size == outcome.processResults.size &&
+                            processErrors.all(::isAgentsListUnsupported)
+                    val allFailed =
+                        outcome.processResults.isNotEmpty() &&
+                            processErrors.size == outcome.processResults.size &&
+                            !allUnsupported
+
+                    val agentsSupported =
+                        when {
+                            allUnsupported -> false
+                            outcome.processResults.any { (_, r) -> r.isSuccess } -> true
+                            else -> _uiState.value.agentsSupported
+                        }
+                    val processes: List<AgentProcessEntry> =
+                        if (allFailed) {
+                            _uiState.value.backgroundProcesses
+                        } else {
+                            outcome.processResults
+                                .flatMap { (ownerSid, result) ->
+                                    val ownerTitle =
+                                        sessionMetaByStoredId[ownerSid]
+                                            ?.title
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: ownerSid
+                                    result.getOrDefault(emptyList()).map { proc ->
+                                        AgentProcessEntry(
+                                            ownerSessionId = ownerSid,
+                                            ownerTitle = ownerTitle,
+                                            processId = proc.sessionId,
+                                            command = proc.command?.takeIf { it.isNotBlank() } ?: proc.title,
+                                            status = proc.status?.takeIf { it.isNotBlank() } ?: "running",
+                                            uptimeSeconds = (proc.uptimeSeconds ?: 0).toLong(),
+                                        )
+                                    }
+                                }.sortedWith(
+                                    compareBy<AgentProcessEntry> { it.status.lowercase() != "running" }
+                                        .thenByDescending { it.uptimeSeconds }
+                                        .thenBy { it.processId },
+                                )
+                        }
+                    val agentsError: String? =
+                        if (allFailed) {
+                            processErrors.firstOrNull()?.message
+                                ?: getApplication<Application>().getString(R.string.inbox_agents_load_failed)
+                        } else {
+                            null
+                        }
+
+                    val derived = computeDerivedLists(requestScope)
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            isRefreshing = false,
+                            errorMessage = cronError,
+                            cronInboxSupported = cronSupported,
+                            cronItems = cronItems,
+                            cronUnreadCount = cronUnread,
+                            attentionItems = derived.attentionItems,
+                            agentsSupported = agentsSupported,
+                            agentsLoading = false,
+                            agentsErrorMessage = agentsError,
+                            backgroundProcesses = processes,
+                            activeAgents = derived.activeAgents,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                }
+            }
+    }
+
+    fun markCronItemRead(
+        sessionId: String,
+        read: Boolean = true,
+    ) {
+        val requestScope = scopeProvider() ?: return
+        val current = _uiState.value
+        val existing = current.cronItems.firstOrNull { it.sessionId == sessionId } ?: return
+        if (existing.running) return
+        val targetUnread = !read
+        if (existing.unread == targetUnread) return
+        if (sessionId in current.pendingReadIds) return
+
+        val previousItems = current.cronItems
+        val previousUnread = current.cronUnreadCount
+        val optimisticItems =
+            previousItems.map { item ->
+                if (item.sessionId == sessionId) item.copy(unread = targetUnread) else item
+            }
+        val optimisticUnread = optimisticItems.count { it.unread }
+        _uiState.update {
+            it.copy(
+                cronItems = optimisticItems,
+                cronUnreadCount = optimisticUnread,
+                pendingReadIds = it.pendingReadIds + sessionId,
+            )
+        }
+        CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = optimisticUnread)
+
+        val profile = requestScope.activeProfileId.takeIf { it.isNotBlank() }
+        val generation = loadGeneration
+        viewModelScope.launch {
+            try {
+                val result =
+                    withContext(ioDispatcher) {
+                        cronInboxSource.markRead(
+                            profile = profile,
+                            sessionId = sessionId,
+                            read = read,
+                        )
+                    }
+                if (generation != loadGeneration || scopeProvider() != requestScope) return@launch
+                val authoritativeUnread = result.unread
+                var adjustedCount = 0
+                _uiState.update { state ->
+                    val reconciled =
+                        state.cronItems.map { item ->
+                            if (item.sessionId == sessionId) item.copy(unread = authoritativeUnread) else item
+                        }
+                    adjustedCount = reconciled.count { it.unread }
+                    state.copy(
+                        cronItems = reconciled,
+                        cronUnreadCount = adjustedCount,
+                        pendingReadIds = state.pendingReadIds - sessionId,
+                    )
+                }
+                CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = adjustedCount)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation != loadGeneration || scopeProvider() != requestScope) return@launch
+                _uiState.update { state ->
+                    state.copy(
+                        cronItems = previousItems,
+                        cronUnreadCount = previousUnread,
+                        pendingReadIds = state.pendingReadIds - sessionId,
+                        feedbackMessage =
+                            getApplication<Application>().getString(
+                                R.string.cron_inbox_read_update_failed,
+                                e.message ?: "",
+                            ),
+                    )
+                }
+                CronInboxBadgeStore.publish(requestScope, supported = true, unreadCount = previousUnread)
+            }
+        }
+    }
+
+    fun dismissAttention(sessionId: String) {
+        val scope = scopeProvider() ?: return
+        clearAttentionMark(scope.persistentKey(), sessionId)
+        rebuildDerivedLists()
+    }
+
+    fun clearFeedback() {
+        _uiState.update { it.copy(feedbackMessage = null) }
+    }
+
+    private fun rebuildDerivedLists() {
+        val scope = scopeProvider() ?: return
+        val derived = computeDerivedLists(scope)
+        _uiState.update {
+            it.copy(
+                attentionItems = derived.attentionItems,
+                activeAgents = derived.activeAgents,
+            )
+        }
+    }
+
+    private fun computeDerivedLists(scope: DataScope): DerivedLists {
+        val liveStatuses = liveTracking.liveStatuses
+        val attentionMarks = attentionMarksProvider(scope.persistentKey())
+        val attention = mutableListOf<AttentionSessionItem>()
+        val seenAttention = mutableSetOf<String>()
+
+        // 1. Live waiting sessions first (approval -> clarify -> generic waiting).
+        liveStatuses
+            .filterValues { it.isWaiting }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String, SessionLiveStatus>> { waitingPriority(it.value) }
+                    .thenByDescending { sessionMetaByStoredId[it.key]?.lastActive ?: 0.0 }
+                    .thenBy { it.key },
+            ).forEach { (storedId, status) ->
+                val meta = sessionMetaByStoredId[storedId]
+                attention +=
+                    AttentionSessionItem(
+                        sessionId = storedId,
+                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
+                        status = status,
+                        source = meta?.source,
+                        lastActive = meta?.lastActive,
+                        liveWork = liveWorkByStoredId[storedId],
+                    )
+                seenAttention += storedId
+            }
+
+        // 2. Unseen finished/failed sessions from SessionAttentionStore (live status always wins).
+        attentionMarks
+            .entries
+            .filter { (storedId, _) -> storedId !in seenAttention && liveStatuses[storedId] == null }
+            .sortedWith(
+                compareBy<Map.Entry<String, SessionLiveStatus>> {
+                    if (it.value == SessionLiveStatus.FAILED) 0 else 1
+                }.thenBy { it.key },
+            ).forEach { (storedId, status) ->
+                val meta = sessionMetaByStoredId[storedId]
+                attention +=
+                    AttentionSessionItem(
+                        sessionId = storedId,
+                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
+                        status = status,
+                        source = meta?.source,
+                        lastActive = meta?.lastActive,
+                        liveWork = liveWorkByStoredId[storedId],
+                    )
+            }
+
+        // 3. Global active agents: every live WORKING/WAITING session + any session with active subagents.
+        val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
+        val activeAgents =
+            activeSessionIds
+                .mapNotNull { storedId ->
+                    val status = liveStatuses[storedId]
+                    val work = liveWorkByStoredId[storedId]
+                    val hasWork = work != null && !work.isEmpty
+                    if (status == null && !hasWork) return@mapNotNull null
+                    val meta = sessionMetaByStoredId[storedId]
+                    ActiveAgentItem(
+                        sessionId = storedId,
+                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
+                        status = status ?: SessionLiveStatus.WORKING,
+                        source = meta?.source,
+                        subagents = work?.subagents ?: 0,
+                        backgroundProcesses = work?.background ?: 0,
+                    )
+                }.sortedWith(
+                    compareBy<ActiveAgentItem> {
+                        when {
+                            it.status.isWaiting -> 0
+                            it.status == SessionLiveStatus.WORKING -> 1
+                            else -> 2
+                        }
+                    }.thenByDescending { it.subagents + it.backgroundProcesses }
+                        .thenBy { it.title },
+                )
+
+        return DerivedLists(
+            attentionItems = attention,
+            activeAgents = activeAgents,
+        )
+    }
+
+    private fun waitingPriority(status: SessionLiveStatus): Int =
+        when (status) {
+            SessionLiveStatus.WAITING_APPROVAL -> 0
+            SessionLiveStatus.WAITING_CLARIFY -> 1
+            SessionLiveStatus.WAITING -> 2
+            else -> 3
+        }
+
+    private data class DerivedLists(
+        val attentionItems: List<AttentionSessionItem>,
+        val activeAgents: List<ActiveAgentItem>,
+    )
+
+    private data class RefreshOutcome(
+        val cron: Result<com.m57.hermescontrol.data.ws.contract.InboxListResult>,
+        val processResults: List<Pair<String, Result<List<com.m57.hermescontrol.data.model.ProcessInfo>>>>,
+        val snapshot: com.m57.hermescontrol.data.model.LiveSessionSnapshot?,
+        val roster: LiveWorkRoster,
+    )
+
+    private companion object {
+        const val MAX_PROCESS_POLL_SESSIONS = 10
+    }
+}

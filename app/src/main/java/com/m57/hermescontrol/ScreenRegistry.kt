@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HistoryEdu
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Memory
@@ -45,6 +46,7 @@ import com.m57.hermescontrol.ui.connectors.ConnectorsScreen as ConnectorsScreenC
 import com.m57.hermescontrol.ui.cron.CronJobsScreen as CronJobsScreenContent
 import com.m57.hermescontrol.ui.files.FilesScreen as FilesScreenContent
 import com.m57.hermescontrol.ui.gateway.GatewayScreen as GatewayScreenContent
+import com.m57.hermescontrol.ui.inbox.InboxScreen as InboxScreenContent
 import com.m57.hermescontrol.ui.kanban.KanbanScreen as KanbanScreenContent
 import com.m57.hermescontrol.ui.keys.KeysScreen as KeysScreenContent
 import com.m57.hermescontrol.ui.localmodels.LocalModelsScreen as LocalModelsScreenContent
@@ -95,6 +97,12 @@ object ScreenRegistry {
                 Icons.Filled.History,
                 DrawerSection.CONVERSE,
             ) { sessionId, openDrawer -> HistoryScreenContent(onOpenDrawer = openDrawer) },
+            ScreenDefinition(
+                InboxScreen,
+                R.string.screen_inbox,
+                Icons.Filled.Inbox,
+                DrawerSection.CONVERSE,
+            ) { sessionId, openDrawer -> InboxScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 ProjectsScreen,
                 R.string.screen_projects,

@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
@@ -77,6 +78,8 @@ class ChatViewModelPromptSuggestionTest {
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns VoiceInputMode.GATEWAY
+        every { AuthManager.getTtsMode() } returns TtsMode.GATEWAY
+        every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.isMessageStatsEnabled() } returns false
         every { AuthManager.isUserMessageTokensEnabled() } returns true

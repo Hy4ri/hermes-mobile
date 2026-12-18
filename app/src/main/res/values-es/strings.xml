@@ -1663,34 +1663,6 @@
     <string name="system_action_started">%1$s iniciado</string>
     <string name="system_action_failed">%1$s falló: %2$s</string>
     <!-- Group Chat Room -->
-    <string name="group_chat_composer_hint">Mensaje %1$s… (use @bot para mencionar)</string>
-    <string name="group_chat_empty_title">Aún no hay mensajes</string>
-    <string name="group_chat_empty_subtitle">Mencione un bot o use @all para iniciar la colaboración.</string>
-    <string name="group_chat_thinking">%1$s está pensando…</string>
-    <string name="group_chat_bot_passed">%1$s pasó turno</string>
-    <string name="group_chat_typing">Escribiendo…</string>
-    <string name="group_chat_tool_running">Ejecutando…</string>
-    <string name="group_chat_tool_no_output">Sin resultados</string>
-    <string name="group_chat_tool_no_output_success">Código de salida 0 (sin resultados)</string>
-    <string name="group_chat_members_count">%1$d miembros</string>
-    <string name="group_chat_capped_limit">Discusión en pausa (límite de turnos alcanzado) - responder para continuar</string>
-    <string name="group_chat_settings_title">Configuración de chat grupal</string>
-    <string name="group_chat_settings_max_messages">Mensajes máximos de bot</string>
-    <string name="group_chat_settings_max_messages_desc">Límite total de respuestas de bots por mensaje (%1$d)</string>
-    <string name="group_chat_settings_max_handoffs">Pases máximos de transferencia</string>
-    <string name="group_chat_settings_max_handoffs_desc">Cuántas veces los bots pueden activarse entre sí (%1$d)</string>
-    <string name="group_chat_settings_save">Guardar</string>
-    <string name="group_chat_settings_reset_default">Restablecer valores predeterminados</string>
-    <string name="group_chat_settings_system_prompt">Instrucciones/mensaje de sala</string>
-    <string name="group_chat_settings_system_prompt_hint">Reglas, tono o contexto personalizados para este grupo (opcional)...</string>
-    <string name="group_chat_settings_system_prompt_desc">Directrices personalizadas para todos los bots en esta sala</string>
-    <string name="group_chat_settings_high_limits_warning_title">Advertencia de límites altos</string>
-    <string name="group_chat_settings_high_limits_warning_desc">Establecer límites altos de mensajes (%1$d) o de transferencia (%2$d) puede consumir importantes tokens API y generar largos ciclos continuos de discusión sobre bots.</string>
-    <string name="group_chat_settings_high_limits_confirm">Guardar de todos modos</string>
-    <string name="group_chat_settings_high_limits_adjust">Ajustar límites</string>
-    <string name="group_chat_action_settings">Configuración</string>
-    <string name="group_chat_stopped_by_user">Discusión detenida</string>
-    <string name="group_chat_action_stop">Detener generación</string>
 
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">Bóveda de credenciales</string>

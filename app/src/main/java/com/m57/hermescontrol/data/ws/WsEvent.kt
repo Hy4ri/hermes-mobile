@@ -2,6 +2,7 @@ package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ConnectionOperationSnapshot
+import com.m57.hermescontrol.data.ws.contract.SessionControlSnapshot
 import com.m57.hermescontrol.ui.chat.TodoItem
 
 /** Parsed WebSocket events emitted by [HermesWsClient]. */
@@ -297,6 +298,16 @@ sealed class WsEvent {
     data class TodoUpdated(
         val todos: List<TodoItem> = emptyList(),
         val revision: Int? = null,
+        val sessionId: String? = null,
+    ) : WsEvent()
+
+    /**
+     * Live session control snapshot push for active goals, loops, and heartbeats (#1247).
+     * Event: `session.control.update`
+     * Payload: `{ "control": SessionControlSnapshot }`
+     */
+    data class SessionControlUpdated(
+        val control: SessionControlSnapshot,
         val sessionId: String? = null,
     ) : WsEvent()
 

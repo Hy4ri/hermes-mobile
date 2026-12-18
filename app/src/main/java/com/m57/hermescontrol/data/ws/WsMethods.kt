@@ -10,6 +10,8 @@ object WsMethods {
     const val SESSION_RESUME = "session.resume"
     const val SESSION_CREATE = "session.create"
     const val SESSION_INTERRUPT = "session.interrupt"
+    const val SESSION_CONTROL = "session.control"
+    const val SESSION_CONTROL_READ = "session.control.read"
     const val SESSION_REDIRECT = "session.redirect"
     const val SESSION_STEER = "session.steer"
     const val SESSION_DELETE = "session.delete"
@@ -353,6 +355,8 @@ object WsMethods {
             // Decoration keys on the method the caller sent: session.usage is renamed to
             // session.stats after it, and an edit's session.mutate body is built before it.
             SESSION_INTERRUPT,
+            SESSION_CONTROL,
+            SESSION_CONTROL_READ,
             SESSION_REDIRECT,
             SESSION_STEER,
             SESSION_TITLE,

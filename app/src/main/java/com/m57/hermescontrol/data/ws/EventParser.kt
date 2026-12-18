@@ -2,6 +2,7 @@ package com.m57.hermescontrol.data.ws
 
 import android.util.Log
 import com.m57.hermescontrol.data.model.parseMessageReactions
+import com.m57.hermescontrol.data.ws.contract.SessionControlParser
 import com.m57.hermescontrol.ui.chat.extractTodosFromMap
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -445,6 +446,15 @@ object EventParser {
 
             "session.usage" -> {
                 WsEvent.SessionUsage(payload, sessionId)
+            }
+
+            "session.control.update" -> {
+                val snapshot = SessionControlParser.parseSnapshot(payload?.get("control"))
+                if (snapshot == null) {
+                    WsEvent.Unknown(rawJson)
+                } else {
+                    WsEvent.SessionControlUpdated(snapshot, sessionId)
+                }
             }
 
             "todo.updated" -> {

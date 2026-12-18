@@ -146,6 +146,8 @@ import com.m57.hermescontrol.ui.chat.components.ReactionHeartsOverlay
 import com.m57.hermescontrol.ui.chat.components.ReloginDialog
 import com.m57.hermescontrol.ui.chat.components.ReplyErrorCard
 import com.m57.hermescontrol.ui.chat.components.SearchBarRow
+import com.m57.hermescontrol.ui.chat.components.SessionControlSheet
+import com.m57.hermescontrol.ui.chat.components.SessionControlStrip
 import com.m57.hermescontrol.ui.chat.components.SessionIntegrationsSheet
 import com.m57.hermescontrol.ui.chat.components.SideQuestionSheet
 import com.m57.hermescontrol.ui.chat.components.SpeechRequest
@@ -241,6 +243,7 @@ fun ChatScreen(
         .collectAsStateWithLifecycle()
     val updateConfirmation by viewModel.serverUpdate.confirmation.collectAsStateWithLifecycle()
     val connectionOperationState by viewModel.connectionOperationState.collectAsStateWithLifecycle()
+    val sessionControlState by viewModel.sessionControlState.collectAsStateWithLifecycle()
     val settingsViewModel: SettingsViewModel = viewModel()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
     ChatKeepScreenAwakeEffect(enabled = settingsState.keepScreenAwake)
@@ -531,11 +534,17 @@ fun ChatScreen(
     }
     val reloginState by viewModel.reloginState.collectAsStateWithLifecycle()
     var showSubagentInspectionSheet by rememberSaveable { mutableStateOf(false) }
+    var showSessionControlSheet by rememberSaveable { mutableStateOf(false) }
     var showConnectionSwitcher by rememberSaveable { mutableStateOf(false) }
     var showMcpToggle by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(showSubagentInspectionSheet) {
         if (showSubagentInspectionSheet) {
             viewModel.hydrateSubagents()
+        }
+    }
+    LaunchedEffect(showSessionControlSheet) {
+        if (showSessionControlSheet) {
+            viewModel.hydrateSessionControl(background = false)
         }
     }
     LaunchedEffect(showMcpToggle) {
@@ -699,6 +708,7 @@ fun ChatScreen(
             state.secretPrompt == null &&
             !showContextSheet &&
             !showSubagentInspectionSheet &&
+            !showSessionControlSheet &&
             !showConnectionSwitcher &&
             !showMcpToggle &&
             state.btwState == null &&
@@ -954,6 +964,12 @@ fun ChatScreen(
                     showSubagentInspectionSheet = true
                     scrollController.resumeFollowing()
                 },
+            )
+
+            // Issue #1247: compact live strip for active session goal, loop, or heartbeat.
+            SessionControlStrip(
+                state = sessionControlState,
+                onClick = { showSessionControlSheet = true },
             )
 
             credentialWarning?.let { warning ->
@@ -1538,6 +1554,22 @@ fun ChatScreen(
                 fullTokens = state.fullContextTokens,
                 onRetry = viewModel::fetchSessionDetailBreakdown,
                 onDismiss = { showContextSheet = false },
+            )
+        }
+
+        if (showSessionControlSheet) {
+            SessionControlSheet(
+                state = sessionControlState,
+                sessionBusy =
+                    streamingState.streamingMessage != null ||
+                        streamingState.isThinking ||
+                        streamingState.isReasoning ||
+                        state.isSending,
+                onRefresh = { viewModel.hydrateSessionControl(background = false) },
+                onAction = { action, args -> viewModel.runSessionControlAction(action, args) },
+                onDismissError = viewModel::dismissSessionControlError,
+                onDismissNotice = viewModel::dismissSessionControlNotice,
+                onDismiss = { showSessionControlSheet = false },
             )
         }
 

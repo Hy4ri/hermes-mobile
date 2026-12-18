@@ -110,7 +110,6 @@ class TopBarIconActionRatchetTest {
                 "ui/logs/LogsScreen.kt",
                 "ui/skills/SkillsScreen.kt",
                 "ui/achievements/AchievementsScreen.kt",
-                "ui/bots/group/GroupChatScreen.kt",
             )
 
         /**
@@ -144,10 +143,6 @@ class TopBarIconActionRatchetTest {
                 "ui/chat/components/ImageViewerContent.kt" to
                     "Chat composer, bubble, or viewer: separate card (#1651 phase 4)",
                 "ui/chat/components/ReplyErrorCard.kt" to
-                    "Chat composer, bubble, or viewer: separate card (#1651 phase 4)",
-                "ui/bots/group/components/GroupChatComposer.kt" to
-                    "Chat composer, bubble, or viewer: separate card (#1651 phase 4)",
-                "ui/bots/group/components/GroupMessageCard.kt" to
                     "Chat composer, bubble, or viewer: separate card (#1651 phase 4)",
                 "ui/authlogin/AuthLoginScreen.kt" to
                     "Password visibility toggle has contentDescription = null",

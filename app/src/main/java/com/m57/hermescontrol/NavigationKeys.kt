@@ -33,10 +33,6 @@ import kotlinx.serialization.Serializable
     val roomId: String? = null,
 ) : NavKey
 
-@Serializable data class GroupChatKey(
-    val groupName: String,
-) : NavKey
-
 @Serializable data object ToolsetsScreen : NavKey
 
 @Serializable data class ToolsetDetailKey(

@@ -1847,34 +1847,6 @@
     <string name="system_action_started">Запущено: %1$s</string>
     <string name="system_action_failed">%1$s — ошибка: %2$s</string>
     <!-- Group Chat Room -->
-    <string name="group_chat_composer_hint">Сообщение для %1$s… (используйте @bot для упоминания)</string>
-    <string name="group_chat_empty_title">Сообщений пока нет</string>
-    <string name="group_chat_empty_subtitle">Упомяните бота или используйте @all, чтобы начать совместную работу.</string>
-    <string name="group_chat_thinking">%1$s думает…</string>
-    <string name="group_chat_bot_passed">%1$s передал ход</string>
-    <string name="group_chat_typing">Печатает…</string>
-    <string name="group_chat_tool_running">Выполняется…</string>
-    <string name="group_chat_tool_no_output">Нет вывода</string>
-    <string name="group_chat_tool_no_output_success">Код выхода 0 (без вывода)</string>
-    <string name="group_chat_members_count">Участников: %1$d</string>
-    <string name="group_chat_capped_limit">Обсуждение приостановлено (достигнут лимит ходов) — ответьте, чтобы продолжить</string>
-    <string name="group_chat_settings_title">Настройки группового чата</string>
-    <string name="group_chat_settings_max_messages">Максимум сообщений ботов</string>
-    <string name="group_chat_settings_max_messages_desc">Предел общего числа ответов ботов на одно сообщение (%1$d)</string>
-    <string name="group_chat_settings_max_handoffs">Максимум передач хода</string>
-    <string name="group_chat_settings_max_handoffs_desc">Сколько раз боты могут запускать друг друга (%1$d)</string>
-    <string name="group_chat_settings_save">Сохранить</string>
-    <string name="group_chat_settings_reset_default">Сбросить до значения по умолчанию</string>
-    <string name="group_chat_settings_system_prompt">Инструкции комнаты / промпт</string>
-    <string name="group_chat_settings_system_prompt_hint">Особые правила, тон или контекст для этой группы (необязательно)…</string>
-    <string name="group_chat_settings_system_prompt_desc">Особые указания для всех ботов в этой комнате</string>
-    <string name="group_chat_settings_high_limits_warning_title">Предупреждение о высоких лимитах</string>
-    <string name="group_chat_settings_high_limits_warning_desc">Высокие лимиты сообщений (%1$d) или передач (%2$d) могут потребить значительное количество токенов API и привести к долгим непрерывным обсуждениям ботов.</string>
-    <string name="group_chat_settings_high_limits_confirm">Всё равно сохранить</string>
-    <string name="group_chat_settings_high_limits_adjust">Изменить лимиты</string>
-    <string name="group_chat_action_settings">Настройки</string>
-    <string name="group_chat_stopped_by_user">Обсуждение остановлено</string>
-    <string name="group_chat_action_stop">Остановить генерацию</string>
 
     <!-- Credential Vault (issue #1090) -->
     <string name="settings_sec_vault">Хранилище учётных данных</string>

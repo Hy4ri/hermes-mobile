@@ -67,6 +67,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -194,6 +195,8 @@ class ChatViewModelTest {
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
+        every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
+        every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.isMessageStatsEnabled() } returns false
         every { AuthManager.isUserMessageTokensEnabled() } returns true
@@ -12402,6 +12405,41 @@ class ChatViewModelTest {
                 vm.uiState.value.messages
                     .any { it.content == "Stale scopeA content" },
             )
+        }
+
+    // ── #2091: Auto-speak replies gating ─────────────────────────────
+
+    @Test
+    fun autoSpeakEvents_emitsOnlyWhenEnabledAndRefreshSettingsUpdatesTtsPrefs() =
+        runTest(testDispatcher) {
+            val (vm, session) = createViewModelWithSession()
+            val collected = mutableListOf<AutoSpeakEvent>()
+            val collectorJob =
+                backgroundScope.launch(testDispatcher) {
+                    vm.autoSpeakEvents.collect { collected.add(it) }
+                }
+            advanceUntilIdle()
+
+            // Default off: completed reply must not trigger auto-speak.
+            mockEventsFlow.emit(WsEvent.MessageComplete(text = "Silent reply", sessionId = session))
+            advanceUntilIdle()
+            assertTrue(collected.isEmpty())
+
+            // Enable auto-speak + switch TTS mode to ON_DEVICE and refresh settings.
+            every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.ON_DEVICE
+            every { AuthManager.isAutoSpeakRepliesEnabled() } returns true
+            vm.refreshSettings()
+            advanceUntilIdle()
+            assertEquals(com.m57.hermescontrol.data.model.TtsMode.ON_DEVICE, vm.uiState.value.ttsMode)
+            assertTrue(vm.uiState.value.autoSpeakReplies)
+
+            mockEventsFlow.emit(WsEvent.MessageComplete(text = "Spoken reply", sessionId = session))
+            advanceUntilIdle()
+            assertEquals(1, collected.size)
+            assertEquals("Spoken reply", collected.single().content)
+            assertEquals(session, collected.single().sessionId)
+
+            collectorJob.cancel()
         }
 }
 

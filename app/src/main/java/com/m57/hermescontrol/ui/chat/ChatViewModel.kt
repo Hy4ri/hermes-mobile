@@ -24,6 +24,7 @@ import com.m57.hermescontrol.data.model.SessionCompressResponse
 import com.m57.hermescontrol.data.model.SessionMessagesResponse
 import com.m57.hermescontrol.data.model.SessionTimelineEntry
 import com.m57.hermescontrol.data.model.Toolset
+import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.UsageSnapshotResponse
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.VoiceLiveHistoryContent
@@ -139,9 +140,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -240,6 +244,12 @@ private sealed interface PrepareAttachmentResult {
     ) : PrepareAttachmentResult
 }
 
+data class AutoSpeakEvent(
+    val sessionId: String?,
+    val messageId: String,
+    val content: String,
+)
+
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val currentSessionId: String? = null,
@@ -255,6 +265,8 @@ data class ChatUiState(
     val isSending: Boolean = false,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    val ttsMode: TtsMode = TtsMode.GATEWAY,
+    val autoSpeakReplies: Boolean = false,
     val pendingSends: List<PendingSend> = emptyList(),
     /** The owner's shared queue is held after a Stop; a Resume or a new prompt releases it. */
     val queueHeld: Boolean = false,
@@ -665,6 +677,9 @@ class ChatViewModel(
         )
     val voiceLiveStatus: StateFlow<VoiceLiveStatusResponse?> = voiceLiveDelegate.status
     val voiceLiveState: StateFlow<VoiceLiveUiState> = voiceLiveDelegate.uiState
+
+    private val _autoSpeakEvents = MutableSharedFlow<AutoSpeakEvent>(extraBufferCapacity = 4)
+    val autoSpeakEvents: SharedFlow<AutoSpeakEvent> = _autoSpeakEvents.asSharedFlow()
 
     fun refreshVoiceLiveStatus() = voiceLiveDelegate.refreshStatus()
 
@@ -2330,6 +2345,18 @@ class ChatViewModel(
 
                 is ReducerEffect.DeleteLocalMessage -> {
                     viewModelScope.launch(ioDispatcher) { repo.deleteMessage(effect.messageId) }
+                }
+
+                is ReducerEffect.AutoSpeakReply -> {
+                    if (_uiState.value.autoSpeakReplies && !voiceLiveState.value.isActive) {
+                        _autoSpeakEvents.tryEmit(
+                            AutoSpeakEvent(
+                                sessionId = _uiState.value.currentSessionId,
+                                messageId = effect.messageId,
+                                content = effect.content,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -7278,6 +7305,8 @@ class ChatViewModel(
                 typingEffectEnabled = AuthManager.isTypingEffectEnabled(),
                 busySendMode = AuthManager.getBusySendMode(),
                 voiceInputMode = AuthManager.getVoiceInputMode(),
+                ttsMode = AuthManager.getTtsMode(),
+                autoSpeakReplies = AuthManager.isAutoSpeakRepliesEnabled(),
                 typingEffectDelayMs = AuthManager.getTypingEffectDelayMs(),
                 messageStatsEnabled = AuthManager.isMessageStatsEnabled(),
                 showUserMessageTokens = AuthManager.isUserMessageTokensEnabled(),

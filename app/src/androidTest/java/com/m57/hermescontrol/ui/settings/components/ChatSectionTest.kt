@@ -9,6 +9,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +22,7 @@ import androidx.test.filters.MediumTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.TtsMode
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -170,5 +174,40 @@ class ChatSectionTest {
             .assertIsOff()
             .performClick()
         assertEquals(true, toggled)
+    }
+
+    @Test
+    fun ttsModeAndAutoSpeak_routeCallbacks() {
+        var selectedTtsMode: TtsMode? = null
+        var autoSpeakToggled: Boolean? = null
+        composeTestRule.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ChatSection(
+                    typingEffectEnabled = false,
+                    onTypingEffectEnabledChange = {},
+                    typingEffectDelayMs = 30,
+                    onTypingEffectDelayMsChange = {},
+                    ttsMode = TtsMode.GATEWAY,
+                    onTtsModeChange = { selectedTtsMode = it },
+                    autoSpeakReplies = false,
+                    onAutoSpeakRepliesChange = { autoSpeakToggled = it },
+                )
+            }
+        }
+
+        val onDeviceLabel =
+            InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.settings_tts_mode_on_device)
+        composeTestRule
+            .onNode(hasAnyAncestor(hasTestTag("tts_mode_selector")) and hasText(onDeviceLabel))
+            .performScrollTo()
+            .performClick()
+        assertEquals(TtsMode.ON_DEVICE, selectedTtsMode)
+
+        composeTestRule
+            .onNodeWithTag("settings_auto_speak_replies")
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        assertEquals(true, autoSpeakToggled)
     }
 }

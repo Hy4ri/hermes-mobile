@@ -66,6 +66,18 @@ class SpeechController(
         start(request)
     }
 
+    fun speak(request: SpeechRequest) {
+        if (request.text.isBlank()) {
+            return
+        }
+
+        if (activeRequest == request) {
+            return
+        }
+
+        start(request)
+    }
+
     fun stop() {
         generation++
         activeJob?.cancel()

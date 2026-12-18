@@ -709,4 +709,29 @@ class SpeechControllerTest {
             assertEquals(2, fixture.player.playCallCount)
             assertEquals(1, fixture.errors.size)
         }
+
+    @Test
+    fun `speak is idempotent for active request and switches cleanly to a newer request`() =
+        runTest {
+            val fixture = Fixture(this)
+            val first = SpeechRequest(scopeKey = "session-1", messageId = "msg-1", text = "First reply")
+            val second = SpeechRequest(scopeKey = "session-1", messageId = "msg-2", text = "Second reply")
+
+            fixture.controller.speak(first)
+            advanceUntilIdle()
+            assertEquals("msg-1", fixture.controller.speakingId.value)
+            assertEquals(1, fixture.synthesizer.calls.size)
+
+            // Repeated speak on the same active request must NOT toggle it off.
+            fixture.controller.speak(first)
+            advanceUntilIdle()
+            assertEquals("msg-1", fixture.controller.speakingId.value)
+            assertEquals(1, fixture.synthesizer.calls.size)
+
+            // Speaking a newer reply stops the first and plays the second.
+            fixture.controller.speak(second)
+            advanceUntilIdle()
+            assertEquals("msg-2", fixture.controller.speakingId.value)
+            assertEquals(2, fixture.synthesizer.calls.size)
+        }
 }

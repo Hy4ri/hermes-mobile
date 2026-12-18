@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.theme.CHAT_FONT_SCALE_PRESETS
 import com.m57.hermescontrol.theme.CustomThemeOptions
@@ -246,6 +247,10 @@ internal fun ChatSection(
     onBusySendModeChange: (BusySendMode) -> Unit = {},
     voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
     onVoiceInputModeChange: (VoiceInputMode) -> Unit = {},
+    ttsMode: TtsMode = TtsMode.GATEWAY,
+    onTtsModeChange: (TtsMode) -> Unit = {},
+    autoSpeakReplies: Boolean = false,
+    onAutoSpeakRepliesChange: (Boolean) -> Unit = {},
 ) {
     // Shared with the pinch gesture so both controls always agree on the size.
     val fontScaleOptions = CHAT_FONT_SCALE_PRESETS
@@ -262,7 +267,7 @@ internal fun ChatSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
-                SettingsSegmentedCard(index = 0, count = 3) {
+                SettingsSegmentedCard(index = 0, count = 5) {
                     var busyModeExpanded by remember { mutableStateOf(false) }
                     Text(
                         text = stringResource(R.string.chat_busy_mode_title),
@@ -305,7 +310,7 @@ internal fun ChatSection(
                     )
                 }
 
-                SettingsSegmentedCard(index = 1, count = 3) {
+                SettingsSegmentedCard(index = 1, count = 5) {
                     Text(
                         text = stringResource(R.string.settings_voice_input_title),
                         style = MaterialTheme.typography.bodyLarge,
@@ -335,7 +340,47 @@ internal fun ChatSection(
                     )
                 }
 
-                SettingsSegmentedCard(index = 2, count = 3) {
+                SettingsSegmentedCard(index = 2, count = 5) {
+                    Text(
+                        text = stringResource(R.string.settings_tts_mode_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text =
+                            stringResource(
+                                when (ttsMode) {
+                                    TtsMode.GATEWAY -> R.string.settings_tts_mode_desc_gateway
+                                    TtsMode.ON_DEVICE -> R.string.settings_tts_mode_desc_on_device
+                                },
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    ExpressiveChoiceRow(
+                        options =
+                            listOf(
+                                stringResource(R.string.settings_tts_mode_gateway),
+                                stringResource(R.string.settings_tts_mode_on_device),
+                            ),
+                        selectedIndex = TtsMode.entries.indexOf(ttsMode),
+                        onSelect = { onTtsModeChange(TtsMode.entries[it]) },
+                        modifier = Modifier.fillMaxWidth().testTag("tts_mode_selector"),
+                    )
+                }
+
+                SettingsSegmentedSwitchItem(
+                    title = stringResource(R.string.settings_auto_speak_title),
+                    subtitle = stringResource(R.string.settings_auto_speak_desc),
+                    checked = autoSpeakReplies,
+                    onCheckedChange = onAutoSpeakRepliesChange,
+                    index = 3,
+                    count = 5,
+                    modifier = Modifier.testTag("settings_auto_speak_replies"),
+                )
+
+                SettingsSegmentedCard(index = 4, count = 5) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

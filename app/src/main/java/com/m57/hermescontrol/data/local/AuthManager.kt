@@ -16,6 +16,7 @@ import com.m57.hermescontrol.data.config.resolvedHost
 import com.m57.hermescontrol.data.config.resolvedPort
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
+import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.remote.CleartextPolicy
 import com.m57.hermescontrol.data.remote.CookieManager
@@ -1024,6 +1025,18 @@ object AuthManager {
 
     fun setVoiceInputMode(mode: VoiceInputMode) {
         serverStore.update { it.copy(voiceInputMode = mode) }
+    }
+
+    fun getTtsMode(): TtsMode = serverStore.getLatestState().ttsMode
+
+    fun setTtsMode(mode: TtsMode) {
+        serverStore.update { it.copy(ttsMode = mode) }
+    }
+
+    fun isAutoSpeakRepliesEnabled(): Boolean = serverStore.getLatestState().autoSpeakReplies
+
+    fun setAutoSpeakRepliesEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(autoSpeakReplies = enabled) }
     }
 
     fun setTypingEffectEnabled(enabled: Boolean) {

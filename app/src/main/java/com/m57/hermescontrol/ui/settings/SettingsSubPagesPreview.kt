@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VaultItem
 import com.m57.hermescontrol.data.model.VaultSource
 import com.m57.hermescontrol.data.update.AppUpdateState
@@ -353,6 +354,10 @@ private fun SettingsChatSubPagePreview() {
                 ChatSection(
                     busySendMode = BusySendMode.QUEUE,
                     onBusySendModeChange = {},
+                    ttsMode = TtsMode.ON_DEVICE,
+                    onTtsModeChange = {},
+                    autoSpeakReplies = true,
+                    onAutoSpeakRepliesChange = {},
                     typingEffectEnabled = true,
                     onTypingEffectEnabledChange = {},
                     typingEffectDelayMs = 30,

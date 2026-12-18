@@ -1843,4 +1843,66 @@ class ChatWsEventReducerTest {
             parseToolOutput(stored.content, "vision_analyze", false)?.imageUrl,
         )
     }
+
+    // ── #2091: AutoSpeakReply reducer effect gating ───────────────────
+
+    @Test
+    fun messageComplete_emitsAutoSpeakReplyOnlyForNormalCompletedTurns() {
+        val normal =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(),
+                WsEvent.MessageComplete(text = "Hello from Hermes", sessionId = "session-1"),
+                "session-1",
+            )
+        val autoSpeak = normal.effects.filterIsInstance<ReducerEffect.AutoSpeakReply>().single()
+        assertEquals("Hello from Hermes", autoSpeak.content)
+
+        val paused =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(),
+                WsEvent.MessageComplete(text = "Paused partial", sessionId = "session-1", paused = true),
+                "session-1",
+            )
+        assertTrue(paused.effects.none { it is ReducerEffect.AutoSpeakReply })
+
+        val failed =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(),
+                WsEvent.MessageComplete(
+                    text = "",
+                    sessionId = "session-1",
+                    rawPayload = mapOf("status" to "error", "error" to "Provider error"),
+                ),
+                "session-1",
+            )
+        assertTrue(failed.effects.none { it is ReducerEffect.AutoSpeakReply })
+
+        val interrupted =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(),
+                WsEvent.MessageComplete(text = GatewayNotice.OPERATION_INTERRUPTED_TEXT, sessionId = "session-1"),
+                "session-1",
+            )
+        assertTrue(interrupted.effects.none { it is ReducerEffect.AutoSpeakReply })
+    }
+
+    @Test
+    fun messageDone_emitsAutoSpeakReplyForNonBlankStreamingMessage() {
+        val streaming =
+            ChatMessage(id = "a1", role = MessageRole.ASSISTANT, content = "Streamed reply", isStreaming = true)
+        val done =
+            ChatWsEventReducer.reduce(
+                ChatUiState(currentSessionId = "session-1"),
+                StreamingState(streamingMessage = streaming),
+                WsEvent.MessageDone(sessionId = "session-1"),
+                "session-1",
+            )
+        val autoSpeak = done.effects.filterIsInstance<ReducerEffect.AutoSpeakReply>().single()
+        assertEquals("a1", autoSpeak.messageId)
+        assertEquals("Streamed reply", autoSpeak.content)
+    }
 }

@@ -751,6 +751,17 @@ object ChatWsEventReducer {
             if (sid != null && updatedTargetMsg != null) {
                 effects.add(ReducerEffect.PersistMessage(updatedTargetMsg, sid))
             }
+            if (!event.paused) {
+                val spokenOrphan =
+                    updatedMessages.lastOrNull {
+                        it.role == MessageRole.ASSISTANT &&
+                            it.id in streamingState.sealedOrphanIds &&
+                            it.content.isNotBlank()
+                    }
+                if (spokenOrphan != null) {
+                    effects.add(ReducerEffect.AutoSpeakReply(spokenOrphan.id, spokenOrphan.content))
+                }
+            }
             effects.add(ReducerEffect.RefreshSessions)
             effects.add(ReducerEffect.RefreshContextUsage)
             return ReducerResult(
@@ -801,6 +812,9 @@ object ChatWsEventReducer {
         val sid = state.currentSessionId
         if (sid != null) {
             effects.add(ReducerEffect.PersistMessage(msg, sid))
+        }
+        if (!event.paused) {
+            effects.add(ReducerEffect.AutoSpeakReply(msg.id, msg.content))
         }
         effects.add(ReducerEffect.RefreshSessions)
         // Refresh the context meter immediately on completion instead of
@@ -942,6 +956,9 @@ object ChatWsEventReducer {
         val sid = state.currentSessionId
         if (sid != null) {
             effects.add(ReducerEffect.PersistMessage(msg, sid))
+        }
+        if (msg.content.isNotBlank()) {
+            effects.add(ReducerEffect.AutoSpeakReply(msg.id, msg.content))
         }
         return ReducerResult(
             state =
@@ -1731,6 +1748,12 @@ sealed class ReducerEffect {
     /** Drop a never-confirmed local row from Room (the DAO refuses rows that carry a REST identity). */
     data class DeleteLocalMessage(
         val messageId: String,
+    ) : ReducerEffect()
+
+    /** A newly completed assistant reply eligible for opt-in auto-speak playback. */
+    data class AutoSpeakReply(
+        val messageId: String,
+        val content: String,
     ) : ReducerEffect()
 }
 

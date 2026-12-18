@@ -318,7 +318,7 @@ fun ChatScreen(
     }
 
     val browserEvent = connectorsState.browserLaunchEvent
-    val speechController = rememberChatSpeech()
+    val speechController = rememberChatSpeech(ttsMode = state.ttsMode)
     val speakingMessageId by speechController.speakingId.collectAsStateWithLifecycle()
     val preparingSpeechId by speechController.preparingId.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
@@ -601,6 +601,40 @@ fun ChatScreen(
 
     val voiceLiveStatus by viewModel.voiceLiveStatus.collectAsStateWithLifecycle()
     val voiceLiveState by viewModel.voiceLiveState.collectAsStateWithLifecycle()
+    LaunchedEffect(voiceLiveState.isActive, speechController) {
+        if (voiceLiveState.isActive) {
+            speechController.stop()
+        }
+    }
+    val currentAutoSpeak by rememberUpdatedState(state.autoSpeakReplies)
+    val currentVoiceLiveActive by rememberUpdatedState(voiceLiveState.isActive)
+    val currentSpeechScopeKey by rememberUpdatedState(
+        "${dataScope?.inMemoryKey(localKey = activeSessionId ?: "none")}",
+    )
+    val currentActiveSessionId by rememberUpdatedState(activeSessionId)
+    LaunchedEffect(viewModel, speechController, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.autoSpeakEvents.collect { event ->
+                if (!currentAutoSpeak || currentVoiceLiveActive) return@collect
+                if (event.sessionId != null &&
+                    currentActiveSessionId != null &&
+                    event.sessionId != currentActiveSessionId
+                ) {
+                    return@collect
+                }
+                val spokenText = SpeechText.stripMarkdownForSpeech(event.content)
+                if (spokenText.isNotBlank()) {
+                    speechController.speak(
+                        SpeechRequest(
+                            scopeKey = currentSpeechScopeKey,
+                            messageId = event.messageId,
+                            text = spokenText,
+                        ),
+                    )
+                }
+            }
+        }
+    }
     LaunchedEffect(voiceLiveState.errorMessage) {
         val err = voiceLiveState.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(err)

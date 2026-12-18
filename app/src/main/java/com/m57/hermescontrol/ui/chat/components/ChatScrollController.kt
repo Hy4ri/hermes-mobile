@@ -11,9 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 
 /**
  * Owns all chat scroll behavior (issue #682):
@@ -79,6 +79,33 @@ class ChatScrollController(
     /** Observe only arrival at the bottom; departures are owned by actual user input. */
     fun observeUserScrollPosition() {
         scope.launch {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val tail = layout.visibleItemsInfo.lastOrNull()
+                if (!isFollowingBottom || listState.isScrollInProgress || tail == null) {
+                    null
+                } else {
+                    listOf(
+                        layout.totalItemsCount,
+                        tail.size,
+                        layout.viewportEndOffset,
+                        tail.offset,
+                        layout.afterContentPadding,
+                    )
+                }
+            }.conflate().collect { measured ->
+                if (measured == null || !isFollowingBottom || listState.isScrollInProgress) return@collect
+                val layout = listState.layoutInfo
+                val tail = layout.visibleItemsInfo.lastOrNull() ?: return@collect
+                val gap = tail.offset + tail.size + layout.afterContentPadding - layout.viewportEndOffset
+                if (tail.index != layout.totalItemsCount - 1) {
+                    launchScroll { listState.scrollToBottom(false) }
+                } else if (gap > 0) {
+                    launchScroll { listState.scrollBy(gap.toFloat()) }
+                }
+            }
+        }
+        scope.launch {
             var previouslyAtBottom = listState.isAtBottom(bottomPixelTolerance)
             snapshotFlow { listState.isAtBottom(bottomPixelTolerance) }
                 .distinctUntilChanged()
@@ -117,47 +144,14 @@ class ChatScrollController(
         val newMessages = (messageCount - lastMessageCount).coerceAtLeast(0)
         lastMessageCount = messageCount
         lastTailKey = tailKey
-        if (isFollowingBottom) {
-            // Pin instantly so rapid streamed tokens don't queue competing
-            // animations; the reader stays glued to the growing tail.
-            // Use layout-aware scrolling to survive the Compose layout race.
-            launchScroll { scrollToBottomAwaitingLayout() }
-        } else {
-            pendingCount += newMessages
-        }
-    }
-
-    /**
-     * Scroll to the true bottom of the list, waiting for Compose to lay out
-     * any newly added items first.
-     *
-     * The race: state.messages changes → LaunchedEffect fires onTailChanged →
-     * scrollToBottom uses layoutInfo.totalItemsCount which still reflects the
-     * OLD item count → scrolls to the old last item → the new item lays out
-     * below the viewport → isAtBottom returns false → follow mode breaks.
-     *
-     * Fix: yield to let the composition/layout pass run, then scroll. If the
-     * item count still hasn't caught up (rare, heavy layout), wait briefly
-     * via snapshotFlow on the layout info.
-     */
-    private suspend fun scrollToBottomAwaitingLayout(animated: Boolean = false) {
-        // Yield twice: first for recomposition, second for layout.
-        yield()
-        yield()
-        listState.scrollToBottom(animated = animated)
-        // Yield once more if layout changed during the first pass, then align
-        // the current last row; newer tails replace this job instead of racing it.
-        if (!listState.isAtBottom(bottomPixelTolerance)) {
-            yield()
-            listState.scrollToBottom(animated = animated)
-        }
+        if (!isFollowingBottom) pendingCount += newMessages
     }
 
     /** Force-follow to the bottom (session switch / explicit send). Clears unread. */
     fun jumpToBottom(animated: Boolean = false) {
         pendingCount = 0
         isFollowingBottom = true
-        launchScroll { scrollToBottomAwaitingLayout(animated = animated) }
+        launchScroll { listState.scrollToBottom(animated) }
     }
 
     /** An explicit history gesture must not be undone by a short list's bottom-follow. */
@@ -195,9 +189,15 @@ class ChatScrollController(
         index: Int,
         contentOffset: Int,
         contentLength: Int,
+        onPositioned: (() -> Unit)? = null,
     ) {
         pauseFollowing()
         launchScroll {
+            if (onPositioned != null) {
+                listState.scrollToItem(index)
+                onPositioned()
+                return@launchScroll
+            }
             listState.animateScrollToItem(index)
             val info = listState.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return@launchScroll

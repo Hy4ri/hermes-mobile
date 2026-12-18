@@ -502,6 +502,7 @@ internal fun PhoneActivity(
     writing: Boolean,
     onClick: () -> Unit,
     expanded: Boolean,
+    working: Boolean = true,
     onScreen: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -521,25 +522,31 @@ internal fun PhoneActivity(
                 else -> R.string.phone_working
             },
         )
-    Row(
-        Modifier
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 20.dp)
-            .testTag("phone_activity"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BotPortrait(bot, 24.dp, mascotState)
-        Spacer(Modifier.width(8.dp))
-        Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "activity") {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (working) {
+        Row(
+            Modifier
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 20.dp)
+                .testTag("phone_activity"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BotPortrait(bot, 24.dp, mascotState)
+            Spacer(Modifier.width(8.dp))
+            Crossfade(label, animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(), label = "activity") {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                stringResource(R.string.phone_activity),
+                Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Icon(
-            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            stringResource(R.string.phone_activity),
-            Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
     if (expanded) {
         ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
@@ -552,8 +559,8 @@ internal fun PhoneActivity(
                     )
                 }
                 item { OptionRow(Icons.Outlined.DesktopWindows, stringResource(R.string.phone_screen), onScreen) }
-                items(tools) { FullBleedToolRow(it) }
-                if (running == null) item { Text(label, Modifier.padding(16.dp)) }
+                items(tools, key = { it.id }) { FullBleedToolRow(it) }
+                if (working && running == null) item { Text(label, Modifier.padding(16.dp)) }
             }
         }
     }

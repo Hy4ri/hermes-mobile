@@ -89,7 +89,11 @@ internal fun ConversationSearchResults(
             .imePadding(),
     ) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
-            items(state.matchIndices.size) { index ->
+            items(state.matchIndices.size, key = { index ->
+                val row = state.matchIndices[index]
+                val id = messages.getOrNull(row)?.id ?: "missing-$row"
+                "$id-${state.matchTargets[index]}-${state.matchOffsets[index]}"
+            }) { index ->
                 val messageIndex = state.matchIndices.getOrNull(index) ?: return@items
                 val message = messages.getOrNull(messageIndex) ?: return@items
                 if (message.id !in state.matchedIds) return@items

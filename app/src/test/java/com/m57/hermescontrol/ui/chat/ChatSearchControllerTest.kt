@@ -5,6 +5,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatSearchControllerTest {
+    @Test
+    fun repeatedDetailHitTargetsTheSelectedBlockAfterProse() {
+        val row =
+            message(
+                MessageRole.ASSISTANT,
+                """
+                First match
+                ```hermes-ui
+                {"title":"Report","blocks":[
+                {"type":"details","label":"A","text":"match"},
+                {"type":"details","label":"B","text":"last match"}]}
+                ```
+                """.trimIndent(),
+            )
+        val selected = hits(controller.findMatches(listOf(row), "match")).last()
+        val target = requireNotNull(searchLanding(row, selected, "match"))
+        assertEquals(1, target.part)
+        assertEquals(1, target.block)
+        assertEquals(7..11, target.range)
+    }
+
     private val controller = ChatSearchController()
 
     private fun message(

@@ -193,6 +193,7 @@ fun ChatScreen(
     // Snapshot-backed search state — read directly so only the scopes that
     // read its fields recompose on search changes (bar, matched bubbles).
     val searchState = viewModel.searchState
+    val transcriptSearch = remember(state.currentSessionId) { ChatSearchState() }
     val localeTag = LocalConfiguration.current.locales.toLanguageTags()
     LaunchedEffect(localeTag) { viewModel.onLocaleObserved(localeTag) }
     val displayedMessages = remember(transcriptState.messages) { phoneMessages(transcriptState.messages) }
@@ -623,7 +624,7 @@ fun ChatScreen(
                                 },
                             ),
                         // Typing in the results layer must not move the underlying conversation.
-                        searchState = remember { ChatSearchState() },
+                        searchState = transcriptSearch,
                         listState = listState,
                         scrollController = scrollController,
                         chatFontScale = LocalChatFontScale.current,
@@ -695,9 +696,10 @@ fun ChatScreen(
                     onScrollToBottom = scrollController::resumeFollowing,
                 )
             }
-            if (state.isAgentTyping && state.clarifyRequest == null &&
-                state.messages.none { it.approvalInfo != null }
-            ) {
+            val working =
+                state.isAgentTyping && state.clarifyRequest == null &&
+                    state.messages.none { it.approvalInfo != null }
+            if (working || showActivity) {
                 PhoneActivity(
                     bot = bots.current,
                     mascotState = mascotState,
@@ -705,6 +707,7 @@ fun ChatScreen(
                     writing = !streamingState.streamingMessage?.content.isNullOrBlank(),
                     onClick = { showActivity = true },
                     expanded = showActivity,
+                    working = working,
                     onScreen = {
                         showActivity = false
                         showScreen = true
@@ -821,11 +824,14 @@ fun ChatScreen(
                             fullBleedItemKeys(turns).indexOf(group.key).takeIf { it >= 0 }
                         }
                 if (index != null) {
+                    val landing = searchLanding(message, match, searchState.query)
+                    transcriptSearch.landing = null
                     viewModel.clearSearch()
                     scrollController.scrollToSearchMatch(
                         index,
                         match.contentOffset,
                         searchTextFor(message, match.target).length,
+                        onPositioned = landing?.let { target -> { transcriptSearch.landing = target } },
                     )
                 }
             }

@@ -52,6 +52,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 @Composable
 fun ClarifyBubble(
     clarifyRequest: ClarifyUi,
+    draft: ClarifyDraft = remember(clarifyRequest) { ClarifyDraft() },
     onRespondSingle: (String) -> Unit,
     onRespondBatch: (Map<String, String>) -> Unit,
     onDismiss: () -> Unit,
@@ -61,12 +62,8 @@ fun ClarifyBubble(
     val questions = clarifyRequest.resolvedQuestions
     val isBatch = questions.size > 1
 
-    var selectedChoicesByQid by remember(clarifyRequest) {
-        mutableStateOf<Map<String, Set<String>>>(emptyMap())
-    }
-    var customTextByQid by remember(clarifyRequest) {
-        mutableStateOf<Map<String, String>>(emptyMap())
-    }
+    var selectedChoicesByQid by draft.choices
+    var customTextByQid by draft.text
 
     Surface(
         modifier =
@@ -179,13 +176,8 @@ fun ClarifyBubble(
                                             val updated = if (isSelected) selectedSet - choice else selectedSet + choice
                                             selectedChoicesByQid = selectedChoicesByQid + (q.qid to updated)
                                         } else {
-                                            if (!isBatch && customTextByQid[q.qid].isNullOrBlank()) {
-                                                // Fast 1-tap respond for lone single-select question when no custom text is entered
-                                                onRespondSingle(choice)
-                                            } else {
-                                                val updated = if (isSelected) emptySet() else setOf(choice)
-                                                selectedChoicesByQid = selectedChoicesByQid + (q.qid to updated)
-                                            }
+                                            val updated = if (isSelected) emptySet() else setOf(choice)
+                                            selectedChoicesByQid = selectedChoicesByQid + (q.qid to updated)
                                         }
                                     },
                                     label = { Text(choice) },
@@ -324,4 +316,9 @@ fun ClarifyBubble(
         onDismiss = onDismiss,
         modifier = modifier,
     )
+}
+
+class ClarifyDraft {
+    val choices = mutableStateOf<Map<String, Set<String>>>(emptyMap())
+    val text = mutableStateOf<Map<String, String>>(emptyMap())
 }

@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
  */
 @Stable
 class ChatSearchState {
+    internal var landing by mutableStateOf<SearchLanding?>(null)
     var isActive by mutableStateOf(false)
         internal set
 
@@ -58,4 +59,42 @@ class ChatSearchState {
     /** Id of the message holding the CURRENT match (O(1) highlight lookup). */
     var currentMatchId by mutableStateOf<String?>(null)
         internal set
+}
+
+internal class SearchLanding(
+    val messageId: String,
+    val part: Int,
+    val block: Int,
+    val range: IntRange,
+) {
+    var positioned = false
+}
+
+internal fun searchLanding(
+    message: ChatMessage,
+    match: SearchMatch,
+    query: String,
+): SearchLanding? {
+    if (match.target != SearchTarget.CONTENT || message.role != MessageRole.ASSISTANT) return null
+    var start = 0
+    replyParts(message.content).forEachIndexed { partIndex, part ->
+        when (part) {
+            is ReplyPart.Prose -> {
+                start += part.text.length + 1
+            }
+
+            is ReplyPart.Panel -> {
+                start += part.card.title.length + 1
+                part.card.blocks.forEachIndexed { index, block ->
+                    val end = start + block.words().joinToString("\n").length
+                    if (match.contentOffset in start until end) {
+                        val offset = match.contentOffset - start
+                        return SearchLanding(message.id, partIndex, index, offset until offset + query.length)
+                    }
+                    start = end + 1
+                }
+            }
+        }
+    }
+    return null
 }

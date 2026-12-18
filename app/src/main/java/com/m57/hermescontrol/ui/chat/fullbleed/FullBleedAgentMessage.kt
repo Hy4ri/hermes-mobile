@@ -40,6 +40,7 @@ import com.m57.hermescontrol.ui.chat.splitByMedia
 @Composable
 internal fun FullBleedAgentMessage(
     message: ChatMessage,
+    landing: com.m57.hermescontrol.ui.chat.SearchLanding? = null,
     searchQuery: String = "",
     isCurrentMatch: Boolean = false,
     reasoningSearchQuery: String = "",
@@ -129,6 +130,7 @@ internal fun FullBleedAgentMessage(
                                             card = part.card,
                                             onDraft = if (message.isStreaming) null else onDraft,
                                             query = searchQuery,
+                                            landing = landing?.takeIf { it.part == index },
                                         )
                                     }
 

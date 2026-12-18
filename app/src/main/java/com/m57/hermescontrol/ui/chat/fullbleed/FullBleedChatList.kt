@@ -44,6 +44,7 @@ import com.m57.hermescontrol.ui.chat.UserBubble
 import com.m57.hermescontrol.ui.chat.components.ChatHistoryPrefetch
 import com.m57.hermescontrol.ui.chat.components.ChatScrollController
 import com.m57.hermescontrol.ui.chat.components.ClarifyBubble
+import com.m57.hermescontrol.ui.chat.components.ClarifyDraft
 import com.m57.hermescontrol.ui.chat.components.MessageReactionChips
 import com.m57.hermescontrol.ui.chat.components.ReasoningCard
 import com.m57.hermescontrol.ui.chat.components.VaultCodeCard
@@ -120,7 +121,40 @@ fun FullBleedChatList(
     val isLoadingOlder = transcript.isLoadingOlder
     val hasOlderMessages = transcript.hasOlderMessages
     val pagingSessionId = transcript.pagingSessionId
+    val entrances = remember(pagingSessionId) { TranscriptEntrances() }
+    val stream = streamingState.streamingMessage
+    val rows =
+        remember(messages, stream?.id) {
+            if (stream == null || messages.any { it.id == stream.id }) messages else messages + stream
+        }
+    val newIds =
+        remember(rows, isLoading, isLoadingOlder) {
+            entrances.appended(rows, isLoading || isLoadingOlder, transcript.pendingSendStates)
+        }
+    val zone = java.time.ZoneId.systemDefault()
+    val dayStarts =
+        remember(rows, zone) {
+            var previous: java.time.LocalDate? = null
+            buildSet {
+                for (row in rows) {
+                    if (row.role == com.m57.hermescontrol.ui.chat.MessageRole.TOOL) continue
+                    val day =
+                        java.time.Instant
+                            .ofEpochMilli(row.timestamp)
+                            .atZone(zone)
+                            .toLocalDate()
+                    if (day != previous) add(row.id)
+                    previous = day
+                }
+            }
+        }
     val clarifyRequest = transcript.clarifyRequest
+    val drafts = remember(pagingSessionId) { mutableMapOf<String, ClarifyDraft>() }
+    val draft =
+        clarifyRequest?.let {
+            val id = it.clarifyId ?: it.serverRequestId ?: it.questionId ?: it.text
+            drafts.getOrPut(id) { ClarifyDraft() }
+        }
     val vaultUnlockPrompt = transcript.vaultUnlockPrompt
     val vaultSaveLoginPrompt = transcript.vaultSaveLoginPrompt
     val vaultCodePrompt = transcript.vaultCodePrompt
@@ -221,6 +255,7 @@ fun FullBleedChatList(
                     put("clarify_bubble") {
                         ClarifyBubble(
                             clarifyRequest = clarifyRequest,
+                            draft = requireNotNull(draft),
                             onRespondSingle = actions.onRespondClarify,
                             onRespondBatch = actions.onRespondClarifyBatch,
                             onDismiss = actions.onDismissClarify,
@@ -341,7 +376,6 @@ fun FullBleedChatList(
             }
 
         CompositionLocalProvider(LocalDensity provides chatDensity) {
-            val fade = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
             val placement = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
             Box(Modifier.fillMaxSize()) {
                 LazyColumn(
@@ -359,14 +393,11 @@ fun FullBleedChatList(
                                     key = "user-${userMessage.id}",
                                     contentType = FullBleedContentType.USER,
                                 ) {
-                                    val sending =
-                                        remember(userMessage.id) {
-                                            transcript.pendingSendStates[userMessage.id] == PendingSendState.SENDING
-                                        }
-                                    val entrance = if (sending) Modifier.phoneEntrance() else Modifier
+                                    val entrance = entrances.modifier(userMessage.id, newIds)
                                     Column(
-                                        modifier = entrance.animateItem(fade, placement, null).padding(bottom = 12.dp),
+                                        modifier = entrance.animateItem(null, placement, null).padding(bottom = 12.dp),
                                     ) {
+                                        DayLabel(userMessage, dayStarts)
                                         renderUserBubble(
                                             message = userMessage,
                                             searchQuery = if (searchState.isActive) searchState.query else "",
@@ -494,13 +525,17 @@ fun FullBleedChatList(
                                                 ) {
                                                     Column(
                                                         modifier =
-                                                            Modifier
-                                                                .animateItem(
-                                                                    fade,
+                                                            entrances
+                                                                .modifier(
+                                                                    proseMessage.id,
+                                                                    newIds,
+                                                                ).animateItem(
+                                                                    null,
                                                                     placement,
                                                                     null,
                                                                 ).padding(bottom = 12.dp),
                                                     ) {
+                                                        DayLabel(proseMessage, dayStarts)
                                                         if (proseMessage.isStreaming && typingEffectEnabled) {
                                                             StreamingFullBleedWithTypingEffect(
                                                                 streaming = proseMessage,
@@ -515,6 +550,10 @@ fun FullBleedChatList(
                                                                 { actions.onToggleSpeak(proseMessage) }
                                                             FullBleedAgentMessage(
                                                                 message = proseMessage,
+                                                                landing =
+                                                                    searchState.landing?.takeIf {
+                                                                        it.messageId == proseMessage.id
+                                                                    },
                                                                 onDraft = actions.onDraft,
                                                                 // Highlight only bubbles that actually contain a match —
                                                                 // the rest skip the highlight scan entirely.
@@ -631,13 +670,14 @@ fun FullBleedChatList(
                                             ) {
                                                 Column(
                                                     modifier =
-                                                        Modifier
-                                                            .animateItem(
-                                                                fade,
-                                                                placement,
-                                                                null,
-                                                            ).padding(bottom = 6.dp),
+                                                        entrances
+                                                            .modifier(
+                                                                sysMessage.id,
+                                                                newIds,
+                                                            ).animateItem(null, placement, null)
+                                                            .padding(bottom = 6.dp),
                                                 ) {
+                                                    DayLabel(sysMessage, dayStarts)
                                                     if (sysMessage.pluginCard != null) {
                                                         // Not a timeline marker: unknown kinds render nothing.
                                                         PluginCardBubble(message = sysMessage)
@@ -735,5 +775,56 @@ private fun renderUserBubble(
         messageStatsEnabled = messageStatsEnabled,
         showUserMessageTokens = showUserMessageTokens,
         pendingSendState = pendingSendState,
+    )
+}
+
+private class TranscriptEntrances {
+    private var tail: String? = null
+    private val seen = mutableSetOf<String>()
+    private val played = mutableSetOf<String>()
+
+    fun appended(
+        rows: List<ChatMessage>,
+        loading: Boolean,
+        sends: Map<String, PendingSendState>,
+    ): Set<String> {
+        val anchor = rows.indexOfLast { it.id == tail }
+        tail = rows.lastOrNull()?.id
+        return buildSet {
+            rows.forEachIndexed { index, row ->
+                val appended = anchor >= 0 && index > anchor
+                val live = sends[row.id] == PendingSendState.SENDING || row.isStreaming
+                if (seen.add(row.id) && !loading && (appended || live)) add(row.id)
+            }
+        }
+    }
+
+    @Composable
+    fun modifier(
+        id: String,
+        newIds: Set<String>,
+    ): Modifier {
+        val enter = remember(id) { id in newIds && played.add(id) }
+        return if (enter) Modifier.phoneEntrance() else Modifier
+    }
+}
+
+@Composable
+private fun DayLabel(
+    message: ChatMessage,
+    starts: Set<String>,
+) {
+    if (message.id !in starts) return
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    Text(
+        java.text.DateFormat
+            .getDateInstance(
+                java.text.DateFormat.MEDIUM,
+                locale,
+            ).format(java.util.Date(message.timestamp)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

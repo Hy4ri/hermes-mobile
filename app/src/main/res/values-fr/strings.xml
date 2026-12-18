@@ -127,7 +127,6 @@
     <string name="bots_edit_delete_confirm_title">Supprimer %1$s ?</string>
     <string name="bots_edit_delete_confirm_msg">Cela supprimera définitivement le profil d\'agent et sa configuration.</string>
     <string name="screen_webhooks">Webhooks</string>
-    <string name="screen_gateway">Passerelle</string>
     <string name="screen_toolsets">Ensembles d\'outils</string>
     <string name="screen_plugins">Plugins</string>
     <string name="screen_config">Configuration</string>
@@ -1295,14 +1294,6 @@
     <string name="mcp_servers_oauth_dialog_error">Erreur  : %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">Une page d\'autorisation a été ouverte dans votre navigateur. Terminez la connexion, puis revenez ici.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Ouvrir le navigateur</string>
-    <string name="gateway_status_running">PASSERELLE EN FONCTIONNEMENT</string>
-    <string name="gateway_status_stopped">PASSERELLE  ARRÊTÉE</string>
-    <string name="gateway_label_version">Version  : %1$s</string>
-    <string name="gateway_sec_controls">Commandes</string>
-    <string name="gateway_action_start">Démarrer</string>
-    <string name="gateway_action_stop">Arrêt</string>
-    <string name="gateway_action_restart">Redémarrer</string>
-    <string name="gateway_sec_active_platforms">Plateformes actives</string>
     <string name="pressure_banner_disk_critical">Le disque de l\'agent est presque plein : l\'enregistrement des nouveaux messages, mémoires et paramètres peut échouer</string>
     <string name="pressure_banner_disk_elevated">Le disque de l\'agent  se remplit : pensez à effacer les anciennes sessions ou à étendre le stockage</string>
     <string name="pressure_banner_disk_free_suffix">· %1$d Mo gratuit</string>

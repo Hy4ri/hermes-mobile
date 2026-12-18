@@ -138,7 +138,6 @@
     <string name="bots_edit_delete_confirm_title">¿Eliminar %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">Esto eliminará permanentemente el perfil del agente y su configuración.</string>
     <string name="screen_webhooks">Webhooks</string>
-    <string name="screen_gateway">Gateway</string>
     <string name="screen_toolsets">Conjuntos de herramientas</string>
     <string name="screen_plugins">Complementos</string>
     <string name="screen_config">Configuración</string>
@@ -1234,15 +1233,6 @@
     <string name="mcp_servers_oauth_dialog_open_browser">Abrir navegador</string>
 
      <!-- Gateway Screen -->
-    <string name="gateway_status_running">GATEWAY EN EJECUCIÓN</string>
-    <string name="gateway_status_stopped">GATEWAY DETENIDO</string>
-    <string name="gateway_label_version">Versión:%1$s</string>
-    <string name="gateway_sec_controls">Controles</string>
-    <string name="gateway_action_start">Iniciar</string>
-    <string name="gateway_action_stop">Detener</string>
-    <string name="gateway_action_restart">Reiniciar</string>
-    <string name="gateway_sec_active_platforms">Plataformas activas</string>
-
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">El disco del agente está casi lleno: es posible que los nuevos mensajes, recuerdos y configuraciones no se guarden</string>
     <string name="pressure_banner_disk_elevated">El disco del agente se está llenando: considere borrar sesiones antiguas o expandir el almacenamiento</string>

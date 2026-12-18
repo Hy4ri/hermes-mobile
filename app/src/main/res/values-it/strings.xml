@@ -125,7 +125,6 @@
     <string name="bots_edit_delete_confirm_title">Eliminare %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">Questo eliminerà permanentemente il profilo dell\'agente e la sua configurazione.</string>
     <string name="screen_webhooks">Webhook</string>
-    <string name="screen_gateway">Gateway</string>
     <string name="screen_toolsets">Toolset</string>
     <string name="screen_plugins">Plugin</string>
     <string name="screen_config">Configurazione</string>
@@ -1144,14 +1143,6 @@
     <string name="mcp_servers_oauth_dialog_error">Errore: %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">Una pagina di autorizzazione è stata aperta nel browser. Completa l\'accesso, poi torna qui.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Apri browser</string>
-    <string name="gateway_status_running">GATEWAY IN ESECUZIONE</string>
-    <string name="gateway_status_stopped">GATEWAY ARRESTATO</string>
-    <string name="gateway_label_version">Versione: %1$s</string>
-    <string name="gateway_sec_controls">Controlli</string>
-    <string name="gateway_action_start">Avvia</string>
-    <string name="gateway_action_stop">Arresta</string>
-    <string name="gateway_action_restart">Riavvia</string>
-    <string name="gateway_sec_active_platforms">Piattaforme attive</string>
     <string name="pressure_banner_disk_critical">Lo spazio su disco dell\'agente è quasi esaurito — il salvataggio di nuovi messaggi, memorie e impostazioni potrebbe non riuscire</string>
     <string name="pressure_banner_disk_elevated">Lo spazio su disco dell\'agente si sta esaurendo — considera di eliminare le vecchie sessioni o di espandere lo spazio di archiviazione</string>
     <string name="pressure_banner_disk_free_suffix"> · %1$d MB liberi</string>

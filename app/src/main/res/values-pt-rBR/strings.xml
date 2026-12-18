@@ -127,7 +127,6 @@
     <string name="bots_edit_delete_confirm_title">Excluir %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">Isso excluirá permanentemente o perfil do agente e sua configuração.</string>
     <string name="screen_webhooks">Webhooks</string>
-    <string name="screen_gateway">Gateway</string>
     <string name="screen_toolsets">Conjuntos de ferramentas</string>
     <string name="screen_plugins">Plug-ins</string>
     <string name="screen_config">Configuração</string>
@@ -1295,14 +1294,6 @@
     <string name="mcp_servers_oauth_dialog_error">Erro : %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">Uma página de autorização foi aberta em seu navegador. Conclua o login e retorne aqui.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Abrir navegador</string>
-    <string name="gateway_status_running">GATEWAY  EM FUNCIONAMENTO</string>
-    <string name="gateway_status_stopped">GATEWAY  PARADO</string>
-    <string name="gateway_label_version">Versão : %1$s</string>
-    <string name="gateway_sec_controls">Controles</string>
-    <string name="gateway_action_start">Início</string>
-    <string name="gateway_action_stop">Parada</string>
-    <string name="gateway_action_restart">Reiniciar</string>
-    <string name="gateway_sec_active_platforms">Plataformas Ativas</string>
     <string name="pressure_banner_disk_critical">O disco do agente está quase cheio — novas mensagens, memórias e configurações podem não ser salvas</string>
     <string name="pressure_banner_disk_elevated">O disco do agente está ficando cheio — considere limpar sessões antigas ou expandir o armazenamento</string>
     <string name="pressure_banner_disk_free_suffix">· %1$d MB grátis</string>

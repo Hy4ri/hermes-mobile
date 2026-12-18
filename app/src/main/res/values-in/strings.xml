@@ -126,7 +126,6 @@
     <string name="bots_edit_delete_confirm_title">Hapus %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">Ini akan menghapus profil agen dan konfigurasinya secara permanen.</string>
     <string name="screen_webhooks">Webhook</string>
-    <string name="screen_gateway">Gerbang</string>
     <string name="screen_toolsets">Perangkat</string>
     <string name="screen_plugins">Plugin</string>
     <string name="screen_config">Konfigurasi</string>
@@ -1284,14 +1283,6 @@
     <string name="mcp_servers_oauth_dialog_error">Kesalahan : %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">Halaman otorisasi telah dibuka di browser Anda. Selesaikan login, lalu kembali ke sini.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Buka peramban</string>
-    <string name="gateway_status_running">MENJALANKAN GERBANG</string>
-    <string name="gateway_status_stopped">GERBANG  BERHENTI</string>
-    <string name="gateway_label_version">Versi : %1$s</string>
-    <string name="gateway_sec_controls">Kontrol</string>
-    <string name="gateway_action_start">Mulai</string>
-    <string name="gateway_action_stop">Berhenti</string>
-    <string name="gateway_action_restart">Mulai ulang</string>
-    <string name="gateway_sec_active_platforms">Platform Aktif</string>
     <string name="pressure_banner_disk_critical">Disk Agen hampir penuh — pesan, kenangan, dan pengaturan baru mungkin gagal disimpan</string>
     <string name="pressure_banner_disk_elevated">Disk Agen sedang terisi — pertimbangkan untuk menghapus sesi lama atau memperluas penyimpanan</string>
     <string name="pressure_banner_disk_free_suffix">· %1$d MB gratis</string>

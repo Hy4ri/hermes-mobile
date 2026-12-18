@@ -115,7 +115,6 @@
     <string name="bots_edit_delete_confirm_title">删除 %1$s？</string>
     <string name="bots_edit_delete_confirm_msg">这将永久删除该智能体配置文件及其配置。</string>
     <string name="screen_webhooks">Webhook</string>
-    <string name="screen_gateway">网关</string>
     <string name="screen_toolsets">工具集</string>
     <string name="screen_plugins">插件</string>
     <string name="screen_config">配置</string>
@@ -1022,14 +1021,6 @@
     <string name="mcp_servers_oauth_dialog_error">错误：%1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">已在浏览器中打开授权页面。完成登录后返回这里。</string>
     <string name="mcp_servers_oauth_dialog_open_browser">打开浏览器</string>
-    <string name="gateway_status_running">网关运行中</string>
-    <string name="gateway_status_stopped">网关已停止</string>
-    <string name="gateway_label_version">版本：%1$s</string>
-    <string name="gateway_sec_controls">控制</string>
-    <string name="gateway_action_start">启动</string>
-    <string name="gateway_action_stop">停止</string>
-    <string name="gateway_action_restart">重启</string>
-    <string name="gateway_sec_active_platforms">活动平台</string>
     <string name="pressure_banner_disk_critical">代理磁盘几乎已满 — 新消息、记忆和设置可能无法保存</string>
     <string name="pressure_banner_disk_elevated">代理磁盘正在填满 — 建议清理旧会话或扩展存储</string>
     <string name="pressure_banner_disk_free_suffix"> · 剩余 %1$d MB</string>

@@ -17,8 +17,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object CronJobsScreen : NavKey
 
-@Serializable data object GatewayScreen : NavKey
-
 @Serializable data object HistoryScreen : NavKey
 
 @Serializable data object InboxScreen : NavKey

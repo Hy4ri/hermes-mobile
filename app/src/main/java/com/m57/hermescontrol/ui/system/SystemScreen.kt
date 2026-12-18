@@ -36,8 +36,10 @@ import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.HermesUpdateConfirmationDialog
 import com.m57.hermescontrol.ui.common.NavIcon
+import com.m57.hermescontrol.ui.common.PressureBanner
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.selectPressureTrigger
 import com.m57.hermescontrol.ui.system.components.HookCreateDialog
 import com.m57.hermescontrol.ui.system.components.actionLogSection
 import com.m57.hermescontrol.ui.system.components.checkpointsSection
@@ -231,6 +233,15 @@ fun SystemScreen(
                         ),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
+                    // Host-health advisory (issue #903): memory/disk pressure
+                    state.status?.let { s ->
+                        if (selectPressureTrigger(s.memory, s.disk) != null) {
+                            item(key = "pressure_banner") {
+                                PressureBanner(memory = s.memory, disk = s.disk)
+                            }
+                        }
+                    }
+
                     // ── 1. Host ──
                     hostSection(state, spacing, resolvedViewModel)
 

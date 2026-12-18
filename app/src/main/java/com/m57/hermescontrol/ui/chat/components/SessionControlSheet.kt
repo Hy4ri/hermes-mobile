@@ -71,6 +71,7 @@ import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.chat.SessionControlUiState
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.DateFormat
 import java.util.Date
@@ -156,11 +157,14 @@ internal fun SessionControlSheetContent(
                     strokeWidth = 2.dp,
                 )
             } else {
-                IconButton(onClick = onRefresh) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = stringResource(R.string.session_control_refresh),
-                    )
+                val refreshLabel = stringResource(R.string.session_control_refresh)
+                HermesTooltip(refreshLabel) {
+                    IconButton(onClick = onRefresh) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = refreshLabel,
+                        )
+                    }
                 }
             }
         }
@@ -263,16 +267,19 @@ private fun ControlFeedbackBanner(
                 color = contentColor,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(28.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.session_control_dismiss),
-                    modifier = Modifier.size(16.dp),
-                    tint = contentColor,
-                )
+            val dismissLabel = stringResource(R.string.session_control_dismiss)
+            HermesTooltip(dismissLabel) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = dismissLabel,
+                        modifier = Modifier.size(16.dp),
+                        tint = contentColor,
+                    )
+                }
             }
         }
     }
@@ -385,22 +392,25 @@ private fun GoalControlCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(
-                    onClick = {
-                        onAction(
-                            SessionControlAction.SUBGOAL_REMOVE,
-                            SessionControlArgs(index = idx + 1),
+                val removeLabel = stringResource(R.string.session_control_subgoal_remove)
+                HermesTooltip(removeLabel) {
+                    IconButton(
+                        onClick = {
+                            onAction(
+                                SessionControlAction.SUBGOAL_REMOVE,
+                                SessionControlArgs(index = idx + 1),
+                            )
+                        },
+                        enabled = !anyPending,
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = removeLabel,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    },
-                    enabled = !anyPending,
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.session_control_subgoal_remove),
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    }
                 }
             }
         }

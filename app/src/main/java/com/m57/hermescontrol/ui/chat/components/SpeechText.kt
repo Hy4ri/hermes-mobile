@@ -115,4 +115,71 @@ object SpeechText {
 
         return out
     }
+
+    /**
+     * Splits [text] into utterance chunks of at most [maxChunkLength] characters for
+     * Android's on-device `TextToSpeech` engine (which rejects utterances longer than
+     * `TextToSpeech.getMaxSpeechInputLength()`, typically 4000 chars).
+     *
+     * Prefers sentence boundaries, falls back to whitespace, and hard-splits unbroken
+     * runs so every chunk is non-empty and guaranteed `<= maxChunkLength`.
+     */
+    fun chunkForSpeech(
+        text: String,
+        maxChunkLength: Int,
+    ): List<String> {
+        require(maxChunkLength > 0) { "maxChunkLength must be positive" }
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        if (trimmed.length <= maxChunkLength) return listOf(trimmed)
+
+        val chunks = mutableListOf<String>()
+        var start = 0
+        while (start < trimmed.length) {
+            while (start < trimmed.length && trimmed[start].isWhitespace()) {
+                start++
+            }
+            if (start >= trimmed.length) break
+
+            val remaining = trimmed.length - start
+            if (remaining <= maxChunkLength) {
+                val tail = trimmed.substring(start).trim()
+                if (tail.isNotEmpty()) chunks.add(tail)
+                break
+            }
+
+            val limit = start + maxChunkLength
+            val cut = findChunkCut(trimmed, start, limit)
+            val piece = trimmed.substring(start, cut).trim()
+            if (piece.isNotEmpty()) {
+                chunks.add(piece)
+            }
+            start = cut
+        }
+        return chunks
+    }
+
+    private fun findChunkCut(
+        text: String,
+        start: Int,
+        limit: Int,
+    ): Int {
+        // 1. Prefer a sentence terminator inside [start, limit) followed by whitespace (or CJK terminator).
+        for (i in (limit - 1) downTo start) {
+            val ch = text[i]
+            val isCjkTerminator = ch == '\u3002' || ch == '\uFF01' || ch == '\uFF1F'
+            val isSentenceTerminator = ch == '.' || ch == '!' || ch == '?' || ch == '\u061F'
+            if (isCjkTerminator || (isSentenceTerminator && (i + 1 >= text.length || text[i + 1].isWhitespace()))) {
+                return i + 1
+            }
+        }
+        // 2. Fall back to the last whitespace inside (start, limit].
+        for (i in limit downTo (start + 1)) {
+            if (i < text.length && text[i].isWhitespace()) {
+                return i
+            }
+        }
+        // 3. Unbroken token longer than maxChunkLength: hard-split at limit.
+        return limit
+    }
 }

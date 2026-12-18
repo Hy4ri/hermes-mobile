@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -88,6 +89,7 @@ class ChatScreenTest {
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
+        every { mockViewModel.autoSpeakEvents } returns emptyFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -143,6 +145,7 @@ class ChatScreenTest {
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
+        every { mockViewModel.autoSpeakEvents } returns emptyFlow()
 
         composeTestRule.setContent {
             ChatScreen(
@@ -229,6 +232,7 @@ class ChatScreenTest {
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
+        every { mockViewModel.autoSpeakEvents } returns emptyFlow()
         every { mockViewModel.sendMessage(any()) } returns sendResult
         return mockViewModel
     }

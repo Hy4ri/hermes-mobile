@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,5 +74,21 @@ class SpeechTextTest {
         assertTrue(result.contains("done."))
         assertFalse(result.contains("..,"))
         assertFalse(result.contains(",,"))
+    }
+
+    @Test
+    fun `chunkForSpeech splits on sentence boundaries, falls back to words, and hard-splits long tokens`() {
+        assertEquals(emptyList<String>(), SpeechText.chunkForSpeech("   ", maxChunkLength = 20))
+        assertEquals(listOf("Short reply."), SpeechText.chunkForSpeech("Short reply.", maxChunkLength = 20))
+
+        val sentences = SpeechText.chunkForSpeech("First one. Second one! Third one?", maxChunkLength = 14)
+        assertEquals(listOf("First one.", "Second one!", "Third one?"), sentences)
+
+        val words = SpeechText.chunkForSpeech("alpha beta gamma delta", maxChunkLength = 10)
+        assertEquals(listOf("alpha beta", "gamma", "delta"), words)
+        assertTrue(words.all { it.length <= 10 })
+
+        val unbroken = SpeechText.chunkForSpeech("abcdefghijkl", maxChunkLength = 5)
+        assertEquals(listOf("abcde", "fghij", "kl"), unbroken)
     }
 }

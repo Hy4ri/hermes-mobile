@@ -343,6 +343,13 @@
     <string name="settings_voice_input_on_device">On-device</string>
     <string name="settings_voice_input_desc_gateway">Records a voice note and transcribes it through your Hermes gateway.</string>
     <string name="settings_voice_input_desc_on_device">Uses your device\'s speech recognizer (e.g. Google or FUTO) without server-side STT.</string>
+    <string name="settings_tts_mode_title">Text-to-speech</string>
+    <string name="settings_tts_mode_gateway">Gateway</string>
+    <string name="settings_tts_mode_on_device">On-device</string>
+    <string name="settings_tts_mode_desc_gateway">Sends replies to your Hermes gateway for TTS synthesis and audio playback.</string>
+    <string name="settings_tts_mode_desc_on_device">Uses your device\'s system text-to-speech engine (e.g. Marmalade TTS) for instant local playback.</string>
+    <string name="settings_auto_speak_title">Auto-read replies</string>
+    <string name="settings_auto_speak_desc">Automatically start speaking when a new reply finishes.</string>
     <string name="chat_busy_interrupt_warning">Hard interrupt can stop child agents. Queue and guide let current work continue.</string>
     <string name="chat_pending_sends">Pending messages</string>
     <string name="chat_pending_sheet_hint">Waiting on this device. Send one now or dismiss it.</string>
@@ -383,6 +390,7 @@
     <string name="content_desc_stop_speaking">Stop speaking</string>
     <string name="tts_preparing">Generating audio</string>
     <string name="tts_error_synthesis">Could not synthesize the message audio</string>
+    <string name="tts_error_on_device_unavailable">On-device text-to-speech is not available</string>
     <string name="content_desc_edit">Edit</string>
     <string name="chat_msg_tokens">%1$s tok</string>
     <string name="chat_msg_tps">%1$s t/s</string>

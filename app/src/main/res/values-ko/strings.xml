@@ -113,7 +113,6 @@
     <string name="bots_edit_delete_confirm_title">%1$s을(를) 삭제하시겠습니까?</string>
     <string name="bots_edit_delete_confirm_msg">에이전트 프로필 및 해당 구성이 영구적으로 삭제됩니다.</string>
     <string name="screen_webhooks">웹훅</string>
-    <string name="screen_gateway">게이트웨이</string>
     <string name="screen_toolsets">툴셋</string>
     <string name="screen_plugins">플러그인</string>
     <string name="screen_config">설정</string>
@@ -908,15 +907,6 @@
     <string name="mcp_servers_oauth_dialog_open_browser">브라우저 열기</string>
 
     <!-- Gateway Screen -->
-    <string name="gateway_status_running">게이트웨이 실행 중</string>
-    <string name="gateway_status_stopped">게이트웨이 중지됨</string>
-    <string name="gateway_label_version">버전: %1$s</string>
-    <string name="gateway_sec_controls">제어</string>
-    <string name="gateway_action_start">시작</string>
-    <string name="gateway_action_stop">중지</string>
-    <string name="gateway_action_restart">재시작</string>
-    <string name="gateway_sec_active_platforms">활성 플랫폼</string>
-
     <!-- CronJobs Screen -->
     <string name="cron_empty_title">크론 작업 없음</string>
     <string name="cron_empty_desc">예약된 작업이 여기에 표시됩니다.</string>

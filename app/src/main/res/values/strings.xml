@@ -150,7 +150,6 @@
     <string name="bots_edit_delete_confirm_title">Delete %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">This will permanently delete the agent profile and its configuration.</string>
     <string name="screen_webhooks">Webhooks</string>
-    <string name="screen_gateway">Gateway</string>
     <string name="screen_toolsets">Toolsets</string>
     <string name="screen_plugins">Plugins</string>
     <string name="screen_config">Config</string>
@@ -1437,15 +1436,6 @@
     <string name="mcp_servers_oauth_dialog_open_browser">Open browser</string>
 
      <!-- Gateway Screen -->
-    <string name="gateway_status_running">GATEWAY RUNNING</string>
-    <string name="gateway_status_stopped">GATEWAY STOPPED</string>
-    <string name="gateway_label_version">Version: %1$s</string>
-    <string name="gateway_sec_controls">Controls</string>
-    <string name="gateway_action_start">Start</string>
-    <string name="gateway_action_stop">Stop</string>
-    <string name="gateway_action_restart">Restart</string>
-    <string name="gateway_sec_active_platforms">Active Platforms</string>
-
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">Agent\'s disk is almost full — new messages, memories, and settings may fail to save</string>
     <string name="pressure_banner_disk_elevated">Agent\'s disk is filling up — consider clearing old sessions or expanding storage</string>

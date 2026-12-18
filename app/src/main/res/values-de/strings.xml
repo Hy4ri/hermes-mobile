@@ -139,7 +139,6 @@
     <string name="bots_edit_delete_confirm_title">%1$s löschen?</string>
     <string name="bots_edit_delete_confirm_msg">Das Agentenprofil und seine Konfiguration werden dauerhaft gelöscht.</string>
     <string name="screen_webhooks">Webhooks</string>
-    <string name="screen_gateway">Gateway</string>
     <string name="screen_toolsets">Toolsets</string>
     <string name="screen_plugins">Plugins</string>
     <string name="screen_config">Konfiguration</string>
@@ -1290,15 +1289,6 @@
     <string name="mcp_servers_oauth_dialog_open_browser">Browser öffnen</string>
 
      <!-- Gateway Screen -->
-    <string name="gateway_status_running">GATEWAY LÄUFT</string>
-    <string name="gateway_status_stopped">GATEWAY GESTOPPT</string>
-    <string name="gateway_label_version">Version: %1$s</string>
-    <string name="gateway_sec_controls">Steuerung</string>
-    <string name="gateway_action_start">Starten</string>
-    <string name="gateway_action_stop">Stoppen</string>
-    <string name="gateway_action_restart">Neu starten</string>
-    <string name="gateway_sec_active_platforms">Aktive Plattformen</string>
-
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">Die Festplatte des Agents ist fast voll — neue Nachrichten, Erinnerungen und Einstellungen lassen sich möglicherweise nicht speichern</string>
     <string name="pressure_banner_disk_elevated">Die Festplatte des Agents füllt sich — erwäge, alte Sessions zu löschen oder den Speicher zu erweitern</string>

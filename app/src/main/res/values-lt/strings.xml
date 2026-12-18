@@ -129,7 +129,6 @@
     <string name="bots_edit_delete_confirm_title">Ištrinti botą „%1$s“?</string>
     <string name="bots_edit_delete_confirm_msg">Agento profilis ir jo konfigūracija bus ištrinti visam laikui.</string>
     <string name="screen_webhooks">Webhook užklausos</string>
-    <string name="screen_gateway">Šliuzas</string>
     <string name="screen_toolsets">Įrankių rinkiniai</string>
     <string name="screen_plugins">Papildiniai</string>
     <string name="screen_config">Konfigūracija</string>
@@ -1304,14 +1303,6 @@
     <string name="mcp_servers_oauth_dialog_error">Klaida: %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">Naršyklėje atvertas prieigos suteikimo puslapis. Prisijunkite ir grįžkite čia.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Atverti naršyklę</string>
-    <string name="gateway_status_running">ŠLIUZAS VEIKIA</string>
-    <string name="gateway_status_stopped">ŠLIUZAS SUSTABDYTAS</string>
-    <string name="gateway_label_version">Versija: %1$s</string>
-    <string name="gateway_sec_controls">Valdymas</string>
-    <string name="gateway_action_start">Paleisti</string>
-    <string name="gateway_action_stop">Sustabdyti</string>
-    <string name="gateway_action_restart">Paleisti iš naujo</string>
-    <string name="gateway_sec_active_platforms">Aktyvios platformos</string>
     <string name="pressure_banner_disk_critical">Hermes\'o agento diskas beveik pilnas – naujų žinučių, atminties įrašų ir nustatymų gali nepavykti išsaugoti</string>
     <string name="pressure_banner_disk_elevated">Hermes\'o agento diske mažėja laisvos vietos – apsvarstykite galimybę išvalyti senus seansus arba padidinti saugyklos talpą</string>
     <string name="pressure_banner_disk_free_suffix">· %1$d MB laisva</string>

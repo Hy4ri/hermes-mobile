@@ -142,7 +142,6 @@
     <string name="bots_edit_delete_confirm_title">Удалить %1$s?</string>
     <string name="bots_edit_delete_confirm_msg">Профиль агента и его конфигурация будут удалены без возможности восстановления.</string>
     <string name="screen_webhooks">Вебхуки</string>
-    <string name="screen_gateway">Шлюз</string>
     <string name="screen_toolsets">Наборы инструментов</string>
     <string name="screen_plugins">Плагины</string>
     <string name="screen_config">Конфигурация</string>
@@ -1379,15 +1378,6 @@
     <string name="mcp_servers_oauth_dialog_open_browser">Открыть браузер</string>
 
     <!-- Gateway Screen -->
-    <string name="gateway_status_running">ШЛЮЗ РАБОТАЕТ</string>
-    <string name="gateway_status_stopped">ШЛЮЗ ОСТАНОВЛЕН</string>
-    <string name="gateway_label_version">Версия: %1$s</string>
-    <string name="gateway_sec_controls">Управление</string>
-    <string name="gateway_action_start">Запустить</string>
-    <string name="gateway_action_stop">Остановить</string>
-    <string name="gateway_action_restart">Перезапустить</string>
-    <string name="gateway_sec_active_platforms">Активные платформы</string>
-
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">Диск агента почти заполнен — новые сообщения, воспоминания и настройки могут не сохраниться</string>
     <string name="pressure_banner_disk_elevated">Диск агента заполняется — очистите старые сессии или расширьте хранилище</string>

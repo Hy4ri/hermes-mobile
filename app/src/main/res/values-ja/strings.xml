@@ -123,7 +123,6 @@
     <string name="bots_edit_delete_confirm_title">%1$sを削除しますか？</string>
     <string name="bots_edit_delete_confirm_msg">このエージェントのプロフィールと設定を完全に削除します。</string>
     <string name="screen_webhooks">Webhook</string>
-    <string name="screen_gateway">ゲートウェイ</string>
     <string name="screen_toolsets">ツールセット</string>
     <string name="screen_plugins">プラグイン</string>
     <string name="screen_config">設定</string>
@@ -1218,14 +1217,6 @@
     <string name="mcp_servers_oauth_dialog_desc">ブラウザで認証ページを開きました。ログインを完了してから、この画面に戻ってください。</string>
     <string name="mcp_servers_oauth_dialog_open_browser">ブラウザを開く</string>
     <!-- Gateway Screen -->
-    <string name="gateway_status_running">ゲートウェイ稼働中</string>
-    <string name="gateway_status_stopped">ゲートウェイ停止中</string>
-    <string name="gateway_label_version">バージョン: %1$s</string>
-    <string name="gateway_sec_controls">操作</string>
-    <string name="gateway_action_start">起動</string>
-    <string name="gateway_action_stop">停止</string>
-    <string name="gateway_action_restart">再起動</string>
-    <string name="gateway_sec_active_platforms">利用中の連携先</string>
     <!-- Host pressure banner (issue #903) -->
     <string name="pressure_banner_disk_critical">エージェントのディスク残量がほとんどありません。新しいメッセージ・メモリ・設定を保存できなくなる可能性があります。</string>
     <string name="pressure_banner_disk_elevated">エージェントのディスク残量が少なくなっています。古いセッションの整理や保存容量の拡張を検討してください。</string>

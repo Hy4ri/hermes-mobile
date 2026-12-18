@@ -126,7 +126,6 @@
     <string name="bots_edit_delete_confirm_title">刪除%1$s？</string>
     <string name="bots_edit_delete_confirm_msg">這將永久刪除代理設定檔及其配置。</string>
     <string name="screen_webhooks">Webhook</string>
-    <string name="screen_gateway">網關</string>
     <string name="screen_toolsets">工具組</string>
     <string name="screen_plugins">插件</string>
     <string name="screen_config">配置</string>
@@ -1284,14 +1283,6 @@
     <string name="mcp_servers_oauth_dialog_error">錯誤：%1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">您的瀏覽器中已開啟授權頁面。完成登錄，然後返回此處。</string>
     <string name="mcp_servers_oauth_dialog_open_browser">開啟瀏覽器</string>
-    <string name="gateway_status_running">網關運行</string>
-    <string name="gateway_status_stopped">閘道已停止</string>
-    <string name="gateway_label_version">版本：%1$s</string>
-    <string name="gateway_sec_controls">控制器</string>
-    <string name="gateway_action_start">啟動</string>
-    <string name="gateway_action_stop">停止</string>
-    <string name="gateway_action_restart">重啟</string>
-    <string name="gateway_sec_active_platforms">主動平台</string>
     <string name="pressure_banner_disk_critical">代理程式的磁碟即將滿 — 新訊息、記憶體和設定可能無法儲存</string>
     <string name="pressure_banner_disk_elevated">代理程式的磁碟已滿 — 考慮清除舊會話或擴充存儲</string>
     <string name="pressure_banner_disk_free_suffix">· %1$d MB 免費</string>

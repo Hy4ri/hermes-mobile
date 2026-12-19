@@ -43,8 +43,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object AchievementsScreen : NavKey
 
-@Serializable data object ConfigScreen : NavKey
-
 @Serializable data object MemoryScreen : NavKey
 
 @Serializable data object WebhooksScreen : NavKey
@@ -55,13 +53,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object PairingScreen : NavKey
 
-@Serializable data object LogsScreen : NavKey
-
 @Serializable data object ChannelsScreen : NavKey
 
-@Serializable data object KeysScreen : NavKey
-
 @Serializable data object SystemScreen : NavKey
+
+@Serializable data object SystemLogsKey : NavKey
 
 @Serializable data object KanbanScreen : NavKey
 
@@ -73,8 +69,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object ProvidersScreen : NavKey
 
 @Serializable data object AnalyticsScreen : NavKey
-
-@Serializable data object BillingScreen : NavKey
 
 @Serializable data object FilesScreen : NavKey
 

@@ -283,6 +283,14 @@ private fun appEntryProvider(
             onBack = { NavigationController.goBack() },
         )
     }
+
+    // ── System Logs quick jump (from Chat error card) ──────────────────
+    entry<SystemLogsKey> {
+        com.m57.hermescontrol.ui.system.SystemScreen(
+            initialTab = com.m57.hermescontrol.ui.system.SystemTab.LOGS,
+            onBack = { NavigationController.goBack() },
+        )
+    }
 }
 
 @Composable

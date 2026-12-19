@@ -88,12 +88,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.HistoryScreen
-import com.m57.hermescontrol.LogsScreen
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.SettingsScreen
+import com.m57.hermescontrol.SystemLogsKey
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AgentDisplayName
@@ -1154,7 +1154,7 @@ fun ChatScreen(
                                     onOpenLogs =
                                         {
                                             NavigationController.navigateTo(
-                                                LogsScreen,
+                                                SystemLogsKey,
                                             )
                                         }.takeUnless { profileLocked },
                                     onCopy = { details ->

@@ -5,13 +5,11 @@ import com.m57.hermescontrol.BotsScreen
 import com.m57.hermescontrol.CapabilitiesScreen
 import com.m57.hermescontrol.ChatScreen
 import com.m57.hermescontrol.ClientCertificatesScreen
-import com.m57.hermescontrol.ConfigScreen
 import com.m57.hermescontrol.ConnectionsScreen
 import com.m57.hermescontrol.CronJobsScreen
 import com.m57.hermescontrol.HistoryScreen
 import com.m57.hermescontrol.KanbanTaskDetailKey
 import com.m57.hermescontrol.LandingScreen
-import com.m57.hermescontrol.LogsScreen
 import com.m57.hermescontrol.ProfilesScreen
 import com.m57.hermescontrol.ProjectsScreen
 import com.m57.hermescontrol.ProvidersScreen
@@ -26,6 +24,8 @@ import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.SettingsVault
+import com.m57.hermescontrol.SystemLogsKey
+import com.m57.hermescontrol.SystemScreen
 import com.m57.hermescontrol.ToolsetDetailKey
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,9 +98,9 @@ class ProfileLockTest {
                 BotsScreen,
                 CapabilitiesScreen,
                 CronJobsScreen,
-                ConfigScreen,
+                SystemScreen,
+                SystemLogsKey,
                 ProvidersScreen,
-                LogsScreen,
                 SettingsConnection,
                 SettingsVault,
                 ConnectionsScreen,

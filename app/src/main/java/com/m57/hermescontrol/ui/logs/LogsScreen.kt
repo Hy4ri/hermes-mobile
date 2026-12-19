@@ -71,13 +71,72 @@ fun LogsScreen(
     viewModel: LogsViewModel = viewModel { LogsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pauseScroll by remember { mutableStateOf(false) }
+    var exportText by remember { mutableStateOf("") }
+
+    HermesScaffold(
+        modifier = modifier,
+        title = { Text(stringResource(R.string.screen_logs)) },
+        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
+        isRefreshing = state.isLoading,
+        onRefresh = { viewModel.loadLogs(forceRefresh = true) },
+        actions = {
+            LogsActions(
+                pauseScroll = pauseScroll,
+                onTogglePause = { pauseScroll = !pauseScroll },
+                exportEnabled = exportText.isNotEmpty(),
+                onExport = { shareLogs(context, exportText) },
+            )
+        },
+    ) {
+        LogsBody(
+            viewModel = viewModel,
+            pauseScroll = pauseScroll,
+            onExportTextChange = { exportText = it },
+        )
+    }
+}
+
+@Composable
+internal fun LogsActions(
+    pauseScroll: Boolean,
+    onTogglePause: () -> Unit,
+    exportEnabled: Boolean,
+    onExport: () -> Unit,
+) {
+    // Pause / Resume toggle
+    HermesIconButton(
+        imageVector = if (pauseScroll) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+        label =
+            stringResource(
+                if (pauseScroll) R.string.logs_action_resume else R.string.logs_action_pause,
+            ),
+        onClick = onTogglePause,
+    )
+    // Share / Export
+    HermesIconButton(
+        imageVector = Icons.Filled.Share,
+        label = stringResource(R.string.logs_action_export),
+        onClick = onExport,
+        enabled = exportEnabled,
+    )
+}
+
+@Composable
+internal fun LogsBody(
+    modifier: Modifier = Modifier,
+    viewModel: LogsViewModel = viewModel { LogsViewModel() },
+    pauseScroll: Boolean = false,
+    onExportTextChange: ((String) -> Unit)? = null,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     val spacing = LocalSpacing.current
     val listState = rememberLazyListState()
 
     var query by remember { mutableStateOf("") }
     var filters by remember { mutableStateOf(LogsFilters()) }
-    var pauseScroll by remember { mutableStateOf(false) }
 
     // Server-side filter options, mirroring the desktop LogsPage toolbar
     // (files: agent/errors/gateway, levels: ALL/DEBUG/INFO/WARNING/ERROR,
@@ -142,35 +201,12 @@ fun LogsScreen(
         remember(filteredLogs) {
             filteredLogs.joinToString("\n")
         }
-    val context = LocalContext.current
+    LaunchedEffect(exportText) {
+        onExportTextChange?.invoke(exportText)
+    }
     val scope = rememberCoroutineScope()
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.screen_logs)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.loadLogs(forceRefresh = true) },
-        actions = {
-            // Pause / Resume toggle
-            HermesIconButton(
-                imageVector = if (pauseScroll) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                label =
-                    stringResource(
-                        if (pauseScroll) R.string.logs_action_resume else R.string.logs_action_pause,
-                    ),
-                onClick = { pauseScroll = !pauseScroll },
-            )
-            // Share / Export
-            HermesIconButton(
-                imageVector = Icons.Filled.Share,
-                label = stringResource(R.string.logs_action_export),
-                onClick = {
-                    shareLogs(context, exportText)
-                },
-                enabled = filteredLogs.isNotEmpty(),
-            )
-        },
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
         when {
             state.isLoading && state.logs.isEmpty() -> {
                 SkeletonListState()
@@ -322,7 +358,7 @@ private fun FilterChipRow(
     }
 }
 
-private fun shareLogs(
+internal fun shareLogs(
     context: Context,
     text: String,
 ) {

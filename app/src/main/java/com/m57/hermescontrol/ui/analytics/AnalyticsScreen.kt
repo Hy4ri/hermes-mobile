@@ -20,7 +20,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.AnalyticsDailyEntry
 import com.m57.hermescontrol.data.model.AnalyticsResponse
@@ -62,6 +63,8 @@ import com.m57.hermescontrol.data.model.calendarSeries
 import com.m57.hermescontrol.data.model.recordedEstimate
 import com.m57.hermescontrol.data.model.summary
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.billing.BillingBody
+import com.m57.hermescontrol.ui.billing.BillingViewModel
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
@@ -79,12 +82,41 @@ fun AnalyticsScreen(
 ) {
     val viewModel: AnalyticsViewModel = viewModel { AnalyticsViewModel() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val showBilling = !BuildConfig.PLAY_DISTRIBUTION
+    val billingViewModel: BillingViewModel? =
+        if (showBilling) {
+            viewModel { BillingViewModel() }
+        } else {
+            null
+        }
+    val billingState = billingViewModel?.uiState?.collectAsStateWithLifecycle()?.value
+    val visibleTabs =
+        remember(showBilling) {
+            if (showBilling) {
+                AnalyticsTab.entries
+            } else {
+                AnalyticsTab.entries.filter { it != AnalyticsTab.BILLING }
+            }
+        }
+    var selectedTab by rememberSaveable { mutableStateOf(AnalyticsTab.OVERVIEW) }
+    val activeTab = if (selectedTab in visibleTabs) selectedTab else AnalyticsTab.OVERVIEW
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_analytics)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.loading && state.hasData,
-        onRefresh = viewModel::refresh,
+        isRefreshing =
+            if (activeTab == AnalyticsTab.BILLING) {
+                billingState?.isLoading == true
+            } else {
+                state.loading && state.hasData
+            },
+        onRefresh = {
+            if (activeTab == AnalyticsTab.BILLING) {
+                billingViewModel?.load()
+            } else {
+                viewModel.refresh()
+            }
+        },
         modifier = modifier,
     ) {
         AnalyticsContent(
@@ -92,6 +124,10 @@ fun AnalyticsScreen(
             onDaysSelected = viewModel::setDays,
             onScopeModeSelected = viewModel::setScopeMode,
             onRetry = viewModel::refresh,
+            visibleTabs = visibleTabs,
+            selectedTab = activeTab,
+            onSelectTab = { selectedTab = it },
+            billingViewModel = billingViewModel,
         )
     }
 }
@@ -103,6 +139,7 @@ private enum class AnalyticsTab(
     MODELS(R.string.analytics_tab_models),
     SKILLS(R.string.analytics_tab_skills),
     TOOLS(R.string.analytics_tab_tools),
+    BILLING(R.string.analytics_tab_usage_billing),
 }
 
 @Composable
@@ -112,29 +149,46 @@ private fun AnalyticsContent(
     onScopeModeSelected: (AnalyticsScopeMode) -> Unit = {},
     onRetry: () -> Unit,
     initialTab: AnalyticsTab = AnalyticsTab.OVERVIEW,
+    visibleTabs: List<AnalyticsTab> = AnalyticsTab.entries.filter { it != AnalyticsTab.BILLING },
+    selectedTab: AnalyticsTab? = null,
+    onSelectTab: ((AnalyticsTab) -> Unit)? = null,
+    billingViewModel: BillingViewModel? = null,
 ) {
-    var selectedIndex by rememberSaveable { mutableStateOf(initialTab.ordinal) }
-    val selected = AnalyticsTab.entries[selectedIndex]
+    var localSelected by rememberSaveable { mutableStateOf(initialTab) }
+    val selected = (selectedTab ?: localSelected).let { if (it in visibleTabs) it else visibleTabs.first() }
+    val selectedIndex = visibleTabs.indexOf(selected).coerceAtLeast(0)
     val tabState = rememberSaveableStateHolder()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (state.canShowAllProfiles) {
-            ProfileScopeSelector(
-                state = state,
-                onSelect = onScopeModeSelected,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        if (selected != AnalyticsTab.BILLING) {
+            if (state.canShowAllProfiles) {
+                ProfileScopeSelector(
+                    state = state,
+                    onSelect = onScopeModeSelected,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+            DayRangeSelector(
+                selected = state.days,
+                onSelect = onDaysSelected,
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
-        DayRangeSelector(
-            selected = state.days,
-            onSelect = onDaysSelected,
-            modifier = Modifier.padding(horizontal = 12.dp),
-        )
-        SecondaryTabRow(selectedTabIndex = selectedIndex) {
-            AnalyticsTab.entries.forEach { tab ->
+        SecondaryScrollableTabRow(
+            selectedTabIndex = selectedIndex,
+            edgePadding = 12.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            visibleTabs.forEach { tab ->
                 Tab(
                     selected = tab == selected,
-                    onClick = { selectedIndex = tab.ordinal },
+                    onClick = {
+                        if (onSelectTab != null) {
+                            onSelectTab(tab)
+                        } else {
+                            localSelected = tab
+                        }
+                    },
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     BreakdownTabLabel(stringResource(tab.label))
@@ -142,7 +196,14 @@ private fun AnalyticsContent(
             }
         }
         tabState.SaveableStateProvider(selected.name) {
-            AnalyticsResults(state, selected, onRetry)
+            if (selected == AnalyticsTab.BILLING && billingViewModel != null) {
+                BillingBody(
+                    viewModel = billingViewModel,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                AnalyticsResults(state, selected, onRetry)
+            }
         }
     }
 }
@@ -231,6 +292,8 @@ private fun AnalyticsResults(
             }
         }
         when (tab) {
+            AnalyticsTab.BILLING -> {}
+
             AnalyticsTab.OVERVIEW -> {
                 if (usage != null) {
                     val empty =

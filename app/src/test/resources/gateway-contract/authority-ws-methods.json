@@ -13,6 +13,8 @@
     "bot_relay.settle",
     "clarify.lock",
     "clarify.respond",
+    "client.activity",
+    "client.capabilities",
     "client.hello",
     "command.dispatch",
     "command.observe",

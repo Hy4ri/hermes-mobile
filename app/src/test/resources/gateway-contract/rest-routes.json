@@ -1526,6 +1526,42 @@
     },
     {
       "method": "POST",
+      "path": "/api/ops/transfer/pack",
+      "normalized_path": "/api/ops/transfer/pack",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/transfer/pack/discard",
+      "normalized_path": "/api/ops/transfer/pack/discard",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/transfer/profiles",
+      "normalized_path": "/api/ops/transfer/profiles",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/transfer/profiles",
+      "normalized_path": "/api/ops/transfer/profiles",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/ops/transfer/profiles/status",
+      "normalized_path": "/api/ops/transfer/profiles/status",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/ops/transfer/profiles/undo",
+      "normalized_path": "/api/ops/transfer/profiles/undo",
+      "source": "hermes_cli/web_routers/transfer.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/ops/transfer/restore",
       "normalized_path": "/api/ops/transfer/restore",
       "source": "hermes_cli/web_routers/transfer.py"
@@ -2435,6 +2471,12 @@
       "path": "/api/webapp-access/stop",
       "normalized_path": "/api/webapp-access/stop",
       "source": "hermes_cli/web_routers/webapp_access.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/webapp/experiments/evaluate",
+      "normalized_path": "/api/webapp/experiments/evaluate",
+      "source": "hermes_cli/web_routers/webapp.py"
     },
     {
       "method": "POST",

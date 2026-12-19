@@ -2189,8 +2189,6 @@
     <string name="auth_login_setup_step_connect_play">استخدم HTTPS أو نفق SSH متى أمكن. لاستخدام HTTP على شبكة موثوقة، أدخل عنوان لوحة التحكم الكامل http:// وأكّد قبل الاتصال.</string>
     <string name="auth_login_setup_step_connect">بالعودة إلى هذا التطبيق، اكتب عنوان IP الخاص بالحاسوب والمنفذ 9120 في حقل عنوان الخادم، مثل %1$s. ثم أدخل اسم المستخدم وكلمة المرور من الخطوة 1 هنا لتسجيل الدخول.</string>
     <string name="auth_login_setup_full_guide">دليل الإعداد الكامل</string>
-    <string name="play_testing_notice_text">ساهم في اختبار Hermes Mobile على Google Play</string>
-    <string name="play_testing_notice_action">انضمام</string>
     <string name="analytics_daily_details">التفاصيل اليومية</string>
     <string name="analytics_recorded_dates">%1$d تواريخ مسجلة</string>
     <string name="analytics_details_expanded">موسّع</string>

@@ -2055,8 +2055,6 @@
     <string name="auth_login_setup_step_connect_play">Usa HTTPS o un tunnel SSH quando possibile. Per usare HTTP su una rete attendibile, inserisci l\'URL completo http:// della dashboard e conferma prima di connetterti.</string>
     <string name="auth_login_setup_step_connect">Torna in questa app e digita l\'indirizzo IP del computer e la porta 9120 nel campo URL server, ad esempio %1$s. Poi inserisci qui il nome utente e la password del passaggio 1 per accedere.</string>
     <string name="auth_login_setup_full_guide">Guida completa</string>
-    <string name="play_testing_notice_text">Aiuta a testare Hermes Mobile su Google Play</string>
-    <string name="play_testing_notice_action">Partecipa</string>
     <string name="analytics_days_short">%1$dg</string>
     <string name="analytics_daily_details">Dettagli giornalieri</string>
     <string name="analytics_recorded_dates">%1$d date registrate</string>

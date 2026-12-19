@@ -2044,8 +2044,6 @@
     <string name="auth_login_setup_step_connect_play">尽量使用 HTTPS 或 SSH 隧道。如需在受信任的网络中使用 HTTP，请输入完整的 http:// 控制台 URL 并在连接前确认。</string>
     <string name="auth_login_setup_step_connect">回到此应用，在“服务器 URL”栏中输入电脑的 IP 地址和端口 9120，例如 %1$s。然后在此处输入第 1 步中的用户名和密码进行登录。</string>
     <string name="auth_login_setup_full_guide">完整设置指南</string>
-    <string name="play_testing_notice_text">帮助在 Google Play 上测试 Hermes Mobile</string>
-    <string name="play_testing_notice_action">加入</string>
     <string name="analytics_days_short">%1$d天</string>
     <string name="analytics_daily_details">每日明细</string>
     <string name="analytics_recorded_dates">%1$d 个有记录的日期</string>

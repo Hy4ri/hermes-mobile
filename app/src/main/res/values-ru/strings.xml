@@ -2258,8 +2258,6 @@
     <string name="auth_login_setup_step_connect_play">По возможности используйте HTTPS или SSH-туннель. Чтобы использовать HTTP в доверенной сети, введите полный URL панели управления с http:// и подтвердите подключение.</string>
     <string name="auth_login_setup_step_connect">Вернувшись в приложение, введите IP-адрес компьютера и порт 9120 в поле «URL сервера», например %1$s. Затем введите логин и пароль из шага 1 для входа.</string>
     <string name="auth_login_setup_full_guide">Полное руководство по настройке</string>
-    <string name="play_testing_notice_text">Помогите тестировать Hermes Mobile в Google Play</string>
-    <string name="play_testing_notice_action">Присоединиться</string>
     <string name="analytics_days_short">%1$dд</string>
     <string name="analytics_daily_details">Разбивка по дням</string>
     <string name="analytics_recorded_dates">Дат с записями: %1$d</string>

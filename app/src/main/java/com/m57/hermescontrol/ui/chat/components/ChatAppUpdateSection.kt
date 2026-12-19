@@ -7,10 +7,7 @@ import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -21,11 +18,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.data.update.AppUpdateCache
 import com.m57.hermescontrol.data.update.AppUpdateState
-import com.m57.hermescontrol.data.update.PlayTestingNoticeStore
 import com.m57.hermescontrol.data.update.UpdateNoticeManager
 import com.m57.hermescontrol.data.update.releaseTag
 import com.m57.hermescontrol.ui.common.AppUpdateDialog
-import com.m57.hermescontrol.ui.common.PlayTestingNoticeBanner
 import com.m57.hermescontrol.ui.common.UpdateNoticeBanner
 import com.m57.hermescontrol.ui.settings.AppUpdateViewModel
 
@@ -63,29 +58,12 @@ fun ChatAppUpdateSection() {
     }
 
     val context = LocalContext.current
-    var testingNoticeDismissed by remember(context) {
-        mutableStateOf(PlayTestingNoticeStore.isDismissed(context))
-    }
     val noticeTag = if (UpdateNoticeManager.enabled) UpdateNoticeManager.noticeTag() else null
     if (noticeTag != null) {
         UpdateNoticeBanner(
             latestTag = noticeTag,
             onUpdate = { AppUpdateCache.showDialog() },
             onDismiss = { AppUpdateCache.dismiss(noticeTag) },
-        )
-    } else if (
-        PlayTestingNoticeStore.shouldShow(
-            isPlayDistribution = BuildConfig.PLAY_DISTRIBUTION,
-            isDismissed = testingNoticeDismissed,
-            hasUpdateNotice = false,
-        )
-    ) {
-        PlayTestingNoticeBanner(
-            onJoin = { launchExternalUrl(context, PlayTestingNoticeStore.SIGNUP_URL) },
-            onDismiss = {
-                PlayTestingNoticeStore.dismiss(context)
-                testingNoticeDismissed = true
-            },
         )
     }
 
@@ -111,21 +89,6 @@ fun ChatAppUpdateSection() {
             },
             onCheckUpdate = { appUpdateViewModel.checkForUpdate() },
         )
-    }
-}
-
-private fun launchExternalUrl(
-    context: Context,
-    url: String,
-) {
-    val intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    try {
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        // Ignore if no browser is installed.
     }
 }
 

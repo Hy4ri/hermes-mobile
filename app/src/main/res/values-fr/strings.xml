@@ -1546,8 +1546,6 @@
     <string name="action_done">Terminé</string>
     <string name="action_close">Fermer</string>
     <string name="action_remove">Supprimer</string>
-    <string name="play_testing_notice_text">Aide à tester Hermes Mobile sur Google Play</string>
-    <string name="play_testing_notice_action">Rejoindre</string>
     <string name="update_notice_banner_text">Hermes Mobile %1$s est disponible</string>
     <string name="update_notice_banner_action">Mise à jour</string>
     <string name="update_dialog_title">Mise à jour vers %1$s</string>

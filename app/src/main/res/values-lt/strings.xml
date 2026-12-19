@@ -2207,9 +2207,7 @@
     <string name="approval_deny_reason_label">Priežastis (neprivaloma)</string>
     <string name="approval_deny_confirm">Neleisti</string>
     <string name="chat_reply_continuing">Tęsiama…</string>
-    <string name="play_testing_notice_action">Prisijungti</string>
     <string name="settings_privacy_policy">Privatumo politika</string>
-    <string name="play_testing_notice_text">Padėkite išbandyti „Hermes Mobile“ „Google Play“</string>
     <string name="settings_notify_cron_across_connections_title">Įtraukti kitus šliuzus</string>
     <string name="settings_notify_cron_across_connections_desc">Tikrinti numatytąjį agentą kituose šliuzuose, prie kurių esate prisijungę, kai „Hermes Mobile“ veikia fone.</string>
     <string name="settings_notification_android_blocked">„Android“ blokuoja „Hermes Mobile“ pranešimus.</string>

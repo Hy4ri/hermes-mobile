@@ -2136,8 +2136,6 @@
     <string name="auth_login_setup_step_connect_play">가능하면 HTTPS 또는 SSH 터널을 사용하세요. 신뢰할 수 있는 네트워크에서 HTTP를 사용하려면 전체 http:// 대시보드 URL을 입력하고 연결 전에 확인하세요.</string>
     <string name="auth_login_setup_step_connect">이 앱으로 돌아와서 서버 URL 필드에 컴퓨터의 IP 주소와 포트 9120를 입력하세요(예: %1$s). 그런 다음 1단계의 사용자 이름과 비밀번호를 입력해 로그인하세요.</string>
     <string name="auth_login_setup_full_guide">전체 설정 가이드</string>
-    <string name="play_testing_notice_text">Google Play에서 Hermes Mobile 테스트 돕기</string>
-    <string name="play_testing_notice_action">참여</string>
     <string name="analytics_days_short">%1$d일</string>
     <string name="analytics_daily_details">일별 세부 내역</string>
     <string name="analytics_recorded_dates">기록이 있는 날짜 %1$d일</string>

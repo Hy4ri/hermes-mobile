@@ -2189,8 +2189,6 @@
     <string name="auth_login_setup_step_connect_play">Usa HTTPS o un túnel SSH siempre que sea posible. Para usar HTTP en una red de confianza, introduce la URL completa http:// del panel y confirma antes de conectar.</string>
     <string name="auth_login_setup_step_connect">De vuelta en esta aplicación, escribe la dirección IP del ordenador y el puerto 9120 en el campo URL del servidor, por ejemplo %1$s. Luego introduce aquí el usuario y la contraseña del paso 1 para iniciar sesión.</string>
     <string name="auth_login_setup_full_guide">Guía completa de configuración</string>
-    <string name="play_testing_notice_text">Ayuda a probar Hermes Mobile en Google Play</string>
-    <string name="play_testing_notice_action">Unirse</string>
     <string name="analytics_days_short">%1$dd</string>
     <string name="analytics_daily_details">Desglose diario</string>
     <string name="analytics_recorded_dates">%1$d fechas con registros</string>

@@ -48,12 +48,6 @@ fun BillingScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (state.subscription == null && state.usage == null && !state.featureUnavailable) {
-            viewModel.load()
-        }
-    }
-
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_billing)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
@@ -61,31 +55,47 @@ fun BillingScreen(
         onRefresh = { viewModel.load() },
         modifier = modifier,
     ) {
-        when {
-            state.featureUnavailable -> {
-                FeatureUnavailableState(onRetry = { viewModel.load() })
-            }
+        BillingBody(viewModel = viewModel)
+    }
+}
 
-            state.isLoading && state.subscription == null && state.usage == null -> {
-                LoadingState(modifier = Modifier.fillMaxSize())
-            }
+@Composable
+internal fun BillingBody(
+    modifier: Modifier = Modifier,
+    viewModel: BillingViewModel = viewModel { BillingViewModel() },
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-            state.errorMessage != null && state.subscription == null && state.usage == null -> {
-                ErrorState(
-                    message = state.errorMessage ?: stringResource(R.string.error_unknown),
-                    onRetry = { viewModel.load() },
-                )
-            }
+    LaunchedEffect(viewModel) {
+        if (state.subscription == null && state.usage == null && !state.featureUnavailable) {
+            viewModel.load()
+        }
+    }
 
-            else -> {
-                BillingContent(
-                    state = state,
-                    onUpgrade = viewModel::upgrade,
-                    onChange = viewModel::change,
-                    onResume = viewModel::resume,
-                    onPreview = viewModel::preview,
-                )
-            }
+    when {
+        state.featureUnavailable -> {
+            FeatureUnavailableState(onRetry = { viewModel.load() })
+        }
+
+        state.isLoading && state.subscription == null && state.usage == null -> {
+            LoadingState(modifier = modifier.fillMaxSize())
+        }
+
+        state.errorMessage != null && state.subscription == null && state.usage == null -> {
+            ErrorState(
+                message = state.errorMessage ?: stringResource(R.string.error_unknown),
+                onRetry = { viewModel.load() },
+            )
+        }
+
+        else -> {
+            BillingContent(
+                state = state,
+                onUpgrade = viewModel::upgrade,
+                onChange = viewModel::change,
+                onResume = viewModel::resume,
+                onPreview = viewModel::preview,
+            )
         }
     }
 }

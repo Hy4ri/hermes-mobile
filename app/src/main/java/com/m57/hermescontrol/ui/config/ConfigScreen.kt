@@ -92,6 +92,40 @@ fun ConfigScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
+    HermesScaffold(
+        modifier = modifier,
+        title = { Text(stringResource(R.string.config_screen_title)) },
+        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
+        isRefreshing = state.isLoading,
+        onRefresh = { viewModel.loadAll(forceRefresh = true) },
+        actions = {
+            ConfigActions(viewModel = viewModel)
+        },
+    ) {
+        ConfigBody(viewModel = viewModel)
+    }
+}
+
+@Composable
+internal fun ConfigActions(viewModel: ConfigViewModel) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    if (!state.yamlMode && state.modifiedKeys.isNotEmpty()) {
+        HermesIconButton(
+            imageVector = Icons.Filled.Save,
+            label = stringResource(R.string.config_save_changes),
+            onClick = { viewModel.saveConfig() },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConfigBody(
+    modifier: Modifier = Modifier,
+    viewModel: ConfigViewModel = viewModel { ConfigViewModel() },
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
     LaunchedEffect(Unit) {
         viewModel.loadAll()
     }
@@ -102,21 +136,7 @@ fun ConfigScreen(
         isError = state.toastIsError,
     )
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.config_screen_title)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.loadAll(forceRefresh = true) },
-        actions = {
-            if (!state.yamlMode && state.modifiedKeys.isNotEmpty()) {
-                HermesIconButton(
-                    imageVector = Icons.Filled.Save,
-                    label = stringResource(R.string.config_save_changes),
-                    onClick = { viewModel.saveConfig() },
-                )
-            }
-        },
-    ) { paddingValues ->
+    Box(modifier = modifier.fillMaxSize()) {
         when {
             state.isLoading && state.values == null -> {
                 SkeletonListState()

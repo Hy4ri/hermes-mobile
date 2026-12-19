@@ -1832,6 +1832,8 @@
     <string name="analytics_tab_models">Models</string>
     <string name="analytics_tab_skills">Skills</string>
     <string name="analytics_tab_tools">Tools</string>
+    <string name="analytics_tab_usage_billing">Usage &amp; Billing</string>
+    <string name="system_tab_overview">Overview</string>
     <string name="analytics_recorded_tokens">Tokens</string>
     <string name="analytics_active_days_label">Active days</string>
     <string name="analytics_usage_counts">%1$d sessions · %2$d API calls</string>

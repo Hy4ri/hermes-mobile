@@ -118,6 +118,36 @@ fun KeysScreen(
     viewModel: KeysViewModel = viewModel { KeysViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    HermesScaffold(
+        modifier = modifier,
+        title = { Text(stringResource(R.string.screen_keys)) },
+        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
+        isRefreshing = state.isLoading,
+        onRefresh = { viewModel.loadKeys(forceRefresh = true) },
+        actions = {
+            KeysActions(viewModel = viewModel)
+        },
+    ) {
+        KeysBody(viewModel = viewModel)
+    }
+}
+
+@Composable
+internal fun KeysActions(viewModel: KeysViewModel) {
+    HermesIconButton(
+        imageVector = Icons.Filled.Add,
+        label = stringResource(R.string.content_desc_add_key),
+        onClick = { viewModel.openAddDialog() },
+    )
+}
+
+@Composable
+internal fun KeysBody(
+    modifier: Modifier = Modifier,
+    viewModel: KeysViewModel = viewModel { KeysViewModel() },
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf(FILTER_ALL) }
@@ -213,138 +243,124 @@ fun KeysScreen(
         )
     }
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.screen_keys)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.loadKeys(forceRefresh = true) },
-        actions = {
-            HermesIconButton(
-                imageVector = Icons.Filled.Add,
-                label = stringResource(R.string.content_desc_add_key),
-                onClick = { viewModel.openAddDialog() },
-            )
-        },
-    ) { paddingValues ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            when {
-                state.isLoading && !hasAnyVars -> {
-                    SkeletonListState()
-                }
+    Box(modifier = modifier.fillMaxSize()) {
+        when {
+            state.isLoading && !hasAnyVars -> {
+                SkeletonListState()
+            }
 
-                state.errorMessage != null && !hasAnyVars -> {
-                    ErrorState(
-                        message = state.errorMessage ?: "",
-                        onRetry = { viewModel.loadKeys() },
-                    )
-                }
+            state.errorMessage != null && !hasAnyVars -> {
+                ErrorState(
+                    message = state.errorMessage ?: "",
+                    onRetry = { viewModel.loadKeys() },
+                )
+            }
 
-                !hasAnyVars && query.isBlank() -> {
-                    EmptyState(
-                        title = stringResource(R.string.keys_empty_title),
-                        subtitle = stringResource(R.string.keys_empty_desc),
-                        onAction = { viewModel.loadKeys() },
-                        actionLabel = stringResource(R.string.content_desc_refresh),
-                    )
-                }
+            !hasAnyVars && query.isBlank() -> {
+                EmptyState(
+                    title = stringResource(R.string.keys_empty_title),
+                    subtitle = stringResource(R.string.keys_empty_desc),
+                    onAction = { viewModel.loadKeys() },
+                    actionLabel = stringResource(R.string.content_desc_refresh),
+                )
+            }
 
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = keysContentPadding,
-                        verticalArrangement = keysItemSpacing,
-                    ) {
-                        // ── 1. Restart banner (pinned at top when dirty) ─────────
-                        if (state.keysChanged) {
-                            item(key = "restart-banner") {
-                                RestartBanner(
-                                    isRestarting = state.isRestartingGateway,
-                                    onRestart = viewModel::restartGateway,
-                                )
-                            }
-                        }
-
-                        // ── 2. Search Bar ────────────────────────────────────────
-                        item(key = "search") {
-                            SearchBar(
-                                query = query,
-                                onQueryChange = { query = it },
-                                placeholder = stringResource(R.string.keys_search_placeholder),
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = keysContentPadding,
+                    verticalArrangement = keysItemSpacing,
+                ) {
+                    // ── 1. Restart banner (pinned at top when dirty) ─────────
+                    if (state.keysChanged) {
+                        item(key = "restart-banner") {
+                            RestartBanner(
+                                isRestarting = state.isRestartingGateway,
+                                onRestart = viewModel::restartGateway,
                             )
                         }
+                    }
 
-                        // ── 3. Category Filter Chips ─────────────────────────────
-                        item(key = "filter-bar") {
-                            CategoryFilterBar(
-                                categories = state.categories,
-                                selectedCategory = selectedCategory,
-                                onCategorySelected = { selectedCategory = it },
-                                filterAllLabel = filterAllLabel,
-                            )
-                        }
+                    // ── 2. Search Bar ────────────────────────────────────────
+                    item(key = "search") {
+                        SearchBar(
+                            query = query,
+                            onQueryChange = { query = it },
+                            placeholder = stringResource(R.string.keys_search_placeholder),
+                        )
+                    }
 
-                        // ── 4. Keys List ─────────────────────────────────────────
-                        if (visibleCategories.isEmpty()) {
-                            item(key = "no-results") {
-                                Box(
-                                    modifier = Modifier.fillParentMaxHeight(0.6f),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    EmptyState(
-                                        title = stringResource(R.string.keys_no_matching_title),
-                                        subtitle = stringResource(R.string.keys_no_matching_desc),
-                                        actionLabel = stringResource(R.string.empty_action_clear_search),
-                                        onAction = {
-                                            query = ""
-                                            selectedCategory = FILTER_ALL
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                    // ── 3. Category Filter Chips ─────────────────────────────
+                    item(key = "filter-bar") {
+                        CategoryFilterBar(
+                            categories = state.categories,
+                            selectedCategory = selectedCategory,
+                            onCategorySelected = { selectedCategory = it },
+                            filterAllLabel = filterAllLabel,
+                        )
+                    }
 
-                        visibleCategories.forEach { section ->
-                            if (selectedCategory == FILTER_ALL && filteredCategories.size > 1) {
-                                item(key = "category-section-${section.name}") {
-                                    SectionHeader(title = "${section.name} (${section.vars.size})")
-                                }
-                            }
-
-                            items(
-                                items = section.vars.toList(),
-                                key = { (key, _) -> "key-$key" },
-                            ) { (key, config) ->
-                                EnvVarCard(
-                                    key = key,
-                                    config = config,
-                                    revealedValue = state.revealedValues[key],
-                                    isDeleting = key in state.deletingKeys,
-                                    onReveal = { viewModel.revealKey(key) },
-                                    onHide = { viewModel.hideKey(key) },
-                                    onSave = { value -> viewModel.updateKey(key, value) },
-                                    onRequestDelete = { viewModel.requestDeleteKey(key) },
-                                    onShowToast = { msg -> viewModel.showToast(msg) },
+                    // ── 4. Keys List ─────────────────────────────────────────
+                    if (visibleCategories.isEmpty()) {
+                        item(key = "no-results") {
+                            Box(
+                                modifier = Modifier.fillParentMaxHeight(0.6f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                EmptyState(
+                                    title = stringResource(R.string.keys_no_matching_title),
+                                    subtitle = stringResource(R.string.keys_no_matching_desc),
+                                    actionLabel = stringResource(R.string.empty_action_clear_search),
+                                    onAction = {
+                                        query = ""
+                                        selectedCategory = FILTER_ALL
+                                    },
                                 )
                             }
                         }
                     }
+
+                    visibleCategories.forEach { section ->
+                        if (selectedCategory == FILTER_ALL && filteredCategories.size > 1) {
+                            item(key = "category-section-${section.name}") {
+                                SectionHeader(title = "${section.name} (${section.vars.size})")
+                            }
+                        }
+
+                        items(
+                            items = section.vars.toList(),
+                            key = { (key, _) -> "key-$key" },
+                        ) { (key, config) ->
+                            EnvVarCard(
+                                key = key,
+                                config = config,
+                                revealedValue = state.revealedValues[key],
+                                isDeleting = key in state.deletingKeys,
+                                onReveal = { viewModel.revealKey(key) },
+                                onHide = { viewModel.hideKey(key) },
+                                onSave = { value -> viewModel.updateKey(key, value) },
+                                onRequestDelete = { viewModel.requestDeleteKey(key) },
+                                onShowToast = { msg -> viewModel.showToast(msg) },
+                            )
+                        }
+                    }
                 }
             }
+        }
 
-            FloatingActionButton(
-                onClick = { viewModel.openAddDialog() },
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(16.dp),
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = stringResource(R.string.content_desc_add_key),
-                )
-            }
+        FloatingActionButton(
+            onClick = { viewModel.openAddDialog() },
+            modifier =
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = stringResource(R.string.content_desc_add_key),
+            )
         }
     }
 }

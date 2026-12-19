@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.localmodels
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,19 +26,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.LocalModelJob
 import com.m57.hermescontrol.data.model.LocalModelsHardware
 import com.m57.hermescontrol.data.model.LocalModelsStatus
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
-import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.InfoRow
-import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SectionHeader
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.StatusBadge
@@ -52,18 +48,12 @@ import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
 
 @Composable
-fun LocalModelsScreen(
+fun LocalModelsBody(
+    viewModel: LocalModelsViewModel,
     modifier: Modifier = Modifier,
-    onOpenDrawer: (() -> Unit)? = null,
-    viewModel: LocalModelsViewModel = viewModel { LocalModelsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
 
-    LaunchedEffect(dataScope) {
-        viewModel.clearScopeOwnedState()
-        viewModel.load()
-    }
     LifecycleStartEffect(viewModel) {
         viewModel.startPolling()
         onStopOrDispose { viewModel.stopPolling() }
@@ -74,12 +64,7 @@ fun LocalModelsScreen(
     val activeJobs = state.jobs.filter { it.isActive }
     val recentJobs = state.jobs.filterNot { it.isActive }
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.screen_local_models)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = viewModel::load,
-    ) {
+    Box(modifier.fillMaxSize()) {
         when {
             state.isLoading && status == null -> {
                 SkeletonListState()

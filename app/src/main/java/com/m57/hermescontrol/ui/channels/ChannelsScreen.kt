@@ -1,12 +1,15 @@
 package com.m57.hermescontrol.ui.channels
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +23,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,21 +33,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.EnvVarField
 import com.m57.hermescontrol.data.model.MessagingCatalogPlatform
 import com.m57.hermescontrol.data.model.MessagingPlatform
 import com.m57.hermescontrol.data.model.MessagingPlatformUpdate
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.channels.components.PlatformCard
 import com.m57.hermescontrol.ui.channels.components.TelegramOnboardingDialog
 import com.m57.hermescontrol.ui.common.EmptyState
@@ -56,6 +70,8 @@ import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
 import com.m57.hermescontrol.ui.common.maskedSecret
+import com.m57.hermescontrol.ui.pairing.PairingBody
+import com.m57.hermescontrol.ui.pairing.PairingViewModel
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
@@ -91,17 +107,35 @@ private fun validateEnvField(
 
 // ── State → badge colour / label  ──────────────────────────────────────
 
+enum class ChannelsTab(
+    @param:StringRes val labelRes: Int,
+    val testTag: String,
+) {
+    CHANNELS(R.string.screen_channels, "channels_tab_channels"),
+    PAIRING(R.string.screen_pairing, "channels_tab_pairing"),
+}
+
 // ── Main screen  ──────────────────────────────────────────────────────
 
 @Composable
 fun ChannelsScreen(
     modifier: Modifier = Modifier,
     onOpenDrawer: (() -> Unit)? = null,
+    initialTab: ChannelsTab = ChannelsTab.CHANNELS,
     viewModel: ChannelsViewModel = viewModel { ChannelsViewModel() },
+    pairingViewModel: PairingViewModel = viewModel { PairingViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
+    val pairingState by pairingViewModel.uiState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
+    val tabState = rememberSaveableStateHolder()
+    var query by rememberSaveable { mutableStateOf("") }
+    var statusFilter by rememberSaveable { mutableStateOf(StatusFilter.ALL) }
+
+    var scopeInitialized by remember { mutableStateOf(false) }
+    var activeScope by remember { mutableStateOf<DataScope?>(null) }
+    var pairingLoaded by remember { mutableStateOf(false) }
 
     val filteredPlatforms =
         remember(query, statusFilter, state.platforms) {
@@ -113,6 +147,19 @@ fun ChannelsScreen(
 
     LaunchedEffect(Unit) {
         viewModel.loadPlatforms()
+    }
+
+    LaunchedEffect(dataScope, selectedTab) {
+        if (!scopeInitialized || activeScope != dataScope) {
+            scopeInitialized = true
+            activeScope = dataScope
+            pairingLoaded = false
+            pairingViewModel.clearScopeOwnedState()
+        }
+        if (selectedTab == ChannelsTab.PAIRING && !pairingLoaded) {
+            pairingLoaded = true
+            pairingViewModel.loadPairing()
+        }
     }
 
     ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
@@ -129,112 +176,259 @@ fun ChannelsScreen(
         )
     }
 
-    HermesScaffold(
-        title = { Text(stringResource(R.string.screen_channels)) },
-        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
-        isRefreshing = state.isLoading,
-        onRefresh = { viewModel.loadPlatforms() },
-    ) { paddingValues ->
-        when {
-            state.isLoading && state.platforms.isEmpty() -> {
-                SkeletonListState()
-            }
+    val isRefreshing =
+        when (selectedTab) {
+            ChannelsTab.CHANNELS -> state.isLoading
+            ChannelsTab.PAIRING -> pairingState.isLoading
+        }
 
-            state.errorMessage != null && state.platforms.isEmpty() -> {
-                ErrorState(
-                    message = state.errorMessage ?: "",
-                    onRetry = { viewModel.loadPlatforms() },
-                )
-            }
+    val onRefresh: () -> Unit = {
+        when (selectedTab) {
+            ChannelsTab.CHANNELS -> viewModel.loadPlatforms()
+            ChannelsTab.PAIRING -> pairingViewModel.loadPairing(forceRefresh = true)
+        }
+    }
 
-            state.platforms.isEmpty() && state.available.isEmpty() -> {
-                EmptyState(
-                    title = stringResource(R.string.channels_empty_title),
-                    subtitle = stringResource(R.string.channels_empty_desc),
-                    actionLabel = stringResource(R.string.empty_action_connect_telegram),
-                    onAction = { viewModel.startTelegramOnboarding() },
-                )
-            }
+    ChannelsChrome(
+        selectedTab = selectedTab,
+        onSelectTab = { selectedTab = it },
+        onOpenDrawer = onOpenDrawer,
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+    ) {
+        tabState.SaveableStateProvider(selectedTab.name) {
+            when (selectedTab) {
+                ChannelsTab.PAIRING -> {
+                    PairingBody(
+                        viewModel = pairingViewModel,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
 
-            else -> {
-                val gatewayRunning = state.platforms.firstOrNull()?.gatewayRunning ?: false
+                ChannelsTab.CHANNELS -> {
+                    when {
+                        state.isLoading && state.platforms.isEmpty() -> {
+                            SkeletonListState()
+                        }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = listItemSpacing,
-                ) {
-                    // ── Restart banner ──
-                    if (state.restartNeeded) {
-                        item(key = "restart_banner") {
-                            RestartBanner(
-                                isRestarting = state.isRestarting,
-                                onRestart = viewModel::restartGateway,
+                        state.errorMessage != null && state.platforms.isEmpty() -> {
+                            ErrorState(
+                                message = state.errorMessage ?: "",
+                                onRetry = { viewModel.loadPlatforms() },
                             )
                         }
-                    }
 
-                    // ── Gateway-not-running hint ──
-                    if (state.platforms.isNotEmpty() && !gatewayRunning && !state.restartNeeded) {
-                        item(key = "gateway_offline") {
-                            GatewayOfflineBanner(gatewayCommand = state.gatewayStartCommand)
-                        }
-                    }
-
-                    // ── Search bar ──
-                    item(key = "search") {
-                        ManageableFilterRow(
-                            query = query,
-                            onQueryChange = { query = it },
-                            placeholder = stringResource(R.string.channels_search_placeholder),
-                            status = statusFilter,
-                            onStatusChange = { statusFilter = it },
-                        )
-                    }
-
-                    // ── Channel cards ──
-                    items(filteredPlatforms, key = { it.id }) { platform ->
-                        PlatformCard(
-                            platform = platform,
-                            isToggling = state.togglingId == platform.id,
-                            isTesting = state.testingId == platform.id,
-                            isRemoving = state.removingId == platform.id,
-                            onToggle = { enabled -> viewModel.togglePlatform(platform.id, enabled) },
-                            onTest = { viewModel.testPlatform(platform.id) },
-                            onSave = { env -> viewModel.configurePlatform(platform.id, env) },
-                            onRemove = { viewModel.removePlatform(platform.id) },
-                            onStartOnboarding = { viewModel.startTelegramOnboarding() },
-                            highlighted = state.highlightedPlatformId == platform.id,
-                        )
-                    }
-
-                    if (state.available.isNotEmpty()) {
-                        item(key = "available_header") {
-                            Text(
-                                text = stringResource(R.string.channels_available_title),
-                                style = MaterialTheme.typography.titleSmall,
+                        state.platforms.isEmpty() && state.available.isEmpty() -> {
+                            EmptyState(
+                                title = stringResource(R.string.channels_empty_title),
+                                subtitle = stringResource(R.string.channels_empty_desc),
+                                actionLabel = stringResource(R.string.empty_action_connect_telegram),
+                                onAction = { viewModel.startTelegramOnboarding() },
                             )
                         }
-                        items(state.available, key = { "available:${it.name}" }) { row ->
-                            AvailablePlatformRow(
-                                platform = row,
-                                installing = state.installingName == row.name,
-                                installLocked = state.installingName != null && state.installingName != row.name,
-                                onInstall = { viewModel.installCatalogPlatform(row.name) },
-                            )
-                        }
-                    }
 
-                    // ── Admin section ──
-                    item(key = "admin_section") {
-                        AdminSection(
-                            envPath = state.envPath,
-                        )
+                        else -> {
+                            val gatewayRunning = state.platforms.firstOrNull()?.gatewayRunning ?: false
+
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = listContentPadding,
+                                verticalArrangement = listItemSpacing,
+                            ) {
+                                // ── Restart banner ──
+                                if (state.restartNeeded) {
+                                    item(key = "restart_banner") {
+                                        RestartBanner(
+                                            isRestarting = state.isRestarting,
+                                            onRestart = viewModel::restartGateway,
+                                        )
+                                    }
+                                }
+
+                                // ── Gateway-not-running hint ──
+                                if (state.platforms.isNotEmpty() && !gatewayRunning && !state.restartNeeded) {
+                                    item(key = "gateway_offline") {
+                                        GatewayOfflineBanner(gatewayCommand = state.gatewayStartCommand)
+                                    }
+                                }
+
+                                // ── Search bar ──
+                                item(key = "search") {
+                                    ManageableFilterRow(
+                                        query = query,
+                                        onQueryChange = { query = it },
+                                        placeholder = stringResource(R.string.channels_search_placeholder),
+                                        status = statusFilter,
+                                        onStatusChange = { statusFilter = it },
+                                    )
+                                }
+
+                                // ── Channel cards ──
+                                items(filteredPlatforms, key = { it.id }) { platform ->
+                                    PlatformCard(
+                                        platform = platform,
+                                        isToggling = state.togglingId == platform.id,
+                                        isTesting = state.testingId == platform.id,
+                                        isRemoving = state.removingId == platform.id,
+                                        onToggle = { enabled -> viewModel.togglePlatform(platform.id, enabled) },
+                                        onTest = { viewModel.testPlatform(platform.id) },
+                                        onSave = { env -> viewModel.configurePlatform(platform.id, env) },
+                                        onRemove = { viewModel.removePlatform(platform.id) },
+                                        onStartOnboarding = { viewModel.startTelegramOnboarding() },
+                                        highlighted = state.highlightedPlatformId == platform.id,
+                                    )
+                                }
+
+                                if (state.available.isNotEmpty()) {
+                                    item(key = "available_header") {
+                                        Text(
+                                            text = stringResource(R.string.channels_available_title),
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                    }
+                                    items(state.available, key = { "available:${it.name}" }) { row ->
+                                        AvailablePlatformRow(
+                                            platform = row,
+                                            installing = state.installingName == row.name,
+                                            installLocked =
+                                                state.installingName != null && state.installingName != row.name,
+                                            onInstall = { viewModel.installCatalogPlatform(row.name) },
+                                        )
+                                    }
+                                }
+
+                                // ── Admin section ──
+                                item(key = "admin_section") {
+                                    AdminSection(
+                                        envPath = state.envPath,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun ChannelsChrome(
+    selectedTab: ChannelsTab,
+    onSelectTab: (ChannelsTab) -> Unit,
+    onOpenDrawer: (() -> Unit)?,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    HermesScaffold(
+        modifier = modifier,
+        title = { Text(stringResource(R.string.screen_channels)) },
+        navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
+        isRefreshing = isRefreshing,
+        onRefresh = onRefresh,
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            PrimaryTabRow(
+                selectedTabIndex = selectedTab.ordinal,
+                modifier = Modifier.fillMaxWidth().testTag("channels_tabs"),
+            ) {
+                ChannelsTab.entries.forEach { tab ->
+                    Tab(
+                        selected = tab == selectedTab,
+                        onClick = { onSelectTab(tab) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag(tab.testTag),
+                        text = {
+                            Text(
+                                text = stringResource(tab.labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelsPreviewSample(
+    themePreference: ThemePreference,
+    selectedTab: ChannelsTab = ChannelsTab.CHANNELS,
+) {
+    HermesControlTheme(themePreference = themePreference) {
+        Surface {
+            ChannelsChrome(
+                selectedTab = selectedTab,
+                onSelectTab = {},
+                onOpenDrawer = {},
+                isRefreshing = false,
+                onRefresh = {},
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(8.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text =
+                                    if (selectedTab == ChannelsTab.CHANNELS) {
+                                        "Telegram"
+                                    } else {
+                                        "Pending approval"
+                                    },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text =
+                                    if (selectedTab == ChannelsTab.CHANNELS) {
+                                        "Connected · Gateway running"
+                                    } else {
+                                        "1 device waiting for review"
+                                    },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun ChannelsHubLightPreview() {
+    ChannelsPreviewSample(ThemePreference.LIGHT)
+}
+
+@Preview(widthDp = 360, heightDp = 640)
+@Composable
+private fun ChannelsHubDarkPreview() {
+    ChannelsPreviewSample(ThemePreference.DARK, selectedTab = ChannelsTab.PAIRING)
+}
+
+@Preview(widthDp = 320, heightDp = 640, fontScale = 1.5f)
+@Composable
+private fun ChannelsHubCompactLargeFontPreview() {
+    ChannelsPreviewSample(ThemePreference.DARK, selectedTab = ChannelsTab.PAIRING)
+}
+
+@Preview(widthDp = 360, heightDp = 640, locale = "ar")
+@Composable
+private fun ChannelsHubRtlPreview() {
+    ChannelsPreviewSample(ThemePreference.DARK, selectedTab = ChannelsTab.CHANNELS)
 }
 
 @Composable

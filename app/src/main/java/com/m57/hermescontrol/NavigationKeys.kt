@@ -49,10 +49,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object ModelScreen : NavKey
 
-@Serializable data object LocalModelsScreen : NavKey
-
-@Serializable data object PairingScreen : NavKey
-
 @Serializable data object ChannelsScreen : NavKey
 
 @Serializable data object SystemScreen : NavKey

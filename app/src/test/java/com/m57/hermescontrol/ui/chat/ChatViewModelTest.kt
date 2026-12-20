@@ -1220,9 +1220,10 @@ class ChatViewModelTest {
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
             // Set session title to "Bot Chat" via SESSION_LIST result
+            val listId = sentRequestMethods.last { it.first == WsMethods.SESSION_LIST }.second
             mockEventsFlow.emit(
                 WsEvent.RpcResult(
-                    id = "req-id-1",
+                    id = listId,
                     result =
                         mapOf(
                             "sessions" to

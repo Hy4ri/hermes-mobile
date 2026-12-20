@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -52,6 +53,7 @@ import com.m57.hermescontrol.SettingsSecurity
 import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.applock.LocalAppLockController
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockCard
 import com.m57.hermescontrol.theme.ThemePreference
@@ -96,6 +98,7 @@ fun SettingsScreen(
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KO_FI_URL)))
                 }
             },
+            onRecapClick = { Wrapped2026Notice.openManually() },
         )
 
     HermesScaffold(
@@ -324,6 +327,7 @@ internal fun settingsSections(
     appLockEnabled: Boolean = false,
     showSupportRow: Boolean = true,
     onSupportClick: () -> Unit = {},
+    onRecapClick: (() -> Unit)? = null,
 ): List<SettingsSection> {
     val workspaceItems =
         listOfNotNull(
@@ -383,6 +387,14 @@ internal fun settingsSections(
                 summary = "v${BuildConfig.VERSION_NAME}",
                 onClick = { NavigationController.navigateTo(SettingsAbout) },
             ),
+            onRecapClick?.let { click ->
+                SettingsRow(
+                    icon = Icons.Filled.DateRange,
+                    label = stringResource(R.string.wrapped_2026_settings_title),
+                    summary = stringResource(R.string.wrapped_2026_settings_summary),
+                    onClick = click,
+                )
+            },
             SettingsRow(
                 icon = Icons.Filled.FavoriteBorder,
                 label = stringResource(R.string.settings_support_title),

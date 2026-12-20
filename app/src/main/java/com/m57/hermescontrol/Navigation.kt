@@ -74,6 +74,7 @@ import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.update.WhatsNewNotice
+import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
@@ -110,6 +111,7 @@ import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.toolsets.ToolsetDetailScreen
+import com.m57.hermescontrol.ui.wrapped.Wrapped2026SheetHost
 import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
@@ -446,7 +448,8 @@ fun MainNavigation(sessionId: String? = null) {
             }
         }
 
-        if (!BuildConfig.PLAY_DISTRIBUTION) {
+        val whatsNewShowing = !BuildConfig.PLAY_DISTRIBUTION && WhatsNewNotice.release != null
+        if (whatsNewShowing) {
             WhatsNewNotice.release?.let { release ->
                 WhatsNewDialog(
                     tag = release.tagName,
@@ -455,6 +458,8 @@ fun MainNavigation(sessionId: String? = null) {
                     onDismiss = { WhatsNewNotice.dismiss() },
                 )
             }
+        } else if (Wrapped2026Notice.isOpen) {
+            Wrapped2026SheetHost()
         }
     }
 }

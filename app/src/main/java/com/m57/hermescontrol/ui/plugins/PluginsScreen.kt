@@ -117,8 +117,15 @@ fun PluginsBody(
         }
 
     val filteredCatalogEntries =
-        remember(state.catalogEntries, state.catalogQuery, state.catalogTierFilter) {
+        remember(
+            state.catalogEntries,
+            state.defaultCatalogPluginNames,
+            state.catalogQuery,
+            state.catalogTierFilter,
+        ) {
             state.catalogEntries.filter { entry ->
+                val isPreinstalledDefault =
+                    entry.name.trim().lowercase() in state.defaultCatalogPluginNames
                 val matchesQuery =
                     state.catalogQuery.isBlank() ||
                         entry.displayName.contains(state.catalogQuery, ignoreCase = true) ||
@@ -135,7 +142,7 @@ fun PluginsBody(
                     state.catalogTierFilter == null ||
                         entry.tier?.equals(state.catalogTierFilter, ignoreCase = true) == true
 
-                matchesQuery && matchesTier
+                !isPreinstalledDefault && matchesQuery && matchesTier
             }
         }
 

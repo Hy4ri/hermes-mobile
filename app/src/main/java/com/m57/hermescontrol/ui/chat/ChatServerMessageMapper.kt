@@ -286,6 +286,7 @@ internal fun mapServerMessages(
                 persistedContent = persistedContent,
                 pluginCard = pluginCard,
                 submissionId = if (role == MessageRole.USER) msg.submissionId else null,
+                replyTo = if (role == MessageRole.USER) msg.replyTo else null,
             ).normalizedGatewayNotice(),
         )
     }

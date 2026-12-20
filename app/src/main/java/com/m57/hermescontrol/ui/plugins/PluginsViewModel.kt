@@ -124,6 +124,9 @@ data class PluginsUiState(
     val rescanBusy: Boolean = false,
     // Catalog state
     val catalogEntries: List<PluginCatalogEntry> = emptyList(),
+    // Catalog names of preinstalled default plugins (`AgentPluginRow.catalogDefault == true`),
+    // hidden from Market discovery/search while remaining manageable in Installed (#173033).
+    val defaultCatalogPluginNames: Set<String> = emptySet(),
     val isCatalogLoading: Boolean = false,
     val catalogErrorMessage: String? = null,
     val catalogInstallingName: String? = null,
@@ -945,6 +948,7 @@ class PluginsViewModel(
                         catalogErrorMessage = null,
                     )
                 }
+                refreshDefaultCatalogPluginNames()
             },
             onError = { errorMsg ->
                 _uiState.update {
@@ -963,6 +967,33 @@ class PluginsViewModel(
 
     fun setCatalogTierFilter(tier: String?) {
         _uiState.update { it.copy(catalogTierFilter = tier) }
+    }
+
+    private fun refreshDefaultCatalogPluginNames() {
+        viewModelScope.launch {
+            val defaults =
+                try {
+                    val profile = AuthManager.activeProfileId.value
+                    pluginManage
+                        .listPlugins(profile)
+                        .filter { it.catalogDefault == true }
+                        .flatMap { row ->
+                            listOfNotNull(
+                                row.catalogName
+                                    ?.trim()
+                                    ?.lowercase()
+                                    ?.takeIf(String::isNotEmpty),
+                                row.name
+                                    .trim()
+                                    .lowercase()
+                                    .takeIf(String::isNotEmpty),
+                            )
+                        }.toSet()
+                } catch (_: Exception) {
+                    return@launch
+                }
+            _uiState.update { it.copy(defaultCatalogPluginNames = defaults) }
+        }
     }
 
     fun installCatalogPlugin(

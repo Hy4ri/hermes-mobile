@@ -43,6 +43,7 @@ class ChatSessionControlDelegate(
     private val ioDispatcher: CoroutineDispatcher,
     private val runtimeSessionId: () -> String?,
     private val rpcCaller: TypedRpcCaller = SilentHermesRpcCaller,
+    private val onGoalResumeDispatch: ((message: String, goalResumeToken: String?) -> Unit)? = null,
 ) {
     companion object {
         private const val JSON_RPC_METHOD_NOT_FOUND = -32601
@@ -188,6 +189,17 @@ class ChatSessionControlDelegate(
                             notice = result.dispatch.primaryMessage(),
                             unsupported = false,
                         )
+                    }
+                    // On `goal.resume`, forward `dispatch.message` with the returned `goal_resume`
+                    // token so turn count and progress are preserved instead of resetting (v1.0.8 #173484).
+                    val resumeMessage =
+                        result.dispatch.message
+                            ?.trim()
+                            ?.takeIf(String::isNotEmpty)
+                    if (action == com.m57.hermescontrol.data.ws.contract.SessionControlAction.GOAL_RESUME &&
+                        resumeMessage != null
+                    ) {
+                        onGoalResumeDispatch?.invoke(resumeMessage, result.goalResume)
                     }
                 } catch (e: CancellationException) {
                     throw e

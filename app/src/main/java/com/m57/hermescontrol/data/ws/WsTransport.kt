@@ -5,6 +5,7 @@ import androidx.annotation.VisibleForTesting
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.ReplyToTarget
 import com.m57.hermescontrol.data.remote.CookieManager
 import com.m57.hermescontrol.data.remote.DashboardSessionTokenRefresher
 import com.m57.hermescontrol.data.remote.NativeRequestOwner
@@ -615,6 +616,8 @@ internal class WsTransport(
         surface: String? = null,
         voiceContext: String? = null,
         voiceTurn: Boolean? = null,
+        goalResume: String? = null,
+        replyTo: ReplyToTarget? = null,
     ): String =
         synchronized(outboundLock) {
             send(
@@ -630,6 +633,8 @@ internal class WsTransport(
                             surface = surface,
                             voiceContext = voiceContext,
                             voiceTurn = voiceTurn,
+                            goalResume = goalResume?.takeIf { it.isNotBlank() },
+                            replyTo = replyTo?.normalized(),
                             clarifyBatch =
                                 true.takeIf {
                                     rpcChannel.sessionAuthority && rpcChannel.canonicalClarifyBatch

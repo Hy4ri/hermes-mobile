@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -211,6 +212,32 @@ private fun ProviderCard(
                             text = missing,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                if (loggedIn && provider.id.equals("nous", ignoreCase = true)) {
+                    val daysLeft = provider.status.daysUntilExpiryWithin(warningDays = 7L)
+                    if (daysLeft != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val warningText =
+                            if (daysLeft == 0) {
+                                stringResource(R.string.providers_nous_sign_in_expired)
+                            } else {
+                                pluralStringResource(
+                                    R.plurals.providers_nous_sign_in_expiring,
+                                    daysLeft,
+                                    daysLeft,
+                                )
+                            }
+                        Text(
+                            text = warningText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color =
+                                if (daysLeft == 0) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    com.m57.hermescontrol.theme.LocalHermesStatusColors.current.warning
+                                },
                         )
                     }
                 }

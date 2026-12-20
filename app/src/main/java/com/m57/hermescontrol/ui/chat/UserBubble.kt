@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Done
@@ -80,6 +82,7 @@ fun UserBubble(
     onImageClick: (ImageViewerModel) -> Unit = {},
     messageStatsEnabled: Boolean = false,
     showUserMessageTokens: Boolean = true,
+    onReply: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     pendingSendState: PendingSendState? = null,
 ) {
@@ -152,6 +155,30 @@ fun UserBubble(
                     val bubbleDirection = if (isRtl) LayoutDirection.Rtl else LocalLayoutDirection.current
                     CompositionLocalProvider(LocalLayoutDirection provides bubbleDirection) {
                         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            message.replyTo?.let { quoted ->
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .padding(bottom = 4.dp)
+                                            .testTag("user_bubble_reply_quote"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Outlined.Reply,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(12.dp),
+                                        tint = userBubbleTextColor.copy(alpha = 0.7f),
+                                    )
+                                    Text(
+                                        text = quoted.excerpt.replace('\n', ' '),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = userBubbleTextColor.copy(alpha = 0.75f),
+                                        maxLines = 2,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                             SelectionContainer {
                                 Text(
                                     text = highlightedText,
@@ -205,6 +232,19 @@ fun UserBubble(
                                             modifier = Modifier.size(12.dp),
                                             tint = userBubbleTextColor.copy(alpha = 0.7f),
                                         )
+                                    }
+                                    if (onReply != null && message.content.isNotBlank()) {
+                                        IconButton(
+                                            onClick = onReply,
+                                            modifier = Modifier.size(20.dp).testTag("user_bubble_reply"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Outlined.Reply,
+                                                contentDescription = stringResource(R.string.content_desc_reply),
+                                                modifier = Modifier.size(12.dp),
+                                                tint = userBubbleTextColor.copy(alpha = 0.7f),
+                                            )
+                                        }
                                     }
                                     Spacer(modifier = Modifier.width(2.dp))
                                     Text(

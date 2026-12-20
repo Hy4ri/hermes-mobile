@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.Icon
@@ -80,6 +81,7 @@ internal fun FullBleedAgentMessage(
     isSpeaking: Boolean = false,
     isPreparingSpeech: Boolean = false,
     onToggleSpeak: (() -> Unit)? = null,
+    onReply: (() -> Unit)? = null,
     messageStatsEnabled: Boolean = false,
     showAssistantMessageTokens: Boolean = true,
     showTokensPerSecond: Boolean = true,
@@ -192,6 +194,19 @@ internal fun FullBleedAgentMessage(
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (onReply != null && message.content.isNotBlank()) {
+                    IconButton(
+                        onClick = onReply,
+                        modifier = Modifier.size(28.dp).testTag("fullbleed_reply"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Reply,
+                            contentDescription = stringResource(R.string.content_desc_reply),
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (onToggleSpeak != null) {
                     SpeechPlaybackButton(

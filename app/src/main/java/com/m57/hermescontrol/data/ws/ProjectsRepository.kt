@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.data.model.ProjectsListResponse
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
+import com.m57.hermescontrol.data.ws.contract.ProfilesListParams
 import com.m57.hermescontrol.data.ws.contract.ProjectFolderParams
 import com.m57.hermescontrol.data.ws.contract.ProjectIdParams
 import com.m57.hermescontrol.data.ws.contract.ProjectsAddFolderParams
@@ -13,6 +14,7 @@ import com.m57.hermescontrol.data.ws.contract.ProjectsArchiveParams
 import com.m57.hermescontrol.data.ws.contract.ProjectsCreateParams
 import com.m57.hermescontrol.data.ws.contract.ProjectsDiscoverReposParams
 import com.m57.hermescontrol.data.ws.contract.ProjectsListParams
+import com.m57.hermescontrol.data.ws.contract.ProjectsSetAgentsParams
 import com.m57.hermescontrol.data.ws.contract.ProjectsUpdateParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
@@ -48,10 +50,28 @@ class ProjectsRepository(
             } as? ProjectsResult.Ok
         )?.value.orEmpty()
 
+    /** Available server profile names for shared-project assignment (`projects.set_agents`). */
+    suspend fun availableProfiles(): List<String> =
+        (
+            run {
+                val element = caller.call(RpcMethods.PROFILES_LIST, ProfilesListParams)
+                OkHttpProvider.json
+                    .decodeFromJsonElement(
+                        com.m57.hermescontrol.data.model.ProfilesResponse
+                            .serializer(),
+                        element,
+                    ).profiles
+                    .map { it.name }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+            } as? ProjectsResult.Ok
+        )?.value.orEmpty()
+
     suspend fun create(
         name: String,
         folder: String?,
         color: String?,
+        agents: List<String>? = null,
     ): ProjectsResult<Unit> =
         run {
             caller.call(
@@ -60,7 +80,19 @@ class ProjectsRepository(
                     name = name,
                     folders = folder?.let(::listOf),
                     color = color,
+                    agents = agents?.takeIf { it.isNotEmpty() },
                 ),
+            )
+        }.unit()
+
+    suspend fun setAgents(
+        id: String,
+        agents: List<String>,
+    ): ProjectsResult<Unit> =
+        run {
+            caller.call(
+                RpcMethods.PROJECTS_SET_AGENTS,
+                ProjectsSetAgentsParams(id = id, agents = agents),
             )
         }.unit()
 

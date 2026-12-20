@@ -1133,6 +1133,9 @@ fun ChatScreen(
                                     ),
                                 )
                             },
+                            onReplyToMessage = { message ->
+                                viewModel.setReplyToMessage(message)
+                            },
                         ),
                     searchState = searchState,
                     listState = listState,
@@ -1372,7 +1375,33 @@ fun ChatScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     )
                 }
+            } else if (state.freeTierLimitCard != null) {
+                val limitCard = state.freeTierLimitCard
+                if (limitCard != null) {
+                    com.m57.hermescontrol.ui.chat.components.FreeTierNoticeCard(
+                        notice = limitCard,
+                        compact = false,
+                        onDismiss =
+                            if (limitCard.dismissible == true) {
+                                { viewModel.dismissFreeTierNotice(limitCard.id) }
+                            } else {
+                                null
+                            },
+                    )
+                }
             } else {
+                state.freeTierTrayNotice?.let { trayNotice ->
+                    com.m57.hermescontrol.ui.chat.components.FreeTierNoticeCard(
+                        notice = trayNotice,
+                        compact = true,
+                        onDismiss =
+                            if (trayNotice.dismissible == true) {
+                                { viewModel.dismissFreeTierNotice(trayNotice.id) }
+                            } else {
+                                null
+                            },
+                    )
+                }
                 ChatInputBar(
                     inputState = inputState,
                     receiveContentListener = imagePaste,
@@ -1416,6 +1445,8 @@ fun ChatScreen(
                     promptHistory = state.promptHistory,
                     promptSuggestion = state.promptSuggestion,
                     onDismissPromptSuggestion = viewModel::dismissPromptSuggestion,
+                    replyTarget = state.replyTarget,
+                    onDismissReplyTarget = viewModel::clearReplyTarget,
                     pendingAttachments = state.pendingAttachments,
                     onCameraTap = mediaLaunchers.onCameraTap,
                     onImageTap = mediaLaunchers.onImageTap,

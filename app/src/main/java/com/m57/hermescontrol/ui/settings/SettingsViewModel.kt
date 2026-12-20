@@ -44,6 +44,7 @@ data class SettingsUiState(
     val testResult: String? = null,
     val isSaved: Boolean = false,
     val typingEffectEnabled: Boolean = false,
+    val promptSuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
@@ -102,6 +103,7 @@ class SettingsViewModel(
         val useDynamicColors = AuthManager.isUseDynamicColors()
         val themePreset = AuthManager.getThemePreset()
         val typingEffectEnabled = AuthManager.isTypingEffectEnabled()
+        val promptSuggestionsEnabled = AuthManager.isPromptSuggestionsEnabled()
         val busySendMode = AuthManager.getBusySendMode()
         val voiceInputMode = AuthManager.getVoiceInputMode()
         val ttsMode = AuthManager.getTtsMode()
@@ -139,6 +141,7 @@ class SettingsViewModel(
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
                 typingEffectEnabled = typingEffectEnabled,
+                promptSuggestionsEnabled = promptSuggestionsEnabled,
                 busySendMode = busySendMode,
                 voiceInputMode = voiceInputMode,
                 ttsMode = ttsMode,
@@ -367,6 +370,11 @@ class SettingsViewModel(
         AuthManager.setTypingEffectEnabled(enabled)
     }
 
+    fun onPromptSuggestionsEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(promptSuggestionsEnabled = enabled, isSaved = false) }
+        AuthManager.setPromptSuggestionsEnabled(enabled)
+    }
+
     fun onBusySendModeChange(mode: BusySendMode) {
         _uiState.update { it.copy(busySendMode = mode, isSaved = false) }
         AuthManager.setBusySendMode(mode)
@@ -519,6 +527,7 @@ class SettingsViewModel(
         AuthManager.setUseDynamicColors(state.useDynamicColors)
         AuthManager.setThemePreset(state.themePreset)
         AuthManager.setTypingEffectEnabled(state.typingEffectEnabled)
+        AuthManager.setPromptSuggestionsEnabled(state.promptSuggestionsEnabled)
         AuthManager.setTypingEffectDelayMs(state.typingEffectDelayMs)
         AuthManager.setMessageStatsEnabled(state.messageStatsEnabled)
         AuthManager.setUserMessageTokensEnabled(state.showUserMessageTokens)

@@ -14,6 +14,15 @@ data class ProjectsCreateParams(
     @SerialName("folders") val folders: List<String>? = null,
     @SerialName("description") val description: String? = null,
     @SerialName("color") val color: String? = null,
+    @SerialName("agents") val agents: List<String>? = null,
+)
+
+/** `projects.set_agents`: share a project with exactly these agents (profiles); never empty. */
+@Serializable
+data class ProjectsSetAgentsParams(
+    @SerialName("id") val id: String,
+    @SerialName("agents") val agents: List<String>,
+    @SerialName("profile") val profile: String? = null,
 )
 
 /** `projects.update`: null leaves a field untouched; `""` clears `color`. */

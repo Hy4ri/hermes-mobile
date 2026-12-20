@@ -90,6 +90,7 @@ class ChatViewModelMoveProjectTest {
         every { AuthManager.currentDataScope() } returns null
         every { AuthManager.dataScopeFlow } returns mockDataScopeFlow
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY

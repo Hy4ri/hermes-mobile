@@ -28,6 +28,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.FreeTierNotice
 import com.m57.hermescontrol.data.model.FreeTierNoticeTone
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -91,16 +92,19 @@ fun FreeTierNoticeCard(
                     )
                 }
                 if (notice.dismissible == true && onDismiss != null) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(48.dp).testTag("free_tier_notice_dismiss"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.free_tier_notice_dismiss),
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    val dismissLabel = stringResource(R.string.free_tier_notice_dismiss)
+                    HermesTooltip(dismissLabel) {
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(48.dp).testTag("free_tier_notice_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = dismissLabel,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

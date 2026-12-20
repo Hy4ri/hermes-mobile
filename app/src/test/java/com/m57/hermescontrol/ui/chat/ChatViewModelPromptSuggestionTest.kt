@@ -76,6 +76,7 @@ class ChatViewModelPromptSuggestionTest {
         every { AuthManager.currentDataScope() } returns null
         every { AuthManager.dataScopeFlow } returns mockDataScopeFlow
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns VoiceInputMode.GATEWAY
         every { AuthManager.getTtsMode() } returns TtsMode.GATEWAY

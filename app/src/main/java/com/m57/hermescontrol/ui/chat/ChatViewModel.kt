@@ -5104,9 +5104,8 @@ class ChatViewModel(
                             if (isCorrection) {
                                 val path = reply["path"] as? String
                                 val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() } ?: attachment.mimeType
-                                if (!path.isNullOrBlank()) {
-                                    correctionAttachments += CanonicalAttachment(path, mime)
-                                }
+                                if (path.isNullOrBlank()) error("Gateway returned no image path")
+                                correctionAttachments += CanonicalAttachment(path, mime)
                             } else if (authorityImages) {
                                 imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
                             }
@@ -5135,9 +5134,8 @@ class ChatViewModel(
                                         val mime =
                                             (reply["mime"] as? String)?.takeIf { it.isNotBlank() }
                                                 ?: attachment.mimeType
-                                        if (!path.isNullOrBlank()) {
-                                            correctionAttachments += CanonicalAttachment(path, mime)
-                                        }
+                                        if (path.isNullOrBlank()) error("Gateway returned no media path")
+                                        correctionAttachments += CanonicalAttachment(path, mime)
                                     }
                                     true
                                 } catch (e: HermesWsClient.HermesRpcException) {

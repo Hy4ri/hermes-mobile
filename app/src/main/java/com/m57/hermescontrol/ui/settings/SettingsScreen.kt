@@ -322,7 +322,7 @@ internal fun settingsSections(
     state: SettingsUiState,
     profileLocked: Boolean,
     appLockEnabled: Boolean = false,
-    showSupportRow: Boolean = !BuildConfig.PLAY_DISTRIBUTION,
+    showSupportRow: Boolean = true,
     onSupportClick: () -> Unit = {},
 ): List<SettingsSection> {
     val workspaceItems =

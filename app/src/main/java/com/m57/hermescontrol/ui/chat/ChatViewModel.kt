@@ -2683,8 +2683,18 @@ class ChatViewModel(
             return
         }
         val resultMap = rpcResultMap(result)
-        if (!isAcceptedOutgoingStatus(method, resultMap?.get("status") as? String)) {
-            if (receipt.state == PendingSendState.SENDING) markPendingSend(messageId, PendingSendState.UNKNOWN)
+        val status = resultMap?.get("status") as? String
+        if (!isAcceptedOutgoingStatus(method, status)) {
+            if (receipt.state == PendingSendState.SENDING) {
+                markPendingSend(
+                    messageId,
+                    if (status == "cancelled" && method == WsMethods.PROMPT_SUBMIT) {
+                        PendingSendState.REJECTED
+                    } else {
+                        PendingSendState.UNKNOWN
+                    },
+                )
+            }
             return
         }
         sendStore.update(messageId) {
@@ -2752,7 +2762,7 @@ class ChatViewModel(
                 drainPendingQueue()
             }
 
-            status == "rejected" -> {
+            status == "rejected" || (status == "cancelled" && method == WsMethods.PROMPT_SUBMIT) -> {
                 markPendingSend(messageId, PendingSendState.REJECTED)
                 removeUnconfirmedBubble(messageId)
             }
@@ -3100,9 +3110,10 @@ class ChatViewModel(
             }
 
             WsMethods.SESSION_INTERRUPT -> {
-                holdInterruptById.remove(id)
+                val held = holdInterruptById.remove(id)
                 val hardInterrupt = hardInterruptRequestById.remove(id)
-                val status = rpcResultMap(result)?.get("status")
+                val resultMap = rpcResultMap(result)
+                val status = resultMap?.get("status")
                 val targetsCurrentTurn = hardInterrupt == null || hardInterrupt.mainTurnEpoch == mainTurnEpoch
                 if (targetsCurrentTurn && status in setOf("interrupted", "not_interrupted")) {
                     // Never let a late result for an older same-session turn
@@ -3127,6 +3138,11 @@ class ChatViewModel(
                     streamingController.resetStreaming()
                     if (status == "interrupted") addSystemMessage("Session interrupted")
                     mainTurnBusy = false
+                }
+                if (held != null && resultMap?.get("hold_stored") == false) {
+                    addSystemMessage(
+                        "Queue hold could not be saved; an owner restart will release queued messages",
+                    )
                 }
                 hardInterrupt?.let { tracked ->
                     val messageId = tracked.messageId

@@ -4889,6 +4889,60 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun cancelledPromptSubmitMarksRejectedInsteadOfUnknown() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            var submitId = ""
+            every { HermesWsClient.sendMessage(sessionId, "Cancelled turn", any(), any()) } answers {
+                submitId = "cancelled-submit"
+                arg<((String) -> Unit)?>(2)?.invoke(submitId)
+                submitId
+            }
+
+            viewModel.sendMessage("Cancelled turn")
+            advanceUntilIdle()
+            mockEventsFlow.emit(WsEvent.RpcResult(submitId, mapOf("status" to "cancelled")))
+            advanceUntilIdle()
+
+            val send =
+                viewModel.uiState.value.pendingSends
+                    .single { it.text == "Cancelled turn" }
+            assertEquals(PendingSendState.REJECTED, send.state)
+            assertFalse(
+                viewModel.uiState.value.messages
+                    .any { it.content == "Cancelled turn" },
+            )
+        }
+
+    @Test
+    fun interruptWithUnstoredHoldAddsWarningNotice() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            val holdId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    holdId,
+                    mapOf("status" to "interrupted", "hold_stored" to false),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            val warning =
+                viewModel.uiState.value.messages.singleOrNull {
+                    it.role == MessageRole.SYSTEM && it.content.contains("owner restart")
+                }
+            assertNotNull(warning)
+            assertNull(warning?.displayKind)
+        }
+
+    @Test
     fun sendNowDoesNotHoldTheSharedQueue() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()

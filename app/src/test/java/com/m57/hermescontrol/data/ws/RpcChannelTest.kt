@@ -2,6 +2,8 @@ package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.contract.ApprovalRespondParams
+import com.m57.hermescontrol.data.ws.contract.CanonicalAttachment
+import com.m57.hermescontrol.data.ws.contract.PromptBtwParams
 import com.m57.hermescontrol.data.ws.contract.PromptSubmitParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethod
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
@@ -11,6 +13,8 @@ import com.m57.hermescontrol.data.ws.contract.SessionCorrectionParams
 import com.m57.hermescontrol.data.ws.contract.SessionEventsSinceResult
 import com.m57.hermescontrol.data.ws.contract.SessionInterruptParams
 import com.m57.hermescontrol.data.ws.contract.SessionWorkspaceMoveParams
+import com.m57.hermescontrol.data.ws.contract.SideAttachment
+import com.m57.hermescontrol.data.ws.contract.SlashExecParams
 import com.m57.hermescontrol.notification.DetachedReplyAdmissions
 import com.m57.hermescontrol.notification.ReplyAdmissionKey
 import kotlinx.coroutines.CancellationException
@@ -856,6 +860,65 @@ class RpcChannelTest {
             // A reconnect forgets every generation.
             frame("""{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""")
             assertEquals(setOf("session_id"), interrupt().keys)
+        }
+
+    @Test
+    fun sideAndCorrectionAttachmentsOmitEmptyListsAndForwardNonEmpty() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val tracker = ReplayTracker(this, { SessionEventsSinceResult() }, {})
+            val side = listOf(SideAttachment(path = "/tmp/a.png", mime = "image/png"))
+            val corr = listOf(CanonicalAttachment(path = "/tmp/b.mp3", mime = "audio/mpeg"))
+
+            // Legacy route: empty lists stripped; non-empty forwarded verbatim.
+            assertFalse(
+                "attachments" in
+                    gateway.channel.encodeParams(RpcMethods.PROMPT_BTW, PromptBtwParams("s1", "hi", emptyList())),
+            )
+            assertFalse(
+                "attachments" in
+                    gateway.channel.encodeParams(RpcMethods.SLASH_EXEC, SlashExecParams("s1", "cmd", emptyList())),
+            )
+            assertFalse(
+                "attachments" in
+                    gateway.channel.encodeParams(
+                        RpcMethods.SESSION_STEER,
+                        SessionCorrectionParams("s1", "go", emptyList()),
+                    ),
+            )
+            assertTrue(
+                "attachments" in
+                    gateway.channel.encodeParams(RpcMethods.PROMPT_BTW, PromptBtwParams("s1", "hi", side)),
+            )
+            assertTrue(
+                "attachments" in
+                    gateway.channel.encodeParams(RpcMethods.SLASH_EXEC, SlashExecParams("s1", "cmd", side)),
+            )
+
+            // Authority route: empty lists stripped; non-empty forwarded with execution_generation.
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                tracker,
+            ) {}
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"session.info","session_id":"s1","seq":1,""" +
+                    """"payload":{"execution_generation":7}}}""",
+                tracker,
+            ) {}
+            val redirectEmpty =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_REDIRECT,
+                    SessionCorrectionParams("s1", "stop", emptyList()),
+                )
+            assertEquals(setOf("session_id", "text", "execution_generation"), redirectEmpty.keys)
+
+            val steerWithMedia =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_STEER,
+                    SessionCorrectionParams("s1", "listen", corr),
+                )
+            assertEquals(setOf("session_id", "text", "attachments", "execution_generation"), steerWithMedia.keys)
+            assertEquals(7, steerWithMedia["execution_generation"]?.jsonPrimitive?.int)
         }
 
     @Test

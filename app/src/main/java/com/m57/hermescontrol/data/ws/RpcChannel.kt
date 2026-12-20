@@ -405,6 +405,21 @@ internal class RpcChannel(
                 )
             }
         }
+        if (method == WsMethods.PROMPT_BTW ||
+            method == WsMethods.SLASH_EXEC ||
+            method == WsMethods.SESSION_STEER ||
+            method == WsMethods.SESSION_REDIRECT
+        ) {
+            val cleaned =
+                if ("attachments" in params && (params["attachments"] as? JsonArray).isNullOrEmpty()) {
+                    JsonObject(params - "attachments")
+                } else {
+                    params
+                }
+            if (!sessionAuthority) return cleaned
+            val wire = authorityWire(method, cleaned)
+            return if (extras.isEmpty()) wire else JsonObject(wire + extras)
+        }
         if (!sessionAuthority) return params
         val wire = authorityWire(method, params)
         // Authority-only keys (e.g. a Stop's `hold_queue`) ride on top of the rewritten params.

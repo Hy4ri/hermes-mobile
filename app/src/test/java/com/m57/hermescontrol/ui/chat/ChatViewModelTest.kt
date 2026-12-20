@@ -3794,7 +3794,7 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment("content://queued/photo", "photo.png", "image/png", 3)
             viewModel.setAttachmentSendOriginal(0, true)
-            viewModel.sendMessage("See photo")
+            viewModel.sendMessage("See photo", BusySendMode.QUEUE)
             assertTrue("The receipt must not exist before the private snapshot completes", store.all().isEmpty())
             advanceUntilIdle()
             assertEquals(

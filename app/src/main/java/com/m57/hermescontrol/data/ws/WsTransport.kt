@@ -14,6 +14,7 @@ import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.await
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
+import com.m57.hermescontrol.data.ws.contract.CanonicalAttachment
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
 import com.m57.hermescontrol.data.ws.contract.PromptSubmitParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
@@ -642,6 +643,7 @@ internal class WsTransport(
     fun sendRedirect(
         sessionId: String,
         text: String,
+        attachments: List<CanonicalAttachment>? = null,
         onSent: ((String) -> Unit)? = null,
     ): String =
         send(
@@ -651,6 +653,7 @@ internal class WsTransport(
                     SessionCorrectionParams(
                         sessionId = sessionId,
                         text = text,
+                        attachments = attachments?.takeIf { it.isNotEmpty() },
                     ).let { rpcChannel.encodeParams(RpcMethods.SESSION_REDIRECT, it) },
             ),
             onSent = onSent,

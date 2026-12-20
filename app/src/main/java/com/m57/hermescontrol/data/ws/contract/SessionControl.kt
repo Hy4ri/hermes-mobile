@@ -21,10 +21,18 @@ data class SessionInterruptParams(
         if (holdQueue) mapOf("hold_queue" to JsonPrimitive(true)) else emptyMap()
 }
 
+/** One staged media file (`{path, mime}`) attached to a mid-turn correction. */
+@Serializable
+data class CanonicalAttachment(
+    @SerialName("path") val path: String,
+    @SerialName("mime") val mime: String,
+)
+
 @Serializable
 data class SessionCorrectionParams(
     @SerialName("session_id") val sessionId: String,
     @SerialName("text") val text: String,
+    @SerialName("attachments") val attachments: List<CanonicalAttachment>? = null,
 )
 
 @Serializable

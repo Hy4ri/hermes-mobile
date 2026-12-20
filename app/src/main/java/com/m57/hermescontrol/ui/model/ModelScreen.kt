@@ -188,6 +188,7 @@ fun ModelScreen(
                         ShowUnconfiguredProvidersToggle(
                             checked = state.showUnconfiguredProviders,
                             onCheckedChange = viewModel::setShowUnconfiguredProviders,
+                            modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         when {
                             state.isLoading && state.mainModelProvider.isEmpty() && state.providers.isEmpty() &&

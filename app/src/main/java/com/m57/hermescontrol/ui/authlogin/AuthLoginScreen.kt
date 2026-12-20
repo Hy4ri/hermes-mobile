@@ -700,7 +700,11 @@ internal fun AuthLoginContent(
                         text =
                             when (state.authMode) {
                                 null -> {
-                                    stringResource(R.string.auth_login_action_probing)
+                                    if (state.probing) {
+                                        stringResource(R.string.auth_login_action_probing)
+                                    } else {
+                                        stringResource(R.string.auth_login_action_connect)
+                                    }
                                 }
 
                                 DashboardAuthMode.BROWSER -> {

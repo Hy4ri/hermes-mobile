@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -136,6 +137,7 @@ fun ProjectsScreen(
     state.editor?.let { draft ->
         ProjectEditorSheet(
             draft = draft,
+            availableProfiles = state.availableProfiles,
             isSaving = state.isSaving,
             error =
                 state.editorError?.let {
@@ -286,6 +288,12 @@ private fun ProjectCard(
                 text =
                     pluralStringResource(R.plurals.projects_folder_count, project.folders.size, project.folders.size),
             )
+            val sharedCount = project.agents?.size ?: 0
+            if (sharedCount > 1) {
+                StatusBadge(
+                    text = pluralStringResource(R.plurals.projects_agent_count, sharedCount, sharedCount),
+                )
+            }
             if (project.isArchived) StatusBadge(text = stringResource(R.string.projects_badge_archived))
         },
         body = {
@@ -413,6 +421,7 @@ private fun ColorDot(
 @Composable
 private fun ProjectEditorSheet(
     draft: ProjectDraft,
+    availableProfiles: List<String>,
     isSaving: Boolean,
     error: String?,
     onSave: (ProjectDraft) -> Unit,
@@ -424,6 +433,7 @@ private fun ProjectEditorSheet(
     var description by rememberSaveable(draft.id) { mutableStateOf(draft.description) }
     var folder by rememberSaveable(draft.id) { mutableStateOf(draft.folder) }
     var color by rememberSaveable(draft.id) { mutableStateOf(draft.color) }
+    var selectedAgents by rememberSaveable(draft.id) { mutableStateOf(draft.agents) }
     var showFolderPicker by rememberSaveable(draft.id) { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -482,6 +492,30 @@ private fun ProjectEditorSheet(
             }
             Text(stringResource(R.string.projects_field_color), style = MaterialTheme.typography.labelLarge)
             ColorSwatches(selected = color, onSelect = { color = it })
+            if (availableProfiles.size > 1) {
+                Text(stringResource(R.string.projects_field_agents), style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    availableProfiles.forEach { profileName ->
+                        val isSelected = profileName in selectedAgents
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedAgents =
+                                    if (isSelected) {
+                                        // Backend forbids emptying `projects.set_agents`.
+                                        if (selectedAgents.size > 1) selectedAgents - profileName else selectedAgents
+                                    } else {
+                                        selectedAgents + profileName
+                                    }
+                            },
+                            label = { Text(profileName) },
+                        )
+                    }
+                }
+            }
             if (error != null) {
                 Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -489,7 +523,15 @@ private fun ProjectEditorSheet(
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = {
-                        onSave(draft.copy(name = name, description = description, folder = folder, color = color))
+                        onSave(
+                            draft.copy(
+                                name = name,
+                                description = description,
+                                folder = folder,
+                                color = color,
+                                agents = selectedAgents,
+                            ),
+                        )
                     },
                     enabled = !isSaving && name.isNotBlank(),
                 ) {

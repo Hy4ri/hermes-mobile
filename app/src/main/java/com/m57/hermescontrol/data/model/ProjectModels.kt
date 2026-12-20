@@ -27,6 +27,8 @@ data class ProjectInfo(
     @Serializable(with = LenientNullableBooleanSerializer::class)
     val archived: Boolean? = null,
     val folders: List<ProjectFolder> = emptyList(),
+    // Profiles (agents) this project is shared with (`projects.set_agents`, v1.0.8 #173032).
+    val agents: List<String>? = null,
 ) {
     val isArchived: Boolean get() = archived == true
 }

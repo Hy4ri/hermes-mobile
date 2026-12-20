@@ -597,10 +597,24 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val PROJECTS_SET_AGENTS: RpcMethod<ProjectsSetAgentsParams, JsonElement> =
+        RpcMethod(
+            WsMethods.PROJECTS_SET_AGENTS,
+            ProjectsSetAgentsParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     val PROJECTS_DISCOVER_REPOS: RpcMethod<ProjectsDiscoverReposParams, JsonElement> =
         RpcMethod(
             WsMethods.PROJECTS_DISCOVER_REPOS,
             ProjectsDiscoverReposParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val FREE_TIER_STATUS: RpcMethod<FreeTierStatusParams, JsonElement> =
+        RpcMethod(
+            WsMethods.FREE_TIER_STATUS,
+            FreeTierStatusParams.serializer(),
             JsonElement.serializer(),
         )
 
@@ -1119,7 +1133,9 @@ object RpcMethods {
             PROJECTS_ADD_FOLDER,
             PROJECTS_REMOVE_FOLDER,
             PROJECTS_SET_PRIMARY,
+            PROJECTS_SET_AGENTS,
             PROJECTS_DISCOVER_REPOS,
+            FREE_TIER_STATUS,
             PROFILES_LIST,
             PROFILES_CONFIGURE,
             PROFILES_SET_ASSET,

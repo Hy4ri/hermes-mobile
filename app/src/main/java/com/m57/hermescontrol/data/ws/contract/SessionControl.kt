@@ -50,6 +50,7 @@ data class SessionCorrectionResult(
 object SessionControlAction {
     const val GOAL_PAUSE = "goal.pause"
     const val GOAL_RESUME = "goal.resume"
+    const val GOAL_EDIT = "goal.edit"
     const val GOAL_CLEAR = "goal.clear"
     const val GOAL_UNWAIT = "goal.unwait"
     const val SUBGOAL_ADD = "subgoal.add"
@@ -73,6 +74,7 @@ data class SessionControlReadParams(
 data class SessionControlArgs(
     val text: String? = null,
     val index: Int? = null,
+    @SerialName("expected_title") val expectedTitle: String? = null,
 )
 
 @Serializable
@@ -209,6 +211,24 @@ data class SessionControlReadResult(
 data class SessionControlResult(
     val control: SessionControlSnapshot,
     val dispatch: SessionControlDispatch,
+    @SerialName("goal_resume") val goalResume: String? = null,
+)
+
+/** Epoch-second metadata for a detached-hold check on `CanonicalPendingAdmission` (v1.0.8). */
+@Serializable
+data class DetachedHoldSnapshot(
+    @SerialName("first_detected_at") val firstDetectedAt: Double,
+    @SerialName("check_deadline_at") val checkDeadlineAt: Double,
+    @SerialName("remaining_s") val remainingS: Double,
+)
+
+/** Timing metadata attached to `CanonicalPendingPrompt` approval/clarify rows (v1.0.8). */
+@Serializable
+data class PendingPromptTiming(
+    @SerialName("created_at") val createdAt: Double? = null,
+    @SerialName("deadline_at") val deadlineAt: Double? = null,
+    @SerialName("remaining_s") val remainingS: Double? = null,
+    val restored: Boolean? = null,
 )
 
 @Serializable

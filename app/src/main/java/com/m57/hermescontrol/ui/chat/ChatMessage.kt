@@ -32,6 +32,11 @@ data class ApprovalInfo(
     val host: String? = null,
     val label: String? = null,
     val risk: String? = null,
+    /** Timing metadata from `CanonicalPendingPrompt` (v1.0.8). */
+    val createdAt: Double? = null,
+    val deadlineAt: Double? = null,
+    val remainingSeconds: Double? = null,
+    val restored: Boolean = false,
 )
 
 /**
@@ -145,6 +150,11 @@ data class ChatMessage(
      * `display_metadata.submission_id`; transient.
      */
     val submissionId: String? = null,
+    /**
+     * Quote-reply target sent on `prompt.submit` or hydrated from `display_metadata.reply_to`
+     * (v1.0.8 #169607); transient.
+     */
+    val replyTo: com.m57.hermescontrol.data.model.ReplyToTarget? = null,
 )
 
 /** Identity of a plugin-posted display card. [directiveAttrs] is display-only metadata. */

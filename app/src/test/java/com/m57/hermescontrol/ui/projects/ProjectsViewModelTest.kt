@@ -45,6 +45,7 @@ class ProjectsViewModelTest {
         Dispatchers.setMain(dispatcher)
         coEvery { repo.list() } returns ProjectsResult.Ok(listOf(app, old))
         coEvery { repo.discoveredRepos() } returns emptyList()
+        coEvery { repo.availableProfiles() } returns emptyList()
     }
 
     @After

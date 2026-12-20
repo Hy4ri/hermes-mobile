@@ -214,6 +214,7 @@
     <string name="projects_field_folder">Folder path</string>
     <string name="projects_field_folder_hint">Absolute path on the gateway host, e.g. /home/me/code/app</string>
     <string name="projects_field_color">Color</string>
+    <string name="projects_field_agents">Shared with agents</string>
     <string name="projects_color_none">No color</string>
     <string name="projects_error_name_required">Name is required</string>
     <string name="projects_search_placeholder">Search projects or folders…</string>
@@ -240,6 +241,10 @@
     <plurals name="projects_folder_count">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="projects_agent_count">
+        <item quantity="one">%d agent</item>
+        <item quantity="other">%d agents</item>
     </plurals>
     <plurals name="projects_session_count">
         <item quantity="one">%d session</item>
@@ -384,6 +389,11 @@
     <string name="content_desc_new_chat">New Chat</string>
     <string name="content_desc_scroll_to_bottom">Scroll to bottom</string>
     <string name="content_desc_copy">Copy</string>
+    <string name="content_desc_reply">Reply</string>
+    <string name="chat_reply_to_assistant">Replying to assistant</string>
+    <string name="chat_reply_to_you">Replying to you</string>
+    <string name="chat_reply_dismiss">Cancel reply</string>
+    <string name="free_tier_notice_dismiss">Dismiss notice</string>
     <string name="content_desc_copied">Copied</string>
     <string name="content_desc_speak">Read aloud</string>
     <string name="content_desc_stop_speaking">Stop speaking</string>
@@ -442,6 +452,8 @@
     <string name="settings_sec_chat">Chat</string>
     <string name="settings_item_typing_effect">Typing Effect</string>
     <string name="settings_desc_typing_effect">Animate new messages word by word</string>
+    <string name="settings_item_prompt_suggestions">Prompt Suggestions</string>
+    <string name="settings_desc_prompt_suggestions">Suggest a follow-up message above the composer after a reply</string>
     <string name="settings_item_message_stats">Message stats</string>
     <string name="settings_desc_message_stats">Show token and generation performance details in chat.</string>
     <string name="settings_item_user_message_tokens">User message tokens</string>
@@ -1994,6 +2006,11 @@
     <string name="profiles_create">Create Profile</string>
     <string name="profiles_more_options">More options</string>
     <string name="providers_via">via %1$s</string>
+    <string name="providers_nous_sign_in_expired">Sign-in expired. Reconnect to keep using Nous Portal.</string>
+    <plurals name="providers_nous_sign_in_expiring">
+        <item quantity="one">Sign-in expires in %d day</item>
+        <item quantity="other">Sign-in expires in %d days</item>
+    </plurals>
     <string name="skills_source">Source: %1$s</string>
     <string name="subagent_agent_plan">AGENT PLAN</string>
     <string name="subagent_live_transcript">LIVE TRANSCRIPT</string>
@@ -2880,6 +2897,9 @@
     <string name="session_control_action_stop">Stop</string>
     <string name="session_control_action_clear">Clear</string>
     <string name="session_control_action_confirm_clear">Confirm clear</string>
+    <string name="session_control_action_edit">Edit</string>
+    <string name="session_control_action_copy">Copy</string>
+    <string name="session_control_goal_edit_label">Goal objective</string>
     <string name="session_control_action_unwait">Unwait</string>
     <string name="session_control_subgoals_header">Subgoals (%1$d)</string>
     <string name="session_control_subgoal_placeholder">Add subgoal criterion…</string>

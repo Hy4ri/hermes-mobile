@@ -102,6 +102,10 @@ class ChatApprovalsDelegate(
                         host = event.host,
                         label = event.label,
                         risk = event.risk,
+                        createdAt = event.createdAt,
+                        deadlineAt = event.deadlineAt,
+                        remainingSeconds = event.remainingSeconds,
+                        restored = event.restored,
                     ),
             )
         uiState.update { state ->
@@ -326,5 +330,9 @@ internal fun parseApprovalMap(
         host = kindFields.host,
         label = kindFields.label,
         risk = kindFields.risk,
+        createdAt = (map["created_at"] as? Number)?.toDouble(),
+        deadlineAt = (map["deadline_at"] as? Number)?.toDouble(),
+        remainingSeconds = (map["remaining_s"] as? Number)?.toDouble(),
+        restored = map["restored"] == true,
     )
 }

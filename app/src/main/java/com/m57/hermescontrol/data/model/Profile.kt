@@ -24,6 +24,7 @@ data class ProfileInfo(
     val gateway_running: Boolean? = null,
     val description: String? = null,
     val display_name: String? = null,
+    val display_name_from_machine: Boolean? = null,
     val description_auto: Boolean? = null,
     val has_avatar: Boolean? = null,
     val ui_meta: Map<String, JsonElement>? = null,

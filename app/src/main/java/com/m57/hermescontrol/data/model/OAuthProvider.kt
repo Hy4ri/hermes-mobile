@@ -69,6 +69,31 @@ data class OAuthProviderStatus(
     /** `logged_in` is structural for external CLIs; `auth_verified == false` means signed out. */
     val isEffectivelyLoggedIn: Boolean
         get() = loggedIn && authVerified != false
+
+    /**
+     * Parses [expiresAt] (ISO-8601 or numeric epoch seconds/millis) and returns whole days left
+     * when at or below [warningDays] (0 when expired), or null when unset / outside the window.
+     */
+    fun daysUntilExpiryWithin(
+        warningDays: Long = 7L,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): Int? {
+        val raw = expiresAt?.trim()?.takeIf(String::isNotEmpty) ?: return null
+        val expiryMs =
+            raw.toDoubleOrNull()?.let { numeric ->
+                if (numeric < 10_000_000_000.0) (numeric * 1000.0).toLong() else numeric.toLong()
+            } ?: runCatching {
+                java.time.Instant
+                    .parse(raw)
+                    .toEpochMilli()
+            }.getOrNull()
+                ?: return null
+        val diffMs = expiryMs - nowEpochMs
+        if (diffMs <= 0L) return 0
+        val dayMs = 86_400_000L
+        val daysLeft = (diffMs + dayMs - 1L) / dayMs
+        return if (daysLeft <= warningDays) daysLeft.toInt() else null
+    }
 }
 
 @Serializable

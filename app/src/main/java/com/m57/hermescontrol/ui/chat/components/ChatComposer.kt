@@ -40,6 +40,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
@@ -148,6 +149,8 @@ fun ChatInputBar(
     isReceivingContent: Boolean = false,
     promptSuggestion: String? = null,
     onDismissPromptSuggestion: () -> Unit = {},
+    replyTarget: com.m57.hermescontrol.data.model.ReplyToTarget? = null,
+    onDismissReplyTarget: () -> Unit = {},
 ) {
     val inputText = inputState.text.toString()
     // Allow sending while the agent is mid-turn or awaiting approval: the
@@ -416,6 +419,19 @@ fun ChatInputBar(
                             color = palette.placeholder,
                             modifier = Modifier.padding(horizontal = 20.dp).testTag("chat_session_preparing"),
                         )
+                    }
+
+                    AnimatedVisibility(
+                        visible = replyTarget != null,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        replyTarget?.let { target ->
+                            ReplyTargetBar(
+                                target = target,
+                                onDismiss = onDismissReplyTarget,
+                            )
+                        }
                     }
 
                     val visiblePromptSuggestion =
@@ -784,6 +800,69 @@ fun AttachmentChip(
                     imageVector = Icons.Default.Close,
                     contentDescription = stringResource(R.string.chat_attach_remove_desc),
                     modifier = Modifier.size(14.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyTargetBar(
+    target: com.m57.hermescontrol.data.model.ReplyToTarget,
+    onDismiss: () -> Unit,
+) {
+    val label =
+        stringResource(
+            if (target.author == "assistant") {
+                R.string.chat_reply_to_assistant
+            } else {
+                R.string.chat_reply_to_you
+            },
+        )
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .testTag("composer_reply_target_bar"),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Reply,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = target.excerpt.replace('\n', ' '),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(28.dp).testTag("composer_reply_dismiss"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.chat_reply_dismiss),
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

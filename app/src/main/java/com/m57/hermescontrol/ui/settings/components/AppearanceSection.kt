@@ -251,6 +251,8 @@ internal fun ChatSection(
     onTtsModeChange: (TtsMode) -> Unit = {},
     autoSpeakReplies: Boolean = false,
     onAutoSpeakRepliesChange: (Boolean) -> Unit = {},
+    promptSuggestionsEnabled: Boolean = true,
+    onPromptSuggestionsEnabledChange: (Boolean) -> Unit = {},
 ) {
     // Shared with the pinch gesture so both controls always agree on the size.
     val fontScaleOptions = CHAT_FONT_SCALE_PRESETS
@@ -267,7 +269,7 @@ internal fun ChatSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
-                SettingsSegmentedCard(index = 0, count = 5) {
+                SettingsSegmentedCard(index = 0, count = 6) {
                     var busyModeExpanded by remember { mutableStateOf(false) }
                     Text(
                         text = stringResource(R.string.chat_busy_mode_title),
@@ -310,7 +312,7 @@ internal fun ChatSection(
                     )
                 }
 
-                SettingsSegmentedCard(index = 1, count = 5) {
+                SettingsSegmentedCard(index = 1, count = 6) {
                     Text(
                         text = stringResource(R.string.settings_voice_input_title),
                         style = MaterialTheme.typography.bodyLarge,
@@ -340,7 +342,7 @@ internal fun ChatSection(
                     )
                 }
 
-                SettingsSegmentedCard(index = 2, count = 5) {
+                SettingsSegmentedCard(index = 2, count = 6) {
                     Text(
                         text = stringResource(R.string.settings_tts_mode_title),
                         style = MaterialTheme.typography.bodyLarge,
@@ -376,11 +378,21 @@ internal fun ChatSection(
                     checked = autoSpeakReplies,
                     onCheckedChange = onAutoSpeakRepliesChange,
                     index = 3,
-                    count = 5,
+                    count = 6,
                     modifier = Modifier.testTag("settings_auto_speak_replies"),
                 )
 
-                SettingsSegmentedCard(index = 4, count = 5) {
+                SettingsSegmentedSwitchItem(
+                    title = stringResource(R.string.settings_item_prompt_suggestions),
+                    subtitle = stringResource(R.string.settings_desc_prompt_suggestions),
+                    checked = promptSuggestionsEnabled,
+                    onCheckedChange = onPromptSuggestionsEnabledChange,
+                    index = 4,
+                    count = 6,
+                    modifier = Modifier.testTag("settings_prompt_suggestions"),
+                )
+
+                SettingsSegmentedCard(index = 5, count = 6) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

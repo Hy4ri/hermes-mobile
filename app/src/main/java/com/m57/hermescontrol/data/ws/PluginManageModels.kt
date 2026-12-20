@@ -86,6 +86,7 @@ data class AgentPluginRow(
     @SerialName("settings_schema") val settingsSchema: List<PluginSettingField>? = null,
     @SerialName("catalog_name") val catalogName: String? = null,
     @SerialName("catalog_tier") val catalogTier: String? = null,
+    @SerialName("catalog_default") val catalogDefault: Boolean? = null,
     @SerialName("installed_sha") val installedSha: String? = null,
     @SerialName("catalog_sha") val catalogSha: String? = null,
     @SerialName("catalog_version") val catalogVersion: String? = null,

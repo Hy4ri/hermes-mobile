@@ -387,6 +387,11 @@ sealed class WsEvent {
         val label: String? = null,
         /** One-line risk note shown under the card. */
         val risk: String? = null,
+        /** Timing metadata from `CanonicalPendingPrompt` (v1.0.8). */
+        val createdAt: Double? = null,
+        val deadlineAt: Double? = null,
+        val remainingSeconds: Double? = null,
+        val restored: Boolean = false,
     ) : WsEvent()
 
     // ── Sudo / secret requests ─────────────────────────────────────────

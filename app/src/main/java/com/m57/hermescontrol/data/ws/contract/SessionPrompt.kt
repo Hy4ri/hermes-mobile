@@ -61,6 +61,8 @@ data class PromptSubmitParams(
     @SerialName("surface") val surface: String? = null,
     @SerialName("voice_context") val voiceContext: String? = null,
     @SerialName("voice_turn") val voiceTurn: Boolean? = null,
+    @SerialName("goal_resume") val goalResume: String? = null,
+    @SerialName("reply_to") val replyTo: com.m57.hermescontrol.data.model.ReplyToTarget? = null,
 )
 
 /** A staged gateway image, bound to this turn only on the session-authority route. */

@@ -33,6 +33,8 @@ data class ProjectDraft(
     val color: String? = null,
     // Create only: the project's first folder. Edit manages folders on the project itself.
     val folder: String = "",
+    val agents: List<String> = emptyList(),
+    val originalAgents: List<String> = emptyList(),
 )
 
 data class ProjectsUiState(
@@ -41,6 +43,7 @@ data class ProjectsUiState(
     val projects: List<ProjectInfo> = emptyList(),
     // Git roots from past sessions that are not a project yet: one-tap "Create project" suggestions.
     val suggestions: List<DiscoveredRepo> = emptyList(),
+    val availableProfiles: List<String> = emptyList(),
     val filter: ProjectsFilter = ProjectsFilter.ACTIVE,
     val query: String = "",
     // Id of the project an RPC is running for; its actions are disabled until it settles.
@@ -141,12 +144,14 @@ class ProjectsViewModel(
         loadJob =
             viewModelScope.launch {
                 val reposDeferred = async { repository.discoveredRepos() }
+                val profilesDeferred = async { repository.availableProfiles() }
                 val result = repository.list()
                 val repos = reposDeferred.await()
+                val profiles = profilesDeferred.await()
                 if (currentGeneration == scopeGeneration && scopes.value == currentScope) {
                     when (result) {
                         is ProjectsResult.Ok -> {
-                            applyProjects(result.value, repos)
+                            applyProjects(result.value, repos, profiles)
                         }
 
                         is ProjectsResult.Failed -> {
@@ -160,6 +165,7 @@ class ProjectsViewModel(
     private fun applyProjects(
         projects: List<ProjectInfo>,
         repos: List<DiscoveredRepo>,
+        profiles: List<String>? = null,
     ) {
         val owned = projects.flatMap { project -> project.folders.map { it.path } }.toSet()
         _uiState.update {
@@ -168,6 +174,7 @@ class ProjectsViewModel(
                 errorMessage = null,
                 projects = projects,
                 suggestions = repos.filter { repo -> repo.root !in owned },
+                availableProfiles = profiles ?: it.availableProfiles,
             )
         }
     }
@@ -178,14 +185,28 @@ class ProjectsViewModel(
 
     fun startCreate(repo: DiscoveredRepo? = null) =
         _uiState.update {
+            val active = AuthManager.activeProfileId.value?.takeIf(String::isNotBlank)
+            val initialAgents =
+                when {
+                    active != null && active in it.availableProfiles -> listOf(active)
+                    it.availableProfiles.isNotEmpty() -> listOf(it.availableProfiles.first())
+                    else -> emptyList()
+                }
             it.copy(
-                editor = ProjectDraft(name = repo?.label.orEmpty(), folder = repo?.root.orEmpty()),
+                editor =
+                    ProjectDraft(
+                        name = repo?.label.orEmpty(),
+                        folder = repo?.root.orEmpty(),
+                        agents = initialAgents,
+                        originalAgents = initialAgents,
+                    ),
                 editorError = null,
             )
         }
 
     fun startEdit(project: ProjectInfo) =
         _uiState.update {
+            val currentAgents = project.agents.orEmpty().distinct()
             it.copy(
                 editor =
                     ProjectDraft(
@@ -193,6 +214,8 @@ class ProjectsViewModel(
                         name = project.name,
                         description = project.description.orEmpty(),
                         color = project.color,
+                        agents = currentAgents,
+                        originalAgents = currentAgents,
                     ),
                 editorError = null,
             )
@@ -208,11 +231,26 @@ class ProjectsViewModel(
         }
         _uiState.update { it.copy(isSaving = true, editorError = null) }
         viewModelScope.launch {
+            val selectedAgents = draft.agents.distinct()
             val result =
                 if (draft.id == null) {
-                    repository.create(name, draft.folder.trim().ifEmpty { null }, draft.color)
+                    repository.create(
+                        name = name,
+                        folder = draft.folder.trim().ifEmpty { null },
+                        color = draft.color,
+                        agents = selectedAgents.takeIf { it.isNotEmpty() },
+                    )
                 } else {
-                    repository.update(draft.id, name, draft.description.trim(), draft.color)
+                    val updated = repository.update(draft.id, name, draft.description.trim(), draft.color)
+                    if (
+                        updated is ProjectsResult.Ok &&
+                        selectedAgents.isNotEmpty() &&
+                        selectedAgents.toSet() != draft.originalAgents.toSet()
+                    ) {
+                        repository.setAgents(draft.id, selectedAgents)
+                    } else {
+                        updated
+                    }
                 }
             when (result) {
                 is ProjectsResult.Ok -> {

@@ -80,6 +80,10 @@ data class SessionMessage(
     val reactions: List<MessageReaction>
         get() = parseMessageReactions(display_metadata)
 
+    /** Quote-reply context persisted on a user row (`display_metadata.reply_to`). */
+    val replyTo: ReplyToTarget?
+        get() = parseReplyTo(display_metadata)
+
     /** Client submission id persisted on a user row (`display_metadata.submission_id`). */
     val submissionId: String?
         get() {

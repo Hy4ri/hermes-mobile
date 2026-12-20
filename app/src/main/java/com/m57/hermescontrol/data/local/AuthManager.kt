@@ -1043,6 +1043,12 @@ object AuthManager {
         serverStore.update { it.copy(typingEffectEnabled = enabled) }
     }
 
+    fun isPromptSuggestionsEnabled(): Boolean = serverStore.getLatestState().promptSuggestionsEnabled
+
+    fun setPromptSuggestionsEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(promptSuggestionsEnabled = enabled) }
+    }
+
     // ── App display language ───────────────────────────────────────────
     // "system" follows the device locale; any other value is a BCP-47 code.
 

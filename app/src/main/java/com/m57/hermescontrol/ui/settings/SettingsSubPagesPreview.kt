@@ -360,6 +360,8 @@ private fun SettingsChatSubPagePreview() {
                     onAutoSpeakRepliesChange = {},
                     typingEffectEnabled = true,
                     onTypingEffectEnabledChange = {},
+                    promptSuggestionsEnabled = true,
+                    onPromptSuggestionsEnabledChange = {},
                     typingEffectDelayMs = 30,
                     onTypingEffectDelayMsChange = {},
                     chatFontScale = 1.0f,

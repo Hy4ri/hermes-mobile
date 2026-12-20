@@ -1209,4 +1209,11 @@ object AuthManager {
     fun setLastSeenVersion(version: String) {
         serverStore.update { it.copy(lastSeenVersion = version) }
     }
+
+    /** Whether the user dismissed or acted on the 2026 Wrapped year-end recap sheet. */
+    fun getYearEnd2026Seen(): Boolean = serverStore.getLatestState().yearEnd2026Seen
+
+    fun setYearEnd2026Seen(seen: Boolean) {
+        serverStore.update { it.copy(yearEnd2026Seen = seen) }
+    }
 }

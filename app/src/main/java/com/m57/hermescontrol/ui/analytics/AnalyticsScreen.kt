@@ -62,6 +62,7 @@ import com.m57.hermescontrol.data.model.ModelsAnalyticsResponse
 import com.m57.hermescontrol.data.model.calendarSeries
 import com.m57.hermescontrol.data.model.recordedEstimate
 import com.m57.hermescontrol.data.model.summary
+import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.billing.BillingBody
 import com.m57.hermescontrol.ui.billing.BillingViewModel
@@ -70,6 +71,7 @@ import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.wrapped.Wrapped2026Banner
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
@@ -295,6 +297,11 @@ private fun AnalyticsResults(
             AnalyticsTab.BILLING -> {}
 
             AnalyticsTab.OVERVIEW -> {
+                if (Wrapped2026Notice.isInWindow()) {
+                    item(key = "wrapped-2026-banner") {
+                        Wrapped2026Banner(onClick = { Wrapped2026Notice.openManually() })
+                    }
+                }
                 if (usage != null) {
                     val empty =
                         usage.totals.total_sessions == 0 && (usage.totals.total_api_calls ?: 0) == 0 &&

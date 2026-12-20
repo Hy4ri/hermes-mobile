@@ -79,6 +79,8 @@ data class ServerStoreState(
     val dismissedUpdateTag: String? = null,
     // App version whose post-update "What's new" dialog was already handled.
     val lastSeenVersion: String? = null,
+    // Whether the user dismissed or acted on the 2026 Wrapped year-end recap sheet.
+    val yearEnd2026Seen: Boolean = false,
     val customAccentRgb: Int? = null,
     val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
     val customBackgroundRgb: Int? = null,

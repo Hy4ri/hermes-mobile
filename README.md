@@ -19,6 +19,9 @@
 </p>
 
 <p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.m57.hermescontrol">
+    <img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" alt="Get it on Google Play" height="65"/>
+  </a>
   <a href="https://f-droid.org/packages/com.m57.hermescontrol/">
     <img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" alt="Get it on F-Droid" height="65"/>
   </a>
@@ -70,7 +73,7 @@ The app connects to the Hermes dashboard over its REST API and WebSocket gateway
 
 ## Quick start
 
-1. Install Hermes Mobile from [F-Droid](https://f-droid.org/packages/com.m57.hermescontrol/) or [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2FHy4ri%2Fhermes-mobile), or download the APK from the [latest GitHub release](https://github.com/Hy4ri/hermes-mobile/releases/latest).
+1. Install Hermes Mobile from [Google Play](https://play.google.com/store/apps/details?id=com.m57.hermescontrol), [F-Droid](https://f-droid.org/packages/com.m57.hermescontrol/), or [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2FHy4ri%2Fhermes-mobile), or download the APK from the [latest GitHub release](https://github.com/Hy4ri/hermes-mobile/releases/latest).
 2. On the Hermes host, start the webapp so your phone can reach it:
 
    ```bash

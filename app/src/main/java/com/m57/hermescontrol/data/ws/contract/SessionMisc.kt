@@ -33,6 +33,7 @@ data class SessionCompressParams(
 data class PromptBtwParams(
     @SerialName("session_id") val sessionId: String,
     @SerialName("text") val text: String,
+    @SerialName("attachments") val attachments: List<SideAttachment>? = null,
 )
 
 @Serializable

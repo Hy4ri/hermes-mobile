@@ -19,10 +19,18 @@ data class CommandDispatchParams(
     @SerialName("session_id") val sessionId: String? = null,
 )
 
+/** One media file for a side agent (`prompt.btw`, `slash.exec`) in `prompt.submit`'s attachment shape. */
+@Serializable
+data class SideAttachment(
+    @SerialName("path") val path: String,
+    @SerialName("mime") val mime: String,
+)
+
 @Serializable
 data class SlashExecParams(
     @SerialName("session_id") val sessionId: String,
     @SerialName("command") val command: String,
+    @SerialName("attachments") val attachments: List<SideAttachment>? = null,
 )
 
 /** `data_url` carries the bytes for an uploaded file; `path` is for gateway-visible files. */

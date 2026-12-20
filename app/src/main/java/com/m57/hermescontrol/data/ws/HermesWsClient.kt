@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
+import com.m57.hermescontrol.data.ws.contract.CanonicalAttachment
 import com.m57.hermescontrol.data.ws.contract.ClientCapabilitiesParams
 import com.m57.hermescontrol.data.ws.contract.ClientHelloParams
 import com.m57.hermescontrol.data.ws.contract.PromptImageRef
@@ -640,7 +641,8 @@ object HermesWsClient {
         sessionId: String,
         text: String,
         onSent: ((String) -> Unit)? = null,
-    ): String = transport.sendRedirect(sessionId, text, onSent)
+        attachments: List<CanonicalAttachment>? = null,
+    ): String = transport.sendRedirect(sessionId, text, attachments, onSent)
 
     @VisibleForTesting
     internal fun getSeqWatermarks(): Map<String, Int> = replayTracker.getSeqWatermarks()

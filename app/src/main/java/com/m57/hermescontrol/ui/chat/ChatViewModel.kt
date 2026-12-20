@@ -66,6 +66,7 @@ import com.m57.hermescontrol.data.ws.PromptHistoryRepository
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.CanonicalAttachment
 import com.m57.hermescontrol.data.ws.contract.CommandDispatchParams
 import com.m57.hermescontrol.data.ws.contract.CommandsCatalogParams
 import com.m57.hermescontrol.data.ws.contract.ConfigGetParams
@@ -102,6 +103,7 @@ import com.m57.hermescontrol.data.ws.contract.SessionListParams
 import com.m57.hermescontrol.data.ws.contract.SessionMutateParams
 import com.m57.hermescontrol.data.ws.contract.SessionResumeParams
 import com.m57.hermescontrol.data.ws.contract.SessionWorkspaceMoveParams
+import com.m57.hermescontrol.data.ws.contract.SideAttachment
 import com.m57.hermescontrol.data.ws.contract.SkillsReloadParams
 import com.m57.hermescontrol.data.ws.contract.SlashExecParams
 import com.m57.hermescontrol.data.ws.contract.SubagentInterruptParams
@@ -537,6 +539,7 @@ data class BtwUiState(
     val answer: String? = null,
     val isLoading: Boolean = true,
     val error: String? = null,
+    val attachments: List<Attachment> = emptyList(),
 )
 
 /**
@@ -3345,6 +3348,26 @@ class ChatViewModel(
                 sendStore.update(messageId) { it.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED) }
                 publishPendingSends()
                 drainPendingQueue()
+            } else if (correction && isInvalidParamsError(code, errorMsg)) {
+                val receipt = sendStore.all().firstOrNull { it.id == messageId }
+                val reason = (error as? JsonRpcError)?.let(::refusalReasonOf)
+                markPendingSend(messageId, PendingSendState.REJECTED, refusalReason = reason)
+                removeUnconfirmedBubble(messageId)
+                if (receipt != null && receipt.attachments.isNotEmpty()) {
+                    _uiState.update { state ->
+                        if (state.currentSessionId == receipt.sessionId) {
+                            state.copy(
+                                pendingAttachments = receipt.attachments + state.pendingAttachments,
+                                composerTextToRestore = receipt.text.takeIf { it.isNotBlank() },
+                                errorMessage =
+                                    "This gateway does not support attachments on mid-turn corrections. " +
+                                        "Attachments were returned to the composer.",
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
             } else {
                 val reason = (error as? JsonRpcError)?.let(::refusalReasonOf)
                 markPendingSend(
@@ -4433,7 +4456,7 @@ class ChatViewModel(
 
                 busy &&
                     selectedMode != BusySendMode.INTERRUPT &&
-                    (attachments.isNotEmpty() || !wasStreaming) -> {
+                    !wasStreaming -> {
                     BusySendMode.QUEUE
                 }
 
@@ -4839,8 +4862,10 @@ class ChatViewModel(
         return viewModelScope.launch(ioDispatcher) {
             val fileRefs = mutableListOf<String>()
             val imageRefs = mutableListOf<PromptImageRef>()
+            val correctionAttachments = mutableListOf<CanonicalAttachment>()
             val hasImages = attachments.any { it.isImage }
-            val authorityImages = hasImages && wsClient.sessionAuthority
+            val isCorrection = wasStreaming && mode != BusySendMode.QUEUE && mode != BusySendMode.INTERRUPT && !queued
+            val authorityImages = hasImages && wsClient.sessionAuthority && !isCorrection
             val preparedAttachments = mutableListOf<PreparedAttachment>()
             val keptStagingPaths = mutableSetOf<String>()
             var receiptCommitted = outboundAlreadyStarted
@@ -4975,6 +5000,15 @@ class ChatViewModel(
                     try {
                         val staged = prepared.staged
                         if (staged != null && attachment.isImage) {
+                            if (isCorrection) {
+                                correctionAttachments +=
+                                    CanonicalAttachment(
+                                        staged.path,
+                                        staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
+                                    )
+                                staged.cleanupPath?.let(keptStagingPaths::add)
+                                continue
+                            }
                             if (authorityImages) {
                                 imageRefs += requireImageRef(staged.path, staged.mimeType)
                                 continue
@@ -4995,6 +5029,14 @@ class ChatViewModel(
                             continue
                         }
                         if (staged != null && isMedia && staged.cleanupPath == null) {
+                            if (isCorrection) {
+                                correctionAttachments +=
+                                    CanonicalAttachment(
+                                        staged.path,
+                                        staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
+                                    )
+                                continue
+                            }
                             val mediaAttached =
                                 try {
                                     val deferred =
@@ -5059,7 +5101,13 @@ class ChatViewModel(
 
                             val reply = result as? Map<*, *> ?: error("Invalid image attachment response")
                             if (reply["attached"] != true) error("Image attachment was not accepted")
-                            if (authorityImages) {
+                            if (isCorrection) {
+                                val path = reply["path"] as? String
+                                val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() } ?: attachment.mimeType
+                                if (!path.isNullOrBlank()) {
+                                    correctionAttachments += CanonicalAttachment(path, mime)
+                                }
+                            } else if (authorityImages) {
                                 imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
                             }
                         } else if (isMedia) {
@@ -5082,6 +5130,15 @@ class ChatViewModel(
 
                                     val reply = result as? Map<*, *> ?: error("Invalid media attachment response")
                                     if (reply["attached"] != true) error("Media attachment was not accepted")
+                                    if (isCorrection) {
+                                        val path = reply["path"] as? String
+                                        val mime =
+                                            (reply["mime"] as? String)?.takeIf { it.isNotBlank() }
+                                                ?: attachment.mimeType
+                                        if (!path.isNullOrBlank()) {
+                                            correctionAttachments += CanonicalAttachment(path, mime)
+                                        }
+                                    }
                                     true
                                 } catch (e: HermesWsClient.HermesRpcException) {
                                     if (e.code == -32601) false else throw e
@@ -5152,13 +5209,14 @@ class ChatViewModel(
                     )
                 }
                 captureTurnUsageBaselineIfNeeded()
-                if (wasStreaming && attachments.isEmpty() && !queued) {
+                if (isCorrection) {
+                    val sentAttachments = correctionAttachments.takeIf { it.isNotEmpty() }
                     val sent =
                         if (mode == BusySendMode.GUIDE) {
                             enqueueOwned {
                                 wsClient.send(
                                     RpcMethods.SESSION_STEER,
-                                    SessionCorrectionParams(owner.agentSessionId, fullText),
+                                    SessionCorrectionParams(owner.agentSessionId, fullText, sentAttachments),
                                     onSent = { id ->
                                         trackOutgoingRequest(
                                             id,
@@ -5184,6 +5242,7 @@ class ChatViewModel(
                                             owner.storageSessionId,
                                         )
                                     },
+                                    attachments = sentAttachments,
                                 )
                             }
                         }
@@ -5826,9 +5885,17 @@ class ChatViewModel(
         _uiState.update { it.copy(btwState = null) }
     }
 
-    fun submitSideQuestion(question: String) {
+    private fun isInvalidParamsError(
+        code: Int?,
+        message: String?,
+    ): Boolean = code == 4000 || message?.contains("invalid_params", ignoreCase = true) == true
+
+    fun submitSideQuestion(
+        question: String,
+        attachments: List<Attachment> = emptyList(),
+    ) {
         val trimmed = question.trim()
-        if (trimmed.isBlank()) {
+        if (trimmed.isBlank() && attachments.isEmpty()) {
             addAssistantMessage(
                 "Usage: `/btw <question>` — Ask a side question about this session without mutating its history.",
             )
@@ -5836,6 +5903,9 @@ class ChatViewModel(
         }
         val sessionId = runtimeSessionId ?: _uiState.value.currentSessionId
         if (sessionId.isNullOrBlank()) {
+            if (attachments.isNotEmpty()) {
+                _uiState.update { it.copy(pendingAttachments = attachments + it.pendingAttachments) }
+            }
             addAssistantMessage("No active session for side questions. Start a chat first.")
             return
         }
@@ -5846,18 +5916,152 @@ class ChatViewModel(
                     BtwUiState(
                         question = trimmed,
                         isLoading = true,
+                        attachments = attachments,
                     ),
             )
         }
 
         viewModelScope.launch(ioDispatcher) {
+            val preparedAttachments = mutableListOf<PreparedAttachment>()
+            val keptStagingPaths = mutableSetOf<String>()
+            val sideAttachments = mutableListOf<SideAttachment>()
+            val fileRefs = mutableListOf<String>()
+            var dispatched = false
             try {
+                for (attachment in attachments) {
+                    val prepared =
+                        when (val result = prepareAttachment(attachment)) {
+                            is PrepareAttachmentResult.Success -> result.prepared
+                            is PrepareAttachmentResult.TooLarge -> error(result.message)
+                            is PrepareAttachmentResult.Unreadable -> error(result.message)
+                        }
+                    preparedAttachments += prepared
+                    val isMedia = attachment.isAudio || attachment.isVideo
+                    val staged = prepared.staged
+                    if (staged != null && (attachment.isImage || isMedia)) {
+                        sideAttachments +=
+                            SideAttachment(
+                                staged.path,
+                                staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
+                            )
+                        staged.cleanupPath?.let(keptStagingPaths::add)
+                        continue
+                    }
+                    if (staged != null) {
+                        val response =
+                            wsClient
+                                .requestTyped(
+                                    RpcMethods.FILE_ATTACH,
+                                    FileAttachParams(
+                                        sessionId = sessionId,
+                                        path = staged.path,
+                                        name = attachment.name,
+                                    ),
+                                ).await()
+                        val reply = (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
+                        val refText = reply?.get("ref_text") as? String
+                        if (refText.isNullOrBlank()) error("File attachment was not accepted")
+                        fileRefs += refText
+                        if (reply["uploaded"] == false) staged.cleanupPath?.let(keptStagingPaths::add)
+                        continue
+                    }
+                    val b64 = requireNotNull(prepared.encodedFile).readText(Charsets.US_ASCII)
+                    if (attachment.isImage) {
+                        val response =
+                            wsClient
+                                .requestTyped(
+                                    RpcMethods.IMAGE_ATTACH_BYTES,
+                                    ImageAttachBytesParams(
+                                        sessionId = sessionId,
+                                        contentBase64 = "data:${attachment.mimeType};base64,$b64",
+                                        filename = attachment.name,
+                                        ext = attachment.fileExtension,
+                                    ),
+                                ).await()
+                        val reply =
+                            (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
+                                ?: error("Invalid image attachment response")
+                        if (reply["attached"] != true) error("Image attachment was not accepted")
+                        val path = reply["path"] as? String
+                        val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() } ?: attachment.mimeType
+                        if (path.isNullOrBlank()) error("Gateway returned no image path")
+                        sideAttachments += SideAttachment(path, mime)
+                    } else if (isMedia) {
+                        val mediaAttached =
+                            try {
+                                val response =
+                                    wsClient
+                                        .requestTyped(
+                                            RpcMethods.MEDIA_ATTACH_BYTES,
+                                            MediaAttachBytesParams(
+                                                sessionId = sessionId,
+                                                contentBase64 = "data:${attachment.mimeType};base64,$b64",
+                                                filename = attachment.name,
+                                                ext = attachment.fileExtension,
+                                            ),
+                                        ).await()
+                                val reply =
+                                    (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
+                                        ?: error("Invalid media attachment response")
+                                if (reply["attached"] != true) error("Media attachment was not accepted")
+                                val path = reply["path"] as? String
+                                val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() } ?: attachment.mimeType
+                                if (path.isNullOrBlank()) error("Gateway returned no media path")
+                                sideAttachments += SideAttachment(path, mime)
+                                true
+                            } catch (e: HermesWsClient.HermesRpcException) {
+                                if (e.code == -32601) false else throw e
+                            }
+                        if (!mediaAttached) {
+                            val response =
+                                wsClient
+                                    .requestTyped(
+                                        RpcMethods.FILE_ATTACH,
+                                        FileAttachParams(
+                                            sessionId = sessionId,
+                                            dataUrl = "data:${attachment.mimeType};base64,$b64",
+                                            name = attachment.name,
+                                        ),
+                                    ).await()
+                            val reply = (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
+                            val refText = reply?.get("ref_text") as? String
+                            if (refText.isNullOrBlank()) error("File attachment was not accepted")
+                            fileRefs += refText
+                        }
+                    } else {
+                        val response =
+                            wsClient
+                                .requestTyped(
+                                    RpcMethods.FILE_ATTACH,
+                                    FileAttachParams(
+                                        sessionId = sessionId,
+                                        dataUrl = "data:${attachment.mimeType};base64,$b64",
+                                        name = attachment.name,
+                                    ),
+                                ).await()
+                        val reply = (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
+                        val refText = reply?.get("ref_text") as? String
+                        if (refText.isNullOrBlank()) error("File attachment was not accepted")
+                        fileRefs += refText
+                    }
+                }
+                val fullText =
+                    if (fileRefs.isEmpty()) {
+                        trimmed
+                    } else {
+                        fileRefs.joinToString("\n") + if (trimmed.isNotBlank()) "\n\n$trimmed" else ""
+                    }
                 val taskId =
                     wsClient
                         .call(
                             RpcMethods.PROMPT_BTW,
-                            PromptBtwParams(sessionId = sessionId, text = trimmed),
+                            PromptBtwParams(
+                                sessionId = sessionId,
+                                text = fullText,
+                                attachments = sideAttachments.takeIf { it.isNotEmpty() },
+                            ),
                         ).taskId
+                dispatched = true
                 if (!taskId.isNullOrBlank()) {
                     _uiState.update { state ->
                         state.btwState?.let { current ->
@@ -5866,16 +6070,41 @@ class ChatViewModel(
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (attachments.isNotEmpty()) {
+                    _uiState.update { it.copy(pendingAttachments = attachments + it.pendingAttachments) }
+                }
+                val unsupportedAttachments =
+                    sideAttachments.isNotEmpty() &&
+                        e is HermesWsClient.HermesRpcException &&
+                        isInvalidParamsError(e.code, e.message)
+                val message =
+                    if (unsupportedAttachments) {
+                        "This gateway does not support attachments on /btw side questions. " +
+                            "Attachments were returned to the composer."
+                    } else {
+                        e.message ?: "Failed to dispatch side question"
+                    }
                 _uiState.update { state ->
                     state.btwState?.let { current ->
                         state.copy(
                             btwState =
                                 current.copy(
                                     isLoading = false,
-                                    error = e.message ?: "Failed to dispatch side question",
+                                    error = message,
                                 ),
                         )
                     } ?: state
+                }
+            } finally {
+                preparedAttachments.forEach { prepared ->
+                    prepared.encodedFile?.delete()
+                    if (!dispatched) {
+                        prepared.staged
+                            ?.cleanupPath
+                            ?.takeUnless { it in keptStagingPaths }
+                            ?.let(::discardStagedAttachment)
+                    }
                 }
             }
         }
@@ -5885,7 +6114,11 @@ class ChatViewModel(
         viewModelScope.launch {
             slashUsageStore.recordUse("btw")
         }
-        submitSideQuestion(question)
+        val attachments = _uiState.value.pendingAttachments.toList()
+        if (attachments.isNotEmpty()) {
+            clearAttachments()
+        }
+        submitSideQuestion(question, attachments)
     }
 
     // ── Update from chat (issue #862) ────────────────────────────────────
@@ -5945,7 +6178,19 @@ class ChatViewModel(
                 } else {
                     val output = (map?.get("output") as? String).orEmpty().ifBlank { "/$name: no output" }
                     val warning = (map?.get("warning") as? String).orEmpty()
-                    addAssistantMessage(if (warning.isBlank()) output else "warning: $warning\n$output")
+                    val unusedNote =
+                        if (map?.get("attachments_used") == false) {
+                            "warning: attachments were not used by /$name"
+                        } else {
+                            ""
+                        }
+                    val combined =
+                        listOfNotNull(
+                            warning.takeIf { it.isNotBlank() }?.let { "warning: $it" },
+                            unusedNote.takeIf { it.isNotBlank() },
+                            output,
+                        ).joinToString("\n")
+                    addAssistantMessage(combined)
                 }
             } catch (e: CancellationException) {
                 throw e

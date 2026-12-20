@@ -6,8 +6,8 @@ import com.m57.hermescontrol.data.model.FreeTierStatusResult
 import com.m57.hermescontrol.data.model.validActiveNotices
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.ws.contract.FreeTierStatusParams
-import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.SilentHermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,7 +23,7 @@ import kotlinx.serialization.json.JsonElement
  * leave both placements empty with zero UX noise.
  */
 class FreeTierNoticesSource(
-    private val caller: TypedRpcCaller = HermesRpcCaller,
+    private val caller: TypedRpcCaller = SilentHermesRpcCaller,
 ) {
     private val _notices = MutableStateFlow<List<FreeTierNotice>>(emptyList())
     val notices: StateFlow<List<FreeTierNotice>> = _notices.asStateFlow()

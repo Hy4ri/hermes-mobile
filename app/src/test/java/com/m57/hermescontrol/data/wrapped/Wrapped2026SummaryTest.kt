@@ -1,12 +1,18 @@
 package com.m57.hermescontrol.data.wrapped
 
+import com.m57.hermescontrol.data.model.AnalyticsAuxiliaryTask
 import com.m57.hermescontrol.data.model.AnalyticsDailyEntry
 import com.m57.hermescontrol.data.model.AnalyticsModelEntry
 import com.m57.hermescontrol.data.model.AnalyticsResponse
 import com.m57.hermescontrol.data.model.AnalyticsSkillEntry
 import com.m57.hermescontrol.data.model.AnalyticsSkills
+import com.m57.hermescontrol.data.model.AnalyticsSkillsSummary
 import com.m57.hermescontrol.data.model.AnalyticsToolUsage
 import com.m57.hermescontrol.data.model.AnalyticsTotals
+import com.m57.hermescontrol.data.model.ModelsAnalyticsModelEntry
+import com.m57.hermescontrol.data.model.ModelsAnalyticsResponse
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.model.SessionStatsResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -15,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 
 class Wrapped2026SummaryTest {
     @Test
@@ -126,6 +134,15 @@ class Wrapped2026SummaryTest {
                         ),
                         AnalyticsModelEntry(model = "gpt-5", input_tokens = 3_000_000L, output_tokens = 1_400_000L),
                     ),
+                by_task =
+                    listOf(
+                        AnalyticsAuxiliaryTask(
+                            task = "title_gen",
+                            input_tokens = 200_000L,
+                            output_tokens = 50_000L,
+                            api_calls = 40,
+                        ),
+                    ),
                 tools =
                     listOf(
                         AnalyticsToolUsage(tool = "terminal", count = 2480, percentage = 34.0),
@@ -133,6 +150,13 @@ class Wrapped2026SummaryTest {
                     ),
                 skills =
                     AnalyticsSkills(
+                        summary =
+                            AnalyticsSkillsSummary(
+                                total_skill_loads = 210,
+                                total_skill_edits = 34,
+                                total_skill_actions = 244,
+                                distinct_skills_used = 7,
+                            ),
                         top_skills =
                             listOf(
                                 AnalyticsSkillEntry(
@@ -145,7 +169,61 @@ class Wrapped2026SummaryTest {
                     ),
             )
 
-        val summary = buildWrapped2026Summary(response, today = end)
+        val summary =
+            buildWrapped2026Summary(
+                usage = response,
+                today = end,
+                sessionStats = SessionStatsResponse(total = 1_420, messages = 24_860),
+                modelsAnalytics =
+                    ModelsAnalyticsResponse(
+                        models =
+                            listOf(
+                                ModelsAnalyticsModelEntry(
+                                    model = "claude-sonnet-4-5",
+                                    provider = "anthropic",
+                                    input_tokens = 4_000_000L,
+                                    output_tokens = 1_400_000L,
+                                ),
+                                ModelsAnalyticsModelEntry(
+                                    model = "gpt-5",
+                                    provider = "openai",
+                                    input_tokens = 3_000_000L,
+                                    output_tokens = 1_400_000L,
+                                ),
+                            ),
+                    ),
+                recentSessions =
+                    listOf(
+                        SessionInfo(
+                            id = "s1",
+                            source = "android",
+                            last_active =
+                                ZonedDateTime
+                                    .of(2026, 11, 18, 23, 15, 0, 0, ZoneOffset.UTC)
+                                    .toEpochSecond()
+                                    .toDouble(),
+                        ),
+                        SessionInfo(
+                            id = "s2",
+                            source = "android",
+                            last_active =
+                                ZonedDateTime
+                                    .of(2026, 11, 19, 23, 45, 0, 0, ZoneOffset.UTC)
+                                    .toEpochSecond()
+                                    .toDouble(),
+                        ),
+                        SessionInfo(
+                            id = "s3",
+                            source = "desktop",
+                            last_active =
+                                ZonedDateTime
+                                    .of(2026, 11, 19, 14, 10, 0, 0, ZoneOffset.UTC)
+                                    .toEpochSecond()
+                                    .toDouble(),
+                        ),
+                    ),
+                zoneId = ZoneOffset.UTC,
+            )
 
         assertEquals(WRAPPED_WINDOW_DAYS, summary.days.size)
         assertEquals(LocalDate.of(2025, 12, 21), summary.periodStart)
@@ -171,6 +249,35 @@ class Wrapped2026SummaryTest {
 
         assertEquals("android-development", summary.topSkill?.name)
         assertEquals(28, summary.topSkill?.percent)
+
+        assertEquals(listOf("claude-sonnet-4-5", "gpt-5"), summary.topModels.map { it.name })
+        assertEquals(listOf("terminal", "read_file"), summary.topTools.map { it.name })
+        assertEquals(listOf("android-development", "git-workflows"), summary.topSkills.map { it.name })
+        assertEquals(java.time.YearMonth.of(2026, 11), summary.busiestMonth)
+        assertEquals(344_000L, summary.busiestMonthTokens)
+        assertEquals(DayOfWeek.WEDNESDAY, summary.favoriteWeekday)
+        assertEquals(71, summary.inputSharePercent)
+        assertEquals(29, summary.outputSharePercent)
+        assertEquals(39, summary.cacheHitPercent)
+        assertEquals(1_960_000L, summary.avgTokensPerActiveDay)
+        assertEquals(8, summary.avgCallsPerSession)
+        assertEquals(2, summary.distinctModels)
+        assertEquals(2, summary.distinctTools)
+        assertEquals(7, summary.distinctSkills)
+        assertEquals(3_680L, summary.totalToolCalls)
+        assertEquals(210, summary.totalSkillLoads)
+        assertEquals(34, summary.totalSkillEdits)
+        assertEquals(listOf("title_gen"), summary.topTasks.map { it.name })
+        assertEquals(7, summary.weekdayActivity.size)
+        assertEquals(329, summary.longestBreakDays)
+        assertEquals(24_860, summary.totalMessages)
+        assertEquals(1_420, summary.totalStoredSessions)
+        assertEquals(17, summary.avgMessagesPerSession)
+        assertEquals(listOf("anthropic", "openai"), summary.topProviders.map { it.name })
+        assertEquals(listOf("android", "desktop"), summary.topSources.map { it.name })
+        assertEquals(23, summary.peakHour)
+        assertEquals(WrappedPersona.NIGHT_OWL, summary.persona)
+        assertEquals("11 PM", formatWrappedHour(23))
     }
 
     @Test

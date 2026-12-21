@@ -64,13 +64,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.Dialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.wrapped.WRAPPED_WINDOW_DAYS
 import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
 import com.m57.hermescontrol.data.wrapped.Wrapped2026Summary
 import com.m57.hermescontrol.data.wrapped.WrappedBreakdown
 import com.m57.hermescontrol.data.wrapped.WrappedDayCell
+import com.m57.hermescontrol.data.wrapped.WrappedHourBucket
+import com.m57.hermescontrol.data.wrapped.WrappedMonthBucket
+import com.m57.hermescontrol.data.wrapped.WrappedPersona
+import com.m57.hermescontrol.data.wrapped.WrappedWeekdayBucket
 import com.m57.hermescontrol.data.wrapped.formatWrappedCount
 import com.m57.hermescontrol.data.wrapped.formatWrappedMonthYear
 import com.m57.hermescontrol.data.wrapped.formatWrappedShortDate
@@ -81,7 +87,9 @@ import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import kotlinx.coroutines.launch
+import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.min
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -91,22 +99,15 @@ import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButto
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 /**
- * Root host for the 2026 Wrapped bottom sheet. Uses [ModalBottomSheet] from `applock`
- * so the sheet is automatically suppressed whenever AppLock is active.
+ * Root host for the 2026 Wrapped full-screen story experience. Uses [Dialog] from `applock`
+ * so the window is automatically suppressed whenever AppLock is active.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Wrapped2026SheetHost() {
     if (!Wrapped2026Notice.isOpen) return
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sheetState =
-        rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
-    var showSharePreview by rememberSaveable { mutableStateOf(false) }
     var hideNames by rememberSaveable { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var shareError by remember { mutableStateOf(false) }
@@ -115,28 +116,22 @@ fun Wrapped2026SheetHost() {
     val palette = rememberWrappedSharePalette()
     val shareStrings = summary?.let { rememberWrappedShareStrings(it) }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = { Wrapped2026Notice.dismiss(markSeen = true) },
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
     ) {
-        Wrapped2026SheetContent(
+        Wrapped2026StoryView(
             summary = summary,
             loading = Wrapped2026Notice.loading,
             isOfflineFallback = Wrapped2026Notice.isOfflineFallback,
-            showSharePreview = showSharePreview,
             hideNames = hideNames,
             exporting = exporting,
             shareError = shareError,
             onDismiss = { Wrapped2026Notice.dismiss(markSeen = true) },
-            onOpenSharePreview = {
-                shareError = false
-                showSharePreview = true
-            },
-            onBackFromShare = {
-                shareError = false
-                showSharePreview = false
-            },
             onHideNamesChange = { hideNames = it },
             onSharePng = {
                 if (summary != null && shareStrings != null && !exporting) {
@@ -735,7 +730,7 @@ private fun TopBreakdownsCard(
 }
 
 @Composable
-private fun WrappedShareCardPreview(
+internal fun WrappedShareCardPreview(
     summary: Wrapped2026Summary,
     hideNames: Boolean,
     modifier: Modifier = Modifier,
@@ -960,7 +955,7 @@ private fun SupportTipCard(onTipClick: () -> Unit) {
 }
 
 @Composable
-private fun wrappedRangeLabel(summary: Wrapped2026Summary?): String {
+internal fun wrappedRangeLabel(summary: Wrapped2026Summary?): String {
     if (summary == null) return stringResource(R.string.wrapped_2026_range_full)
     val first = summary.firstObservedDate
     return if (summary.isPartialYear && first != null) {
@@ -1052,6 +1047,58 @@ private fun previewWrappedSample(): Wrapped2026Summary {
                 level = level,
             )
         }
+    val monthly =
+        days
+            .groupBy { YearMonth.from(it.date) }
+            .entries
+            .sortedBy { it.key }
+            .map { (month, list) ->
+                WrappedMonthBucket(
+                    month = month,
+                    tokens = list.sumOf { it.tokens },
+                    apiCalls = list.sumOf { it.apiCalls },
+                    activeDays = list.count { it.apiCalls > 0 || it.tokens > 0L },
+                )
+            }
+    val peakMonth = monthly.maxByOrNull { it.tokens }
+    val models =
+        listOf(
+            WrappedBreakdown("claude-sonnet-4-5", 5_400_000L, 55, true),
+            WrappedBreakdown("gpt-5", 2_600_000L, 26, true),
+            WrappedBreakdown("gemini-2.5-pro", 1_200_000L, 12, true),
+            WrappedBreakdown("deepseek-r1", 450_000L, 5, true),
+            WrappedBreakdown("qwen-3-coder", 150_000L, 2, true),
+        )
+    val tools =
+        listOf(
+            WrappedBreakdown("terminal", 2_480L, 34, false),
+            WrappedBreakdown("read_file", 1_620L, 22, false),
+            WrappedBreakdown("edit_file", 1_190L, 16, false),
+            WrappedBreakdown("grep_search", 740L, 10, false),
+            WrappedBreakdown("web_search", 410L, 6, false),
+        )
+    val skills =
+        listOf(
+            WrappedBreakdown("android-development", 164L, 28, false),
+            WrappedBreakdown("git-workflows", 112L, 19, false),
+            WrappedBreakdown("hermes-mobile", 94L, 16, false),
+            WrappedBreakdown("design", 58L, 10, false),
+        )
+    val tasks =
+        listOf(
+            WrappedBreakdown("title_gen", 320_000L, 48, true),
+            WrappedBreakdown("memory_extract", 210_000L, 31, true),
+            WrappedBreakdown("summarize", 140_000L, 21, true),
+        )
+    val weekdays =
+        DayOfWeek.entries.map { dow ->
+            val bonus = if (dow == DayOfWeek.WEDNESDAY) 1_900_000L else 1_100_000L + (dow.value * 90_000L)
+            WrappedWeekdayBucket(
+                dayOfWeek = dow,
+                value = bonus,
+                activeDays = 36 + dow.value,
+            )
+        }
     return Wrapped2026Summary(
         periodStart = start,
         periodEnd = end,
@@ -1068,10 +1115,161 @@ private fun previewWrappedSample(): Wrapped2026Summary {
         peakDayCalls = 196,
         avgTokensPerSession = 6_901L,
         days = days,
-        topModel = WrappedBreakdown("claude-sonnet-4-5", 5_400_000L, 55, true),
-        topTool = WrappedBreakdown("terminal", 2_480L, 34, false),
-        topSkill = WrappedBreakdown("android-development", 164L, 28, false),
+        topModel = models.first(),
+        topTool = tools.first(),
+        topSkill = skills.first(),
+        topModels = models,
+        topTools = tools,
+        topSkills = skills,
+        monthlyActivity = monthly,
+        busiestMonth = peakMonth?.month,
+        busiestMonthTokens = peakMonth?.tokens ?: 0L,
+        busiestMonthCalls = peakMonth?.apiCalls ?: 0,
+        favoriteWeekday = DayOfWeek.WEDNESDAY,
+        inputTokens = 7_000_000L,
+        outputTokens = 2_800_000L,
+        cacheHitPercent = 40,
+        avgTokensPerActiveDay = 36_842L,
+        avgCallsPerSession = 8,
+        distinctModels = models.size,
+        distinctTools = 18,
+        distinctSkills = 12,
+        totalToolCalls = 6_440L,
+        totalSkillLoads = 312,
+        totalSkillEdits = 48,
+        topTasks = tasks,
+        weekdayActivity = weekdays,
+        longestBreakDays = 9,
+        totalMessages = 24_860,
+        totalStoredSessions = 1_420,
+        avgMessagesPerSession = 17,
+        topProviders =
+            listOf(
+                WrappedBreakdown("anthropic", 5_400_000L, 55, true),
+                WrappedBreakdown("openai", 2_600_000L, 26, true),
+                WrappedBreakdown("google", 1_200_000L, 12, true),
+            ),
+        topSources =
+            listOf(
+                WrappedBreakdown("android", 58L, 58, false),
+                WrappedBreakdown("desktop", 29L, 29, false),
+                WrappedBreakdown("telegram", 13L, 13, false),
+            ),
+        hourlyActivity =
+            (0..23).map { hour ->
+                val count =
+                    when (hour) {
+                        23 -> 19
+                        22, 0 -> 14
+                        1 -> 9
+                        in 14..21 -> 5 + (hour % 4)
+                        else -> hour % 3
+                    }
+                WrappedHourBucket(hour = hour, count = count)
+            },
+        peakHour = 23,
+        persona = WrappedPersona.NIGHT_OWL,
     )
+}
+
+@Preview(name = "Wrapped Story Insights Dark", widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WrappedStoryInsightsDarkPreview() {
+    HermesControlTheme(themePreference = ThemePreference.DARK) {
+        Wrapped2026StoryView(
+            summary = previewWrappedSample(),
+            loading = false,
+            isOfflineFallback = false,
+            hideNames = false,
+            exporting = false,
+            shareError = false,
+            onDismiss = {},
+            onHideNamesChange = {},
+            onSharePng = {},
+            onTipClick = {},
+            initialPage = 6,
+        )
+    }
+}
+
+@Preview(name = "Wrapped Story Intro Dark", widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WrappedStoryIntroDarkPreview() {
+    HermesControlTheme(themePreference = ThemePreference.DARK) {
+        Wrapped2026StoryView(
+            summary = previewWrappedSample(),
+            loading = false,
+            isOfflineFallback = false,
+            hideNames = false,
+            exporting = false,
+            shareError = false,
+            onDismiss = {},
+            onHideNamesChange = {},
+            onSharePng = {},
+            onTipClick = {},
+            initialPage = 0,
+        )
+    }
+}
+
+@Preview(name = "Wrapped Story Volume Dark", widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WrappedStoryVolumeDarkPreview() {
+    HermesControlTheme(themePreference = ThemePreference.DARK) {
+        Wrapped2026StoryView(
+            summary = previewWrappedSample(),
+            loading = false,
+            isOfflineFallback = false,
+            hideNames = false,
+            exporting = false,
+            shareError = false,
+            onDismiss = {},
+            onHideNamesChange = {},
+            onSharePng = {},
+            onTipClick = {},
+            initialPage = 1,
+        )
+    }
+}
+
+@Preview(name = "Wrapped Story Models Light", widthDp = 390, heightDp = 844)
+@Composable
+private fun WrappedStoryModelsLightPreview() {
+    HermesControlTheme(themePreference = ThemePreference.LIGHT) {
+        Wrapped2026StoryView(
+            summary = previewWrappedSample(),
+            loading = false,
+            isOfflineFallback = false,
+            hideNames = false,
+            exporting = false,
+            shareError = false,
+            onDismiss = {},
+            onHideNamesChange = {},
+            onSharePng = {},
+            onTipClick = {},
+            initialPage = 4,
+        )
+    }
+}
+
+@Preview(name = "Wrapped Story Peak Dark", widthDp = 390, heightDp = 844, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun WrappedStoryPeakDarkPreview() {
+    HermesControlTheme(themePreference = ThemePreference.DARK) {
+        Wrapped2026StoryView(
+            summary = previewWrappedSample(),
+            loading = false,
+            isOfflineFallback = false,
+            hideNames = false,
+            exporting = false,
+            shareError = false,
+            onDismiss = {},
+            onHideNamesChange = {},
+            onSharePng = {},
+            onTipClick = {},
+            initialPage = 3,
+        )
+    }
 }
 
 @Preview(name = "Wrapped recap dark", widthDp = 360, heightDp = 860, uiMode = Configuration.UI_MODE_NIGHT_YES)

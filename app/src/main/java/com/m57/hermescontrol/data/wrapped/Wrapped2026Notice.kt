@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AnalyticsResponse
+import com.m57.hermescontrol.data.model.ModelsAnalyticsResponse
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.model.SessionStatsResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiRead
@@ -18,6 +21,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -94,7 +99,15 @@ object Wrapped2026Notice {
                 return
             }
 
-        val built = buildWrapped2026Summary(response, today = currentDate)
+        val extras = fetchExtras(dataScope)
+        val built =
+            buildWrapped2026Summary(
+                usage = response,
+                today = currentDate,
+                sessionStats = extras.sessionStats,
+                modelsAnalytics = extras.modelsAnalytics,
+                recentSessions = extras.recentSessions,
+            )
         val shouldShow =
             shouldAutoShowWrapped2026(
                 date = currentDate,
@@ -149,13 +162,23 @@ object Wrapped2026Notice {
                         null
                     }
                 if (!isOpen || AuthManager.currentDataScope() != dataScope) return@launch
-                loading = false
                 val response = (result as? NetworkResult.Success)?.data
                 if (response == null) {
+                    loading = false
                     if (summary == null) isOfflineFallback = true
                     return@launch
                 }
-                val built = buildWrapped2026Summary(response, today = currentDate)
+                val extras = fetchExtras(dataScope)
+                if (!isOpen || AuthManager.currentDataScope() != dataScope) return@launch
+                loading = false
+                val built =
+                    buildWrapped2026Summary(
+                        usage = response,
+                        today = currentDate,
+                        sessionStats = extras.sessionStats,
+                        modelsAnalytics = extras.modelsAnalytics,
+                        recentSessions = extras.recentSessions,
+                    )
                 cachedOwner = dataScope
                 summary = built
                 isOfflineFallback = !built.hasEnoughHistory
@@ -171,6 +194,68 @@ object Wrapped2026Notice {
             AuthManager.setYearEnd2026Seen(true)
         }
     }
+
+    private data class WrappedExtras(
+        val sessionStats: SessionStatsResponse? = null,
+        val modelsAnalytics: ModelsAnalyticsResponse? = null,
+        val recentSessions: List<SessionInfo> = emptyList(),
+    )
+
+    private suspend fun fetchExtras(scope: DataScope): WrappedExtras =
+        coroutineScope {
+            val statsDeferred =
+                async {
+                    try {
+                        (safeApiRead { ApiClient.hermesApi.getSessionStats() } as? NetworkResult.Success)?.data
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            val modelsDeferred =
+                async {
+                    try {
+                        (
+                            safeApiRead {
+                                ApiClient.hermesApi.getModelsAnalytics(
+                                    days = WRAPPED_WINDOW_DAYS,
+                                    profile = scope.activeProfileId,
+                                    scope = scope,
+                                )
+                            } as? NetworkResult.Success
+                        )?.data
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            val sessionsDeferred =
+                async {
+                    try {
+                        val res =
+                            safeApiRead {
+                                ApiClient.hermesApi.getSessions(
+                                    limit = 100,
+                                    offset = 0,
+                                    order = "recent",
+                                    archived = "include",
+                                )
+                            }
+                        (res as? NetworkResult.Success)?.data?.sessions.orEmpty()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            WrappedExtras(
+                sessionStats = statsDeferred.await(),
+                modelsAnalytics = modelsDeferred.await(),
+                recentSessions = sessionsDeferred.await(),
+            )
+        }
 
     private suspend fun defaultFetchUsage(scope: DataScope): NetworkResult<AnalyticsResponse> =
         safeApiRead {

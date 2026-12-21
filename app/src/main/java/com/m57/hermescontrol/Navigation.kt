@@ -2,13 +2,16 @@ package com.m57.hermescontrol
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,8 +28,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuOpen
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerState
@@ -55,15 +62,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
@@ -85,19 +99,23 @@ import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockEnforcer
 import com.m57.hermescontrol.shortcuts.LauncherShortcutNavigationEffect
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.BotAvatar
 import com.m57.hermescontrol.ui.common.DisableDrawerGestures
 import com.m57.hermescontrol.ui.common.DrawerGestureController
 import com.m57.hermescontrol.ui.common.ExpandedSidebarBreakpoint
-import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator
+import com.m57.hermescontrol.ui.common.HermesIconButton
+import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.LocalDrawerGestureController
+import com.m57.hermescontrol.ui.common.SidebarRailWidth
 import com.m57.hermescontrol.ui.common.SidebarWidth
 import com.m57.hermescontrol.ui.common.WhatsNewDialog
 import com.m57.hermescontrol.ui.plugins.MemoryProviderDetailScreen
 import com.m57.hermescontrol.ui.profiles.AgentNameDialog
 import com.m57.hermescontrol.ui.profiles.AgentSwitcherMenu
 import com.m57.hermescontrol.ui.profiles.AgentSwitcherViewModel
+import com.m57.hermescontrol.ui.profiles.DrawerAgentHeader
 import com.m57.hermescontrol.ui.settings.ClientCertificatesPage
 import com.m57.hermescontrol.ui.settings.SettingsAboutPage
 import com.m57.hermescontrol.ui.settings.SettingsAppearancePage
@@ -369,18 +387,18 @@ fun MainNavigation(sessionId: String? = null) {
         }
 
     // Wide windows (unfolded phones, tablets, split-screen) get a collapsible
-    // permanent sidebar; narrow windows keep the modal drawer (issue #1607).
-    // The NavDisplay stays at one composition position so resizing never
-    // recreates the current screen.
+    // permanent sidebar that shrinks to an icon rail; narrow windows keep the
+    // modal drawer (issue #1607). The NavDisplay stays at one composition
+    // position so resizing never recreates the current screen.
     val wideWindow = hasToken && LocalConfiguration.current.screenWidthDp.dp >= ExpandedSidebarBreakpoint
-    var sidebarVisible by rememberSaveable { mutableStateOf(true) }
+    var sidebarCollapsed by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(wideWindow) {
         if (wideWindow) drawerState.close()
     }
 
     val openDrawer: () -> Unit = {
         if (wideWindow) {
-            sidebarVisible = !sidebarVisible
+            sidebarCollapsed = !sidebarCollapsed
         } else {
             scope.launch { drawerState.open() }
         }
@@ -419,13 +437,28 @@ fun MainNavigation(sessionId: String? = null) {
     CompositionLocalProvider(LocalDrawerGestureController provides gestureController) {
         AdaptiveNavigationShell(
             wideWindow = wideWindow,
-            sidebarVisible = sidebarVisible,
+            sidebarVisible = true,
+            sidebarCollapsed = sidebarCollapsed,
             drawerState = drawerState,
             gesturesEnabled = gestureController.enabled,
             drawerBody = { onItemClick ->
                 NavigationDrawerBody(
                     currentScreen = currentScreen,
                     hasToken = hasToken,
+                    onItemClick = onItemClick,
+                    onCollapseSidebar =
+                        if (wideWindow) {
+                            { sidebarCollapsed = true }
+                        } else {
+                            null
+                        },
+                )
+            },
+            railBody = { onItemClick ->
+                NavigationRailBody(
+                    currentScreen = currentScreen,
+                    hasToken = hasToken,
+                    onExpandSidebar = { sidebarCollapsed = false },
                     onItemClick = onItemClick,
                 )
             },
@@ -476,6 +509,8 @@ internal fun AdaptiveNavigationShell(
     gesturesEnabled: Boolean,
     drawerBody: @Composable (onItemClick: () -> Unit) -> Unit,
     onModalItemClick: () -> Unit,
+    sidebarCollapsed: Boolean = false,
+    railBody: (@Composable (onItemClick: () -> Unit) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
@@ -492,10 +527,18 @@ internal fun AdaptiveNavigationShell(
     }
     Row(modifier = Modifier.fillMaxSize()) {
         if (wideWindow && sidebarVisible) {
-            PermanentDrawerSheet(
-                modifier = Modifier.width(SidebarWidth).fillMaxHeight().verticalScroll(rememberScrollState()),
-            ) {
-                drawerBody { dismissKeyboard() }
+            if (sidebarCollapsed && railBody != null) {
+                PermanentDrawerSheet(
+                    modifier = Modifier.width(SidebarRailWidth).fillMaxHeight(),
+                ) {
+                    railBody { dismissKeyboard() }
+                }
+            } else {
+                PermanentDrawerSheet(
+                    modifier = Modifier.width(SidebarWidth).fillMaxHeight(),
+                ) {
+                    drawerBody { dismissKeyboard() }
+                }
             }
         }
         // A closed modal sheet sits at -sheetWidth inside this Box. Without the clip it draws
@@ -505,9 +548,7 @@ internal fun AdaptiveNavigationShell(
                 drawerState = drawerState,
                 gesturesEnabled = gesturesEnabled && !wideWindow,
                 drawerContent = {
-                    ModalDrawerSheet(
-                        modifier = Modifier.verticalScroll(rememberScrollState()),
-                    ) {
+                    ModalDrawerSheet {
                         drawerBody {
                             dismissKeyboard()
                             onModalItemClick()
@@ -520,28 +561,47 @@ internal fun AdaptiveNavigationShell(
     }
 }
 
+@Composable
+private fun connectionStatusPair(connectionStatus: ConnectionStatus): Pair<Color, String> {
+    val statusColors = LocalHermesStatusColors.current
+    return when (connectionStatus) {
+        ConnectionStatus.CONNECTED -> {
+            statusColors.success to stringResource(R.string.session_integrations_status_connected)
+        }
+
+        ConnectionStatus.CONNECTING -> {
+            statusColors.warning to stringResource(R.string.mcp_servers_status_connecting)
+        }
+
+        ConnectionStatus.RECONNECTING -> {
+            statusColors.warning to stringResource(R.string.chat_status_reconnecting)
+        }
+
+        ConnectionStatus.DISCONNECTED -> {
+            statusColors.error to stringResource(R.string.chat_status_disconnected)
+        }
+
+        ConnectionStatus.NO_NETWORK -> {
+            statusColors.error to stringResource(R.string.chat_status_no_network)
+        }
+
+        ConnectionStatus.AUTH_EXPIRED -> {
+            statusColors.error to stringResource(R.string.chat_status_auth_expired)
+        }
+    }
+}
+
 /** Drawer content shared by the modal drawer (narrow) and the permanent sidebar (wide). */
 @Composable
 private fun NavigationDrawerBody(
     currentScreen: NavKey,
     hasToken: Boolean,
     onItemClick: () -> Unit,
+    onCollapseSidebar: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val connectionStatus by HermesWsClient.connectionStatus.collectAsState()
-    val statusColor =
-        when (connectionStatus) {
-            ConnectionStatus.CONNECTED -> LocalHermesStatusColors.current.success
-
-            ConnectionStatus.CONNECTING,
-            ConnectionStatus.RECONNECTING,
-            -> LocalHermesStatusColors.current.warning
-
-            ConnectionStatus.DISCONNECTED,
-            ConnectionStatus.NO_NETWORK,
-            ConnectionStatus.AUTH_EXPIRED,
-            -> LocalHermesStatusColors.current.error
-        }
+    val (statusColor, statusLabel) = connectionStatusPair(connectionStatus)
     val agentName by AgentDisplayName.current.collectAsState()
     val dataScope by AuthManager.dataScopeFlow.collectAsState()
     // #1643: a profile lock keeps only its allowed destinations; drop now-empty section headers too.
@@ -569,6 +629,12 @@ private fun NavigationDrawerBody(
                 ?.copy(shape = "circle")
         }
     val canSwitchAgent = hasToken && !lockState.locked
+    val statusLine =
+        if (hasToken && activeAgentProfileId.isNotBlank()) {
+            "$statusLabel · @$activeAgentProfileId"
+        } else {
+            statusLabel
+        }
     var editAgentName by remember { mutableStateOf(false) }
     if (editAgentName) {
         AgentNameDialog(
@@ -577,165 +643,402 @@ private fun NavigationDrawerBody(
             onDismiss = { editAgentName = false },
         )
     }
-    Box {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 2.dp),
-        ) {
-            BotAvatar(
-                name = agentName,
+    val itemColors =
+        NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+    Column(modifier = Modifier.fillMaxHeight()) {
+        // Pinned header: agent switcher + New chat + optional collapse toggle
+        Box {
+            DrawerAgentHeader(
+                agentName = agentName,
                 avatar = activeAgentAvatar,
-                size = 40.dp,
-                showPresence = false,
-                contentDescription = null,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            // #1747: the active profile's agent name; long-press sets a device-local custom name.
-            // Tap opens the agent switcher popup (hidden while the profile lock is on).
-            Text(
-                text = agentName,
-                modifier =
-                    Modifier
-                        .combinedClickable(
+                statusColor = statusColor,
+                statusText = statusLine,
+                canSwitchAgent = canSwitchAgent,
+                isLoading = agentSwitchLoading,
+                onClick = {
+                    showAgentMenu = true
+                    if (agentProfiles.isEmpty()) agentSwitcherViewModel.loadAgents()
+                },
+                onLongClick = { editAgentName = true },
+                trailingActions = {
+                    if (hasToken) {
+                        HermesIconButton(
+                            imageVector = Icons.Filled.Add,
+                            label = stringResource(R.string.content_desc_new_chat),
                             onClick = {
-                                if (canSwitchAgent) {
-                                    showAgentMenu = true
-                                    if (agentProfiles.isEmpty()) agentSwitcherViewModel.loadAgents()
-                                }
+                                onItemClick()
+                                NavigationController.openNewChat()
                             },
-                            onClickLabel = stringResource(R.string.agent_switcher_label),
-                            onLongClick = { editAgentName = true },
-                            onLongClickLabel = stringResource(R.string.agent_name_title),
-                        ).testTag("drawer_agent_name")
-                        .weight(1f, fill = false),
-                style =
-                    MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                    ),
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("nav_drawer_new_chat"),
+                        )
+                    }
+                    if (onCollapseSidebar != null) {
+                        HermesIconButton(
+                            imageVector = Icons.AutoMirrored.Filled.MenuOpen,
+                            label = stringResource(R.string.nav_drawer_collapse_sidebar),
+                            onClick = onCollapseSidebar,
+                            modifier = Modifier.testTag("nav_drawer_collapse_sidebar"),
+                        )
+                    }
+                },
             )
-            if (canSwitchAgent) {
-                if (agentSwitchLoading) {
-                    ExpressiveCircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
+            AgentSwitcherMenu(
+                expanded = showAgentMenu,
+                onDismissRequest = { showAgentMenu = false },
+                profiles = agentProfiles,
+                activeProfileId = activeAgentProfileId,
+                connectionProfileId = dataScope?.connectionProfileId,
+                onSelect = { name ->
+                    showAgentMenu = false
+                    agentSwitcherViewModel.onAgentSelected(name)
+                },
+                onManageProfiles =
+                    if (canSwitchAgent) {
+                        {
+                            onItemClick()
+                            NavigationController.navigateTo(ProfilesScreen)
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        // Scrollable destinations
+        val inboxBadgeState by CronInboxBadgeStore.state.collectAsState()
+        val attentionMarks by SessionAttentionStore.marks.collectAsState()
+        val inboxUnreadTotal =
+            inboxBadgeState.unreadCountFor(dataScope) +
+                (dataScope?.persistentKey()?.let { attentionMarks[it]?.size } ?: 0)
+        Column(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+        ) {
+            var renderedSection = false
+            for (section in DrawerSection.entries) {
+                val entries =
+                    ScreenRegistry.ALL_SCREENS.filter {
+                        it.drawerSection == section && hasToken && (!lockState.locked || ProfileLock.allows(it.key))
+                    }
+                if (entries.isEmpty()) continue
+                if (renderedSection) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
                     )
-                } else {
-                    Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
+                }
+                renderedSection = true
+                Text(
+                    text = stringResource(section.titleRes),
+                    modifier =
+                        Modifier.padding(
+                            start = 20.dp,
+                            top = 6.dp,
+                            bottom = 4.dp,
+                            end = 16.dp,
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                entries.forEach { entry ->
+                    NavigationDrawerItem(
+                        icon = { Icon(entry.icon, contentDescription = null) },
+                        label = { Text(stringResource(entry.labelRes)) },
+                        badge =
+                            if (entry.key == InboxScreen && inboxUnreadTotal > 0) {
+                                {
+                                    Badge(modifier = Modifier.testTag("nav_drawer_inbox_badge")) {
+                                        Text(if (inboxUnreadTotal > 99) "99+" else inboxUnreadTotal.toString())
+                                    }
+                                }
+                            } else {
+                                null
+                            },
+                        selected = currentScreen == entry.key,
+                        onClick = {
+                            onItemClick()
+                            NavigationController.navigateTo(entry.key)
+                        },
+                        colors = itemColors,
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier =
-                    Modifier
-                        .size(10.dp)
-                        .background(color = statusColor, shape = CircleShape),
+        }
+
+        // Pinned footer: Settings + external Support link
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(modifier = Modifier.height(6.dp))
+        if (hasToken && (!lockState.locked || ProfileLock.allows(SettingsScreen))) {
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                label = { Text(stringResource(R.string.screen_settings)) },
+                selected = currentScreen == SettingsScreen,
+                onClick = {
+                    onItemClick()
+                    NavigationController.navigateTo(SettingsScreen)
+                },
+                colors = itemColors,
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
             )
         }
-        AgentSwitcherMenu(
-            expanded = showAgentMenu,
-            onDismissRequest = { showAgentMenu = false },
-            profiles = agentProfiles,
-            activeProfileId = activeAgentProfileId,
-            connectionProfileId = dataScope?.connectionProfileId,
-            onSelect = { name ->
-                showAgentMenu = false
-                agentSwitcherViewModel.onAgentSelected(name)
+        Spacer(modifier = Modifier.height(4.dp))
+        FilledTonalButton(
+            onClick = {
+                onItemClick()
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KO_FI_URL)))
+                }
             },
-        )
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Icon(
+                Icons.Filled.Favorite,
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize),
+            )
+            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+            Text(
+                text = stringResource(R.string.nav_drawer_support),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(10.dp))
     }
-    Text(
-        text = stringResource(R.string.nav_drawer_subtitle),
-        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, end = 16.dp),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
 
+/** Compact icon rail shown on wide windows when the sidebar is collapsed. */
+@Composable
+private fun NavigationRailBody(
+    currentScreen: NavKey,
+    hasToken: Boolean,
+    onExpandSidebar: () -> Unit,
+    onItemClick: () -> Unit,
+) {
+    val connectionStatus by HermesWsClient.connectionStatus.collectAsState()
+    val (statusColor, statusLabel) = connectionStatusPair(connectionStatus)
+    val agentName by AgentDisplayName.current.collectAsState()
+    val dataScope by AuthManager.dataScopeFlow.collectAsState()
+    val lockState by ProfileLock.state.collectAsState()
+    val agentSwitcherViewModel: AgentSwitcherViewModel = viewModel()
+    val agentProfiles by agentSwitcherViewModel.agentProfiles.collectAsState()
+    var showAgentMenu by remember { mutableStateOf(false) }
+    val activeAgentProfileId = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
+    val activeAgentAvatar =
+        remember(agentProfiles, activeAgentProfileId) {
+            agentProfiles
+                .firstOrNull { it.name == activeAgentProfileId }
+                ?.displayAvatarMeta
+                ?.copy(shape = "circle")
+        }
+    val canSwitchAgent = hasToken && !lockState.locked
     val inboxBadgeState by CronInboxBadgeStore.state.collectAsState()
     val attentionMarks by SessionAttentionStore.marks.collectAsState()
     val inboxUnreadTotal =
         inboxBadgeState.unreadCountFor(dataScope) +
             (dataScope?.persistentKey()?.let { attentionMarks[it]?.size } ?: 0)
-    for (section in DrawerSection.entries) {
-        val entries =
-            ScreenRegistry.ALL_SCREENS.filter {
-                it.drawerSection == section && hasToken && (!lockState.locked || ProfileLock.allows(it.key))
-            }
-        if (entries.isEmpty()) continue
-        Text(
-            text = stringResource(section.titleRes).uppercase(),
-            modifier =
-                Modifier.padding(
-                    start = 16.dp,
-                    top = 8.dp,
-                    bottom = 4.dp,
-                    end = 16.dp,
-                ),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = FontWeight.SemiBold,
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
+    ) {
+        HermesIconButton(
+            imageVector = Icons.Filled.Menu,
+            label = stringResource(R.string.nav_drawer_expand_sidebar),
+            onClick = onExpandSidebar,
+            modifier = Modifier.testTag("nav_drawer_expand_sidebar"),
         )
-        entries
-            .forEach { entry ->
-                NavigationDrawerItem(
-                    icon = { Icon(entry.icon, contentDescription = null) },
-                    label = { Text(stringResource(entry.labelRes)) },
-                    badge =
-                        if (entry.key == InboxScreen && inboxUnreadTotal > 0) {
-                            {
-                                Badge(modifier = Modifier.testTag("nav_drawer_inbox_badge")) {
-                                    Text(if (inboxUnreadTotal > 99) "99+" else inboxUnreadTotal.toString())
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    selected = currentScreen == entry.key,
-                    onClick = {
-                        onItemClick()
-                        NavigationController.navigateTo(entry.key)
+        Spacer(modifier = Modifier.height(4.dp))
+        Box {
+            HermesTooltip("$agentName, $statusLabel") {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = canSwitchAgent) {
+                                showAgentMenu = true
+                                if (agentProfiles.isEmpty()) agentSwitcherViewModel.loadAgents()
+                            }.semantics { contentDescription = "$agentName, $statusLabel" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BotAvatar(
+                        name = agentName,
+                        avatar = activeAgentAvatar,
+                        size = 34.dp,
+                        showPresence = false,
+                        contentDescription = null,
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(5.dp)
+                                .size(11.dp)
+                                .background(color = statusColor, shape = CircleShape)
+                                .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
+                    )
+                }
+            }
+            AgentSwitcherMenu(
+                expanded = showAgentMenu,
+                onDismissRequest = { showAgentMenu = false },
+                profiles = agentProfiles,
+                activeProfileId = activeAgentProfileId,
+                connectionProfileId = dataScope?.connectionProfileId,
+                onSelect = { name ->
+                    showAgentMenu = false
+                    agentSwitcherViewModel.onAgentSelected(name)
+                },
+                onManageProfiles =
+                    if (canSwitchAgent) {
+                        {
+                            onItemClick()
+                            NavigationController.navigateTo(ProfilesScreen)
+                        }
+                    } else {
+                        null
                     },
-                    colors =
-                        NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
+            )
+        }
+        if (hasToken) {
+            HermesIconButton(
+                imageVector = Icons.Filled.Add,
+                label = stringResource(R.string.content_desc_new_chat),
+                onClick = {
+                    onItemClick()
+                    NavigationController.openNewChat()
+                },
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        ) {
+            var renderedSection = false
+            for (section in DrawerSection.entries) {
+                val entries =
+                    ScreenRegistry.ALL_SCREENS.filter {
+                        it.drawerSection == section && hasToken && (!lockState.locked || ProfileLock.allows(it.key))
+                    }
+                if (entries.isEmpty()) continue
+                if (renderedSection) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                renderedSection = true
+                entries.forEach { entry ->
+                    RailNavItem(
+                        icon = entry.icon,
+                        label = stringResource(entry.labelRes),
+                        selected = currentScreen == entry.key,
+                        badgeCount = if (entry.key == InboxScreen) inboxUnreadTotal else 0,
+                        badgeTag = if (entry.key == InboxScreen) "nav_drawer_inbox_badge" else null,
+                        onClick = {
+                            onItemClick()
+                            NavigationController.navigateTo(entry.key)
+                        },
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        if (hasToken && (!lockState.locked || ProfileLock.allows(SettingsScreen))) {
+            RailNavItem(
+                icon = Icons.Filled.Settings,
+                label = stringResource(R.string.screen_settings),
+                selected = currentScreen == SettingsScreen,
+                onClick = {
+                    onItemClick()
+                    NavigationController.navigateTo(SettingsScreen)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RailNavItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    badgeCount: Int = 0,
+    badgeTag: String? = null,
+) {
+    HermesTooltip(label) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier =
+                    Modifier
+                        .padding(vertical = 2.dp)
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                        ).clickable(onClick = onClick)
+                        .semantics {
+                            contentDescription = label
+                            this.selected = selected
+                        },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint =
+                        if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                 )
             }
-    }
-
-    Spacer(modifier = Modifier.height(8.dp))
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Spacer(modifier = Modifier.height(12.dp))
-    FilledTonalButton(
-        onClick = {
-            onItemClick()
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(KO_FI_URL)))
+            if (badgeCount > 0) {
+                Badge(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 4.dp, end = 2.dp)
+                            .then(if (badgeTag != null) Modifier.testTag(badgeTag) else Modifier),
+                ) {
+                    Text(if (badgeCount > 99) "99+" else badgeCount.toString())
+                }
             }
-        },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-    ) {
-        Icon(
-            Icons.Filled.Favorite,
-            contentDescription = null,
-            modifier = Modifier.size(ButtonDefaults.IconSize),
-        )
-        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        Text(stringResource(R.string.nav_drawer_support))
+        }
     }
-    Spacer(modifier = Modifier.height(12.dp))
 }
 
 @Composable
@@ -779,5 +1082,233 @@ private fun CronInboxBadgeEffect(hasToken: Boolean) {
                     refreshBadge()
                 }
             }
+    }
+}
+
+@Composable
+private fun SidebarExpandedPreviewContent(showCollapseButton: Boolean = true) {
+    val itemColors =
+        NavigationDrawerItemDefaults.colors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    PermanentDrawerSheet(modifier = Modifier.width(SidebarWidth).fillMaxHeight()) {
+        Column(modifier = Modifier.fillMaxHeight()) {
+            DrawerAgentHeader(
+                agentName = "Luna",
+                avatar = null,
+                statusColor = LocalHermesStatusColors.current.success,
+                statusText = "${stringResource(R.string.session_integrations_status_connected)} · @luna",
+                canSwitchAgent = true,
+                isLoading = false,
+                onClick = {},
+                onLongClick = {},
+                trailingActions = {
+                    HermesIconButton(
+                        imageVector = Icons.Filled.Add,
+                        label = stringResource(R.string.content_desc_new_chat),
+                        onClick = {},
+                    )
+                    if (showCollapseButton) {
+                        HermesIconButton(
+                            imageVector = Icons.AutoMirrored.Filled.MenuOpen,
+                            label = stringResource(R.string.nav_drawer_collapse_sidebar),
+                            onClick = {},
+                        )
+                    }
+                },
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
+            ) {
+                var renderedSection = false
+                for (section in DrawerSection.entries) {
+                    val entries = ScreenRegistry.ALL_SCREENS.filter { it.drawerSection == section }
+                    if (entries.isEmpty()) continue
+                    if (renderedSection) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                        )
+                    }
+                    renderedSection = true
+                    Text(
+                        text = stringResource(section.titleRes),
+                        modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 4.dp, end = 16.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    entries.forEach { entry ->
+                        NavigationDrawerItem(
+                            icon = { Icon(entry.icon, contentDescription = null) },
+                            label = { Text(stringResource(entry.labelRes)) },
+                            badge =
+                                if (entry.key == InboxScreen) {
+                                    { Badge { Text("3") } }
+                                } else {
+                                    null
+                                },
+                            selected = entry.key == ChatScreen,
+                            onClick = {},
+                            colors = itemColors,
+                            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(modifier = Modifier.height(6.dp))
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                label = { Text(stringResource(R.string.screen_settings)) },
+                selected = false,
+                onClick = {},
+                colors = itemColors,
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            FilledTonalButton(
+                onClick = {},
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Favorite,
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                Text(
+                    text = stringResource(R.string.nav_drawer_support),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    Icons.AutoMirrored.Filled.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+}
+
+@Preview(name = "Sidebar Expanded Dark", widthDp = 272, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidebarExpandedDarkPreview() {
+    HermesControlTheme {
+        SidebarExpandedPreviewContent()
+    }
+}
+
+@Preview(name = "Sidebar Expanded Light", widthDp = 272, heightDp = 780)
+@Composable
+private fun SidebarExpandedLightPreview() {
+    HermesControlTheme {
+        SidebarExpandedPreviewContent()
+    }
+}
+
+@Preview(name = "Sidebar Expanded RTL", widthDp = 272, heightDp = 780, locale = "ar")
+@Composable
+private fun SidebarExpandedRtlPreview() {
+    HermesControlTheme {
+        SidebarExpandedPreviewContent()
+    }
+}
+
+@Preview(name = "Sidebar Rail Dark", widthDp = 72, heightDp = 780, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SidebarRailDarkPreview() {
+    HermesControlTheme {
+        PermanentDrawerSheet(modifier = Modifier.width(SidebarRailWidth).fillMaxHeight()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxHeight().padding(vertical = 8.dp),
+            ) {
+                HermesIconButton(
+                    imageVector = Icons.Filled.Menu,
+                    label = stringResource(R.string.nav_drawer_expand_sidebar),
+                    onClick = {},
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BotAvatar(
+                        name = "Luna",
+                        avatar = null,
+                        size = 34.dp,
+                        showPresence = false,
+                        contentDescription = null,
+                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(5.dp)
+                                .size(11.dp)
+                                .background(color = LocalHermesStatusColors.current.success, shape = CircleShape)
+                                .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
+                    )
+                }
+                HermesIconButton(
+                    imageVector = Icons.Filled.Add,
+                    label = stringResource(R.string.content_desc_new_chat),
+                    onClick = {},
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                ) {
+                    var renderedSection = false
+                    for (section in DrawerSection.entries) {
+                        val entries = ScreenRegistry.ALL_SCREENS.filter { it.drawerSection == section }
+                        if (entries.isEmpty()) continue
+                        if (renderedSection) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                        }
+                        renderedSection = true
+                        entries.forEach { entry ->
+                            RailNavItem(
+                                icon = entry.icon,
+                                label = stringResource(entry.labelRes),
+                                selected = entry.key == ChatScreen,
+                                badgeCount = if (entry.key == InboxScreen) 3 else 0,
+                                onClick = {},
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+                RailNavItem(
+                    icon = Icons.Filled.Settings,
+                    label = stringResource(R.string.screen_settings),
+                    selected = false,
+                    onClick = {},
+                )
+            }
+        }
     }
 }

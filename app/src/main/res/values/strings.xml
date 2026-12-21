@@ -100,9 +100,13 @@
         <item quantity="other">%d internal changes</item>
     </plurals>
     <string name="nav_drawer_section_converse">Converse</string>
-    <string name="nav_drawer_section_automate">Automate</string>
+    <string name="nav_drawer_section_automate">Agents &amp; Automation</string>
     <string name="nav_drawer_section_configure">Configure</string>
     <string name="nav_drawer_section_inspect">Inspect</string>
+    <string name="nav_drawer_manage_profiles">Manage profiles</string>
+    <string name="nav_drawer_collapse_sidebar">Collapse sidebar</string>
+    <string name="nav_drawer_expand_sidebar">Expand sidebar</string>
+    <string name="settings_summary_achievements">Badges and milestones</string>
 
     <!-- Screen Names -->
     <string name="screen_chat">Chat</string>

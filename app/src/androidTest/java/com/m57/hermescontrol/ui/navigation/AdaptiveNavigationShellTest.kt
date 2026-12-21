@@ -158,6 +158,51 @@ class AdaptiveNavigationShellTest {
         assertTrue("tapping a sidebar item must hide the keyboard", keyboard.hideCount > 0)
     }
 
+    @Test
+    fun collapsedWideWindowShowsRailInsteadOfExpandedDrawer() {
+        compose.setContent {
+            HermesControlTheme {
+                AdaptiveNavigationShell(
+                    wideWindow = true,
+                    sidebarVisible = true,
+                    sidebarCollapsed = true,
+                    drawerState = rememberDrawerState(DrawerValue.Closed),
+                    gesturesEnabled = true,
+                    drawerBody = {
+                        Text(
+                            text = "Expanded",
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp).testTag(ITEM),
+                        )
+                    },
+                    railBody = {
+                        Text(
+                            text = "Rail",
+                            modifier = Modifier.padding(8.dp).testTag(RAIL),
+                        )
+                    },
+                    onModalItemClick = {},
+                    content = {},
+                )
+            }
+        }
+
+        val visibleDrawer =
+            compose
+                .onAllNodesWithTag(ITEM)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .filter { it.width > 0f && it.height > 0f }
+        assertTrue("expanded drawer copy must be hidden when collapsed: $visibleDrawer", visibleDrawer.isEmpty())
+
+        val visibleRail =
+            compose
+                .onAllNodesWithTag(RAIL)
+                .fetchSemanticsNodes()
+                .map { it.boundsInRoot }
+                .filter { it.width > 0f && it.height > 0f }
+        assertEquals("collapsed rail copy must be visible: $visibleRail", 1, visibleRail.size)
+    }
+
     private class FakeKeyboardController : SoftwareKeyboardController {
         var hideCount = 0
             private set
@@ -171,6 +216,7 @@ class AdaptiveNavigationShellTest {
 
     private companion object {
         const val ITEM = "drawer-item"
+        const val RAIL = "rail-item"
         const val INPUT = "chat_input"
     }
 }

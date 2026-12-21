@@ -93,13 +93,13 @@ object ScreenRegistry {
                 ProfilesScreen,
                 R.string.screen_profiles,
                 Icons.Filled.AccountCircle,
-                DrawerSection.CONVERSE,
+                null,
             ) { sessionId, openDrawer -> ProfilesScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 BotsScreen,
                 R.string.screen_bots,
                 Icons.Filled.SmartToy,
-                DrawerSection.CONVERSE,
+                DrawerSection.AUTOMATE,
             ) { sessionId, openDrawer -> BotsScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 CronJobsScreen,
@@ -171,7 +171,7 @@ object ScreenRegistry {
                 AchievementsScreen,
                 R.string.screen_achievements,
                 Icons.Filled.EmojiEvents,
-                DrawerSection.INSPECT,
+                null,
             ) { sessionId, openDrawer -> AchievementsScreenContent(onOpenDrawer = openDrawer) },
             ScreenDefinition(
                 ConnectionsScreen,
@@ -183,7 +183,7 @@ object ScreenRegistry {
                 SettingsScreen,
                 R.string.screen_settings,
                 Icons.Filled.Settings,
-                DrawerSection.INSPECT,
+                null,
             ) { sessionId, openDrawer ->
                 SettingsScreenContent(
                     onOpenDrawer = openDrawer,

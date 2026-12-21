@@ -119,7 +119,9 @@ class ProfileLockTest {
                             it.key,
                         )
                 }.map { it.key }
-        assertEquals(listOf(ChatScreen, HistoryScreen, ProjectsScreen, SettingsScreen), drawer)
+        assertEquals(listOf(ChatScreen, HistoryScreen, ProjectsScreen), drawer)
+        // Settings is pinned in the drawer footer rather than inside a DrawerSection.
+        assertTrue(ProfileLock.allows(SettingsScreen))
     }
 
     @Test

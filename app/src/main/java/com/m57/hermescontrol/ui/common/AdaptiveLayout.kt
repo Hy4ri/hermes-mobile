@@ -6,7 +6,10 @@ import androidx.compose.ui.unit.dp
 val ExpandedSidebarBreakpoint = 840.dp
 
 /** Width of the permanent sidebar on expanded windows. */
-val SidebarWidth = 300.dp
+val SidebarWidth = 272.dp
+
+/** Width of the collapsed icon rail on expanded windows. */
+val SidebarRailWidth = 72.dp
 
 /** Maximum width of prose and composer content so lines stay readable on wide windows. */
 val ReadableContentMaxWidth = 840.dp

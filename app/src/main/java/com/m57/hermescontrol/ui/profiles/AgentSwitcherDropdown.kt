@@ -2,14 +2,17 @@ package com.m57.hermescontrol.ui.profiles
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AgentDisplayName
+import com.m57.hermescontrol.data.model.BotAvatarMeta
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.BotAvatar
@@ -62,6 +67,99 @@ import kotlinx.serialization.json.JsonPrimitive
  * otherwise its description.
  */
 @Composable
+internal fun DrawerAgentHeader(
+    agentName: String,
+    avatar: BotAvatarMeta?,
+    statusColor: Color,
+    statusText: String,
+    canSwitchAgent: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingActions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 58.dp)
+                    .combinedClickable(
+                        enabled = true,
+                        onClick = { if (canSwitchAgent) onClick() },
+                        onClickLabel = if (canSwitchAgent) stringResource(R.string.agent_switcher_label) else null,
+                        onLongClick = onLongClick,
+                        onLongClickLabel = stringResource(R.string.agent_name_title),
+                    ).testTag("drawer_agent_name")
+                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        ) {
+            BotAvatar(
+                name = agentName,
+                avatar = avatar,
+                size = 38.dp,
+                showPresence = false,
+                contentDescription = null,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = agentName,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (canSwitchAgent) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                        if (isLoading) {
+                            ExpressiveCircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusColor),
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        trailingActions()
+    }
+}
+
+@Composable
 internal fun AgentSwitcherMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
@@ -69,6 +167,7 @@ internal fun AgentSwitcherMenu(
     activeProfileId: String,
     connectionProfileId: String?,
     onSelect: (String) -> Unit,
+    onManageProfiles: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val label = stringResource(R.string.agent_switcher_label)
@@ -160,6 +259,40 @@ internal fun AgentSwitcherMenu(
                 )
             }
         }
+        if (onManageProfiles != null) {
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = stringResource(R.string.nav_drawer_manage_profiles),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.AccountCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                trailingIcon = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    onDismissRequest()
+                    onManageProfiles()
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("agent_switcher_manage_profiles"),
+            )
+        }
     }
 }
 
@@ -215,50 +348,18 @@ private fun DrawerAgentSwitcherPreviewBar(
 ) {
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     Surface(color = MaterialTheme.colorScheme.surface) {
-        Column(modifier = Modifier.width(320.dp)) {
+        Column(modifier = Modifier.width(272.dp)) {
             Box {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 2.dp),
-                ) {
-                    BotAvatar(
-                        name = "coder",
-                        avatar = previewProfiles()[1].botMeta()?.avatar?.copy(shape = "circle"),
-                        size = 40.dp,
-                        showPresence = false,
-                        contentDescription = null,
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "coder",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (isLoading) {
-                        ExpressiveCircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Filled.KeyboardArrowDown,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                    )
-                }
+                DrawerAgentHeader(
+                    agentName = "coder",
+                    avatar = previewProfiles()[1].botMeta()?.avatar?.copy(shape = "circle"),
+                    statusColor = MaterialTheme.colorScheme.primary,
+                    statusText = "Connected · @coder",
+                    canSwitchAgent = true,
+                    isLoading = isLoading,
+                    onClick = { expanded = true },
+                    onLongClick = {},
+                )
                 AgentSwitcherMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
@@ -266,14 +367,9 @@ private fun DrawerAgentSwitcherPreviewBar(
                     activeProfileId = "coder",
                     connectionProfileId = null,
                     onSelect = {},
+                    onManageProfiles = {},
                 )
             }
-            Text(
-                text = stringResource(R.string.nav_drawer_subtitle),
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp, end = 16.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 text = "Drawer destinations appear below the header...",

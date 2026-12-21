@@ -186,6 +186,7 @@ import com.m57.hermescontrol.ui.pet.ChatPetCompanion
 import com.m57.hermescontrol.ui.pet.PetBubble
 import com.m57.hermescontrol.ui.pet.PetViewModel
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
+import com.m57.hermescontrol.ui.wrapped.ChatWrappedBannerSection
 import com.m57.hermescontrol.util.ConnectorUrlValidator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -985,6 +986,9 @@ fun ChatScreen(
             // Issue #890: launch update check — non-blocking banner when a
             // newer release exists. Tapping "Update" opens the in-place dialog.
             ChatAppUpdateSection()
+
+            // Seasonal Dec 20 to Jan 3 Wrapped 2026 banner, dismissible until reset.
+            ChatWrappedBannerSection()
 
             AnimatedVisibility(
                 visible = searchState.isActive,

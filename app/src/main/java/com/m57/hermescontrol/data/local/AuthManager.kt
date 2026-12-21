@@ -1216,4 +1216,11 @@ object AuthManager {
     fun setYearEnd2026Seen(seen: Boolean) {
         serverStore.update { it.copy(yearEnd2026Seen = seen) }
     }
+
+    /** Whether the user dismissed the seasonal 2026 Wrapped banner in Chat. */
+    fun getYearEnd2026BannerDismissed(): Boolean = serverStore.getLatestState().yearEnd2026BannerDismissed
+
+    fun setYearEnd2026BannerDismissed(dismissed: Boolean) {
+        serverStore.update { it.copy(yearEnd2026BannerDismissed = dismissed) }
+    }
 }

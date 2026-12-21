@@ -40,11 +40,15 @@ jobs:
         run: ./gradlew :app:assembleRelease --no-build-cache -PversionName="$VERSION" -PversionCode="$CODE"
 
       # A combined Gradle graph can compile both variants in the same JVM
-      # at once and exhaust the Kotlin daemon heap.
+      # at once and exhaust the Kotlin daemon heap. Stop the release daemon and
+      # give the debug compile/test daemon 4g heap (matching codeql.yml).
       - name: Run gateway contract smoke tests
         run: |
+          ./gradlew --stop
           ./gradlew testDebugUnitTest \
-            --tests '*GatewayContractTest' --tests '*GatewayRouteContractTest'
+            --tests '*GatewayContractTest' --tests '*GatewayRouteContractTest' \
+            -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g"
 
       - name: Verify release candidate identity
         env:

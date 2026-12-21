@@ -42,11 +42,25 @@ object Wrapped2026Notice {
     var isOfflineFallback by mutableStateOf(false)
         private set
 
+    var chatBannerDismissed by mutableStateOf(false)
+        private set
+
     private var cachedOwner: DataScope? = null
     private var fetchJob: Job? = null
     private var autoCheckedThisProcess = false
 
     fun isInWindow(date: LocalDate = LocalDate.now()): Boolean = isWrapped2026Window(date)
+
+    fun syncChatBannerState() {
+        chatBannerDismissed = AuthManager.getYearEnd2026BannerDismissed()
+    }
+
+    fun dismissChatBanner() {
+        chatBannerDismissed = true
+        AuthManager.setYearEnd2026BannerDismissed(true)
+    }
+
+    fun shouldShowChatBanner(date: LocalDate = LocalDate.now()): Boolean = isInWindow(date) && !chatBannerDismissed
 
     suspend fun checkOnLaunch(
         context: Context,

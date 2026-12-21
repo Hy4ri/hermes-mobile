@@ -81,6 +81,8 @@ data class ServerStoreState(
     val lastSeenVersion: String? = null,
     // Whether the user dismissed or acted on the 2026 Wrapped year-end recap sheet.
     val yearEnd2026Seen: Boolean = false,
+    // Whether the user dismissed the seasonal 2026 Wrapped banner in Chat.
+    val yearEnd2026BannerDismissed: Boolean = false,
     val customAccentRgb: Int? = null,
     val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
     val customBackgroundRgb: Int? = null,

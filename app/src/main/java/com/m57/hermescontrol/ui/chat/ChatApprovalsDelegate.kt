@@ -5,9 +5,13 @@ import com.m57.hermescontrol.data.ws.WsMethods
 import com.m57.hermescontrol.data.ws.contract.ApprovalPendingParams
 import com.m57.hermescontrol.data.ws.contract.ApprovalReceivedParams
 import com.m57.hermescontrol.data.ws.contract.ApprovalRespondParams
+import com.m57.hermescontrol.data.ws.contract.ApprovalSaveRuleParams
+import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
+import com.m57.hermescontrol.data.ws.contract.TypedRpcCaller
 import com.m57.hermescontrol.data.ws.contract.TypedRpcSender
 import com.m57.hermescontrol.data.ws.parseApprovalKindFields
+import com.m57.hermescontrol.data.ws.parseApprovalMetadata
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +36,7 @@ class ChatApprovalsDelegate(
     private val trackRequest: (id: String, method: String) -> Unit,
     private val addSystemMessage: (text: String) -> Unit,
     private val respondToServerRequest: ((String, JsonElement) -> Unit)? = null,
+    private val rpcCaller: TypedRpcCaller = HermesRpcCaller,
 ) {
     fun handleApprovalRequest(event: WsEvent.ApprovalRequest) {
         val existingIndex =
@@ -70,6 +75,12 @@ class ChatApprovalsDelegate(
                                                 host = event.host ?: approval.host,
                                                 label = event.label ?: approval.label,
                                                 risk = event.risk ?: approval.risk,
+                                                runsOn = event.runsOn ?: approval.runsOn,
+                                                boundary = event.boundary ?: approval.boundary,
+                                                why = event.why ?: approval.why,
+                                                ruleProposal = event.ruleProposal ?: approval.ruleProposal,
+                                                effect = event.effect ?: approval.effect,
+                                                expired = false,
                                             ),
                                     )
                                 }
@@ -106,6 +117,11 @@ class ChatApprovalsDelegate(
                         deadlineAt = event.deadlineAt,
                         remainingSeconds = event.remainingSeconds,
                         restored = event.restored,
+                        runsOn = event.runsOn,
+                        boundary = event.boundary,
+                        why = event.why,
+                        ruleProposal = event.ruleProposal,
+                        effect = event.effect,
                     ),
             )
         uiState.update { state ->
@@ -204,6 +220,10 @@ class ChatApprovalsDelegate(
                 state.messages.lastOrNull { it.approvalInfo != null }
             } ?: return
         val sessionId = runtimeSessionId() ?: state.currentSessionId ?: return
+        if (action == "save_rule") {
+            saveApprovalRule(approvalMsg, sessionId)
+            return
+        }
         // Desktop sends `once` for a single run; legacy mobile sent `approve`
         // (any non-deny still unblocks, but stay on-spec going forward).
         val choice = if (action == "approve") "once" else action
@@ -256,6 +276,40 @@ class ChatApprovalsDelegate(
         }
     }
 
+    private fun saveApprovalRule(
+        approvalMsg: ChatMessage,
+        sessionId: String,
+    ) {
+        val requestId = approvalMsg.approvalInfo?.requestId ?: return
+        uiState.update { s ->
+            s.copy(
+                messages =
+                    s.messages.map {
+                        if (it.id == approvalMsg.id) it.copy(approvalInfo = null) else it
+                    },
+            )
+        }
+        scope.launch(ioDispatcher) {
+            val message =
+                runCatching {
+                    val result =
+                        rpcCaller.call(
+                            RpcMethods.APPROVAL_SAVE_RULE,
+                            ApprovalSaveRuleParams(sessionId = sessionId, requestId = requestId),
+                        )
+                    when (result.status) {
+                        "saved" -> "Saved approval rule for next time"
+                        "already_covered", "already_saved" -> "Approval rule already saved"
+                        "pending" -> "Approval is still pending"
+                        "not_allowed" -> "Saving a rule is not allowed for this command"
+                        "profile_gone" -> "Profile no longer exists"
+                        else -> "Could not save rule (${result.status})"
+                    }
+                }.getOrElse { "Could not save approval rule: ${it.message ?: "unknown error"}" }
+            addSystemMessage(message)
+        }
+    }
+
     fun cancelServerRequest(requestId: String) {
         uiState.update { state ->
             state.copy(
@@ -270,7 +324,11 @@ class ChatApprovalsDelegate(
                                         message.id == requestId
                                 )
                         if (matches) {
-                            message.copy(approvalInfo = null)
+                            if (info.ruleProposal != null && info.requestId != null) {
+                                message.copy(approvalInfo = info.copy(expired = true, choices = emptyList()))
+                            } else {
+                                message.copy(approvalInfo = null)
+                            }
                         } else {
                             message
                         }
@@ -290,6 +348,7 @@ internal fun parseApprovalMap(
     sessionId: String?,
 ): WsEvent.ApprovalRequest? {
     val kindFields = parseApprovalKindFields(map) ?: return null
+    val metadata = parseApprovalMetadata(map)
 
     @Suppress("UNCHECKED_CAST")
     val patternKeys = (map["pattern_keys"] as? List<*>)?.filterIsInstance<String>()
@@ -334,5 +393,10 @@ internal fun parseApprovalMap(
         deadlineAt = (map["deadline_at"] as? Number)?.toDouble(),
         remainingSeconds = (map["remaining_s"] as? Number)?.toDouble(),
         restored = map["restored"] == true,
+        runsOn = metadata.runsOn,
+        boundary = metadata.boundary,
+        why = metadata.why,
+        ruleProposal = metadata.ruleProposal,
+        effect = metadata.effect,
     )
 }

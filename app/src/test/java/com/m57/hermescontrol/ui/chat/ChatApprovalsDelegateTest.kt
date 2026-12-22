@@ -566,4 +566,137 @@ class ChatApprovalsDelegateTest {
             advanceUntilIdle()
             assertNull(sentParams.first()["reason"])
         }
+
+    @Test
+    fun parseApprovalMap_parsesMetadataAndDropsIncompleteOptionalBlocks() {
+        val parsed =
+            parseApprovalMap(
+                mapOf(
+                    "command" to "rm -rf /tmp/x",
+                    "runs_on" to "docker",
+                    "why" to "Recursive delete",
+                    "boundary" to
+                        mapOf(
+                            "host" to "tool_host",
+                            "availability" to "verified",
+                            "mounts" to mapOf("scope" to "listed", "source" to "verified", "paths" to listOf("/work")),
+                            "network" to mapOf("policy" to "off", "source" to "verified"),
+                        ),
+                    "effect" to
+                        mapOf(
+                            "action" to "delete",
+                            "recipients" to listOf("team@example.com"),
+                            "reversible" to false,
+                        ),
+                    "rule_proposal" to
+                        mapOf(
+                            "kind" to "command_patterns",
+                            "scope" to "profile",
+                            "pattern_keys" to listOf("rm_rf"),
+                        ),
+                ),
+                sessionId = "s1",
+            )!!
+        assertEquals("docker", parsed.runsOn)
+        assertEquals("Recursive delete", parsed.why)
+        assertEquals("listed", parsed.boundary?.mounts?.scope)
+        assertEquals("off", parsed.boundary?.network?.policy)
+        assertEquals("delete", parsed.effect?.action)
+        assertEquals(false, parsed.effect?.reversible)
+        assertEquals(listOf("rm_rf"), parsed.ruleProposal?.patternKeys)
+
+        val incomplete =
+            parseApprovalMap(
+                mapOf(
+                    "command" to "ls",
+                    "boundary" to mapOf("host" to "tool_host"),
+                    "rule_proposal" to
+                        mapOf(
+                            "kind" to "command_patterns",
+                            "scope" to "profile",
+                            "pattern_keys" to emptyList<String>(),
+                        ),
+                ),
+                sessionId = "s1",
+            )!!
+        assertNull(incomplete.boundary)
+        assertNull(incomplete.ruleProposal)
+    }
+
+    @Test
+    fun cancelServerRequest_preservesExpiredCardWithRuleProposalAndSavesRuleOnly() =
+        testScope.runTest {
+            val proposal =
+                com.m57.hermescontrol.data.ws.RuleProposal(
+                    kind = "command_patterns",
+                    scope = "profile",
+                    patternKeys = listOf("git_push"),
+                )
+            val calledMethods = mutableListOf<String>()
+            val saveDelegate =
+                ChatApprovalsDelegate(
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    uiState = uiState,
+                    runtimeSessionId = { "rt" },
+                    rpc =
+                        object : TypedRpcSender {
+                            override fun <P> send(
+                                method: RpcMethod<P, *>,
+                                params: P,
+                                onSent: ((String) -> Unit)?,
+                            ): String {
+                                calledMethods.add(method.name)
+                                return "id-1"
+                            }
+                        },
+                    trackRequest = { _, _ -> },
+                    addSystemMessage = { systemMessages.add(it) },
+                    rpcCaller =
+                        object : com.m57.hermescontrol.data.ws.contract.TypedRpcCaller {
+                            @Suppress("UNCHECKED_CAST")
+                            override suspend fun <P, R> call(
+                                method: RpcMethod<P, R>,
+                                params: P,
+                            ): R {
+                                calledMethods.add(method.name)
+                                return com.m57.hermescontrol.data.ws.contract.ApprovalSaveRuleResult(
+                                    status = "saved",
+                                    patternKeys = listOf("git_push"),
+                                ) as R
+                            }
+                        },
+                )
+
+            saveDelegate.handleApprovalRequest(
+                WsEvent.ApprovalRequest(
+                    command = "git push",
+                    description = null,
+                    patternKeys = listOf("git_push"),
+                    sessionId = "rt",
+                    requestId = "exp-1",
+                    ruleProposal = proposal,
+                ),
+            )
+            saveDelegate.cancelServerRequest("exp-1")
+            val expired =
+                uiState.value.messages
+                    .last()
+                    .approvalInfo
+            assertNotNull(expired)
+            assertTrue(expired!!.expired)
+            assertTrue(expired.choices.orEmpty().isEmpty())
+
+            advanceUntilIdle()
+            calledMethods.clear()
+            saveDelegate.respondToApproval("save_rule", "exp-1", null)
+            advanceUntilIdle()
+            assertEquals(listOf(WsMethods.APPROVAL_SAVE_RULE), calledMethods)
+            assertNull(
+                uiState.value.messages
+                    .last()
+                    .approvalInfo,
+            )
+            assertTrue(systemMessages.last().contains("Saved approval rule"))
+        }
 }

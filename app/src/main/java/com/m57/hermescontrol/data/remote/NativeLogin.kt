@@ -260,3 +260,31 @@ internal fun parseNativeTokens(json: String): NativeTokenResult {
     if (access.isBlank() || access.any { it !in '!'..'~' }) return NativeTokenResult.Malformed
     return NativeTokenResult.Success(NativeTokens(access, field("refresh_token"), field("provider")))
 }
+
+/**
+ * Best-effort server-side revocation for a native login session (`POST /auth/native/logout`).
+ * Sends the bearer access token and refresh token (when present); callers always clear local
+ * credentials regardless of the HTTP result or network failure.
+ */
+internal suspend fun logoutNativeSession(
+    client: OkHttpClient,
+    endpoint: ServerEndpoint,
+    tokens: NativeTokens,
+): Boolean {
+    val body =
+        JsonObject(
+            buildMap {
+                if (tokens.refreshToken.isNotBlank()) {
+                    put("refresh_token", JsonPrimitive(tokens.refreshToken))
+                }
+            },
+        ).toString()
+    val request =
+        Request
+            .Builder()
+            .url(endpoint.resolve("auth/native/logout"))
+            .header("Authorization", "Bearer ${tokens.accessToken}")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+    return client.newCall(request).await().use { it.isSuccessful }
+}

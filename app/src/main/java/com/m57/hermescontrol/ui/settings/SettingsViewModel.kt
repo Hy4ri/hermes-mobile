@@ -11,14 +11,23 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
+import com.m57.hermescontrol.data.remote.logoutNativeSession
+import com.m57.hermescontrol.data.remote.nativeAuthClient
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.ProviderAuthHealthStore
+import com.m57.hermescontrol.data.ws.contract.ProviderAuthHealth
+import com.m57.hermescontrol.data.ws.contract.ProviderAuthRefreshParams
+import com.m57.hermescontrol.data.ws.contract.ProviderAuthStatusParams
+import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import kotlinx.coroutines.CoroutineDispatcher
@@ -79,6 +88,8 @@ data class SettingsUiState(
     val showDeleteConfirm: Boolean = false,
     val profileToDeleteId: String? = null,
     val profileToDeleteName: String = "",
+    // Provider OAuth health
+    val refreshingProvider: String? = null,
 )
 
 class SettingsViewModel(
@@ -86,10 +97,45 @@ class SettingsViewModel(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsUiState())
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
+    val providerAuthHealth: StateFlow<List<ProviderAuthHealth>> = ProviderAuthHealthStore.providers
 
     init {
         viewModelScope.launch(ioDispatcher) {
             loadSettings()
+        }
+    }
+
+    fun loadProviderAuthHealth() {
+        viewModelScope.launch(ioDispatcher) {
+            runCatching {
+                val result =
+                    HermesWsClient.call(
+                        RpcMethods.PROVIDER_AUTH_STATUS,
+                        ProviderAuthStatusParams(),
+                        suppressErrorEvent = true,
+                    )
+                ProviderAuthHealthStore.replaceAll(result.providers)
+            }
+        }
+    }
+
+    fun refreshProviderAuth(provider: String) {
+        if (_uiState.value.refreshingProvider != null) return
+        _uiState.update { it.copy(refreshingProvider = provider) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                runCatching {
+                    val result =
+                        HermesWsClient.call(
+                            RpcMethods.PROVIDER_AUTH_REFRESH,
+                            ProviderAuthRefreshParams(provider = provider),
+                            suppressErrorEvent = true,
+                        )
+                    ProviderAuthHealthStore.upsert(result.health)
+                }
+            } finally {
+                _uiState.update { it.copy(refreshingProvider = null) }
+            }
         }
     }
 
@@ -498,12 +544,23 @@ class SettingsViewModel(
 
     /** Clear all auth credentials — logs out and returns to landing screen. */
     fun logout() {
+        val profileId = AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID
+        val endpoint = runCatching { ServerEndpoint.parseForBuild(AuthManager.getBaseUrl()) }.getOrNull()
+        val nativeTokens = endpoint?.let { NativeSessionStore.get(profileId, it.baseUrl) }
+        if (endpoint != null && nativeTokens != null) {
+            viewModelScope.launch(ioDispatcher + NonCancellable) {
+                runCatching {
+                    logoutNativeSession(OkHttpProvider.base.nativeAuthClient(), endpoint, nativeTokens)
+                }
+            }
+        }
         AuthManager.setToken(null)
         AuthManager.setSessionCookie(null)
         AuthManager.setWsAuthParam("token")
         AuthManager.clearLastOpenedSessionId()
         SessionListCacheStore.clear()
         SessionAttentionStore.clearAll()
+        ProviderAuthHealthStore.clear()
         HermesWsClient.disconnect(clearPendingMessages = true)
         // The tunnel only carries this dashboard's traffic; drop it with the session.
         SshTunnelController.stop()

@@ -147,111 +147,132 @@ internal fun SystemBubble(
                 ),
         )
 
-        // Approval action buttons — dynamic from backend `choices`
+        // Approval metadata & action buttons — dynamic from backend `choices`
         // (desktop `approval.tsx` parity: once/session/always/deny,
         // smart-denied → once/deny only, allowPermanent=false hides Always).
         if (approvalInfo != null) {
+            ApprovalMetadataLines(approvalInfo)
             Spacer(Modifier.height(8.dp))
-            val rawChoices = approvalInfo.choices ?: listOf("once", "deny")
-            val visibleChoices =
-                rawChoices.filter { choice ->
-                    when (choice) {
-                        "always" -> approvalInfo.allowPermanent != false
-                        else -> true
-                    }
+            if (approvalInfo.expired && approvalInfo.ruleProposal != null) {
+                Text(
+                    text = stringResource(R.string.approval_expired_save_rule_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("approval_expired_hint"),
+                )
+                Spacer(Modifier.height(6.dp))
+                FilledTonalButton(
+                    onClick = { onRespondApproval("save_rule", targetRequestId, null) },
+                    modifier = Modifier.height(36.dp).testTag("save_rule_button"),
+                    colors =
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        ),
+                ) {
+                    Text(stringResource(R.string.approval_save_rule))
                 }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (choice in visibleChoices) {
-                    when (choice) {
-                        "deny" -> {
-                            FilledTonalButton(
-                                onClick = { onRespondApproval("deny", targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("deny_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Deny")
-                            }
+            } else {
+                val rawChoices = approvalInfo.choices ?: listOf("once", "deny")
+                val visibleChoices =
+                    rawChoices.filter { choice ->
+                        when (choice) {
+                            "always" -> approvalInfo.allowPermanent != false
+                            else -> true
                         }
-
-                        "session" -> {
-                            FilledTonalButton(
-                                onClick = { onRespondApproval("session", targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("session_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Allow session")
+                    }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (choice in visibleChoices) {
+                        when (choice) {
+                            "deny" -> {
+                                FilledTonalButton(
+                                    onClick = { onRespondApproval("deny", targetRequestId, null) },
+                                    modifier =
+                                        Modifier
+                                            .height(36.dp)
+                                            .testTag("deny_button"),
+                                    colors =
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Deny")
+                                }
                             }
-                        }
 
-                        "always" -> {
-                            FilledTonalButton(
-                                onClick = { confirmAlways = true },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("always_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("Always allow")
+                            "session" -> {
+                                FilledTonalButton(
+                                    onClick = { onRespondApproval("session", targetRequestId, null) },
+                                    modifier =
+                                        Modifier
+                                            .height(36.dp)
+                                            .testTag("session_button"),
+                                    colors =
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Allow session")
+                                }
                             }
-                        }
 
-                        else -> {
-                            // "once" (+ legacy "approve" → normalized to once in VM)
-                            FilledTonalButton(
-                                onClick = { onRespondApproval(choice, targetRequestId, null) },
-                                modifier =
-                                    Modifier
-                                        .height(36.dp)
-                                        .testTag("approve_button"),
-                                colors =
-                                    ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text(if (choice == "approve") "Approve" else "Run")
+                            "always" -> {
+                                FilledTonalButton(
+                                    onClick = { confirmAlways = true },
+                                    modifier =
+                                        Modifier
+                                            .height(36.dp)
+                                            .testTag("always_button"),
+                                    colors =
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Always allow")
+                                }
+                            }
+
+                            else -> {
+                                // "once" (+ legacy "approve" → normalized to once in VM)
+                                FilledTonalButton(
+                                    onClick = { onRespondApproval(choice, targetRequestId, null) },
+                                    modifier =
+                                        Modifier
+                                            .height(36.dp)
+                                            .testTag("approve_button"),
+                                    colors =
+                                        ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (choice == "approve") "Approve" else "Run")
+                                }
                             }
                         }
                     }
@@ -287,5 +308,66 @@ internal fun SystemBubble(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ApprovalMetadataLines(info: ApprovalInfo) {
+    info.why?.let { why ->
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = why,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("approval_why"),
+        )
+    }
+    info.runsOn?.let { runsOn ->
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.approval_runs_on, runsOn),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    info.boundary?.let { boundary ->
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text =
+                stringResource(
+                    R.string.approval_boundary_summary,
+                    boundary.host,
+                    boundary.mounts.scope,
+                    boundary.network.policy,
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("approval_boundary"),
+        )
+    }
+    info.effect?.let { effect ->
+        Spacer(Modifier.height(2.dp))
+        val parts =
+            buildList {
+                add(stringResource(R.string.approval_effect_summary, effect.action))
+                effect.account?.let { add(stringResource(R.string.approval_effect_account, it)) }
+                if (effect.recipients.isNotEmpty()) {
+                    add(stringResource(R.string.approval_effect_recipients, effect.recipients.joinToString(", ")))
+                }
+                if (effect.reversible == false) {
+                    add(stringResource(R.string.approval_effect_irreversible))
+                }
+            }
+        Text(
+            text = parts.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color =
+                if (effect.reversible == false) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            modifier = Modifier.testTag("approval_effect"),
+        )
     }
 }

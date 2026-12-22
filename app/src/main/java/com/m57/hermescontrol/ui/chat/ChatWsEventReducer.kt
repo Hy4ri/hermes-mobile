@@ -372,11 +372,23 @@ object ChatWsEventReducer {
             is WsEvent.NotificationClear,
             -> ReducerResult(state = state, streamingState = streamingState)
 
+            is WsEvent.ProviderAuthChanged -> onProviderAuthChanged(state, streamingState, event)
+
             // TranscriptResyncRequired is handled by ChatViewModel directly (refetch history on replay gap)
             is WsEvent.TranscriptResyncRequired -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.PluginCard -> onPluginCard(state, streamingState, event)
         }
+
+    private fun onProviderAuthChanged(
+        state: ChatUiState,
+        streamingState: StreamingState,
+        event: WsEvent.ProviderAuthChanged,
+    ): ReducerResult {
+        com.m57.hermescontrol.data.ws.ProviderAuthHealthStore
+            .upsert(event.health)
+        return ReducerResult(state = state, streamingState = streamingState)
+    }
 
     // ── GatewayReady ──────────────────────────────────────────────────
 

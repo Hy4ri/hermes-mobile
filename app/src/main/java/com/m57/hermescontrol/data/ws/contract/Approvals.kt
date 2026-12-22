@@ -25,6 +25,19 @@ data class ApprovalRespondParams(
 )
 
 @Serializable
+data class ApprovalSaveRuleParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("request_id") val requestId: String,
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class ApprovalSaveRuleResult(
+    @SerialName("status") val status: String,
+    @SerialName("pattern_keys") val patternKeys: List<String>? = null,
+)
+
+@Serializable
 data class SessionActiveListParams(
     @SerialName("current_session_id") val currentSessionId: String? = null,
 )

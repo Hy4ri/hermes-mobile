@@ -2552,6 +2552,12 @@
     },
     {
       "method": "POST",
+      "path": "/auth/native/logout",
+      "normalized_path": "/auth/native/logout",
+      "source": "hermes_cli/dashboard_auth/routes.py"
+    },
+    {
+      "method": "POST",
       "path": "/auth/native/refresh",
       "normalized_path": "/auth/native/refresh",
       "source": "hermes_cli/dashboard_auth/routes.py"

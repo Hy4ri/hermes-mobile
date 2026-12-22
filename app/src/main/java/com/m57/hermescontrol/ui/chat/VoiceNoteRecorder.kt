@@ -56,7 +56,9 @@ class VoiceNoteRecorder(
                     MediaRecorder()
                 }
             mediaRecorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
+                // VOICE_COMMUNICATION (as in live mode) routes to a connected
+                // headset's mic; AudioSource.MIC captures only the built-in mic.
+                setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioSamplingRate(16_000)

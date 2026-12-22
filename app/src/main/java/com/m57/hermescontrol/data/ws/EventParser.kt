@@ -519,6 +519,7 @@ object EventParser {
                             }
                         }
                     }
+                val meta = payload?.let(::parseApprovalMetadata) ?: ApprovalMetadata()
                 WsEvent.ApprovalRequest(
                     command,
                     description,
@@ -538,6 +539,11 @@ object EventParser {
                     deadlineAt = (payload?.get("deadline_at") as? Number)?.toDouble(),
                     remainingSeconds = (payload?.get("remaining_s") as? Number)?.toDouble(),
                     restored = payload?.get("restored") == true,
+                    runsOn = meta.runsOn,
+                    boundary = meta.boundary,
+                    why = meta.why,
+                    ruleProposal = meta.ruleProposal,
+                    effect = meta.effect,
                 )
             }
 
@@ -650,6 +656,15 @@ object EventParser {
 
             "plugin.card" -> {
                 parsePluginCard(payload, sessionId, rawJson)
+            }
+
+            "provider.auth.changed" -> {
+                val health =
+                    payload?.let {
+                        com.m57.hermescontrol.data.ws.contract
+                            .parseProviderAuthHealth(it)
+                    }
+                if (health != null) WsEvent.ProviderAuthChanged(health) else WsEvent.Unknown(rawJson)
             }
 
             else -> {

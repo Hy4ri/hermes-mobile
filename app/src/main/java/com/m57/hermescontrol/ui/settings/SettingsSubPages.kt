@@ -78,6 +78,10 @@ internal fun SettingsConnectionPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val providerAuthHealth by viewModel.providerAuthHealth.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.loadProviderAuthHealth()
+    }
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_connection)) },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) } ?: NavIcon.Back(onBack),
@@ -115,6 +119,56 @@ internal fun SettingsConnectionPage(
             ) {
                 SettingsGroupHeader(title = stringResource(R.string.settings_connection_group_transport))
                 SshTunnelButton(baseUrl = state.baseUrl, onSaved = {})
+            }
+
+            if (providerAuthHealth.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SettingsGroupHeader(title = stringResource(R.string.provider_auth_title))
+                    SectionCard {
+                        providerAuthHealth.forEach { entry ->
+                            androidx.compose.foundation.layout.Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = entry.providerLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    val statusLabel =
+                                        when (entry.status) {
+                                            "healthy" -> stringResource(R.string.provider_auth_status_healthy)
+                                            "stale" -> stringResource(R.string.provider_auth_status_stale)
+                                            else -> stringResource(R.string.provider_auth_status_absent)
+                                        }
+                                    val detailText =
+                                        listOfNotNull(statusLabel, entry.reason, entry.detail).joinToString(" · ")
+                                    Text(
+                                        text = detailText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color =
+                                            if (entry.isHealthy) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
+                                    )
+                                }
+                                com.m57.hermescontrol.ui.common.ExpressiveTextButton(
+                                    onClick = { viewModel.refreshProviderAuth(entry.provider) },
+                                    enabled = state.refreshingProvider == null,
+                                ) {
+                                    Text(stringResource(R.string.provider_auth_refresh))
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(2.dp))

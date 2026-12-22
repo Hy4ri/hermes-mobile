@@ -41,6 +41,7 @@ internal object ChatWsEventFirewall {
             is WsEvent.PetHatchProgress,
             is WsEvent.NotificationShow,
             is WsEvent.NotificationClear,
+            is WsEvent.ProviderAuthChanged,
             is WsEvent.ServerRequest,
             is WsEvent.Unknown,
             -> EventScope.Global

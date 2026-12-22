@@ -89,6 +89,15 @@ object WsMethods {
     /** List unresolved approvals for a session (reconnect replay). */
     const val APPROVAL_PENDING = "approval.pending"
 
+    /** Save an expired approval's proposed rule for next time without re-running the action. */
+    const val APPROVAL_SAVE_RULE = "approval.save_rule"
+
+    /** Current OAuth auth-health snapshots for watched providers in the active profile. */
+    const val PROVIDER_AUTH_STATUS = "provider.auth.status"
+
+    /** Re-read, verify, and hot-swap OAuth credentials for a provider. */
+    const val PROVIDER_AUTH_REFRESH = "provider.auth.refresh"
+
     // ── Legacy credential-prompt replies (older-gateway fallback) ─────────
     // Current gateways send sudo/secret/vault prompts as JSON-RPC
     // server→client requests and expect a same-id response (hermes-agent

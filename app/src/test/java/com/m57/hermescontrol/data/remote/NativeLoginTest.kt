@@ -172,4 +172,22 @@ class NativeLoginTest {
         val ok = parseNativeTokens("""{"access_token":"at","refresh_token":null}""") as NativeTokenResult.Success
         assertEquals("", ok.tokens.refreshToken)
     }
+
+    @Test
+    fun `logoutNativeSession posts bearer and refresh token to logout route`() =
+        runBlocking {
+            val web = MockWebServer().also { closeables += AutoCloseable { it.shutdown() } }
+            web.enqueue(MockResponse().setResponseCode(200))
+            web.start()
+            val endpoint = ServerEndpoint.parse(web.url("/").toString(), CleartextPolicy.ALLOW_WITH_WARNING)
+
+            val ok = logoutNativeSession(OkHttpClient(), endpoint, NativeTokens("at-1", "rt-1", "oidc"))
+
+            val request = web.takeRequest()
+            assertEquals(true, ok)
+            assertEquals("/auth/native/logout", request.path)
+            assertEquals("POST", request.method)
+            assertEquals("Bearer at-1", request.getHeader("Authorization"))
+            assertEquals("""{"refresh_token":"rt-1"}""", request.body.readUtf8())
+        }
 }

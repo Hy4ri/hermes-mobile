@@ -282,6 +282,27 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val APPROVAL_SAVE_RULE: RpcMethod<ApprovalSaveRuleParams, ApprovalSaveRuleResult> =
+        RpcMethod(
+            WsMethods.APPROVAL_SAVE_RULE,
+            ApprovalSaveRuleParams.serializer(),
+            ApprovalSaveRuleResult.serializer(),
+        )
+
+    val PROVIDER_AUTH_STATUS: RpcMethod<ProviderAuthStatusParams, ProviderAuthStatusResult> =
+        RpcMethod(
+            WsMethods.PROVIDER_AUTH_STATUS,
+            ProviderAuthStatusParams.serializer(),
+            ProviderAuthStatusResult.serializer(),
+        )
+
+    val PROVIDER_AUTH_REFRESH: RpcMethod<ProviderAuthRefreshParams, ProviderAuthRefreshResult> =
+        RpcMethod(
+            WsMethods.PROVIDER_AUTH_REFRESH,
+            ProviderAuthRefreshParams.serializer(),
+            ProviderAuthRefreshResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
     val SESSION_ACTIVE_LIST: RpcMethod<SessionActiveListParams, JsonElement> =
         RpcMethod(
@@ -1091,6 +1112,9 @@ object RpcMethods {
             APPROVAL_PENDING,
             APPROVAL_RECEIVED,
             APPROVAL_RESPOND,
+            APPROVAL_SAVE_RULE,
+            PROVIDER_AUTH_STATUS,
+            PROVIDER_AUTH_REFRESH,
             SESSION_ACTIVE_LIST,
             SUBSCRIPTION_STATE,
             SUBSCRIPTION_PREVIEW,

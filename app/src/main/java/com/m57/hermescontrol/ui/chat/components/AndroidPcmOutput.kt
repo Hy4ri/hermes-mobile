@@ -71,7 +71,7 @@ internal class AndroidPcmOutput(
                         .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                         .build(),
                 ).setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(maxOf(minimum, sampleRate / 2))
+                .setBufferSizeInBytes(pcm16MonoBufferSizeBytes(minimum, sampleRate))
                 .build()
         focus =
             AudioFocusRequest
@@ -160,3 +160,8 @@ internal class AndroidPcmOutput(
         }
     }
 }
+
+internal fun pcm16MonoBufferSizeBytes(
+    minBufferBytes: Int,
+    sampleRate: Int,
+): Int = maxOf(minBufferBytes, sampleRate / 4 * 2)

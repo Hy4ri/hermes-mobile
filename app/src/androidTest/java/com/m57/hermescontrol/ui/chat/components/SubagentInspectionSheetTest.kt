@@ -48,6 +48,8 @@ class SubagentInspectionSheetTest {
 
         composeTestRule.onNodeWithTag("subagent_inspection_sheet").assertIsDisplayed()
         composeTestRule.onNodeWithText("Analyze server logs").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("subagent_transcript_toggle_sub-1089").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1089").performClick()
         composeTestRule.onNodeWithTag("subagent_transcript_toggle_sub-1089").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("subagent_transcript_toggle_sub-1089").performClick()
@@ -142,6 +144,7 @@ class SubagentInspectionSheetTest {
             )
         }
 
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1089").performClick()
         composeTestRule.onNodeWithTag("subagent_control_sub-1089").assertIsDisplayed()
         composeTestRule.onNodeWithText("Sending guidance…").assertIsDisplayed()
         composeTestRule.onNodeWithText("Steer").assertIsNotEnabled()
@@ -166,6 +169,7 @@ class SubagentInspectionSheetTest {
             )
         }
 
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1089").performClick()
         composeTestRule.onNodeWithTag("subagent_control_sub-1089").assertIsDisplayed()
         composeTestRule.onNodeWithText("Guidance queued. Delivery is not confirmed.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Running").assertIsDisplayed()
@@ -190,6 +194,7 @@ class SubagentInspectionSheetTest {
             )
         }
 
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1089").performClick()
         composeTestRule.onNodeWithTag("subagent_control_sub-1089").assertIsDisplayed()
         composeTestRule.onNodeWithText("Stop requested. Waiting for the child to finish.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Cancelled").assertDoesNotExist()
@@ -223,8 +228,10 @@ class SubagentInspectionSheetTest {
         }
 
         composeTestRule.onNodeWithText("Unsupported Task").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1").performClick()
         composeTestRule.onNodeWithText("Child controls are not supported by this gateway.").assertIsDisplayed()
         composeTestRule.onNodeWithText("No ID Task").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("subagent_toggle_active").performClick()
         composeTestRule.onNodeWithTag("subagent_steer_sub-1").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("subagent_stop_sub-1").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("subagent_steer_No ID Task").assertIsNotEnabled()
@@ -251,6 +258,7 @@ class SubagentInspectionSheetTest {
             )
         }
 
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1089").performClick()
         composeTestRule.onNodeWithTag("subagent_control_sub-1089").assertIsDisplayed()
         composeTestRule
             .onNodeWithText(
@@ -287,6 +295,8 @@ class SubagentInspectionSheetTest {
             )
         }
 
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-1").performClick()
+        composeTestRule.onNodeWithTag("subagent_toggle_sub-2").performClick()
         composeTestRule.onNodeWithTag("subagent_control_sub-1").assertIsDisplayed()
         composeTestRule.onNodeWithText("Sending guidance…").assertIsDisplayed()
         composeTestRule.onNodeWithText("Child Two").assertIsDisplayed()

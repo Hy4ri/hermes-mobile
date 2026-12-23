@@ -10231,7 +10231,8 @@ class ChatViewModel(
         action: String,
         requestId: String? = null,
         reason: String? = null,
-    ) = approvalsDelegate.respondToApproval(action, requestId, reason)
+        include: List<Int>? = null,
+    ) = approvalsDelegate.respondToApproval(action, requestId, reason, include)
 
     // ── Sudo / secret prompt flow (issue #524) ──────────────────────────
 

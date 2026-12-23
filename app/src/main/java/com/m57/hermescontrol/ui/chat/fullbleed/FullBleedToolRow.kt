@@ -49,7 +49,7 @@ internal fun FullBleedToolRow(
 @Composable
 internal fun FullBleedSystemEvent(
     message: ChatMessage,
-    onRespondApproval: (action: String, requestId: String?, reason: String?) -> Unit,
+    onRespondApproval: (action: String, requestId: String?, reason: String?, include: List<Int>?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SystemBubble(

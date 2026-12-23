@@ -104,7 +104,7 @@ class TranscriptActions(
     val onSaveAttachment: (Attachment) -> Unit,
     val onImageClick: (ImageViewerModel) -> Unit,
     val onArtifactClick: ((ArtifactModel) -> Unit)? = null,
-    val onRespondApproval: (action: String, requestId: String?, reason: String?) -> Unit,
+    val onRespondApproval: (action: String, requestId: String?, reason: String?, include: List<Int>?) -> Unit,
     val onRespondClarify: (String) -> Unit,
     val onRespondClarifyBatch: (Map<String, String>) -> Unit,
     val onDismissClarify: () -> Unit,

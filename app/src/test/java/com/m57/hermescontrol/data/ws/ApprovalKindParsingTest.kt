@@ -2,6 +2,7 @@ package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.notification.requestNoticeFor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -110,5 +111,67 @@ class ApprovalKindParsingTest {
                 mapOf("type" to "message.complete", "payload" to mapOf("text" to "x")),
             ) as WsEvent.MessageComplete
         assertEquals(false, normal.paused)
+    }
+
+    @Test
+    fun scheduleAndScheduleEditKindsParseJobsAndAreNotSandbox() {
+        val scheduled =
+            live(
+                mapOf(
+                    "kind" to "schedule",
+                    "description" to "Create 2 scheduled jobs",
+                    "jobs" to
+                        listOf(
+                            mapOf("index" to 1, "name" to "Backup", "summary" to "daily 02:00"),
+                            mapOf("index" to 2, "name" to "Digest", "summary" to "weekdays 09:00"),
+                            mapOf("name" to "Missing index"),
+                            mapOf("index" to 1.5, "name" to "Non-integer"),
+                        ),
+                ),
+            ) as WsEvent.ApprovalRequest
+        assertEquals(ApprovalKind.SCHEDULE, scheduled.kind)
+        assertFalse(scheduled.kind.isSandbox)
+        assertEquals(
+            listOf(
+                ApprovalJob(index = 1, name = "Backup", summary = "daily 02:00"),
+                ApprovalJob(index = 2, name = "Digest", summary = "weekdays 09:00"),
+            ),
+            scheduled.jobs,
+        )
+
+        val edit =
+            live(
+                mapOf("kind" to "schedule_edit", "description" to "Change Backup to 03:00"),
+            ) as WsEvent.ApprovalRequest
+        assertEquals(ApprovalKind.SCHEDULE_EDIT, edit.kind)
+        assertFalse(edit.kind.isSandbox)
+        assertNull(edit.jobs)
+        assertTrue(ApprovalKind.ACCESS.isSandbox)
+        assertTrue(ApprovalKind.NETWORK.isSandbox)
+    }
+
+    @Test
+    fun scheduleServerRequestsAreValidAndProduceNotices() {
+        val reqSchedule =
+            WsEvent.ServerRequest(
+                "srq-s1",
+                "approval",
+                mapOf("kind" to "schedule", "description" to "Create job"),
+            )
+        val reqEdit =
+            WsEvent.ServerRequest(
+                "srq-s2",
+                "approval",
+                mapOf("kind" to "schedule_edit", "description" to "Edit job"),
+            )
+        assertFalse(isMalformedApprovalRequest(reqSchedule))
+        assertFalse(isMalformedApprovalRequest(reqEdit))
+
+        val noticeSchedule = requestNoticeFor(reqSchedule, "default")
+        val noticeEdit = requestNoticeFor(reqEdit, "default")
+        assertNotNull(noticeSchedule)
+        assertNotNull(noticeEdit)
+        assertEquals(ApprovalKind.SCHEDULE, noticeSchedule!!.approvalKind)
+        assertEquals(ApprovalKind.SCHEDULE_EDIT, noticeEdit!!.approvalKind)
     }
 }

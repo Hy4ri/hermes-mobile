@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
+import com.m57.hermescontrol.data.ws.ApprovalKind
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
@@ -103,7 +106,8 @@ private fun SelfImprovementReviewCard(
 @Composable
 internal fun SystemBubble(
     message: ChatMessage,
-    onRespondApproval: (action: String, requestId: String?, reason: String?) -> Unit = { _, _, _ -> },
+    onRespondApproval: (action: String, requestId: String?, reason: String?, include: List<Int>?) -> Unit =
+        { _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     if (message.pluginCard != null) {
@@ -118,6 +122,23 @@ internal fun SystemBubble(
     val approvalInfo = message.approvalInfo
     val targetRequestId = approvalInfo?.requestId ?: approvalInfo?.serverRequestId ?: message.id
     var confirmAlways by remember(message.id) { mutableStateOf(false) }
+    val scheduleJobs =
+        approvalInfo
+            ?.takeIf { it.kind == ApprovalKind.SCHEDULE && !it.jobs.isNullOrEmpty() }
+            ?.jobs
+            .orEmpty()
+    var selectedJobIndices by remember(message.id) {
+        mutableStateOf(scheduleJobs.map { it.index }.toSet())
+    }
+    val includeForAllow: List<Int>? =
+        if (scheduleJobs.isEmpty()) {
+            null
+        } else {
+            selectedJobIndices.sorted().takeIf { it.size < scheduleJobs.size }
+        }
+    val allowEnabled = scheduleJobs.isEmpty() || selectedJobIndices.isNotEmpty()
+    val isScheduleKind =
+        approvalInfo?.kind == ApprovalKind.SCHEDULE || approvalInfo?.kind == ApprovalKind.SCHEDULE_EDIT
 
     Column(
         modifier =
@@ -129,7 +150,7 @@ internal fun SystemBubble(
         if (approvalInfo != null && approvalInfo.kind.isSandbox) {
             SandboxApprovalCard(
                 info = approvalInfo,
-                onRespond = { action, reason -> onRespondApproval(action, targetRequestId, reason) },
+                onRespond = { action, reason -> onRespondApproval(action, targetRequestId, reason, null) },
             )
             return@Column
         }
@@ -152,6 +173,59 @@ internal fun SystemBubble(
         // smart-denied → once/deny only, allowPermanent=false hides Always).
         if (approvalInfo != null) {
             ApprovalMetadataLines(approvalInfo)
+            if (scheduleJobs.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (job in scheduleJobs) {
+                        val checked = job.index in selectedJobIndices
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedJobIndices =
+                                            if (checked) {
+                                                selectedJobIndices - job.index
+                                            } else {
+                                                selectedJobIndices + job.index
+                                            }
+                                    }.padding(vertical = 2.dp)
+                                    .testTag("schedule_job_row_${job.index}"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { isChecked ->
+                                    selectedJobIndices =
+                                        if (isChecked) {
+                                            selectedJobIndices + job.index
+                                        } else {
+                                            selectedJobIndices - job.index
+                                        }
+                                },
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = job.name.ifBlank { "#${job.index}" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (job.summary.isNotBlank()) {
+                                    Text(
+                                        text = job.summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             if (approvalInfo.expired && approvalInfo.ruleProposal != null) {
                 Text(
@@ -162,7 +236,7 @@ internal fun SystemBubble(
                 )
                 Spacer(Modifier.height(6.dp))
                 FilledTonalButton(
-                    onClick = { onRespondApproval("save_rule", targetRequestId, null) },
+                    onClick = { onRespondApproval("save_rule", targetRequestId, null, null) },
                     modifier = Modifier.height(36.dp).testTag("save_rule_button"),
                     colors =
                         ButtonDefaults.filledTonalButtonColors(
@@ -188,7 +262,7 @@ internal fun SystemBubble(
                         when (choice) {
                             "deny" -> {
                                 FilledTonalButton(
-                                    onClick = { onRespondApproval("deny", targetRequestId, null) },
+                                    onClick = { onRespondApproval("deny", targetRequestId, null, null) },
                                     modifier =
                                         Modifier
                                             .height(36.dp)
@@ -210,7 +284,8 @@ internal fun SystemBubble(
 
                             "session" -> {
                                 FilledTonalButton(
-                                    onClick = { onRespondApproval("session", targetRequestId, null) },
+                                    onClick = { onRespondApproval("session", targetRequestId, null, includeForAllow) },
+                                    enabled = allowEnabled,
                                     modifier =
                                         Modifier
                                             .height(36.dp)
@@ -233,6 +308,7 @@ internal fun SystemBubble(
                             "always" -> {
                                 FilledTonalButton(
                                     onClick = { confirmAlways = true },
+                                    enabled = allowEnabled,
                                     modifier =
                                         Modifier
                                             .height(36.dp)
@@ -255,7 +331,8 @@ internal fun SystemBubble(
                             else -> {
                                 // "once" (+ legacy "approve" → normalized to once in VM)
                                 FilledTonalButton(
-                                    onClick = { onRespondApproval(choice, targetRequestId, null) },
+                                    onClick = { onRespondApproval(choice, targetRequestId, null, includeForAllow) },
+                                    enabled = allowEnabled,
                                     modifier =
                                         Modifier
                                             .height(36.dp)
@@ -271,7 +348,13 @@ internal fun SystemBubble(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text(if (choice == "approve") "Approve" else "Run")
+                                    Text(
+                                        when {
+                                            choice == "approve" -> "Approve"
+                                            isScheduleKind -> "Allow"
+                                            else -> "Run"
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -294,7 +377,7 @@ internal fun SystemBubble(
                         TextButton(
                             onClick = {
                                 confirmAlways = false
-                                onRespondApproval("always", targetRequestId, null)
+                                onRespondApproval("always", targetRequestId, null, includeForAllow)
                             },
                         ) {
                             Text("Always allow")

@@ -11,9 +11,11 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -698,5 +700,128 @@ class ChatApprovalsDelegateTest {
                     .approvalInfo,
             )
             assertTrue(systemMessages.last().contains("Saved approval rule"))
+        }
+
+    @Test
+    fun respondToApproval_batchedScheduleIncludeSubsetAllAndDeny() =
+        testScope.runTest {
+            runtimeId = "rt-sched"
+            val jobs =
+                listOf(
+                    com.m57.hermescontrol.data.ws
+                        .ApprovalJob(index = 1, name = "Backup", summary = "daily 02:00"),
+                    com.m57.hermescontrol.data.ws
+                        .ApprovalJob(index = 2, name = "Digest", summary = "weekdays 09:00"),
+                )
+
+            // 1. Legacy approval.respond with subset include=[2]
+            delegate.handleApprovalRequest(
+                WsEvent.ApprovalRequest(
+                    command = null,
+                    description = "Create 2 jobs",
+                    patternKeys = null,
+                    sessionId = "rt-sched",
+                    requestId = "sched-1",
+                    kind = com.m57.hermescontrol.data.ws.ApprovalKind.SCHEDULE,
+                    jobs = jobs,
+                ),
+            )
+            advanceUntilIdle()
+            sentMethods.clear()
+            sentParams.clear()
+            delegate.respondToApproval("once", "sched-1", include = listOf(2))
+            advanceUntilIdle()
+            val respondIdx = sentMethods.indexOf(WsMethods.APPROVAL_RESPOND)
+            assertTrue(respondIdx >= 0)
+            val subsetArray = sentParams[respondIdx]["include"] as? JsonArray
+            assertNotNull(subsetArray)
+            assertEquals(listOf(2), subsetArray!!.map { it.jsonPrimitive.content.toInt() })
+
+            // 2. Legacy approval.respond with include=null omits include (absent = all)
+            delegate.handleApprovalRequest(
+                WsEvent.ApprovalRequest(
+                    command = null,
+                    description = "Create 2 jobs",
+                    patternKeys = null,
+                    sessionId = "rt-sched",
+                    requestId = "sched-2",
+                    kind = com.m57.hermescontrol.data.ws.ApprovalKind.SCHEDULE,
+                    jobs = jobs,
+                ),
+            )
+            advanceUntilIdle()
+            sentMethods.clear()
+            sentParams.clear()
+            delegate.respondToApproval("once", "sched-2", include = null)
+            advanceUntilIdle()
+            val allIdx = sentMethods.indexOf(WsMethods.APPROVAL_RESPOND)
+            assertTrue(allIdx >= 0)
+            assertNull(sentParams[allIdx]["include"])
+
+            // 3. Deny always omits include even when non-null list is passed
+            delegate.handleApprovalRequest(
+                WsEvent.ApprovalRequest(
+                    command = null,
+                    description = "Create 2 jobs",
+                    patternKeys = null,
+                    sessionId = "rt-sched",
+                    requestId = "sched-3",
+                    kind = com.m57.hermescontrol.data.ws.ApprovalKind.SCHEDULE,
+                    jobs = jobs,
+                ),
+            )
+            advanceUntilIdle()
+            sentMethods.clear()
+            sentParams.clear()
+            delegate.respondToApproval("deny", "sched-3", include = listOf(1))
+            advanceUntilIdle()
+            val denyIdx = sentMethods.indexOf(WsMethods.APPROVAL_RESPOND)
+            assertTrue(denyIdx >= 0)
+            assertNull(sentParams[denyIdx]["include"])
+
+            // 4. Canonical ServerRequest payload includes "include": [2]
+            val serverReplies = mutableListOf<Pair<String, JsonElement>>()
+            val srqDelegate =
+                ChatApprovalsDelegate(
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    uiState = uiState,
+                    runtimeSessionId = { "rt-sched" },
+                    rpc =
+                        object : TypedRpcSender {
+                            override fun <P> send(
+                                method: RpcMethod<P, *>,
+                                params: P,
+                                onSent: ((String) -> Unit)?,
+                            ): String = "id-x"
+                        },
+                    trackRequest = { _, _ -> },
+                    addSystemMessage = {},
+                    respondToServerRequest = { id, payload -> serverReplies.add(id to payload) },
+                )
+            srqDelegate.handleApprovalRequest(
+                WsEvent.ApprovalRequest(
+                    command = null,
+                    description = "Create 2 jobs",
+                    patternKeys = null,
+                    sessionId = "rt-sched",
+                    requestId = "sched-4",
+                    serverRequestId = "srq-sched-4",
+                    kind = com.m57.hermescontrol.data.ws.ApprovalKind.SCHEDULE,
+                    jobs = jobs,
+                ),
+            )
+            srqDelegate.respondToApproval("once", "sched-4", include = listOf(2))
+            advanceUntilIdle()
+            assertEquals(1, serverReplies.size)
+            assertEquals("srq-sched-4", serverReplies.first().first)
+            val srqInclude =
+                serverReplies
+                    .first()
+                    .second
+                    .jsonObject["include"]
+                    ?.jsonArray
+                    ?.map { it.jsonPrimitive.content.toInt() }
+            assertEquals(listOf(2), srqInclude)
         }
 }

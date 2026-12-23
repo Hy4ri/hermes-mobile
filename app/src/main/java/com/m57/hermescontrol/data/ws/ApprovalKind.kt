@@ -11,11 +11,20 @@ enum class ApprovalKind(
     COMMAND("command"),
     ACCESS("access"),
     NETWORK("network"),
+    SCHEDULE("schedule"),
+    SCHEDULE_EDIT("schedule_edit"),
     ;
 
     /** Folder and site cards outlive their turn: the sandbox still waits for the answer. */
-    val isSandbox: Boolean get() = this != COMMAND
+    val isSandbox: Boolean get() = this == ACCESS || this == NETWORK
 }
+
+/** One job of a batched `schedule` approval card (`ApprovalJob`). `index` is 1-based. */
+data class ApprovalJob(
+    val index: Int,
+    val name: String = "",
+    val summary: String = "",
+)
 
 /** Kind-specific fields of an approval request, already validated. */
 internal data class ApprovalKindFields(
@@ -26,7 +35,32 @@ internal data class ApprovalKindFields(
     val host: String?,
     val label: String?,
     val risk: String?,
+    val jobs: List<ApprovalJob>? = null,
 )
+
+/** Parse `jobs` from a batched `schedule` approval payload; ignores entries without an int `index`. */
+internal fun parseApprovalJobs(raw: Any?): List<ApprovalJob>? {
+    val items = raw as? List<*> ?: return null
+    val jobs =
+        items.mapNotNull { entry ->
+            val map = entry as? Map<*, *> ?: return@mapNotNull null
+            val rawIndex = map["index"] ?: return@mapNotNull null
+            val index =
+                when (rawIndex) {
+                    is Int -> rawIndex
+                    is Long -> rawIndex.toInt().takeIf { it.toLong() == rawIndex }
+                    is Double -> rawIndex.toInt().takeIf { rawIndex.isFinite() && rawIndex % 1.0 == 0.0 }
+                    is Float -> rawIndex.toInt().takeIf { rawIndex.isFinite() && rawIndex % 1.0f == 0.0f }
+                    else -> null
+                } ?: return@mapNotNull null
+            ApprovalJob(
+                index = index,
+                name = (map["name"] as? String).orEmpty(),
+                summary = (map["summary"] as? String).orEmpty(),
+            )
+        }
+    return jobs.takeIf { it.isNotEmpty() }
+}
 
 /**
  * Read the kind fields of an approval payload (live event, server request, or
@@ -57,6 +91,7 @@ internal fun parseApprovalKindFields(map: Map<*, *>): ApprovalKindFields? {
         host = host,
         label = text("label"),
         risk = text("risk"),
+        jobs = parseApprovalJobs(map["jobs"]),
     )
 }
 

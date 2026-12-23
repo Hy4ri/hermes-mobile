@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /**
  * Owns approval rendering, deduplication, user response submission, and
@@ -75,6 +77,7 @@ class ChatApprovalsDelegate(
                                                 host = event.host ?: approval.host,
                                                 label = event.label ?: approval.label,
                                                 risk = event.risk ?: approval.risk,
+                                                jobs = event.jobs ?: approval.jobs,
                                                 runsOn = event.runsOn ?: approval.runsOn,
                                                 boundary = event.boundary ?: approval.boundary,
                                                 why = event.why ?: approval.why,
@@ -113,6 +116,7 @@ class ChatApprovalsDelegate(
                         host = event.host,
                         label = event.label,
                         risk = event.risk,
+                        jobs = event.jobs,
                         createdAt = event.createdAt,
                         deadlineAt = event.deadlineAt,
                         remainingSeconds = event.remainingSeconds,
@@ -206,6 +210,7 @@ class ChatApprovalsDelegate(
         action: String,
         targetRequestId: String? = null,
         reason: String? = null,
+        include: List<Int>? = null,
     ) {
         val state = uiState.value
         val approvalMsg =
@@ -234,6 +239,16 @@ class ChatApprovalsDelegate(
             reason
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() && choice == "deny" && approvalMsg.approvalInfo?.kind?.isSandbox == true }
+        // Omit `include` when denying, empty, or keeping all jobs (backend: absent = all).
+        val jobs = approvalMsg.approvalInfo?.jobs
+        val selectedInclude =
+            if (choice == "deny" || include.isNullOrEmpty() || jobs.isNullOrEmpty()) {
+                null
+            } else {
+                val validIndices = jobs.map { it.index }.toSet()
+                val filtered = include.filter { it in validIndices }.distinct().sorted()
+                filtered.takeIf { it.isNotEmpty() && it.size < validIndices.size }
+            }
 
         // Clear buttons immediately
         uiState.update { s ->
@@ -257,6 +272,11 @@ class ChatApprovalsDelegate(
                         put("choice", choice)
                         put("all", false)
                         if (denyReason != null) put("reason", denyReason)
+                        if (selectedInclude != null) {
+                            putJsonArray("include") {
+                                selectedInclude.forEach { add(it) }
+                            }
+                        }
                     },
                 )
                 return@launch
@@ -269,6 +289,7 @@ class ChatApprovalsDelegate(
                     all = false,
                     requestId = requestId,
                     reason = denyReason,
+                    include = selectedInclude,
                 ),
             ) { id -> trackRequest(id, WsMethods.APPROVAL_RESPOND) }
             // The queue can hold more pendings — surface the next one.
@@ -389,6 +410,7 @@ internal fun parseApprovalMap(
         host = kindFields.host,
         label = kindFields.label,
         risk = kindFields.risk,
+        jobs = kindFields.jobs,
         createdAt = (map["created_at"] as? Number)?.toDouble(),
         deadlineAt = (map["deadline_at"] as? Number)?.toDouble(),
         remainingSeconds = (map["remaining_s"] as? Number)?.toDouble(),

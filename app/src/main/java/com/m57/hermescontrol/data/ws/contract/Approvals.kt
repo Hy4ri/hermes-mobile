@@ -22,6 +22,8 @@ data class ApprovalRespondParams(
     @SerialName("request_id") val requestId: String? = null,
     /** Why a folder/site request was denied. Command approvals ignore it. */
     @SerialName("reason") val reason: String? = null,
+    /** 1-based job indices to keep on a batched `schedule` card; absent = all. */
+    @SerialName("include") val include: List<Int>? = null,
 )
 
 @Serializable

@@ -4,6 +4,7 @@ import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.MessageReaction
 import com.m57.hermescontrol.data.ws.ApprovalBoundary
 import com.m57.hermescontrol.data.ws.ApprovalEffect
+import com.m57.hermescontrol.data.ws.ApprovalJob
 import com.m57.hermescontrol.data.ws.ApprovalKind
 import com.m57.hermescontrol.data.ws.RuleProposal
 import java.util.UUID
@@ -35,6 +36,8 @@ data class ApprovalInfo(
     val host: String? = null,
     val label: String? = null,
     val risk: String? = null,
+    /** Jobs of a batched `schedule` approval card (1-based `index`). */
+    val jobs: List<ApprovalJob>? = null,
     /** Timing metadata from `CanonicalPendingPrompt` (v1.0.8). */
     val createdAt: Double? = null,
     val deadlineAt: Double? = null,

@@ -61,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +79,7 @@ import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.chat.SubagentControlState
 import com.m57.hermescontrol.ui.chat.SubagentIndicator
 import com.m57.hermescontrol.ui.chat.SubagentToolCall
@@ -115,10 +118,7 @@ fun SubagentInspectionSheet(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
-    val todoTree = remember(todos) { buildTodoTree(todos) }
-    var collapsedParentIds by remember { mutableStateOf(setOf<String>()) }
     var killTarget by remember { mutableStateOf<ProcessInfo?>(null) }
-    val displayRows = remember(todoTree, collapsedParentIds) { flattenTodoTree(todoTree, collapsedParentIds) }
 
     killTarget?.let { target ->
         AlertDialog(
@@ -145,164 +145,256 @@ fun SubagentInspectionSheet(
         sheetState = sheetState,
         modifier = modifier.testTag("subagent_inspection_sheet"),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.subagent_task_plan_inspection),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+        SubagentInspectionContent(
+            indicators = indicators,
+            todos = todos,
+            processes = processes,
+            killingProcessId = killingProcessId,
+            onKillProcess = if (onKillProcess != null) ({ killTarget = it }) else null,
+            inspectingSubagentId = inspectingSubagentId,
+            subagentTranscript = subagentTranscript,
+            onToggleTranscript = onToggleTranscript,
+            onRetryTranscript = onRetryTranscript,
+            onSteerSubagent = onSteerSubagent,
+            onStopSubagent = onStopSubagent,
+            onDismiss = onDismiss,
+        )
+    }
+}
 
-                HermesTooltip(stringResource(R.string.action_close)) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.action_close),
-                        )
-                    }
-                }
+@Composable
+internal fun SubagentInspectionContent(
+    indicators: List<SubagentIndicator> = emptyList(),
+    todos: List<TodoItem> = emptyList(),
+    processes: List<ProcessInfo> = emptyList(),
+    killingProcessId: String? = null,
+    onKillProcess: ((ProcessInfo) -> Unit)? = null,
+    inspectingSubagentId: String? = null,
+    subagentTranscript: SubagentTranscriptUiState? = null,
+    onToggleTranscript: ((String) -> Unit)? = null,
+    onRetryTranscript: (() -> Unit)? = null,
+    onSteerSubagent: ((SubagentIndicator, String) -> Unit)? = null,
+    onStopSubagent: ((SubagentIndicator) -> Unit)? = null,
+    onDismiss: () -> Unit = {},
+    initialExpandedTodoIds: Set<String> = emptySet(),
+    initialExpandedSubagentKeys: Set<String> = emptySet(),
+    initialCollapsedSections: Set<String> = emptySet(),
+    modifier: Modifier = Modifier,
+) {
+    val todoTree = remember(todos) { buildTodoTree(todos) }
+    val defaultCollapsedParents = remember(todoTree) { collectParentTodoIds(todoTree) }
+    var collapsedParentIds by remember(todoTree) { mutableStateOf(defaultCollapsedParents) }
+    var expandedTodoIds by remember { mutableStateOf(initialExpandedTodoIds) }
+    var expandedSubagentKeys by remember { mutableStateOf(initialExpandedSubagentKeys) }
+    var collapsedSections by remember { mutableStateOf(initialCollapsedSections) }
+    val displayRows = remember(todoTree, collapsedParentIds) { flattenTodoTree(todoTree, collapsedParentIds) }
+    val completedTodos = remember(todos) { todos.count { it.isCompleted } }
+    val runningProcesses = remember(processes) { processes.count { it.isRunning } }
+    val activeSubagents = remember(indicators) { indicators.count { it.isRunning || it.isSteered || it.isQueued } }
+    val failedSubagents = remember(indicators) { indicators.count { it.isFailed } }
+
+    fun toggleSection(sectionKey: String) {
+        collapsedSections =
+            if (sectionKey in collapsedSections) {
+                collapsedSections - sectionKey
+            } else {
+                collapsedSections + sectionKey
+            }
+    }
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.subagent_task_plan_inspection),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            HermesTooltip(stringResource(R.string.action_close)) {
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = stringResource(R.string.action_close),
+                    )
+                }
+            }
+        }
 
-            if (indicators.isEmpty() && todos.isEmpty() && processes.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.subagent_no_active),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (displayRows.isNotEmpty()) {
-                        item(key = "todos_header") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(vertical = 4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.subagent_agent_plan),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        items(
+        Spacer(modifier = Modifier.height(8.dp))
+
+        if (indicators.isEmpty() && todos.isEmpty() && processes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.subagent_no_active),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 16.dp),
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (todos.isNotEmpty()) {
+                    val isTodosExpanded = SECTION_TODOS !in collapsedSections
+                    item(key = "todos_header") {
+                        InspectionSectionHeader(
+                            sectionKey = SECTION_TODOS,
+                            icon = Icons.AutoMirrored.Filled.FormatListBulleted,
+                            title = stringResource(R.string.subagent_agent_plan).uppercase(),
+                            summary = "$completedTodos/${todos.size}",
+                            summaryTone =
+                                if (completedTodos == todos.size) {
+                                    SectionTone.SUCCESS
+                                } else {
+                                    SectionTone.NEUTRAL
+                                },
+                            progress = completedTodos.toFloat() / todos.size.coerceAtLeast(1),
+                            expanded = isTodosExpanded,
+                            onClick = { toggleSection(SECTION_TODOS) },
+                        )
+                    }
+                    if (isTodosExpanded) {
+                        itemsIndexed(
                             items = displayRows,
-                            key = { row -> "todo-${row.todo.id}_${row.depth}" },
-                        ) { row ->
+                            key = { _, row -> "todo-${row.todo.id}_${row.depth}" },
+                        ) { index, row ->
+                            val isTextExpanded = row.todo.id in expandedTodoIds
                             TodoInspectionCard(
                                 row = row,
-                                onToggleExpand =
-                                    if (row.hasChildren) {
-                                        {
-                                            collapsedParentIds =
-                                                if (row.todo.id in collapsedParentIds) {
-                                                    collapsedParentIds - row.todo.id
-                                                } else {
-                                                    collapsedParentIds + row.todo.id
-                                                }
+                                shape = groupedItemShape(index, displayRows.size),
+                                isTextExpanded = isTextExpanded,
+                                onToggleExpand = {
+                                    expandedTodoIds =
+                                        if (isTextExpanded) {
+                                            expandedTodoIds - row.todo.id
+                                        } else {
+                                            expandedTodoIds + row.todo.id
                                         }
-                                    } else {
-                                        null
-                                    },
+                                    if (row.hasChildren) {
+                                        collapsedParentIds =
+                                            if (row.todo.id in collapsedParentIds) {
+                                                collapsedParentIds - row.todo.id
+                                            } else {
+                                                collapsedParentIds + row.todo.id
+                                            }
+                                    }
+                                },
                             )
                         }
                     }
+                }
 
-                    if (processes.isNotEmpty()) {
-                        item(key = "processes_header") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Terminal,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(R.string.subagent_processes_header).uppercase(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                        items(items = processes, key = { process -> "process-${process.sessionId}" }) { process ->
+                if (processes.isNotEmpty()) {
+                    val isProcessesExpanded = SECTION_PROCESSES !in collapsedSections
+                    item(key = "processes_header") {
+                        InspectionSectionHeader(
+                            sectionKey = SECTION_PROCESSES,
+                            icon = Icons.Filled.Terminal,
+                            title = stringResource(R.string.subagent_processes_header).uppercase(),
+                            summary =
+                                if (runningProcesses > 0) {
+                                    "$runningProcesses live"
+                                } else {
+                                    "${processes.size}"
+                                },
+                            summaryTone = if (runningProcesses > 0) SectionTone.ACTIVE else SectionTone.NEUTRAL,
+                            expanded = isProcessesExpanded,
+                            onClick = { toggleSection(SECTION_PROCESSES) },
+                            modifier = Modifier.padding(top = if (todos.isNotEmpty()) 14.dp else 0.dp),
+                        )
+                    }
+                    if (isProcessesExpanded) {
+                        itemsIndexed(
+                            items = processes,
+                            key = { _, process -> "process-${process.sessionId}" },
+                        ) { index, process ->
                             ProcessInspectionCard(
                                 process = process,
+                                shape = groupedItemShape(index, processes.size),
                                 isKilling = killingProcessId == process.sessionId,
-                                onKill = if (onKillProcess != null) ({ killTarget = process }) else null,
+                                onKill = if (onKillProcess != null) ({ onKillProcess(process) }) else null,
                             )
                         }
                     }
+                }
 
-                    if (indicators.isNotEmpty()) {
-                        if (todos.isNotEmpty()) {
-                            item(key = "subagents_header") {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Groups,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.subagent_subagents_header).uppercase(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
+                if (indicators.isNotEmpty()) {
+                    val isSubagentsExpanded = SECTION_SUBAGENTS !in collapsedSections
+                    val subagentSummary =
+                        buildList {
+                            if (activeSubagents > 0) add("$activeSubagents active")
+                            if (failedSubagents > 0) add("$failedSubagents failed")
+                            if (isEmpty()) add("${indicators.size}") else add("${indicators.size} total")
+                        }.joinToString(" · ")
+                    val subagentTone =
+                        when {
+                            failedSubagents > 0 -> SectionTone.ERROR
+                            activeSubagents > 0 -> SectionTone.ACTIVE
+                            else -> SectionTone.NEUTRAL
                         }
+                    item(key = "subagents_header") {
+                        InspectionSectionHeader(
+                            sectionKey = SECTION_SUBAGENTS,
+                            icon = Icons.Filled.Groups,
+                            title = stringResource(R.string.subagent_subagents_header).uppercase(),
+                            summary = subagentSummary,
+                            summaryTone = subagentTone,
+                            expanded = isSubagentsExpanded,
+                            onClick = { toggleSection(SECTION_SUBAGENTS) },
+                            modifier =
+                                Modifier.padding(
+                                    top = if (todos.isNotEmpty() || processes.isNotEmpty()) 14.dp else 0.dp,
+                                ),
+                        )
+                    }
+                    if (isSubagentsExpanded) {
                         itemsIndexed(
                             items = indicators,
                             key = { index, indicator ->
                                 "subagent-${indicator.subagentId ?: indicator.goal ?: "${indicator.type}_$index"}"
                             },
-                        ) { _, indicator ->
+                        ) { index, indicator ->
+                            val itemKey =
+                                "subagent-${indicator.subagentId ?: indicator.goal ?: "${indicator.type}_$index"}"
                             val isInspectingThis =
                                 indicator.subagentId != null && indicator.subagentId == inspectingSubagentId
+                            val isExpanded = itemKey in expandedSubagentKeys || isInspectingThis
                             InspectionItemCard(
                                 indicator = indicator,
+                                shape =
+                                    if (isExpanded) {
+                                        RoundedCornerShape(14.dp)
+                                    } else {
+                                        groupedItemShape(index, indicators.size)
+                                    },
+                                expanded = isExpanded,
+                                onToggleExpand = {
+                                    expandedSubagentKeys =
+                                        if (itemKey in expandedSubagentKeys) {
+                                            expandedSubagentKeys - itemKey
+                                        } else {
+                                            expandedSubagentKeys + itemKey
+                                        }
+                                },
                                 isInspectingTranscript = isInspectingThis,
                                 transcriptState = if (isInspectingThis) subagentTranscript else null,
                                 onToggleTranscript = onToggleTranscript,
@@ -328,37 +420,187 @@ fun SubagentInspectionSheet(
     }
 }
 
+private const val SECTION_TODOS = "todos"
+private const val SECTION_PROCESSES = "processes"
+private const val SECTION_SUBAGENTS = "subagents"
+
+private enum class SectionTone {
+    NEUTRAL,
+    ACTIVE,
+    SUCCESS,
+    ERROR,
+}
+
+private fun groupedItemShape(
+    index: Int,
+    count: Int,
+): Shape {
+    val outer = 16.dp
+    val inner = 4.dp
+    return when {
+        count <= 1 -> {
+            RoundedCornerShape(outer)
+        }
+
+        index == 0 -> {
+            RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        }
+
+        index == count - 1 -> {
+            RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        }
+
+        else -> {
+            RoundedCornerShape(inner)
+        }
+    }
+}
+
+private fun collectParentTodoIds(nodes: List<TodoNode>): Set<String> {
+    val result = mutableSetOf<String>()
+
+    fun visit(node: TodoNode) {
+        if (node.children.isNotEmpty()) {
+            result.add(node.item.id)
+            node.children.forEach(::visit)
+        }
+    }
+    nodes.forEach(::visit)
+    return result
+}
+
+@Composable
+private fun InspectionSectionHeader(
+    sectionKey: String,
+    icon: ImageVector,
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    summaryTone: SectionTone = SectionTone.NEUTRAL,
+    progress: Float? = null,
+    modifier: Modifier = Modifier,
+) {
+    val statusColors = LocalHermesStatusColors.current
+    val (pillContainer, pillContent) =
+        when (summaryTone) {
+            SectionTone.ACTIVE -> {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) to MaterialTheme.colorScheme.primary
+            }
+
+            SectionTone.SUCCESS -> {
+                statusColors.success.copy(alpha = 0.14f) to statusColors.success
+            }
+
+            SectionTone.ERROR -> {
+                statusColors.error.copy(alpha = 0.14f) to statusColors.error
+            }
+
+            SectionTone.NEUTRAL -> {
+                MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        }
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick)
+                .testTag("section_toggle_$sectionKey")
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = pillContainer,
+            ) {
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = pillContent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        if (progress != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { progress.coerceIn(0f, 1f) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                color = if (progress >= 1f) statusColors.success else MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+        }
+    }
+}
+
 /** Row for one running background process: command, pid/uptime/cwd subtitle, and a kill button. */
 @Composable
 private fun ProcessInspectionCard(
     process: ProcessInfo,
     isKilling: Boolean,
     onKill: (() -> Unit)?,
+    shape: Shape = RoundedCornerShape(12.dp),
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth().testTag("process_row_${process.sessionId}"),
-        shape = RoundedCornerShape(12.dp),
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = process.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style =
+                        MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val subtitle = process.subtitle
                 if (subtitle.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -500,6 +742,8 @@ fun flattenTodoTree(
 @Composable
 private fun TodoInspectionCard(
     row: TodoDisplayRow,
+    shape: Shape = RoundedCornerShape(12.dp),
+    isTextExpanded: Boolean = false,
     onToggleExpand: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -512,6 +756,7 @@ private fun TodoInspectionCard(
             modifier
                 .fillMaxWidth()
                 .padding(start = startPadding)
+                .testTag("todo_row_${todo.id}")
                 .then(
                     if (onToggleExpand != null) {
                         Modifier.clickable(onClick = onToggleExpand)
@@ -519,7 +764,7 @@ private fun TodoInspectionCard(
                         Modifier
                     },
                 ),
-        shape = RoundedCornerShape(12.dp),
+        shape = shape,
         color =
             if (depth > 0) {
                 MaterialTheme.colorScheme.surfaceContainer
@@ -528,8 +773,8 @@ private fun TodoInspectionCard(
             },
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = if (isTextExpanded) Alignment.Top else Alignment.CenterVertically,
         ) {
             val statusColors = LocalHermesStatusColors.current
             val (statusIcon, statusTint) =
@@ -587,6 +832,8 @@ private fun TodoInspectionCard(
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
+                maxLines = if (isTextExpanded) Int.MAX_VALUE else 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
 
@@ -619,6 +866,9 @@ private fun TodoInspectionCard(
 @Composable
 private fun InspectionItemCard(
     indicator: SubagentIndicator,
+    shape: Shape = RoundedCornerShape(12.dp),
+    expanded: Boolean = false,
+    onToggleExpand: (() -> Unit)? = null,
     isInspectingTranscript: Boolean = false,
     transcriptState: SubagentTranscriptUiState? = null,
     onToggleTranscript: ((String) -> Unit)? = null,
@@ -688,416 +938,489 @@ private fun InspectionItemCard(
         }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = if (expanded) 4.dp else 0.dp),
+        shape = shape,
+        color =
+            if (expanded) {
+                MaterialTheme.colorScheme.surfaceContainerHighest
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            // Header Row: Status Icon, Goal, and Status Badge
+        Column {
+            // Header Row: Status Icon, Goal, Status Badge, and Expand Chevron
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("subagent_toggle_${indicator.subagentId ?: "active"}")
+                        .then(
+                            if (onToggleExpand != null) {
+                                Modifier.clickable(onClick = onToggleExpand)
+                            } else {
+                                Modifier
+                            },
+                        ).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = statusIcon,
                     contentDescription = null,
                     tint = statusTint,
-                    modifier = Modifier.size(18.dp),
+                    modifier =
+                        Modifier
+                            .padding(top = if (expanded) 2.dp else 0.dp)
+                            .size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
 
-                val taskIndexStr = indicator.taskIndex?.let { "#$it " } ?: ""
+                indicator.taskIndex?.let { index ->
+                    Text(
+                        text = "#$index",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = if (expanded) 2.dp else 0.dp, end = 6.dp),
+                    )
+                }
+
                 Text(
-                    text = "$taskIndexStr${indicator.goal ?: "Subagent Task"}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    text = indicator.goal ?: "Subagent Task",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = statusTint.copy(alpha = 0.15f),
+                    shape = RoundedCornerShape(999.dp),
+                    color = statusTint.copy(alpha = 0.14f),
                 ) {
                     Text(
                         text = statusLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = statusTint,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                if (onToggleExpand != null) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier =
+                            Modifier
+                                .padding(top = if (expanded) 1.dp else 0.dp)
+                                .size(18.dp),
                     )
                 }
             }
 
-            // Duration & Model info
-            if (indicator.durationSeconds != null || !indicator.model.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (indicator.durationSeconds != null) {
-                        Text(
-                            text = stringResource(R.string.subagent_duration, indicator.durationSeconds),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (!indicator.model.isNullOrBlank()) {
-                        Text(
-                            text = indicator.model,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        )
-                    }
-                }
-            }
-
-            if (!indicator.summary.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.subagent_summary, indicator.summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // Live Tool-Call Badges (#1248)
-            if (indicator.toolCalls.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                val visibleTools = indicator.toolCalls.takeLast(MAX_VISIBLE_TOOL_BADGES)
-                val totalTools = maxOf(indicator.toolCount ?: 0, indicator.toolCalls.size)
-                val hiddenCount = (totalTools - visibleTools.size).coerceAtLeast(0)
-                FlowRow(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("subagent_tool_badges_${indicator.subagentId ?: "active"}"),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (hiddenCount > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.subagent_tools_more, hiddenCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
-                        }
-                    }
-                    visibleTools.forEachIndexed { index, toolCall ->
-                        val isLatestActive = indicator.isRunning && index == visibleTools.lastIndex
-                        val badgeContainer =
-                            if (isLatestActive) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLowest
-                            }
-                        val badgeContent =
-                            if (isLatestActive) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = badgeContainer,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Build,
-                                    contentDescription = null,
-                                    tint = badgeContent,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                                Text(
-                                    text =
-                                        if (!toolCall.preview.isNullOrBlank()) {
-                                            "${toolCall.toolName}: ${toolCall.preview}"
-                                        } else {
-                                            toolCall.toolName
-                                        },
-                                    style =
-                                        MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 11.sp,
-                                        ),
-                                    color = badgeContent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Expandable Live Thinking Stream (#1248)
-            if (indicator.thinkingChunks.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
+            AnimatedVisibility(visible = expanded) {
                 Column(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
                 ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { showThinking = !showThinking }
-                                .testTag("subagent_thinking_toggle_${indicator.subagentId ?: "active"}")
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Psychology,
-                            contentDescription = null,
-                            tint =
-                                if (indicator.isRunning) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            modifier = Modifier.size(14.dp),
-                        )
+                    // Duration & Model info
+                    if (indicator.durationSeconds != null || !indicator.model.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (indicator.durationSeconds != null) {
+                                Text(
+                                    text = stringResource(R.string.subagent_duration, indicator.durationSeconds),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!indicator.model.isNullOrBlank()) {
+                                Text(
+                                    text = indicator.model,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                )
+                            }
+                        }
+                    }
+
+                    if (!indicator.summary.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = stringResource(R.string.subagent_thinking_header, indicator.thinkingChunks.size),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            text = stringResource(R.string.subagent_summary, indicator.summary),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = if (showThinking) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
                         )
                     }
-                    AnimatedVisibility(visible = showThinking) {
+
+                    // Live Tool-Call Badges (#1248)
+                    if (indicator.toolCalls.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        val visibleTools = indicator.toolCalls.takeLast(MAX_VISIBLE_TOOL_BADGES)
+                        val totalTools = maxOf(indicator.toolCount ?: 0, indicator.toolCalls.size)
+                        val hiddenCount = (totalTools - visibleTools.size).coerceAtLeast(0)
+                        FlowRow(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("subagent_tool_badges_${indicator.subagentId ?: "active"}"),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (hiddenCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.subagent_tools_more, hiddenCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            visibleTools.forEachIndexed { index, toolCall ->
+                                val isLatestActive = indicator.isRunning && index == visibleTools.lastIndex
+                                val badgeContainer =
+                                    if (isLatestActive) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLowest
+                                    }
+                                val badgeContent =
+                                    if (isLatestActive) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = badgeContainer,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Build,
+                                            contentDescription = null,
+                                            tint = badgeContent,
+                                            modifier = Modifier.size(12.dp),
+                                        )
+                                        Text(
+                                            text =
+                                                if (!toolCall.preview.isNullOrBlank()) {
+                                                    "${toolCall.toolName}: ${toolCall.preview}"
+                                                } else {
+                                                    toolCall.toolName
+                                                },
+                                            style =
+                                                MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontSize = 11.sp,
+                                                ),
+                                            color = badgeContent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Expandable Live Thinking Stream (#1248)
+                    if (indicator.thinkingChunks.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
                         Column(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
                         ) {
-                            indicator.thinkingChunks.forEach { chunk ->
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { showThinking = !showThinking }
+                                        .testTag("subagent_thinking_toggle_${indicator.subagentId ?: "active"}")
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Psychology,
+                                    contentDescription = null,
+                                    tint =
+                                        if (indicator.isRunning) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    modifier = Modifier.size(14.dp),
+                                )
                                 Text(
-                                    text = chunk,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text =
+                                        stringResource(
+                                            R.string.subagent_thinking_header,
+                                            indicator.thinkingChunks.size,
+                                        ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector =
+                                        if (showThinking) {
+                                            Icons.Filled.ExpandLess
+                                        } else {
+                                            Icons.Filled.ExpandMore
+                                        },
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            AnimatedVisibility(visible = showThinking) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    indicator.thinkingChunks.forEach { chunk ->
+                                        Text(
+                                            text = chunk,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Transcript Logs
+                    if (indicator.logs.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                                    .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.subagent_live_transcript),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.outline,
+                                fontSize = 9.sp,
+                            )
+                            indicator.logs.forEach { logLine ->
+                                Text(
+                                    text = "› ${logLine.text}",
+                                    style =
+                                        MaterialTheme.typography.bodySmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                        ),
+                                    color =
+                                        if (logLine.isError) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                 )
                             }
                         }
                     }
-                }
-            }
 
-            // Live Transcript Logs
-            if (indicator.logs.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-                            .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.subagent_live_transcript),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.outline,
-                        fontSize = 9.sp,
-                    )
-                    indicator.logs.forEach { logLine ->
-                        Text(
-                            text = "› ${logLine.text}",
-                            style =
-                                MaterialTheme.typography.bodySmall.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
-                                ),
-                            color =
-                                if (logLine.isError) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        )
-                    }
-                }
-            }
-
-            // Full Rolling Transcript Disclosure (issue #1089)
-            if (!indicator.subagentId.isNullOrBlank() && onToggleTranscript != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { onToggleTranscript(indicator.subagentId) },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .testTag("subagent_transcript_toggle_${indicator.subagentId}"),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(
-                        imageVector = if (isInspectingTranscript) Icons.Filled.ExpandLess else Icons.Filled.Terminal,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text =
-                            if (isInspectingTranscript) {
-                                stringResource(R.string.subagent_hide_transcript)
-                            } else {
-                                stringResource(R.string.subagent_inspect_transcript)
-                            },
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
-
-                AnimatedVisibility(visible = isInspectingTranscript) {
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
-                        SubagentTranscriptView(
-                            state = transcriptState,
-                            onRetry = onRetryTranscript,
-                        )
-                    }
-                }
-            }
-
-            indicator.controlState?.let { control ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (indicator.isControlPending) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    }
-                    Text(
-                        text = stringResource(control.messageResource()),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("subagent_control_${indicator.subagentId}"),
-                    )
-                }
-            }
-
-            // Interactive Controls for active subagent (issue #1030)
-            if (indicator.isRunning || indicator.isSteered) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (onSteer != null) {
-                        FilledTonalButton(
-                            onClick = { showSteerInput = !showSteerInput },
-                            enabled = controlsEnabled,
+                    // Full Rolling Transcript Disclosure (issue #1089)
+                    if (!indicator.subagentId.isNullOrBlank() && onToggleTranscript != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onToggleTranscript(indicator.subagentId) },
                             modifier =
-                                Modifier.weight(1f).testTag("subagent_steer_${indicator.subagentId ?: indicator.goal}"),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("subagent_transcript_toggle_${indicator.subagentId}"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                imageVector =
+                                    if (isInspectingTranscript) {
+                                        Icons.Filled.ExpandLess
+                                    } else {
+                                        Icons.Filled.Terminal
+                                    },
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.subagent_action_steer))
-                        }
-                    }
-
-                    if (onStop != null) {
-                        OutlinedButton(
-                            onClick = onStop,
-                            enabled = controlsEnabled,
-                            modifier = Modifier.testTag("subagent_stop_${indicator.subagentId ?: indicator.goal}"),
-                            colors =
-                                ButtonDefaults.outlinedButtonColors(
-                                    contentColor = statusColors.error,
-                                ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Stop,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                            Text(
+                                text =
+                                    if (isInspectingTranscript) {
+                                        stringResource(R.string.subagent_hide_transcript)
+                                    } else {
+                                        stringResource(R.string.subagent_inspect_transcript)
+                                    },
+                                style = MaterialTheme.typography.labelMedium,
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.subagent_action_stop))
+                        }
+
+                        AnimatedVisibility(visible = isInspectingTranscript) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                SubagentTranscriptView(
+                                    state = transcriptState,
+                                    onRetry = onRetryTranscript,
+                                )
+                            }
                         }
                     }
-                }
 
-                // Inline Steering Input Field
-                AnimatedVisibility(visible = showSteerInput) {
-                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                    indicator.controlState?.let { control ->
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (indicator.isControlPending) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            }
+                            Text(
+                                text = stringResource(control.messageResource()),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.testTag("subagent_control_${indicator.subagentId}"),
+                            )
+                        }
+                    }
+
+                    // Interactive Controls for active subagent (issue #1030)
+                    if (indicator.isRunning || indicator.isSteered) {
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            OutlinedTextField(
-                                value = steerText,
-                                enabled = controlsEnabled,
-                                onValueChange = { steerText = it },
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.subagent_steer_placeholder),
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                                keyboardActions =
-                                    KeyboardActions(
-                                        onSend = {
-                                            if (controlsEnabled && steerText.isNotBlank()) {
-                                                onSteer?.invoke(steerText)
-                                                steerText = ""
-                                                showSteerInput = false
-                                            }
-                                        },
-                                    ),
-                                modifier = Modifier.weight(1f),
-                                textStyle = MaterialTheme.typography.bodySmall,
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            HermesTooltip(stringResource(R.string.subagent_action_steer)) {
-                                IconButton(
-                                    onClick = {
-                                        if (controlsEnabled && steerText.isNotBlank()) {
-                                            onSteer?.invoke(steerText)
-                                            steerText = ""
-                                            showSteerInput = false
-                                        }
-                                    },
-                                    enabled = controlsEnabled && steerText.isNotBlank(),
+                            if (onSteer != null) {
+                                FilledTonalButton(
+                                    onClick = { showSteerInput = !showSteerInput },
+                                    enabled = controlsEnabled,
+                                    modifier =
+                                        Modifier
+                                            .weight(
+                                                1f,
+                                            ).testTag("subagent_steer_${indicator.subagentId ?: indicator.goal}"),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = stringResource(R.string.subagent_action_steer),
-                                        tint =
-                                            if (controlsEnabled && steerText.isNotBlank()) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                            },
+                                        imageVector = Icons.AutoMirrored.Filled.AltRoute,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
                                     )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.subagent_action_steer))
+                                }
+                            }
+
+                            if (onStop != null) {
+                                OutlinedButton(
+                                    onClick = onStop,
+                                    enabled = controlsEnabled,
+                                    modifier =
+                                        Modifier.testTag(
+                                            "subagent_stop_${indicator.subagentId ?: indicator.goal}",
+                                        ),
+                                    colors =
+                                        ButtonDefaults.outlinedButtonColors(
+                                            contentColor = statusColors.error,
+                                        ),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Stop,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.subagent_action_stop))
+                                }
+                            }
+                        }
+
+                        // Inline Steering Input Field
+                        AnimatedVisibility(visible = showSteerInput) {
+                            Column(modifier = Modifier.padding(top = 8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedTextField(
+                                        value = steerText,
+                                        enabled = controlsEnabled,
+                                        onValueChange = { steerText = it },
+                                        placeholder = {
+                                            Text(
+                                                text = stringResource(R.string.subagent_steer_placeholder),
+                                                style = MaterialTheme.typography.bodySmall,
+                                            )
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                        keyboardActions =
+                                            KeyboardActions(
+                                                onSend = {
+                                                    if (controlsEnabled && steerText.isNotBlank()) {
+                                                        onSteer?.invoke(steerText)
+                                                        steerText = ""
+                                                        showSteerInput = false
+                                                    }
+                                                },
+                                            ),
+                                        modifier = Modifier.weight(1f),
+                                        textStyle = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    HermesTooltip(stringResource(R.string.subagent_action_steer)) {
+                                        IconButton(
+                                            onClick = {
+                                                if (controlsEnabled && steerText.isNotBlank()) {
+                                                    onSteer?.invoke(steerText)
+                                                    steerText = ""
+                                                    showSteerInput = false
+                                                }
+                                            },
+                                            enabled = controlsEnabled && steerText.isNotBlank(),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                                contentDescription = stringResource(R.string.subagent_action_steer),
+                                                tint =
+                                                    if (controlsEnabled && steerText.isNotBlank()) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                                    },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1326,9 +1649,126 @@ private fun InspectionItemCardLiveStreamPreview() {
                                     "Need to preserve streamed tool badges when subagent.list hydrates on reconnect.",
                                 ),
                         ),
+                    expanded = true,
                     initialThinkingExpanded = true,
                 )
             }
+        }
+    }
+}
+
+@Preview(name = "Collapsed Overview Light", widthDp = 360, heightDp = 640)
+@Composable
+private fun SubagentInspectionCollapsedLightPreview() {
+    SubagentInspectionCollapsedPreviewBody(ThemePreference.LIGHT)
+}
+
+@Preview(name = "Collapsed Overview Dark", widthDp = 360, heightDp = 640)
+@Composable
+private fun SubagentInspectionCollapsedDarkPreview() {
+    SubagentInspectionCollapsedPreviewBody(ThemePreference.DARK)
+}
+
+@Composable
+private fun SubagentInspectionCollapsedPreviewBody(themePreference: ThemePreference) {
+    HermesControlTheme(themePreference = themePreference) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            SubagentInspectionContent(
+                todos =
+                    listOf(
+                        TodoItem(
+                            "1",
+                            "Audit all websocket reconnect paths and replay buffers across profiles",
+                            "completed",
+                        ),
+                        TodoItem(
+                            "1a",
+                            "Check EventParser sequence fencing on resume",
+                            "completed",
+                            parent = "1",
+                        ),
+                        TodoItem(
+                            "1b",
+                            "Verify stale profile frames are dropped",
+                            "completed",
+                            parent = "1",
+                        ),
+                        TodoItem(
+                            "2",
+                            "Refactor Task & Plan Inspection rows to collapse to one line with ellipsis by default",
+                            "in_progress",
+                        ),
+                        TodoItem(
+                            "3",
+                            "Verify tap-to-expand state survives recomposition and transcript toggle opens card",
+                            "pending",
+                        ),
+                        TodoItem(
+                            "4",
+                            "Update androidTest assertions for collapsed-by-default subagent rows",
+                            "pending",
+                        ),
+                    ),
+                processes =
+                    listOf(
+                        ProcessInfo(
+                            sessionId = "proc-1",
+                            command = "nix develop -c ./gradlew compileDebugKotlin",
+                            pid = 4821,
+                            uptimeSeconds = 73,
+                            cwd = "/home/m57/Projects/hermes-mobile",
+                            status = "running",
+                        ),
+                        ProcessInfo(
+                            sessionId = "proc-2",
+                            command = "python3 -m http.server 8080",
+                            pid = 4902,
+                            uptimeSeconds = 215,
+                            cwd = "/home/m57/Projects/hermes-agent",
+                            status = "running",
+                        ),
+                    ),
+                indicators =
+                    listOf(
+                        SubagentIndicator(
+                            type = "subagent.tool",
+                            goal = "Audit websocket event parser for reconnect gaps and stale sequence handling",
+                            taskIndex = 1,
+                            status = "running",
+                            subagentId = "sub-1",
+                            model = "gemini-2.5-pro",
+                            durationSeconds = 18.4,
+                            toolCount = 5,
+                            toolCalls = listOf(SubagentToolCall("read_file", "EventParser.kt")),
+                        ),
+                        SubagentIndicator(
+                            type = "subagent.complete",
+                            goal = "Check Kotlin Compose preview layout regressions in light and dark themes",
+                            taskIndex = 2,
+                            status = "completed",
+                            subagentId = "sub-2",
+                            durationSeconds = 42.1,
+                        ),
+                        SubagentIndicator(
+                            type = "subagent.tool",
+                            goal = "Inspect background process list decoding and kill confirmation state",
+                            taskIndex = 3,
+                            status = "failed",
+                            subagentId = "sub-3",
+                            durationSeconds = 9.0,
+                        ),
+                        SubagentIndicator(
+                            type = "subagent.complete",
+                            goal = "Summarize F-Droid reproducible build checks across recent PRs",
+                            taskIndex = 4,
+                            status = "completed",
+                            subagentId = "sub-4",
+                            durationSeconds = 12.7,
+                        ),
+                    ),
+                initialExpandedSubagentKeys = setOf("subagent-sub-1"),
+                initialCollapsedSections = setOf(SECTION_PROCESSES),
+            )
         }
     }
 }

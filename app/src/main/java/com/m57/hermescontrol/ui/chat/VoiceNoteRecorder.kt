@@ -5,6 +5,9 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import com.m57.hermescontrol.voice.audio.AndroidCallAudioPlatform
+import com.m57.hermescontrol.voice.audio.CallAudioRoute
+import com.m57.hermescontrol.voice.audio.CallAudioRouter
 import java.io.File
 
 /**
@@ -17,6 +20,7 @@ import java.io.File
  */
 class VoiceNoteRecorder(
     private val context: Context,
+    private val audioRouter: CallAudioRouter = CallAudioRouter(AndroidCallAudioPlatform(context)),
 ) {
     companion object {
         private const val TAG = "VoiceNoteRecorder"
@@ -47,6 +51,16 @@ class VoiceNoteRecorder(
             runCatching { File.createTempFile("voice_", ".m4a", context.cacheDir) }
                 .getOrNull()
                 ?: return false
+        val routingActive =
+            audioRouter.acquire().also { acquired ->
+                // On API 31+, activeRoute() defaults to EARPIECE when nothing is set,
+                // so acquire() won't auto-pick BLUETOOTH; select it explicitly.
+                if (acquired && CallAudioRoute.BLUETOOTH in audioRouter.state.value.availableRoutes) {
+                    audioRouter.selectRoute(CallAudioRoute.BLUETOOTH)
+                }
+            }
+        val audioSource =
+            if (routingActive) MediaRecorder.AudioSource.VOICE_COMMUNICATION else MediaRecorder.AudioSource.MIC
         return try {
             val mediaRecorder =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -56,9 +70,7 @@ class VoiceNoteRecorder(
                     MediaRecorder()
                 }
             mediaRecorder.apply {
-                // VOICE_COMMUNICATION (as in live mode) routes to a connected
-                // headset's mic; AudioSource.MIC captures only the built-in mic.
-                setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+                setAudioSource(audioSource)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 setAudioSamplingRate(16_000)
@@ -114,6 +126,7 @@ class VoiceNoteRecorder(
     fun currentAmplitude(): Int = runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0)
 
     private fun releaseQuietly() {
+        audioRouter.release()
         runCatching { recorder?.release() }
         recorder = null
         outputFile = null

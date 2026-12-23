@@ -535,6 +535,7 @@ object EventParser {
                     host = kindFields?.host,
                     label = kindFields?.label,
                     risk = kindFields?.risk,
+                    jobs = kindFields?.jobs,
                     createdAt = (payload?.get("created_at") as? Number)?.toDouble(),
                     deadlineAt = (payload?.get("deadline_at") as? Number)?.toDouble(),
                     remainingSeconds = (payload?.get("remaining_s") as? Number)?.toDouble(),

@@ -2706,6 +2706,8 @@
     <string name="chat_connection_active_desc">Active connection</string>
     <string name="notif_folder_access_needed">Folder access needed</string>
     <string name="notif_site_access_needed">Website access needed</string>
+    <string name="notif_schedule_approval_needed">Scheduled job approval needed</string>
+    <string name="notif_schedule_edit_approval_needed">Scheduled job edit approval needed</string>
     <string name="notif_action_allow">Allow</string>
     <string name="notif_allow_sent">Allow sent to Hermes</string>
     <string name="approval_folder_title">Folder access</string>

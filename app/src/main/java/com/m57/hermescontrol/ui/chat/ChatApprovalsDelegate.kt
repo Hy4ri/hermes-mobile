@@ -389,6 +389,7 @@ internal fun parseApprovalMap(
         host = kindFields.host,
         label = kindFields.label,
         risk = kindFields.risk,
+        jobs = kindFields.jobs,
         createdAt = (map["created_at"] as? Number)?.toDouble(),
         deadlineAt = (map["deadline_at"] as? Number)?.toDouble(),
         remainingSeconds = (map["remaining_s"] as? Number)?.toDouble(),

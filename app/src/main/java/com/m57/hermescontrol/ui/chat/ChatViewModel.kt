@@ -2264,6 +2264,7 @@ class ChatViewModel(
                         host = kindFields.host,
                         label = kindFields.label,
                         risk = kindFields.risk,
+                        jobs = kindFields.jobs,
                     ),
                 )
             }

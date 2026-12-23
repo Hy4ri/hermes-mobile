@@ -387,6 +387,8 @@ sealed class WsEvent {
         val label: String? = null,
         /** One-line risk note shown under the card. */
         val risk: String? = null,
+        /** Jobs of a batched `schedule` approval card (1-based `index`). */
+        val jobs: List<ApprovalJob>? = null,
         /** Timing metadata from `CanonicalPendingPrompt` (v1.0.8). */
         val createdAt: Double? = null,
         val deadlineAt: Double? = null,

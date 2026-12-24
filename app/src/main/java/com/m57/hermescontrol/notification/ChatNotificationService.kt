@@ -223,6 +223,15 @@ class ChatNotificationService : Service() {
          */
         internal var turnRowResolver: TurnRowResolver = defaultTurnRowResolver
 
+        /**
+         * Fallback latest-assistant-row lookup used strictly for cross-transport
+         * ledger deduplication when [turnRowResolver] cannot prove a strict turn
+         * boundary (e.g. non-mobile-originated turn or correlation miss).
+         */
+        internal var latestAssistantRowResolver: suspend (String) -> Int? = { sessionId ->
+            latestAssistantMessageId(fetchTurnRows(sessionId))
+        }
+
         @Volatile
         internal var activeServiceInstance: ChatNotificationService? = null
 
@@ -332,10 +341,17 @@ class ChatNotificationService : Service() {
                                                     }
                                                 if (!isCurrent()) return@launch
                                                 val destination = plan.sessionId
+                                                val dedupeRowId =
+                                                    rowId ?: if (destination != null) {
+                                                        resolveLatestAssistantRow(destination)
+                                                    } else {
+                                                        null
+                                                    }
+                                                if (!isCurrent()) return@launch
                                                 val enrollment = AuthManager.notificationEnrollment(eventOwner)
                                                 val rowSourceKey =
-                                                    if (destination != null && rowId != null) {
-                                                        replyMessageRowSourceKey(destination, rowId)
+                                                    if (destination != null && dedupeRowId != null) {
+                                                        replyMessageRowSourceKey(destination, dedupeRowId)
                                                     } else {
                                                         null
                                                     }
@@ -450,7 +466,38 @@ class ChatNotificationService : Service() {
                                                         } else {
                                                             getString(R.string.notif_session_complete, snippet)
                                                         }
-                                                    showSessionCompleteNotification(ref, body, eventOwner, ::isCurrent)
+                                                    val dedupeRowId = resolveLatestAssistantRow(ref.storedId)
+                                                    if (!isCurrent()) return@launch
+                                                    val enrollment = AuthManager.notificationEnrollment(eventOwner)
+                                                    if (enrollment != null && dedupeRowId != null) {
+                                                        NotificationDeliveryCoordinator.process.deliver(
+                                                            this@ChatNotificationService,
+                                                            NotificationEvent(
+                                                                eventOwner,
+                                                                enrollment,
+                                                                replyMessageRowSourceKey(ref.storedId, dedupeRowId),
+                                                                "reply",
+                                                                ref.storedId,
+                                                            ),
+                                                            isEligible = ::isCurrent,
+                                                            post = {
+                                                                showSessionCompleteNotification(
+                                                                    ref,
+                                                                    body,
+                                                                    eventOwner,
+                                                                    ::isCurrent,
+                                                                )
+                                                                true
+                                                            },
+                                                        )
+                                                    } else {
+                                                        showSessionCompleteNotification(
+                                                            ref,
+                                                            body,
+                                                            eventOwner,
+                                                            ::isCurrent,
+                                                        )
+                                                    }
                                                 } else if (ref?.isCron == true) {
                                                     Log.d(
                                                         TAG,
@@ -581,6 +628,17 @@ class ChatNotificationService : Service() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun resolveLatestAssistantRow(sessionId: String): Int? {
+        if (sessionId.isBlank()) return null
+        return try {
+            latestAssistantRowResolver(sessionId)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
             null
         }
     }

@@ -3,6 +3,7 @@ package com.m57.hermescontrol.notification.push
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
@@ -19,6 +20,7 @@ import com.m57.hermescontrol.notification.NotificationDeliveryCoordinator
 import com.m57.hermescontrol.notification.NotificationEvent
 import com.m57.hermescontrol.notification.NotificationGatewayTarget
 import com.m57.hermescontrol.notification.ensureChatNotificationChannel
+import com.m57.hermescontrol.notification.latestAssistantMessageId
 import com.m57.hermescontrol.notification.markNotificationEnrollment
 import com.m57.hermescontrol.notification.replyMessageRowSourceKey
 import kotlinx.coroutines.CancellationException
@@ -30,6 +32,7 @@ import java.net.URI
 
 internal const val CONNECTOR_PUSH_NOTIFICATION_ID = 10_002
 private const val REST_RECONCILE_TIMEOUT_MS = 4_000L
+private const val TAG = "ConnectorPushDelivery"
 
 internal fun connectorEventSourceKey(eventId: String): String = "connector-event:$eventId"
 
@@ -233,12 +236,19 @@ internal class ConnectorPushDeliveryHandler(
                 post = { postAlert(context, alertPayload) },
             )
 
-        return when (result) {
-            DeliveryResult.POSTED -> ConnectorPushOutcome.POSTED
-            DeliveryResult.ALREADY_OBSERVED -> ConnectorPushOutcome.DEDUPED
-            DeliveryResult.SUPPRESSED -> ConnectorPushOutcome.SUPPRESSED
-            DeliveryResult.UNAVAILABLE -> ConnectorPushOutcome.UNAVAILABLE
-        }
+        val outcome =
+            when (result) {
+                DeliveryResult.POSTED -> ConnectorPushOutcome.POSTED
+                DeliveryResult.ALREADY_OBSERVED -> ConnectorPushOutcome.DEDUPED
+                DeliveryResult.SUPPRESSED -> ConnectorPushOutcome.SUPPRESSED
+                DeliveryResult.UNAVAILABLE -> ConnectorPushOutcome.UNAVAILABLE
+            }
+        Log.d(
+            TAG,
+            "Push delivery: outcome=$outcome kind=$kind sessionId=$sessionId " +
+                "serverMessageId=$serverMessageId primarySourceKey=$primarySourceKey aliasKeys=$aliasKeys",
+        )
+        return outcome
     }
 
     private fun isEnrollmentCurrent(
@@ -317,11 +327,7 @@ private suspend fun fetchLatestAssistantMessageId(
                     profile = owner.activeProfileId,
                 )
             if (!response.isSuccessful) return@withTimeoutOrNull null
-            response
-                .body()
-                ?.messages
-                ?.lastOrNull { it.role.equals("assistant", ignoreCase = true) && it.id != null }
-                ?.id
+            latestAssistantMessageId(response.body()?.messages)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {

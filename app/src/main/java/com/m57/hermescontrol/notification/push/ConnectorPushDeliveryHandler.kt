@@ -138,8 +138,10 @@ internal class ConnectorPushDeliveryHandler(
             return ConnectorPushOutcome.DROPPED_PROFILE_MISMATCH
         }
 
-        val kind = decrypted?.hermes?.kind?.takeIf { it.isNotBlank() } ?: envelope.kind
-        if (kind == "reply" && !isReplyAlertsEnabled()) {
+        val rawKind = decrypted?.hermes?.kind?.takeIf { it.isNotBlank() } ?: envelope.kind
+        val isReply = envelope.kind == "reply" || rawKind == "reply" || rawKind == "agent_end"
+        val kind = if (isReply) "reply" else rawKind
+        if (isReply && !isReplyAlertsEnabled()) {
             return ConnectorPushOutcome.SUPPRESSED
         }
 

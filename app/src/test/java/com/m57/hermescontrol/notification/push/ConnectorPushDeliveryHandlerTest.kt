@@ -85,18 +85,20 @@ class ConnectorPushDeliveryHandlerTest {
         sessionId: String = "sess-1",
         eventId: String = "ev-1",
         body: String = "Hello from Hermes",
+        envelopeKind: String = "reply",
+        sealedKind: String = "reply",
     ): ByteArray {
         val inner =
             "{\"title\":\"Hermes\",\"subtitle\":\"$profile\",\"body\":\"$body\"," +
                 "\"thread_id\":\"$sessionId\",\"hermes\":{\"profile\":\"$profile\"," +
-                "\"session_id\":\"$sessionId\",\"kind\":\"reply\"},\"issued_at\":1700000000}"
+                "\"session_id\":\"$sessionId\",\"kind\":\"$sealedKind\"},\"issued_at\":1700000000}"
         val nonce = ByteArray(12) { 0x07 }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(previewKeyBytes, "AES"), GCMParameterSpec(128, nonce))
         cipher.updateAAD("hermes-preview-v1:$installId".toByteArray(Charsets.UTF_8))
         val data = Base64.getEncoder().encodeToString(nonce + cipher.doFinal(inner.toByteArray(Charsets.UTF_8)))
         val envelopeJson =
-            "{\"title\":\"Hermes Agent\",\"body\":\"New activity.\",\"kind\":\"reply\"," +
+            "{\"title\":\"Hermes Agent\",\"body\":\"New activity.\",\"kind\":\"$envelopeKind\"," +
                 "\"hermes\":{\"session_id\":\"$sessionId\",\"event_id\":\"$eventId\"," +
                 "\"sealed\":{\"v\":1,\"data\":\"$data\"}}}"
         return envelopeJson.toByteArray(Charsets.UTF_8)
@@ -254,5 +256,63 @@ class ConnectorPushDeliveryHandlerTest {
                 handler.handleIncoming(context, "up-inst-1", encryptedEnvelopeBytes()),
             )
             assertEquals(0, posts)
+        }
+
+    @Test
+    fun agentEndSealedKindDeduplicatesWithWebsocketAndRespectsReplyToggle() =
+        runBlocking {
+            val store = makeStore()
+            var wsPosts = 0
+            var pushPosts = 0
+            var replyAlertsEnabled = false
+
+            val handler =
+                ConnectorPushDeliveryHandler(
+                    storeProvider = { store },
+                    coordinator = coordinator,
+                    currentEnrollment = { activeEpoch },
+                    isConnectionValid = { connectionValid },
+                    isReplyAlertsEnabled = { replyAlertsEnabled },
+                    isViewingSessionInForeground = { _, _ -> false },
+                    resolveLatestAssistantMessageId = { _, _ -> 77 },
+                    postAlert = { _, _ ->
+                        pushPosts++
+                        true
+                    },
+                )
+
+            val payload =
+                encryptedEnvelopeBytes(
+                    eventId = "ev-agent-end-1",
+                    envelopeKind = "reply",
+                    sealedKind = "agent_end",
+                )
+
+            // Suppressed when "Notify when a session completes" is disabled.
+            assertEquals(ConnectorPushOutcome.SUPPRESSED, handler.handleIncoming(context, "up-inst-1", payload))
+            assertEquals(0, pushPosts)
+
+            // Reconciles message row id and dedupes against WS when enabled.
+            replyAlertsEnabled = true
+            val wsResult =
+                coordinator.deliver(
+                    context = context,
+                    event =
+                        NotificationEvent(
+                            owner,
+                            "epoch-1",
+                            replyCompletionSourceKey("sess-1", "adm-77"),
+                            "reply",
+                            "sess-1",
+                        ),
+                    isEligible = { true },
+                    aliasKeys = listOf(replyMessageRowSourceKey("sess-1", 77)),
+                ) {
+                    wsPosts++
+                    true
+                }
+            assertEquals(DeliveryResult.POSTED, wsResult)
+            assertEquals(ConnectorPushOutcome.DEDUPED, handler.handleIncoming(context, "up-inst-1", payload))
+            assertEquals(1, wsPosts + pushPosts)
         }
 }

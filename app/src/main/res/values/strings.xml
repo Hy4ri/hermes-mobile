@@ -1945,6 +1945,12 @@
     <string name="context_tokens_note">Token counts below are cumulative session accounting and do not represent current context-window occupancy.</string>
     <string name="context_window">Context window</string>
     <string name="context_window_usage_unavailable">Context window usage unavailable</string>
+    <string name="provider_usage_title">Provider usage</string>
+    <string name="provider_usage_refresh">Refresh usage</string>
+    <string name="provider_usage_updated">Updated %1$s</string>
+    <string name="provider_usage_window_percentages">%1$d%% left · %2$d%% used</string>
+    <string name="provider_usage_extra_details">Extra details</string>
+    <string name="provider_usage_unavailable">Provider usage details are unavailable for this session.</string>
     <string name="gif_play">Play GIF</string>
     <string name="kanban_filter_placeholder">Filter tasks…</string>
     <string name="logs_clipboard_label">Hermes Logs</string>

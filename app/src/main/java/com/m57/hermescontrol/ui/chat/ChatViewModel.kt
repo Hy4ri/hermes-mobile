@@ -395,6 +395,8 @@ data class ChatUiState(
     val sessionUsage: UsageSnapshotResponse? = null,
     /** Provider account blocks for the current session route, when the gateway/provider supports them. */
     val accountUsage: AccountUsageResponse? = null,
+    val accountUsageFetchedAtMs: Long? = null,
+    val isAccountUsageLoading: Boolean = false,
     // Attachment state
     val pendingAttachments: List<Attachment> = emptyList(),
     /** One-shot composer recovery after an attachment is rejected before send. */
@@ -2896,6 +2898,8 @@ class ChatViewModel(
                         compressionCount = null,
                         sessionUsage = null,
                         accountUsage = null,
+                        accountUsageFetchedAtMs = null,
+                        isAccountUsageLoading = false,
                         isCompressing = false,
                         compressionStatus = null,
                     )
@@ -8981,6 +8985,8 @@ class ChatViewModel(
                 compressionCount = null,
                 sessionUsage = null,
                 accountUsage = null,
+                accountUsageFetchedAtMs = null,
+                isAccountUsageLoading = false,
                 // #1433: compaction state belongs to the session being left.
                 isCompressing = false,
                 compressionStatus = null,
@@ -9604,7 +9610,7 @@ class ChatViewModel(
         }
     }
 
-    fun refreshAccountUsage() {
+    fun refreshAccountUsage(force: Boolean = false) {
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
         val runtimeId = runtimeSessionId ?: return
@@ -9630,87 +9636,110 @@ class ChatViewModel(
                     .orEmpty(),
             ).joinToString("\u001f")
         val now = System.currentTimeMillis()
-        if (key == accountUsageLastFetchKey && now - accountUsageLastFetchMs < ACCOUNT_USAGE_REFRESH_MS) return
+        if (!force && key == accountUsageLastFetchKey && now - accountUsageLastFetchMs < ACCOUNT_USAGE_REFRESH_MS) {
+            return
+        }
 
         accountUsageLastFetchKey = key
         accountUsageLastFetchMs = now
         accountUsageJob?.cancel()
         val requestSequence = accountUsageRequestSequence.incrementAndGet()
+        if (force) {
+            _uiState.update { current ->
+                if (current.currentSessionId == sessionId && sessionGeneration == capturedGeneration) {
+                    current.copy(isAccountUsageLoading = true)
+                } else {
+                    current
+                }
+            }
+        }
         accountUsageJob =
             viewModelScope.launch(ioDispatcher) {
-                val accountDeferred = async { fetchAccountUsage(runtimeId) }
-                val detailDeferred =
-                    async {
-                        try {
-                            when (
-                                val detailResult =
-                                    safeApiRead {
-                                        ApiClient.hermesApi.getSessionDetail(
-                                            sessionId,
-                                            profile,
-                                        )
-                                    }
-                            ) {
-                                is NetworkResult.Success -> {
-                                    val detail = detailResult.data
-                                    val actual = detail.actual_cost_usd?.takeIf { it.isFinite() && it >= 0.0 }
-                                    val estimated = detail.estimated_cost_usd?.takeIf { it.isFinite() && it > 0.0 }
-                                    val (costUsd, costStatus) =
-                                        when {
-                                            actual != null -> actual to "actual"
-                                            estimated != null -> estimated to "estimated"
-                                            else -> null to null
+                try {
+                    val accountDeferred = async { fetchAccountUsage(runtimeId) }
+                    val detailDeferred =
+                        async {
+                            try {
+                                when (
+                                    val detailResult =
+                                        safeApiRead {
+                                            ApiClient.hermesApi.getSessionDetail(
+                                                sessionId,
+                                                profile,
+                                            )
                                         }
-                                    val provider = detail.billing_provider?.trim()?.takeIf { it.isNotBlank() }
-                                    if (costUsd != null || provider != null) {
-                                        AccountUsageDetail(
-                                            costUsd = costUsd,
-                                            costStatus = costStatus,
-                                            provider = provider,
-                                        )
-                                    } else {
+                                ) {
+                                    is NetworkResult.Success -> {
+                                        val detail = detailResult.data
+                                        val actual = detail.actual_cost_usd?.takeIf { it.isFinite() && it >= 0.0 }
+                                        val estimated = detail.estimated_cost_usd?.takeIf { it.isFinite() && it > 0.0 }
+                                        val (costUsd, costStatus) =
+                                            when {
+                                                actual != null -> actual to "actual"
+                                                estimated != null -> estimated to "estimated"
+                                                else -> null to null
+                                            }
+                                        val provider = detail.billing_provider?.trim()?.takeIf { it.isNotBlank() }
+                                        if (costUsd != null || provider != null) {
+                                            AccountUsageDetail(
+                                                costUsd = costUsd,
+                                                costStatus = costStatus,
+                                                provider = provider,
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    }
+
+                                    is NetworkResult.Failure -> {
                                         null
                                     }
                                 }
-
-                                is NetworkResult.Failure -> {
-                                    null
-                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                null
                             }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
+                        }
+                    val accountResult = accountDeferred.await()
+                    val detailInfo = detailDeferred.await()
+                    if (accountResult == null && detailInfo == null) return@launch
+                    val fetchedAtMs = if (accountResult != null) System.currentTimeMillis() else null
+                    _uiState.update { current ->
+                        if (
+                            requestSequence != accountUsageRequestSequence.get() ||
+                            current.currentSessionId != sessionId ||
+                            runtimeSessionId != runtimeId ||
+                            sessionGeneration != capturedGeneration ||
+                            runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
+                        ) {
+                            current
+                        } else {
+                            val updatedUsage =
+                                if (detailInfo != null) {
+                                    val base = current.sessionUsage ?: UsageSnapshotResponse()
+                                    base.copy(
+                                        provider = detailInfo.provider ?: base.provider,
+                                        costUsd = detailInfo.costUsd ?: base.costUsd,
+                                        costStatus = detailInfo.costStatus ?: base.costStatus,
+                                    )
+                                } else {
+                                    current.sessionUsage
+                                }
+                            current.copy(
+                                accountUsage = accountResult ?: current.accountUsage,
+                                accountUsageFetchedAtMs = fetchedAtMs ?: current.accountUsageFetchedAtMs,
+                                sessionUsage = updatedUsage,
+                            )
                         }
                     }
-                val accountResult = accountDeferred.await()
-                val detailInfo = detailDeferred.await()
-                if (accountResult == null && detailInfo == null) return@launch
-                _uiState.update { current ->
-                    if (
-                        requestSequence != accountUsageRequestSequence.get() ||
-                        current.currentSessionId != sessionId ||
-                        runtimeSessionId != runtimeId ||
-                        sessionGeneration != capturedGeneration ||
-                        runCatching { AuthManager.currentDataScope() }.getOrNull() != scope
-                    ) {
-                        current
-                    } else {
-                        val updatedUsage =
-                            if (detailInfo != null) {
-                                val base = current.sessionUsage ?: UsageSnapshotResponse()
-                                base.copy(
-                                    provider = detailInfo.provider ?: base.provider,
-                                    costUsd = detailInfo.costUsd ?: base.costUsd,
-                                    costStatus = detailInfo.costStatus ?: base.costStatus,
-                                )
-                            } else {
-                                current.sessionUsage
-                            }
-                        current.copy(
-                            accountUsage = accountResult ?: current.accountUsage,
-                            sessionUsage = updatedUsage,
-                        )
+                } finally {
+                    _uiState.update { current ->
+                        if (requestSequence == accountUsageRequestSequence.get() && current.isAccountUsageLoading) {
+                            current.copy(isAccountUsageLoading = false)
+                        } else {
+                            current
+                        }
                     }
                 }
             }
@@ -9722,6 +9751,7 @@ class ChatViewModel(
         accountUsageLastFetchKey = null
         accountUsageLastFetchMs = 0L
         accountUsageRequestSequence.incrementAndGet()
+        _uiState.update { if (it.isAccountUsageLoading) it.copy(isAccountUsageLoading = false) else it }
     }
 
     /**

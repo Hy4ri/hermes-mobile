@@ -142,6 +142,7 @@ import com.m57.hermescontrol.ui.chat.components.ProjectBadge
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerChip
 import com.m57.hermescontrol.ui.chat.components.ProjectPickerSheet
 import com.m57.hermescontrol.ui.chat.components.ProviderUsageChip
+import com.m57.hermescontrol.ui.chat.components.ProviderUsageDetailSheet
 import com.m57.hermescontrol.ui.chat.components.ReactionHeartsOverlay
 import com.m57.hermescontrol.ui.chat.components.ReloginDialog
 import com.m57.hermescontrol.ui.chat.components.ReplyErrorCard
@@ -369,6 +370,7 @@ fun ChatScreen(
     val scrollScope = rememberCoroutineScope()
     val scrollController = rememberChatScrollController(listState, scrollScope)
     var showContextSheet by remember { mutableStateOf(false) }
+    var showProviderUsageSheet by remember { mutableStateOf(false) }
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveName by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingSaveMimeType by rememberSaveable { mutableStateOf<String?>(null) }
@@ -708,6 +710,7 @@ fun ChatScreen(
             state.sudoPrompt == null &&
             state.secretPrompt == null &&
             !showContextSheet &&
+            !showProviderUsageSheet &&
             !showSubagentInspectionSheet &&
             !showSessionControlSheet &&
             !showConnectionSwitcher &&
@@ -1319,6 +1322,7 @@ fun ChatScreen(
                     ProviderUsageChip(
                         accountUsage = state.accountUsage,
                         sessionUsage = state.sessionUsage,
+                        onClick = { showProviderUsageSheet = true },
                         modifier = Modifier.padding(end = 12.dp),
                     )
                 },
@@ -1589,6 +1593,17 @@ fun ChatScreen(
                 fullTokens = state.fullContextTokens,
                 onRetry = viewModel::fetchSessionDetailBreakdown,
                 onDismiss = { showContextSheet = false },
+            )
+        }
+
+        if (showProviderUsageSheet) {
+            ProviderUsageDetailSheet(
+                accountUsage = state.accountUsage,
+                sessionUsage = state.sessionUsage,
+                fetchedAtMs = state.accountUsageFetchedAtMs,
+                isLoading = state.isAccountUsageLoading,
+                onRefresh = { viewModel.refreshAccountUsage(force = true) },
+                onDismiss = { showProviderUsageSheet = false },
             )
         }
 

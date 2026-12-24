@@ -379,6 +379,17 @@ internal suspend fun correlateCompletedTurnRow(
     }
 }
 
+/**
+ * Highest server row ID among assistant messages in a REST page.
+ * Order-independent so it works whether `order = "latest"` returns
+ * newest-first or oldest-first pages.
+ */
+internal fun latestAssistantMessageId(messages: List<SessionMessage>?): Int? =
+    messages
+        ?.filter { it.role.equals("assistant", ignoreCase = true) }
+        ?.mapNotNull { it.id }
+        ?.maxOrNull()
+
 /** Production resolver — reads the newest REST page for the session. */
 internal val defaultTurnRowResolver =
     TurnRowResolver(fetchLatestRows = { sessionId -> fetchTurnRows(sessionId) })

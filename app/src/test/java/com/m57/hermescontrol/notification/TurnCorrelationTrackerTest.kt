@@ -408,4 +408,21 @@ class TurnCorrelationTrackerTest {
             unmockkObject(ApiClient)
         }
     }
+
+    @Test
+    fun latestAssistantMessageIdPicksHighestAssistantRowRegardlessOfPageOrder() {
+        val newestFirst =
+            listOf(
+                row(id = 45, text = "user follow-up", role = "user"),
+                row(id = 42, text = "latest reply"),
+                row(id = 30, text = "older reply"),
+            )
+        val oldestFirst = newestFirst.reversed()
+
+        assertEquals(42, latestAssistantMessageId(newestFirst))
+        assertEquals(42, latestAssistantMessageId(oldestFirst))
+        assertNull(latestAssistantMessageId(listOf(row(id = 10, text = "only user", role = "user"))))
+        assertNull(latestAssistantMessageId(listOf(SessionMessage(id = null, role = "assistant"))))
+        assertNull(latestAssistantMessageId(null))
+    }
 }

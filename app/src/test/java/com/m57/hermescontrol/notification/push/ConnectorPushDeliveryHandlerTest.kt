@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.notification.push
 
 import android.content.Context
+import android.util.Log
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
@@ -13,8 +14,12 @@ import com.m57.hermescontrol.notification.replyMessageRowSourceKey
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Test
 import java.util.Base64
 import javax.crypto.Cipher
@@ -22,6 +27,17 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 class ConnectorPushDeliveryHandlerTest {
+    @Before
+    fun setUp() {
+        mockkStatic(Log::class)
+        every { Log.d(any<String>(), any<String>()) } returns 0
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(Log::class)
+    }
+
     private val context =
         mockk<Context>(relaxed = true).apply {
             every { getString(R.string.app_name) } returns "Hermes Mobile"

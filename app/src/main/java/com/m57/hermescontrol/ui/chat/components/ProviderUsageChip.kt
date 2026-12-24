@@ -130,6 +130,7 @@ private fun providerLabel(
         normalized == "openrouter" -> "OR"
         normalized == "openai-codex" -> "Codex"
         normalized == "anthropic" -> "Claude"
+        normalized == "vibe-cli" -> "Vibe"
         nousRoute || normalized == "nous" || normalized.startsWith("nous-") -> "Nous"
         normalized.isNotBlank() -> provider?.trim().orEmpty()
         nousRoute -> "Nous"
@@ -161,9 +162,14 @@ private fun parseUsageWindowSummary(lines: List<String>): String? {
 
 private fun shortWindowLabel(rawLabel: String): String? {
     val normalized = rawLabel.trim().lowercase(Locale.US)
+    // Monthly spellings must win over the generic "day" branch below.
+    val isMonth =
+        normalized.contains("month") || normalized.contains("30d") ||
+            normalized.contains("30-day") || normalized.contains("30 day")
     return when {
         normalized.contains("5-hour") || normalized.contains("5h") || normalized.contains("session") -> "5h"
         normalized.contains("week") || normalized.contains("7d") -> "7d"
+        isMonth -> "1mo"
         normalized.contains("day") || normalized.contains("24h") -> "1d"
         else -> null
     }

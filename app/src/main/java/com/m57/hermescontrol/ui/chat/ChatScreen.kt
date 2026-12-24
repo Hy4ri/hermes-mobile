@@ -96,6 +96,8 @@ import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SystemLogsKey
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
+import com.m57.hermescontrol.assistant.AssistantLaunch
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
@@ -700,6 +702,35 @@ fun ChatScreen(
             isTranscribingVoiceNote = state.isTranscribingVoiceNote,
             context = context,
         )
+
+    // Assist gesture (PLAN.md §3): consume the one-shot launch request parked by
+    // AssistantLauncher and open the requested voice surface once the session is
+    // usable — straight into listening, never an empty chat. Mirrors the iOS
+    // IntentBridge "arm on first .ready transition" semantics: the gesture only
+    // requests; this is the moment it is honoured.
+    val pendingAssistantLaunch = AssistantLaunch.pending
+    LaunchedEffect(
+        pendingAssistantLaunch,
+        state.connectionStatus,
+        state.isSessionReady,
+        state.isDraftSession,
+    ) {
+        if (pendingAssistantLaunch == null) return@LaunchedEffect
+        if (state.connectionStatus != ConnectionStatus.CONNECTED) return@LaunchedEffect
+        if (!(state.isSessionReady || state.isDraftSession)) return@LaunchedEffect
+        when (AssistantLaunch.take()) {
+            AssistantLaunchMode.LIVE_VOICE -> {
+                requestStartLiveCall()
+            }
+
+            AssistantLaunchMode.NEW_CHAT -> {
+                viewModel.startNewChat(null)
+                mediaLaunchers.onMicTap()
+            }
+
+            null -> {}
+        }
+    }
 
     val isChatContentReadable =
         !reloginState.visible &&

@@ -3,17 +3,17 @@ package com.m57.hermescontrol.assistant
 import android.app.assist.AssistContent
 import android.app.assist.AssistStructure
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import androidx.annotation.RequiresApi
-import com.m57.hermescontrol.MainActivity
 
 /**
- * Handles a single assistant invocation. There is no voice UI in v1 — every
- * trigger (long-press Home / corner swipe) simply opens the app in the
- * foreground, then closes the session.
+ * Handles a single assistant invocation. Every trigger (long-press Home / corner
+ * swipe / earbud button) routes through [AssistantLauncher], which parks the
+ * user's preferred launch mode in [AssistantLaunch] and brings the app to the
+ * front; the chat then consumes that request and opens Live Voice (or a mic-armed
+ * new chat) — straight into listening, not an empty chat (PLAN.md §3).
  *
  * [onShow] fires for every invocation; [onHandleAssist] additionally receives
  * the assist data. Both route to the same guarded launch so the app opens
@@ -52,10 +52,7 @@ class AssistantSession(
         if (launchHandled) return
         launchHandled = true
 
-        val intent =
-            Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        context.startActivity(intent)
+        AssistantLauncher.launch(context)
 
         finish()
     }

@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.config
 
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.TtsMode
@@ -32,6 +33,10 @@ data class ServerStoreState(
     val promptSuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    // What the Android digital-assistant gesture opens (PLAN.md §3). The official
+    // app's "Collapsed Voice Button" preference has no equivalent here, so this is
+    // the assistant-role analogue: Live Voice (listening) or a mic-armed new chat.
+    val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
     val typingEffectDelayMs: Int = 30,

@@ -154,6 +154,22 @@
             android:permission="android.permission.BIND_RECOGNITION_SERVICE"
             android:exported="true" />
 
+        <!-- Fallback assist entry point (PLAN.md §2.2): some OEMs/versions route the
+             assist gesture as a plain ACTION_ASSIST intent instead of binding the
+             VoiceInteractionService above. Trampolines into MainActivity. -->
+        <activity
+            android:name=".assistant.AssistActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.ASSIST" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".notification.ChatNotificationService"
             android:foregroundServiceType="remoteMessaging"

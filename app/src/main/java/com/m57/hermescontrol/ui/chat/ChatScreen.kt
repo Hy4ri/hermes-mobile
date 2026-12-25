@@ -37,7 +37,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -912,6 +914,20 @@ fun ChatScreen(
 
             // Session actions overflow menu (issue #1091, #1886)
             var showSessionMenu by remember { mutableStateOf(false) }
+            var showProjectPicker by remember { mutableStateOf(false) }
+            if (showProjectPicker) {
+                ProjectPickerSheet(
+                    title = stringResource(R.string.chat_project_move_title),
+                    projects = state.allProjects,
+                    selected = state.allProjects.firstOrNull { it.id == state.sessionProjectId },
+                    allowDefault = false,
+                    onSelect = {
+                        showProjectPicker = false
+                        it?.let(viewModel::setSessionProject)
+                    },
+                    onDismiss = { showProjectPicker = false },
+                )
+            }
             Box {
                 HermesIconButton(
                     imageVector = Icons.Filled.MoreVert,
@@ -935,6 +951,24 @@ fun ChatScreen(
                     val exportShareTitle = stringResource(R.string.chat_export_share_chooser)
                     val exportFailedMessage = stringResource(R.string.chat_export_failed)
 
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_move_to_project)) },
+                        leadingIcon = { Icon(Icons.Filled.Workspaces, contentDescription = null) },
+                        onClick = {
+                            showSessionMenu = false
+                            showProjectPicker = true
+                        },
+                    )
+                    if (state.sessionProjectId != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_menu_remove_from_project)) },
+                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                            onClick = {
+                                showSessionMenu = false
+                                viewModel.setSessionProject(null)
+                            },
+                        )
+                    }
                     ChatOverflowMenuContent(
                         activeConnectionName = activeConnectionName,
                         profileLocked = profileLocked,

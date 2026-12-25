@@ -28,6 +28,17 @@ fun resolveSessionProject(
     session: SessionInfo,
     projects: List<ProjectInfo>,
 ): SessionProject? {
+    val recorded = session.project_id?.trim().orEmpty()
+    if (recorded.isNotEmpty()) {
+        val owner = projects.firstOrNull { it.id == recorded && !it.isArchived }
+        if (owner != null) {
+            return SessionProject(
+                label = owner.name.trim().ifEmpty { recorded },
+                color = owner.color,
+                id = owner.id,
+            )
+        }
+    }
     val cwd = session.cwd?.trim().orEmpty()
     val recordedRoot = session.git_repo_root?.trim().orEmpty()
     val repoRoot = recordedRoot.ifEmpty { cwd }

@@ -433,6 +433,8 @@ data class ChatUiState(
     val stagedProject: ProjectInfo? = null,
     /** Projects a new chat can start in, from `projects.list`; empty hides the picker. */
     val startableProjects: List<ProjectInfo> = emptyList(),
+    // Every non-archived project, for the move/detach menu (startable filters out folder-less ones).
+    val allProjects: List<ProjectInfo> = emptyList(),
     /** Id of the named project owning the live session's cwd (`session.info.project`); null = default workspace. */
     val sessionProjectId: String? = null,
     /** True while `session.workspace.move` is in flight. */
@@ -7506,9 +7508,9 @@ class ChatViewModel(
         val currentScope = AuthManager.currentDataScope()
         val currentGen = scopeGeneration
         viewModelScope.launch(ioDispatcher) {
-            val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
+            val all = projectsSource.fetchProjects() ?: return@launch
             if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
-                _uiState.update { it.copy(startableProjects = projects) }
+                _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
             }
         }
     }
@@ -7521,9 +7523,9 @@ class ChatViewModel(
             viewModelScope.launch(ioDispatcher) {
                 // #1562: events landing while this job is active fold into this single refresh.
                 delay(CHANGE_COALESCE_MS)
-                val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
+                val all = projectsSource.fetchProjects() ?: return@launch
                 if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
-                    _uiState.update { it.copy(startableProjects = projects) }
+                    _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
                 }
             }
     }
@@ -7545,6 +7547,58 @@ class ChatViewModel(
      * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
      * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
      */
+    /**
+     * Attach/detach the open chat from a project via the authority's `sidebar` mutation
+     * (`project_membership` assigned/detached). Detaching keeps the chat in History; it only
+     * drops the project link. Works for folder-less projects because it never touches cwd.
+     */
+    fun setSessionProject(project: ProjectInfo?) {
+        val state = _uiState.value
+        val storageId = state.currentSessionId ?: return
+        if (state.isMovingProject) return
+        val currentGen = scopeGeneration
+        val app = getApplication<Application>()
+        _uiState.update { it.copy(isMovingProject = true) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                wsClient.call(
+                    RpcMethods.SESSION_MUTATE,
+                    SessionMutateParams(
+                        sessionId = storageId,
+                        operation = "sidebar",
+                        payload = buildJsonObject {
+                            put(
+                                "project_membership",
+                                buildJsonObject {
+                                    if (project == null) {
+                                        put("state", "detached")
+                                    } else {
+                                        put("state", "assigned")
+                                        put("project_id", project.id)
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                )
+                if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
+                    _uiState.update { it.copy(sessionProjectId = project?.id, isMovingProject = false) }
+                }
+                coalescedSilentLoadSessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: e.toString()
+                _uiState.update {
+                    it.copy(
+                        isMovingProject = false,
+                        errorMessage = app.getString(R.string.chat_project_move_failed, reason),
+                    )
+                }
+            }
+        }
+    }
+
     fun moveSessionToProject(project: ProjectInfo) {
         val state = _uiState.value
         val storageId = state.currentSessionId ?: return

@@ -39,6 +39,12 @@ class ProjectChatsFilterTest {
     }
 
     @Test
+    fun recordedProjectIdWinsOverForeignCwd() {
+        val sessions = listOf(SessionInfo(id = "s1", cwd = "/home/other", project_id = "p1"))
+        assertEquals(listOf("s1"), sessionsForProject(sessions, projects, "p1").map { it.id })
+    }
+
+    @Test
     fun sessionsWithoutWorkspaceNeverMatch() {
         val sessions = listOf(SessionInfo(id = "s1"))
         assertEquals(emptyList<String>(), sessionsForProject(sessions, projects, "p1").map { it.id })

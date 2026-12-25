@@ -32,6 +32,7 @@ jobs:
     timeout-minutes: 2
     permissions:
       contents: read
+      issues: read
       pull-requests: read
     steps:
       - name: Checkout trusted script (base branch)

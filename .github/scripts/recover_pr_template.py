@@ -12,7 +12,13 @@ import os
 import urllib.parse
 import urllib.request
 
-from check_pr_template import UI_PATHS, validate
+from check_pr_template import (
+    BYPASS_LABEL,
+    UI_PATHS,
+    bypass_authorized_event,
+    find_bypass_label,
+    validate,
+)
 
 
 class GitHub:
@@ -59,14 +65,27 @@ class GitHub:
             page += 1
 
 
-def snapshot(pr):
+def snapshot(pr, bypass_key=None):
     return (
         pr["head"]["sha"],
         pr["base"]["ref"],
         pr["state"],
         pr["title"],
         pr.get("body"),
+        bypass_key,
     )
+
+
+def authorized_bypass(gh, pr):
+    """Return (actor_login, event_id) if BYPASS_LABEL was applied by an allowed actor."""
+    if not find_bypass_label(pr):
+        return None
+    # Fail closed on event-list/API errors; never grant bypass without verifying the actor.
+    events = gh.pages(f"issues/{pr['number']}/events")
+    event = bypass_authorized_event(events)
+    if event is None:
+        return None
+    return (event["actor"]["login"], event.get("id"))
 
 
 def matches_run(run, pr):
@@ -124,11 +143,13 @@ def recover(gh, number):
         or pr["user"]["type"] == "Bot"
     ):
         return "ineligible"
-    # Fail closed on file-list/API errors; no screenshot-check bypass for recovery.
-    files = gh.pages(f"pulls/{number}/files")
-    ui_files = [f["filename"] for f in files if UI_PATHS.match(f["filename"])]
-    if validate(pr.get("body"), ui_files, pr["title"], pr["base"]["ref"]):
-        return "invalid"
+    bypass = authorized_bypass(gh, pr)
+    if bypass is None:
+        # Fail closed on file-list/API errors; no screenshot-check bypass for recovery.
+        files = gh.pages(f"pulls/{number}/files")
+        ui_files = [f["filename"] for f in files if UI_PATHS.match(f["filename"])]
+        if validate(pr.get("body"), ui_files, pr["title"], pr["base"]["ref"]):
+            return "invalid"
     run = latest_run(gh, pr)
     if not run or run["status"] != "completed" or run["conclusion"] != "failure":
         # A completion event will revisit an in-flight run with the LIVE description.
@@ -155,28 +176,35 @@ def recover(gh, number):
     ):
         return "other-failure"
 
-    digest = hashlib.sha256(json.dumps(snapshot(pr)).encode()).hexdigest()
+    digest = hashlib.sha256(json.dumps(snapshot(pr, bypass)).encode()).hexdigest()
     marker = f"<!-- pr-template-recovery:{run['id']}:{digest} -->"
     if any(
         comment["user"]["login"] == "github-actions[bot]" and marker in comment["body"]
         for comment in gh.pages(f"issues/{number}/comments")
     ):
         return "already-requested"
-    # Fence head/body edits, manual reruns and new workflow runs immediately before mutation.
-    if snapshot(gh.get(f"pulls/{number}")) != snapshot(pr):
+    # Fence head/body/bypass edits, manual reruns and new workflow runs immediately before mutation.
+    live_pr = gh.get(f"pulls/{number}")
+    live_bypass = authorized_bypass(gh, live_pr) if bypass is not None else None
+    if snapshot(live_pr, live_bypass) != snapshot(pr, bypass):
         return "changed"
     fresh = latest_run(gh, pr)
     if not fresh or any(
         fresh[key] != run[key] for key in ("id", "run_attempt", "status", "conclusion")
     ):
         return "changed"
+    reason = (
+        f"PR template check bypassed by @{bypass[0]} (`{BYPASS_LABEL}` label)."
+        if bypass is not None
+        else "PR description matches the template."
+    )
     # Reserve before requesting: if the final comment update fails, repeated
     # completion events must not create an automatic restart loop (#1506).
     receipt = gh.post(
         f"issues/{number}/comments",
         {
             "body": (
-                f"{marker}\nPR description matches the template. One CI recovery attempt is reserved. "
+                f"{marker}\n{reason} One CI recovery attempt is reserved. "
                 "Check PR Template Recovery in Actions for its outcome; a restart is not confirmed yet."
             )
         },
@@ -186,7 +214,7 @@ def recover(gh, number):
         f"issues/comments/{receipt['id']}",
         {
             "body": (
-                f"{marker}\n✅ PR description matches the template. CI restart requested "
+                f"{marker}\n✅ {reason} CI restart requested "
                 "for the failed PR Template job and its dependents. "
                 "This is not a passing CI result; follow the Android CI run in Actions."
             )

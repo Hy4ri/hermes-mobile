@@ -1,11 +1,18 @@
 """Offline regression tests: all GitHub traffic is an explicit fake API boundary."""
 
+import contextlib
+import io
+import json
+import tempfile
 import unittest
 from copy import deepcopy
+from pathlib import Path
 from unittest.mock import patch
 
 import check_pr_template as template
 import recover_pr_template as recovery
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class CommentTests(unittest.TestCase):
@@ -58,6 +65,7 @@ class FakeGitHub:
             "body": BODY,
             "title": "ci: recover template gate",
             "user": {"type": "User"},
+            "labels": [],
             "base": {"ref": "main"},
             "head": {
                 "sha": "abc",
@@ -91,6 +99,7 @@ class FakeGitHub:
             {"id": 14, "name": "CI Summary", "conclusion": "failure"},
         ]
         self.files = []
+        self.events = []
         self.comments = []
         self.posts = []
 
@@ -108,6 +117,8 @@ class FakeGitHub:
             return deepcopy(self.jobs)
         if path == "pulls/42/files":
             return deepcopy(self.files)
+        if path == "issues/42/events":
+            return deepcopy(self.events)
         if path == "issues/42/comments":
             return deepcopy(self.comments)
         if path == "pulls?state=open&base=main":
@@ -387,6 +398,220 @@ class TransportTests(unittest.TestCase):
         gh = self.client()
         with patch.object(gh, "get", return_value=None), self.assertRaises(ValueError):
             gh.pages("path")
+
+
+def _label_event(event_id, action, login, actor_type="User", label=template.BYPASS_LABEL):
+    return {
+        "id": event_id,
+        "event": action,
+        "actor": {"login": login, "type": actor_type},
+        "label": {"name": label},
+    }
+
+
+class BypassTests(unittest.TestCase):
+    def _run_main(self, pr, api_handler, comment=False, token="test-token"):
+        payload = {"pull_request": pr, "repository": {"full_name": "Hy4ri/hermes-mobile"}}
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as fh:
+            json.dump(payload, fh)
+            fh.flush()
+            argv = ["check_pr_template.py", fh.name] + (["--comment"] if comment else [])
+            env = {"GITHUB_TOKEN": token} if token else {}
+            with (
+                patch.object(template.sys, "argv", argv),
+                patch.dict("os.environ", env, clear=True),
+                patch.object(template, "api", side_effect=api_handler),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                return template.main()
+
+    def _invalid_pr(self, label=template.BYPASS_LABEL):
+        return {
+            "number": 42,
+            "title": "wip",
+            "body": "",
+            "user": {"login": "contributor", "type": "User"},
+            "base": {"ref": "main"},
+            "labels": [{"name": label}] if label else [],
+        }
+
+    def test_hy4ri_label_bypasses_validation_and_updates_existing_comment(self):
+        calls = []
+
+        def fake_api(method, url, token, data=None):
+            calls.append((method, url, data))
+            if method == "GET" and "/issues/42/events" in url:
+                return [_label_event(10, "labeled", "Hy4ri")]
+            if method == "GET" and "/issues/42/comments" in url:
+                return [{"id": 7, "body": f"{template.MARKER}\nold failure"}]
+            if method == "PATCH" and url.endswith("/issues/comments/7"):
+                return {}
+            raise AssertionError(f"Unexpected call: {method} {url}")
+
+        rc = self._run_main(self._invalid_pr(), fake_api, comment=True)
+        self.assertEqual(rc, 0)
+        patches = [c for c in calls if c[0] == "PATCH"]
+        self.assertEqual(len(patches), 1)
+        body = patches[0][2]["body"]
+        self.assertIn("bypassed by @Hy4ri", body)
+        self.assertIn("`skip-template`", body)
+        self.assertNotIn("CI is unblocked", body)
+
+    def test_unauthorized_actor_or_bot_cannot_bypass_and_is_stripped_in_comment_mode(self):
+        cases = (
+            ("collaborator", [_label_event(10, "labeled", "someone-else")]),
+            ("bot_account", [_label_event(10, "labeled", "github-actions[bot]", actor_type="Bot")]),
+            ("spoofed_bot_type", [_label_event(10, "labeled", "Hy4ri", actor_type="Bot")]),
+            (
+                "readded_after_hy4ri",
+                [
+                    _label_event(10, "labeled", "Hy4ri"),
+                    _label_event(11, "unlabeled", "someone-else"),
+                    _label_event(12, "labeled", "someone-else"),
+                ],
+            ),
+            ("unlabeled_last", [_label_event(10, "labeled", "Hy4ri"), _label_event(11, "unlabeled", "Hy4ri")]),
+            ("no_matching_event", []),
+        )
+        for name, events in cases:
+            with self.subTest(case=name):
+                deletes = []
+
+                def fake_api(method, url, token, data=None, events=events, deletes=deletes):
+                    if method == "GET" and "/issues/42/events" in url:
+                        return events
+                    if method == "DELETE" and "/issues/42/labels/" in url:
+                        deletes.append(url)
+                        return None
+                    if method == "GET" and "/pulls/42/files" in url:
+                        return []
+                    if method == "GET" and "/issues/42/comments" in url:
+                        return []
+                    if method == "POST" and url.endswith("/issues/42/comments"):
+                        return {"id": 1}
+                    raise AssertionError(f"Unexpected call: {method} {url}")
+
+                rc = self._run_main(self._invalid_pr(label="SKIP-TEMPLATE"), fake_api, comment=True)
+                self.assertEqual(rc, 1)
+                self.assertEqual(len(deletes), 1)
+                self.assertTrue(deletes[0].endswith("/issues/42/labels/SKIP-TEMPLATE"))
+
+    def test_read_only_gate_rejects_unauthorized_label_without_deleting(self):
+        calls = []
+
+        def fake_api(method, url, token, data=None):
+            calls.append((method, url))
+            if method == "GET" and "/issues/42/events" in url:
+                return [_label_event(10, "labeled", "collaborator")]
+            if method == "GET" and "/pulls/42/files" in url:
+                return []
+            raise AssertionError(f"Unexpected call: {method} {url}")
+
+        rc = self._run_main(self._invalid_pr(), fake_api, comment=False)
+        self.assertEqual(rc, 1)
+        self.assertFalse(any(method == "DELETE" for method, _ in calls))
+
+    def test_events_api_error_or_missing_token_fails_closed_without_stripping(self):
+        calls = []
+
+        def failing_api(method, url, token, data=None):
+            calls.append((method, url))
+            if "/issues/42/events" in url:
+                raise OSError("API unavailable")
+            if "/pulls/42/files" in url:
+                return []
+            if method == "GET" and "/issues/42/comments" in url:
+                return []
+            if method == "POST" and url.endswith("/issues/42/comments"):
+                return {"id": 1}
+            raise AssertionError(f"Unexpected call: {method} {url}")
+
+        rc = self._run_main(self._invalid_pr(), failing_api, comment=True)
+        self.assertEqual(rc, 1)
+        self.assertFalse(any(method == "DELETE" for method, _ in calls))
+
+        rc_no_token = self._run_main(self._invalid_pr(), failing_api, comment=False, token=None)
+        self.assertEqual(rc_no_token, 1)
+
+    def test_recovery_restarts_ci_when_hy4ri_applies_bypass_label(self):
+        gh = FakeGitHub()
+        gh.pr["body"] = "incomplete"
+        gh.pr["title"] = "wip"
+        gh.pr["labels"] = [{"name": template.BYPASS_LABEL}]
+        gh.files = [{"filename": "app/src/main/java/com/m57/hermescontrol/ui/chat/Chat.kt"}]
+        gh.events = [_label_event(55, "labeled", "Hy4ri")]
+
+        self.assertEqual(recovery.recover(gh, 42), "requested")
+        self.assertEqual(gh.posts[1], ("actions/jobs/11/rerun", {"enable_debug_logging": False}))
+        self.assertIn("bypassed by @Hy4ri", gh.comments[0]["body"])
+        self.assertIn("`skip-template`", gh.comments[0]["body"])
+        # Same bypass event does not loop, while a fresh re-label can recover again.
+        self.assertEqual(recovery.recover(gh, 42), "already-requested")
+        gh.events.extend(
+            [
+                _label_event(56, "unlabeled", "Hy4ri"),
+                _label_event(57, "labeled", "Hy4ri"),
+            ]
+        )
+        self.assertEqual(recovery.recover(gh, 42), "requested")
+
+    def test_recovery_rejects_unauthorized_bypass_label(self):
+        gh = FakeGitHub()
+        gh.pr["body"] = "incomplete"
+        gh.pr["labels"] = [{"name": template.BYPASS_LABEL}]
+        gh.events = [_label_event(55, "labeled", "someone-else")]
+
+        self.assertEqual(recovery.recover(gh, 42), "invalid")
+        self.assertFalse(gh.posts)
+
+    def test_recovery_fails_closed_when_events_api_errors(self):
+        gh = FakeGitHub()
+        gh.pr["body"] = "incomplete"
+        gh.pr["labels"] = [{"name": template.BYPASS_LABEL}]
+        original = gh.pages
+
+        def pages(path, key=None):
+            if path == "issues/42/events":
+                raise OSError("API unavailable")
+            return original(path, key)
+
+        gh.pages = pages
+        with self.assertRaises(OSError):
+            recovery.recover(gh, 42)
+        self.assertFalse(gh.posts)
+
+    def test_recovery_fences_bypass_revocation_before_restart(self):
+        gh = FakeGitHub()
+        gh.pr["body"] = "incomplete"
+        gh.pr["labels"] = [{"name": template.BYPASS_LABEL}]
+        gh.events = [_label_event(55, "labeled", "Hy4ri")]
+        original = gh.get
+        reads = 0
+
+        def get(path):
+            nonlocal reads
+            if path == "pulls/42":
+                reads += 1
+                if reads == 2:
+                    gh.pr["labels"] = []
+            return original(path)
+
+        gh.get = get
+        self.assertEqual(recovery.recover(gh, 42), "changed")
+        self.assertFalse(gh.posts)
+
+    def test_workflows_wire_bypass_label_and_permissions(self):
+        android = (REPO_ROOT / ".github/workflows/android.yml").read_text()
+        pr_template = (REPO_ROOT / ".github/workflows/pr-template.yml").read_text()
+        pr_recovery = (REPO_ROOT / ".github/workflows/pr-template-recovery.yml").read_text()
+
+        self.assertIn("issues: read", android)
+        self.assertIn("labeled, unlabeled", pr_template)
+        self.assertIn("github.event.label.name == 'skip-template'", pr_template)
+        self.assertIn('gh api "repos/$GH_REPO/pulls/$PR_NUMBER"', pr_template)
+        self.assertIn("types: [edited, ready_for_review, labeled]", pr_recovery)
+        self.assertIn("github.event.label.name == 'skip-template'", pr_recovery)
+        self.assertIn("issues: read", pr_recovery)
 
 
 if __name__ == "__main__":

@@ -16,9 +16,13 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 MARKER = "<!-- pr-template-check -->"
+BYPASS_LABEL = "skip-template"
+BYPASS_ACTORS = frozenset({"Hy4ri"})
 TEMPLATE = "https://github.com/{repo}/blob/main/.github/PULL_REQUEST_TEMPLATE.md"
 REQUIRED = ["Summary", "Description", "Type of Change", "How to test", "Checklist"]
 MIN_SUMMARY = 10
@@ -153,7 +157,46 @@ def validate(body, ui_files=(), title=None, base=None):
     return problems
 
 
-def render(problems, repo):
+def find_bypass_label(pr):
+    """Return the exact bypass label name present on the PR, or None."""
+    for label in pr.get("labels") or ():
+        name = (label.get("name") or "") if isinstance(label, dict) else ""
+        if name.lower() == BYPASS_LABEL.lower():
+            return name
+    return None
+
+
+def latest_bypass_event(events):
+    """Return the most recent labeled/unlabeled event for BYPASS_LABEL, or None."""
+    latest = None
+    for event in events:
+        if not isinstance(event, dict):
+            continue
+        if event.get("event") not in ("labeled", "unlabeled"):
+            continue
+        label_name = (event.get("label") or {}).get("name") or ""
+        if label_name.lower() == BYPASS_LABEL.lower():
+            latest = event
+    return latest
+
+
+def bypass_authorized_event(events):
+    """Return the authorizing labeled event if BYPASS_LABEL was applied by an allowed actor."""
+    latest = latest_bypass_event(events)
+    if not latest or latest.get("event") != "labeled":
+        return None
+    actor = latest.get("actor") or {}
+    if actor.get("login") in BYPASS_ACTORS and actor.get("type") == "User":
+        return latest
+    return None
+
+
+def render(problems, repo, bypassed_by=None):
+    if bypassed_by:
+        return (
+            f"{MARKER}\n✅ PR template check bypassed by @{bypassed_by} "
+            f"(`{BYPASS_LABEL}` label). See Actions for CI status."
+        )
     if not problems:
         return f"{MARKER}\n✅ PR description now matches the template. See Actions for CI status."
     lines = [
@@ -193,7 +236,63 @@ def api(method, url, token, data=None):
         },
     )
     with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310 - fixed https host
-        return json.load(resp)
+        raw = resp.read()
+        return json.loads(raw) if raw else None
+
+
+def issue_events(repo, number, token):
+    """All issue events for a PR, or None if they could not be fetched (fail closed)."""
+    if not token:
+        return None
+    events, page = [], 1
+    try:
+        while True:
+            url = f"https://api.github.com/repos/{repo}/issues/{number}/events?per_page=100&page={page}"
+            batch = api("GET", url, token)
+            if not isinstance(batch, list):
+                print("::warning::Unexpected issue events response; refusing template bypass.")
+                return None
+            events.extend(batch)
+            if len(batch) < 100:
+                return events
+            page += 1
+    except Exception as exc:
+        print(f"::warning::Could not verify '{BYPASS_LABEL}' label actor; refusing template bypass: {exc}")
+        return None
+
+
+def remove_label(repo, number, label_name, token):
+    encoded = urllib.parse.quote(label_name, safe="")
+    url = f"https://api.github.com/repos/{repo}/issues/{number}/labels/{encoded}"
+    try:
+        api("DELETE", url, token)
+        return True
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return False
+        print(f"::warning::Could not remove unauthorized '{label_name}' label: {exc}")
+        return False
+    except Exception as exc:
+        print(f"::warning::Could not remove unauthorized '{label_name}' label: {exc}")
+        return False
+
+
+def check_bypass(repo, pr, token, strip_unauthorized=False):
+    """Verify an active BYPASS_LABEL. Returns authorizing actor login or None (fail closed)."""
+    label_name = find_bypass_label(pr)
+    if not label_name:
+        return None
+    events = issue_events(repo, pr["number"], token)
+    if events is None:
+        return None
+    authorized = bypass_authorized_event(events)
+    if authorized is not None:
+        return authorized["actor"]["login"]
+    allowed = ", ".join(sorted(BYPASS_ACTORS))
+    print(f"::warning::Ignoring unauthorized '{label_name}' label (only {allowed} may bypass the PR template check).")
+    if strip_unauthorized and token:
+        remove_label(repo, pr["number"], label_name, token)
+    return None
 
 
 def upsert_comment(repo, number, body, token, only_if_exists):
@@ -230,7 +329,8 @@ def ui_changed_files(repo, number, token):
 
 
 def main():
-    event = json.load(open(sys.argv[1]))
+    with open(sys.argv[1]) as fh:
+        event = json.load(fh)
     pr = event["pull_request"]
     repo = event["repository"]["full_name"]
 
@@ -240,11 +340,18 @@ def main():
         return 0
 
     token = os.environ.get("GITHUB_TOKEN")
-    ui_files = (ui_changed_files(repo, pr["number"], token) if token else None) or []
-    problems = validate(pr.get("body"), ui_files, pr["title"], pr["base"]["ref"])
-    report = render(problems, repo)
+    comment_mode = "--comment" in sys.argv
+    bypassed_by = check_bypass(repo, pr, token, strip_unauthorized=comment_mode)
+    if bypassed_by:
+        print(f"PR template check bypassed by {bypassed_by} ({BYPASS_LABEL} label).")
+        problems = []
+        report = render(problems, repo, bypassed_by=bypassed_by)
+    else:
+        ui_files = (ui_changed_files(repo, pr["number"], token) if token else None) or []
+        problems = validate(pr.get("body"), ui_files, pr["title"], pr["base"]["ref"])
+        report = render(problems, repo)
 
-    if "--comment" in sys.argv and token:
+    if comment_mode and token:
         try:
             upsert_comment(repo, pr["number"], report, token, only_if_exists=not problems)
         except Exception as exc:  # commenting is best-effort; the verdict is the exit code

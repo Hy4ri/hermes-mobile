@@ -7,12 +7,8 @@ name: PR Automation
 
 on:
   pull_request_target:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+    types: [opened, edited, reopened, synchronize, ready_for_review, labeled, unlabeled]
     branches: [main]
-
-concurrency:
-  group: pr-automation-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -20,6 +16,10 @@ permissions:
 jobs:
   label:
     name: Auto-Label
+    if: ${{ github.event.action != 'labeled' && github.event.action != 'unlabeled' }}
+    concurrency:
+      group: pr-automation-label-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,9 +37,16 @@ jobs:
   template-comment:
     name: PR Template Comment
     needs: [label]
-    # Comment even if labeling failed; the label is cosmetic, the comment is not.
-    # Owner-authored PRs skip the template comment.
-    if: ${{ !cancelled() && github.event.pull_request.user.login != 'Hy4ri' }}
+    # Comment even if labeling failed or was skipped; the label is cosmetic, the comment is not.
+    # Owner-authored PRs skip the template comment. Unrelated label changes are ignored.
+    if: >-
+      !cancelled() &&
+      github.event.pull_request.user.login != 'Hy4ri' &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+       github.event.label.name == 'skip-template')
+    concurrency:
+      group: pr-automation-template-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -54,7 +61,14 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
+      # Validate the LIVE PR state (body + labels), not $GITHUB_EVENT_PATH, so
+      # a slow Auto-Label run cannot clobber a newer skip-template label or edit.
       - name: Validate and comment
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/check_pr_template.py "$GITHUB_EVENT_PATH" --comment
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api "repos/$GH_REPO/pulls/$PR_NUMBER" \
+            | jq --arg repo "$GH_REPO" '{pull_request: ., repository: {full_name: $repo}}' > "$RUNNER_TEMP/event.json"
+          python3 .github/scripts/check_pr_template.py "$RUNNER_TEMP/event.json" --comment

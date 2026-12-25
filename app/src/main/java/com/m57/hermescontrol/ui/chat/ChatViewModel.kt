@@ -7560,11 +7560,6 @@ class ChatViewModel(
     }
 
     /**
-     * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
-     * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
-     */
-
-    /**
      * Attach/detach the open chat from a project via the authority's `sidebar` mutation
      * (`project_membership` assigned/detached). Detaching keeps the chat in History; it only
      * drops the project link. Works for folder-less projects because it never touches cwd.

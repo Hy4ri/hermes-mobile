@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.ui.chat.ChatMessage
 import com.m57.hermescontrol.ui.chat.SystemBubble
 import com.m57.hermescontrol.ui.chat.ToolBubble
@@ -27,6 +28,7 @@ internal fun FullBleedToolRow(
     modifier: Modifier = Modifier,
     searchQuery: String = "",
     isCurrentMatch: Boolean = false,
+    delegationOutcomes: List<DelegationOutcome> = emptyList(),
 ) {
     Box(
         modifier =
@@ -35,7 +37,12 @@ internal fun FullBleedToolRow(
                 .padding(start = 16.dp, end = 16.dp)
                 .testTag("fullbleed_tool_row"),
     ) {
-        ToolBubble(message, searchQuery = searchQuery, isCurrentMatch = isCurrentMatch)
+        ToolBubble(
+            message,
+            searchQuery = searchQuery,
+            isCurrentMatch = isCurrentMatch,
+            delegationOutcomes = delegationOutcomes,
+        )
     }
 }
 

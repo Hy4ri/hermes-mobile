@@ -29,6 +29,7 @@ internal fun timelineMarkerLabelRes(kind: String?): Int? =
         DisplayKind.PERSONALITY_SWITCH -> R.string.timeline_marker_personality_switch
         DisplayKind.AUTO_CONTINUE -> R.string.timeline_marker_auto_continue
         DisplayKind.ASYNC_DELEGATION_COMPLETE -> R.string.timeline_marker_delegation_complete
+        DisplayKind.PROCESS_COMPLETE -> R.string.timeline_marker_process_complete
         DisplayKind.SKILL_INVOCATION -> R.string.timeline_marker_skill_invocation
         DisplayKind.INTERNAL_NOTIFICATION -> R.string.timeline_marker_internal_notification
         DisplayKind.MAX_ITERATIONS_REACHED -> R.string.timeline_marker_max_iterations

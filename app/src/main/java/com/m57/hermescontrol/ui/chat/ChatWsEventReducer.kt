@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat
 
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.data.model.deltaFrom
 import com.m57.hermescontrol.data.model.mergeWith
 import com.m57.hermescontrol.data.model.parseUsageSnapshot
@@ -430,36 +431,60 @@ object ChatWsEventReducer {
         val effects = mutableListOf<ReducerEffect>()
 
         val cleanedSubagents =
-            if (turnState.subagentIndicators.all { it.isComplete || it.isFailed }) {
+            if (turnState.subagentIndicators.all { it.isComplete || it.isFailed || it.isCancelled }) {
                 emptyList()
             } else {
                 turnState.subagentIndicators
             }
 
-        // Build new state: finalize any orphan streaming message, then set the new one
+        // Build new state: finalize any orphan streaming message, then append any peer prompt or automation notice
         var orphan: ChatMessage? = null
-        val preState =
-            if (streamingState.streamingMessage?.content?.isNotEmpty() == true) {
-                val finalized =
-                    streamingState.streamingMessage
-                        .copy(
-                            isStreaming = false,
-                            finishTimestamp = System.currentTimeMillis(),
-                            tokenCount = null,
-                            tps = null,
-                        ).withHostMedia(mediaUrl)
-                orphan = finalized
-                turnState.copy(
-                    messages = turnState.messages.upsertById(finalized),
-                    isAgentTyping = true,
-                    subagentIndicators = cleanedSubagents,
-                )
-            } else {
-                turnState.copy(
-                    isAgentTyping = true,
-                    subagentIndicators = cleanedSubagents,
-                )
+        var messages = turnState.messages
+        if (streamingState.streamingMessage?.content?.isNotEmpty() == true) {
+            val finalized =
+                streamingState.streamingMessage
+                    .copy(
+                        isStreaming = false,
+                        finishTimestamp = System.currentTimeMillis(),
+                        tokenCount = null,
+                        tps = null,
+                    ).withHostMedia(mediaUrl)
+            orphan = finalized
+            messages = messages.upsertById(finalized)
+        }
+
+        val awaitingLocalStart =
+            turnState.isSending ||
+                turnState.pendingSends.any {
+                    it.state == PendingSendState.SENDING || it.state == PendingSendState.ACCEPTED
+                }
+        val alreadyHasPrompt =
+            PeerUserPrompt.hasExistingTurnPrompt(
+                messages = messages,
+                submissionId = event.userSubmissionId,
+                awaitingLocalStart = awaitingLocalStart,
+                activeTurn = turnState.isAgentTyping,
+            )
+        var insertedPeerPrompt: ChatMessage? = null
+        val automationNotice = PeerUserPrompt.buildAutomationNotice(event)
+        if (automationNotice != null) {
+            if (messages.none { it.id == automationNotice.id }) {
+                messages = messages + automationNotice
             }
+        } else if (!alreadyHasPrompt) {
+            val peerMsg = PeerUserPrompt.buildPeerUserMessage(event, mediaUrl)
+            if (peerMsg != null) {
+                insertedPeerPrompt = peerMsg
+                messages = messages + peerMsg
+            }
+        }
+
+        val preState =
+            turnState.copy(
+                messages = messages,
+                isAgentTyping = true,
+                subagentIndicators = cleanedSubagents,
+            )
         val newStreamingState =
             StreamingState(
                 streamingMessage = msg,
@@ -474,11 +499,16 @@ object ChatWsEventReducer {
                         state.sessionUsage
                     },
                 turnUsageBaselineCaptured = true,
+                deferredPeerPrompt = event.userPromptDeferred && !alreadyHasPrompt,
+                deferredBatchPrompt = event.userPromptDeferred && event.userPromptBatch,
             )
         val newState = preState
         val sid = newState.currentSessionId
         if (orphan != null && sid != null) {
             effects.add(ReducerEffect.PersistMessage(orphan, sid))
+        }
+        if (insertedPeerPrompt != null && sid != null) {
+            effects.add(ReducerEffect.PersistMessage(insertedPeerPrompt, sid))
         }
 
         return ReducerResult(state = newState, streamingState = newStreamingState, effects = effects)
@@ -738,7 +768,15 @@ object ChatWsEventReducer {
         // exactly once, matching the persisted transcript (sealed orphans +
         // stripped answer). Turns whose final text does NOT contain the
         // commentary are left untouched (orphans stay, final keeps its text).
-        val text = stripSealedOrphanPrefix(event.text, usageState.messages, streamingState.sealedOrphanIds)
+        val persistedTurn = parsePersistedTurn(event.rawPayload)
+        val boundUserRow =
+            PeerUserPrompt.bindPersistedUserRowId(
+                messages = usageState.messages,
+                persistedTurn = persistedTurn,
+                deferredBatchPrompt = streamingState.deferredBatchPrompt,
+            )
+        val baseMessages = boundUserRow.messages
+        val text = stripSealedOrphanPrefix(event.text, baseMessages, streamingState.sealedOrphanIds)
         // Edge: the complete payload was entirely covered by sealed orphans
         // (the interim text already rendered as its own bubble(s)) — nothing
         // new to show, so don't add an empty final bubble. Usage is applied
@@ -747,26 +785,29 @@ object ChatWsEventReducer {
         if (text.isBlank()) {
             val effects = mutableListOf<ReducerEffect>()
             val sid = state.currentSessionId
+            if (sid != null && boundUserRow.updatedMessage != null) {
+                effects.add(ReducerEffect.PersistMessage(boundUserRow.updatedMessage, sid))
+            }
             var updatedTargetMsg: ChatMessage? = null
             val updatedMessages =
                 if (!event.completionId.isNullOrBlank()) {
                     val lastAssistantIdx =
-                        usageState.messages
+                        baseMessages
                             .indexOfLast {
                                 it.role == MessageRole.ASSISTANT &&
                                     (streamingState.sealedOrphanIds.contains(it.id) || it.id == streaming?.id)
                             }.takeIf { it >= 0 }
                     if (lastAssistantIdx != null) {
-                        usageState.messages.toMutableList().also { list ->
+                        baseMessages.toMutableList().also { list ->
                             val updated = list[lastAssistantIdx].copy(completionId = event.completionId)
                             list[lastAssistantIdx] = updated
                             updatedTargetMsg = updated
                         }
                     } else {
-                        usageState.messages
+                        baseMessages
                     }
                 } else {
-                    usageState.messages
+                    baseMessages
                 }
             if (sid != null && updatedTargetMsg != null) {
                 effects.add(ReducerEffect.PersistMessage(updatedTargetMsg, sid))
@@ -784,6 +825,12 @@ object ChatWsEventReducer {
             }
             effects.add(ReducerEffect.RefreshSessions)
             effects.add(ReducerEffect.RefreshContextUsage)
+            if (streamingState.deferredPeerPrompt ||
+                streamingState.deferredBatchPrompt ||
+                PeerUserPrompt.hasMissingPersistedUserRow(updatedMessages, persistedTurn)
+            ) {
+                effects.add(ReducerEffect.SyncCurrentSession)
+            }
             return ReducerResult(
                 // #1779: a turn that ends here cannot still wait on a clarify answer.
                 state = usageState.copy(messages = updatedMessages, isAgentTyping = false, clarifyRequest = null),
@@ -793,7 +840,7 @@ object ChatWsEventReducer {
         }
         // #1285: bind the committed final row only when this bubble carries the whole reply body;
         // a stripped commentary prefix means the local bubble is not that row's exact content.
-        val finalRowId = parsePersistedTurn(event.rawPayload)?.finalAssistantRowId?.takeIf { text == event.text }
+        val finalRowId = persistedTurn?.finalAssistantRowId?.takeIf { text == event.text }
         val tps = turnUsage?.avgTps.validTpsOrNull() ?: usageState.latestTps.validTpsOrNull()
         val tokenCount =
             if (turnUsage?.outputTokens != null) {
@@ -830,6 +877,9 @@ object ChatWsEventReducer {
             ).withHostMedia(mediaUrl)
         val effects = mutableListOf<ReducerEffect>()
         val sid = state.currentSessionId
+        if (sid != null && boundUserRow.updatedMessage != null) {
+            effects.add(ReducerEffect.PersistMessage(boundUserRow.updatedMessage, sid))
+        }
         if (sid != null) {
             effects.add(ReducerEffect.PersistMessage(msg, sid))
         }
@@ -840,12 +890,19 @@ object ChatWsEventReducer {
         // Refresh the context meter immediately on completion instead of
         // waiting for the next 5s session-sync poll.
         effects.add(ReducerEffect.RefreshContextUsage)
+        val finalMessages = baseMessages.upsertById(msg)
+        if (streamingState.deferredPeerPrompt ||
+            streamingState.deferredBatchPrompt ||
+            PeerUserPrompt.hasMissingPersistedUserRow(finalMessages, persistedTurn)
+        ) {
+            effects.add(ReducerEffect.SyncCurrentSession)
+        }
         // #724/#1696: `MEDIA:` directives are resolved inside the reduction via
         // withHostMedia — no async attach effect, no id lookup, no missed sites.
         return ReducerResult(
             state =
                 usageState.copy(
-                    messages = usageState.messages.upsertById(msg),
+                    messages = finalMessages,
                     isAgentTyping = false,
                     clarifyRequest = null,
                 ),
@@ -1639,6 +1696,7 @@ object ChatWsEventReducer {
         val durationSeconds = (event.payload?.get("duration_seconds") as? Number)?.toDouble()
         val model = event.payload?.get("model") as? String
         val explicitSubagentId = (event.payload?.get("subagent_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        val delegationId = (event.payload?.get("delegation_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
         val childSessionId = (event.payload?.get("child_session_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
         val subagentId = explicitSubagentId ?: childSessionId
         val toolName = (event.payload?.get("tool_name") as? String)?.trim()?.takeIf { it.isNotEmpty() }
@@ -1728,6 +1786,7 @@ object ChatWsEventReducer {
                 status = finalStatus,
                 summary = summary ?: existing?.summary,
                 subagentId = explicitSubagentId ?: existing?.subagentId ?: subagentId,
+                delegationId = delegationId ?: existing?.delegationId,
                 childSessionId = childSessionId ?: existing?.childSessionId,
                 logs = trimmedLogs,
                 thinkingChunks = trimmedThinking,
@@ -1753,8 +1812,40 @@ object ChatWsEventReducer {
             indicators.add(indicator)
         }
 
+        val resolvedDelegationId = indicator.delegationId
+        val resolvedTaskIndex = indicator.taskIndex
+        val terminalOutcomeStatus =
+            if (event.type == "subagent.complete") {
+                normalizeDelegationOutcomeStatus(finalStatus) ?: "completed"
+            } else {
+                normalizeDelegationOutcomeStatus(finalStatus)
+            }
+        val nextOutcomes =
+            if (resolvedDelegationId != null &&
+                resolvedTaskIndex != null &&
+                resolvedTaskIndex >= 0 &&
+                terminalOutcomeStatus != null
+            ) {
+                mergeDelegationOutcomes(
+                    state.delegationOutcomes,
+                    listOf(
+                        DelegationOutcome(
+                            delegationId = resolvedDelegationId,
+                            taskIndex = resolvedTaskIndex,
+                            status = terminalOutcomeStatus,
+                        ),
+                    ),
+                )
+            } else {
+                state.delegationOutcomes
+            }
+
         return ReducerResult(
-            state = state.copy(subagentIndicators = indicators),
+            state =
+                state.copy(
+                    subagentIndicators = indicators,
+                    delegationOutcomes = nextOutcomes,
+                ),
             streamingState = streamingState,
         )
     }
@@ -1814,6 +1905,9 @@ sealed class ReducerEffect {
     data object RefreshSessions : ReducerEffect()
 
     data object RefreshContextUsage : ReducerEffect()
+
+    /** Hydrate the current session's persisted history after a turn with an off-screen/deferred user prompt. */
+    data object SyncCurrentSession : ReducerEffect()
 
     /** Drop a never-confirmed local row from Room (the DAO refuses rows that carry a REST identity). */
     data class DeleteLocalMessage(

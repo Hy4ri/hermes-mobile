@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.local.SlashUsageStore
 import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.data.model.McpServer
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
@@ -409,6 +410,8 @@ data class ChatUiState(
     val btwState: BtwUiState? = null,
     /** Subagent delegation indicators (issue #538) — transient UI state. */
     val subagentIndicators: List<SubagentIndicator> = emptyList(),
+    /** Settled async delegation task outcomes for the active session (`subagent.list` `outcomes`). */
+    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** Currently inspected subagent ID for live transcript tail (issue #1089). */
     val inspectingSubagentId: String? = null,
     /** Transient live transcript tail state for the inspected subagent (issue #1089). */
@@ -2440,6 +2443,17 @@ class ChatViewModel(
                     // Streaming finished — refresh the context meter now rather
                     // than waiting up to 5s for the next session-sync poll.
                     viewModelScope.launch { fetchContextUsage() }
+                }
+
+                is ReducerEffect.SyncCurrentSession -> {
+                    val sid = _uiState.value.currentSessionId
+                    if (sid != null) {
+                        if (sessionHasServerPresence) {
+                            syncCurrentSession()
+                        } else {
+                            loadSessionMessages(sid, sessionGeneration)
+                        }
+                    }
                 }
 
                 is ReducerEffect.DeleteLocalMessage -> {
@@ -8995,6 +9009,7 @@ class ChatViewModel(
                 composerTextToRestore = null,
                 reactionKind = null,
                 subagentIndicators = emptyList(),
+                delegationOutcomes = emptyList(),
                 todos = emptyList(),
                 backgroundProcesses = emptyList(),
                 killingProcessId = null,

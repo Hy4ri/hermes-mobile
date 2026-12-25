@@ -24,7 +24,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -68,10 +67,6 @@ import com.m57.hermescontrol.theme.parseProjectColor
 import com.m57.hermescontrol.ui.common.ConfirmDialog
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
-import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
-import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
-import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
-import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 import com.m57.hermescontrol.ui.common.FilterChipRow
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -90,6 +85,10 @@ import com.m57.hermescontrol.ui.sessions.activityEpochSeconds
 import com.m57.hermescontrol.ui.sessions.sessionAge
 import java.time.Instant
 import java.time.ZoneId
+import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
+import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
+import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 /** Swatches matching the desktop project color picker: 12 evenly spaced hues at one saturation/lightness. */
 internal val PROJECT_SWATCHES: List<String> = List(12) { "hsl(${it * 30} 68% 58%)" }

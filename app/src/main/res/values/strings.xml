@@ -3163,4 +3163,8 @@
     <string name="projects_action_edit">Projects action edit</string>
     <string name="projects_chats_load_more">Projects chats load more</string>
     <string name="projects_chats_title">Projects chats title</string>
+    <plurals name="projects_chat_count">
+        <item quantity="one">%d chat</item>
+        <item quantity="other">%d chats</item>
+    </plurals>
 </resources>

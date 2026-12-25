@@ -3021,11 +3021,7 @@ class ChatViewModel(
                 val currentProjectId =
                     sessionsList.firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
                         ?.get("project_id") as? String
-                // The WS projection drops project_id; adopt only when present so a list
-                // refresh never clears an attachment set locally or via the REST row.
-                if (currentProjectId != null) {
-                    _uiState.update { it.copy(sessionProjectId = currentProjectId) }
-                }
+                _uiState.update { it.copy(sessionProjectId = currentProjectId) }
                 _uiState.update { state ->
                     val newTitle = sessions.find { s -> s.id == state.currentSessionId }?.title
                     state.copy(
@@ -7829,27 +7825,6 @@ class ChatViewModel(
                 SessionListParams,
                 onSent = { id -> trackRequest(id, WsMethods.SESSION_LIST) },
             )
-        }
-    }
-
-    /**
-     * The WS session.list projection drops project_id, so the open chat's attachment is
-     * read from the REST row (which carries it) and stored in sessionProjectId. The Manage
-     * sheet then resolves the name from the Projects list, showing None when absent.
-     */
-    fun adoptProjectForSession(sessionId: String) {
-        viewModelScope.launch(ioDispatcher) {
-            val result =
-                safeApiRead {
-                    ApiClient.hermesApi.getSessions(
-                        limit = 500,
-                        offset = 0,
-                        order = "recent",
-                        archived = "include",
-                    )
-                }
-            val row = (result as? NetworkResult.Success)?.data?.sessions?.firstOrNull { it.id == sessionId }
-            _uiState.update { it.copy(sessionProjectId = row?.project_id) }
         }
     }
 

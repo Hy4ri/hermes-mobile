@@ -72,6 +72,17 @@ enum class HistorySection {
     AUTOMATIONS,
 }
 
+internal val HistorySection.sourceParam: String?
+    get() = if (this == HistorySection.AUTOMATIONS) "cron" else null
+
+internal val HistorySection.excludeSourcesParam: String?
+    get() = if (this == HistorySection.CONVERSATIONS) "cron" else null
+
+internal fun sessionListCacheKey(
+    section: HistorySection,
+    showArchived: Boolean = false,
+): String = "${section.name}:${section.sourceParam}:${section.excludeSourcesParam}:$showArchived"
+
 /**
  * Compact count for stat cards: max 3 digits + unit letter.
  * 987 → "987", 100987 → "100k", 1234567 → "1.23m", 100000000 → "100m".
@@ -509,10 +520,10 @@ class SessionsViewModel(
         }
 
     private val HistorySection.source: String?
-        get() = if (this == HistorySection.AUTOMATIONS) "cron" else null
+        get() = sourceParam
 
     private val HistorySection.excludeSources: String?
-        get() = if (this == HistorySection.CONVERSATIONS) "cron" else null
+        get() = excludeSourcesParam
 
     private fun com.m57.hermescontrol.data.model.SessionListResponse.nextOffset(requestOffset: Int): Int =
         if (limit > 0) offset + limit else requestOffset + PAGE_SIZE
@@ -1396,7 +1407,7 @@ class SessionsViewModel(
     private fun invalidateHistoryCaches(owner: DataScope) {
         for (section in HistorySection.entries) {
             for (archived in listOf(false, true)) {
-                val key = "${section.name}:${section.source}:${section.excludeSources}:$archived"
+                val key = sessionListCacheKey(section, archived)
                 sessionsPageCache.remove(owner.inMemoryKey(key))
                 SessionListCacheStore.remove(owner.persistentKey(key))
             }
@@ -1409,8 +1420,7 @@ class SessionsViewModel(
         loadSessions()
     }
 
-    private fun listKey(section: HistorySection) =
-        "${section.name}:${section.source}:${section.excludeSources}:${_uiState.value.showArchived}"
+    private fun listKey(section: HistorySection) = sessionListCacheKey(section, _uiState.value.showArchived)
 
     private fun invalidateListCache() {
         val section = _uiState.value.section

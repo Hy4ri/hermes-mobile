@@ -13,7 +13,6 @@ import com.m57.hermescontrol.data.local.SlashUsageStore
 import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.BusySendMode
-import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.data.model.McpServer
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
@@ -410,8 +409,6 @@ data class ChatUiState(
     val btwState: BtwUiState? = null,
     /** Subagent delegation indicators (issue #538) — transient UI state. */
     val subagentIndicators: List<SubagentIndicator> = emptyList(),
-    /** Settled async delegation task outcomes for the active session (`subagent.list` `outcomes`). */
-    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** Currently inspected subagent ID for live transcript tail (issue #1089). */
     val inspectingSubagentId: String? = null,
     /** Transient live transcript tail state for the inspected subagent (issue #1089). */
@@ -693,7 +690,6 @@ class ChatViewModel(
             coroutineScope = viewModelScope,
         )
     val voiceLiveStatus: StateFlow<VoiceLiveStatusResponse?> = voiceLiveDelegate.status
-    val voiceLiveStatusSettled: StateFlow<Boolean> = voiceLiveDelegate.statusSettled
     val voiceLiveState: StateFlow<VoiceLiveUiState> = voiceLiveDelegate.uiState
 
     private val _autoSpeakEvents = MutableSharedFlow<AutoSpeakEvent>(extraBufferCapacity = 4)
@@ -2447,17 +2443,6 @@ class ChatViewModel(
                     viewModelScope.launch { fetchContextUsage() }
                 }
 
-                is ReducerEffect.SyncCurrentSession -> {
-                    val sid = _uiState.value.currentSessionId
-                    if (sid != null) {
-                        if (sessionHasServerPresence) {
-                            syncCurrentSession()
-                        } else {
-                            loadSessionMessages(sid, sessionGeneration)
-                        }
-                    }
-                }
-
                 is ReducerEffect.DeleteLocalMessage -> {
                     viewModelScope.launch(ioDispatcher) { repo.deleteMessage(effect.messageId) }
                 }
@@ -2497,8 +2482,12 @@ class ChatViewModel(
                 if (!isAwaitingUserInput(info)) reconcileServerRunState(running)
             }
             if (info.containsKey("cwd")) {
-                val projectId = (info["project"] as? Map<*, *>)?.get("id") as? String
-                _uiState.update { it.copy(sessionProjectId = projectId) }
+                // Only trust the push when it carries the project field; a cwd-only
+                // push must not clear an attachment set locally via the menu.
+                if (info.containsKey("project")) {
+                    val projectId = (info["project"] as? Map<*, *>)?.get("id") as? String
+                    _uiState.update { it.copy(sessionProjectId = projectId) }
+                }
             }
             val model = info["model"] as? String
             val provider = info["provider"] as? String
@@ -3032,7 +3021,9 @@ class ChatViewModel(
                 val currentProjectId =
                     sessionsList.firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
                         ?.get("project_id") as? String
-                if (currentProjectId != null && _uiState.value.sessionProjectId == null) {
+                // The WS projection drops project_id; adopt only when present so a list
+                // refresh never clears an attachment set locally or via the REST row.
+                if (currentProjectId != null) {
                     _uiState.update { it.copy(sessionProjectId = currentProjectId) }
                 }
                 _uiState.update { state ->
@@ -7841,6 +7832,27 @@ class ChatViewModel(
         }
     }
 
+    /**
+     * The WS session.list projection drops project_id, so the open chat's attachment is
+     * read from the REST row (which carries it) and stored in sessionProjectId. The Manage
+     * sheet then resolves the name from the Projects list, showing None when absent.
+     */
+    fun adoptProjectForSession(sessionId: String) {
+        viewModelScope.launch(ioDispatcher) {
+            val result =
+                safeApiRead {
+                    ApiClient.hermesApi.getSessions(
+                        limit = 500,
+                        offset = 0,
+                        order = "recent",
+                        archived = "include",
+                    )
+                }
+            val row = (result as? NetworkResult.Success)?.data?.sessions?.firstOrNull { it.id == sessionId }
+            _uiState.update { it.copy(sessionProjectId = row?.project_id) }
+        }
+    }
+
     private fun currentCatalogOwner(): CatalogOwner {
         val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         return CatalogOwner(
@@ -9071,7 +9083,6 @@ class ChatViewModel(
                 composerTextToRestore = null,
                 reactionKind = null,
                 subagentIndicators = emptyList(),
-                delegationOutcomes = emptyList(),
                 todos = emptyList(),
                 backgroundProcesses = emptyList(),
                 killingProcessId = null,
@@ -9931,7 +9942,13 @@ class ChatViewModel(
                                 null
                             } else {
                                 try {
-                                    wsClient.call(RpcMethods.SESSION_USAGE, SessionIdParams(rpcSessionId))
+                                    // Older gateways lack session.usage (-32601); the catch
+                                    // nulls it, so keep the toast out of the way too.
+                                    wsClient.call(
+                                        RpcMethods.SESSION_USAGE,
+                                        SessionIdParams(rpcSessionId),
+                                        suppressErrorEvent = true,
+                                    )
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {

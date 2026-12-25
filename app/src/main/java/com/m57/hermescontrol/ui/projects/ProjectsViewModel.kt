@@ -109,8 +109,7 @@ class ProjectsViewModel(
                 if (ev is WsEvent.SessionUpdated || ev is WsEvent.SessionInfo) {
                     val expanded = _uiState.value.expandedProjectIds
                     if (expanded.isEmpty()) return@collect
-                    _uiState.update {
-                        st ->
+                    _uiState.update { st ->
                         st.copy(
                             projectChats =
                                 st.projectChats.mapValues { (key, value) ->
@@ -118,11 +117,16 @@ class ProjectsViewModel(
                                 },
                         )
                     }
-                    _uiState.value.projects.filter { it.id in expanded }.forEach { loadProjectChats(it, 0) }
+                    _uiState
+                        .value
+                        .projects
+                        .filter { it.id in expanded }
+                        .forEach { loadProjectChats(it, 0) }
                 }
             }
         }
     }
+
     val uiState: StateFlow<ProjectsUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var refreshJob: Job? = null
@@ -461,7 +465,9 @@ class ProjectsViewModel(
                         }
                     val page =
                         when (result) {
-                            is NetworkResult.Success -> result.data
+                            is NetworkResult.Success -> {
+                                result.data
+                            }
                             is NetworkResult.Failure -> {
                                 error = result.error.toString()
                                 null

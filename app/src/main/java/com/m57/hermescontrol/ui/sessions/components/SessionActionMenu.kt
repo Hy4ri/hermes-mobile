@@ -69,8 +69,9 @@ internal fun SessionActionItems(
     val canDelete = !isDeleting && canCloseSession
     val deleteTint = MaterialTheme.colorScheme.error
 
-    if (showTitle) Text(
-        text = title.ifBlank { stringResource(R.string.history_untitled) },
+    if (showTitle) {
+        Text(
+            text = title.ifBlank { stringResource(R.string.history_untitled) },
         modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

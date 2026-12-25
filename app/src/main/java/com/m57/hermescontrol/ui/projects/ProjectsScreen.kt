@@ -269,6 +269,7 @@ private fun ProjectsList(
                 onSetPrimary = { viewModel.setPrimaryFolder(project, it) },
                 onArchive = { viewModel.setArchived(project, !project.isArchived) },
                 onDelete = { viewModel.requestDelete(project) },
+                chatCount = viewModel.uiState.chatCounts[project.id],
             )
         }
 
@@ -401,6 +402,7 @@ private fun ProjectCard(
     onSetPrimary: (String) -> Unit,
     onArchive: () -> Unit,
     onDelete: () -> Unit,
+    chatCount: Int? = null,
 ) {
     val spacing = LocalSpacing.current
     ManageableItemCard(

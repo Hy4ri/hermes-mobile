@@ -58,6 +58,8 @@ import com.m57.hermescontrol.data.ws.EventParser
 import com.m57.hermescontrol.data.ws.GateAdmission
 import com.m57.hermescontrol.data.ws.HermesProjectsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.ProjectsRepository
+import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_CODE
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_MESSAGE
@@ -638,6 +640,7 @@ class ChatViewModel(
     private val voiceLiveRepository: VoiceLiveRepository = VoiceLiveRepository(),
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
+    private val projectsRepository: ProjectsRepository = ProjectsRepository(),
     private val promptHistoryRepository: PromptHistoryRepository = PromptHistoryRepository(),
     private val attachmentStager: ChatAttachmentStager = HttpChatAttachmentStager(),
 ) : AndroidViewModel(application) {
@@ -7503,7 +7506,9 @@ class ChatViewModel(
         val currentScope = AuthManager.currentDataScope()
         val currentGen = scopeGeneration
         viewModelScope.launch(ioDispatcher) {
-            val all = projectsSource.fetchProjects() ?: return@launch
+            // ProjectsRepository's caller works where the silent one can return null,
+            // and an empty list here means the sheet shows None and an empty Add list.
+            val all = (projectsRepository.list() as? ProjectsResult.Ok)?.value ?: return@launch
             if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                 _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
             }
@@ -7518,7 +7523,7 @@ class ChatViewModel(
             viewModelScope.launch(ioDispatcher) {
                 // #1562: events landing while this job is active fold into this single refresh.
                 delay(CHANGE_COALESCE_MS)
-                val all = projectsSource.fetchProjects() ?: return@launch
+                val all = (projectsRepository.list() as? ProjectsResult.Ok)?.value ?: return@launch
                 if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                     _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
                 }

@@ -133,6 +133,25 @@
 <string name="screen_kanban">كانبان</string>
 <string name="screen_achievements">الإنجازات</string>
 <string name="screen_history">السجل</string>
+<string name="chat_activity_title">النشاط</string>
+<string name="chat_activity_button_desc">نشاط الجلسات</string>
+<plurals name="chat_activity_button_badge_desc">
+    <item quantity="zero">نشاط الجلسات</item>
+    <item quantity="one">نشاط الجلسات، جلسة نشطة واحدة</item>
+    <item quantity="two">نشاط الجلسات، جلستان نشطتان</item>
+    <item quantity="few">نشاط الجلسات، %1$d جلسات نشطة</item>
+    <item quantity="many">نشاط الجلسات، %1$d جلسة نشطة</item>
+    <item quantity="other">نشاط الجلسات، %1$d جلسة نشطة</item>
+</plurals>
+<string name="chat_activity_section_needs_input">بانتظار إدخال</string>
+<string name="chat_activity_section_running">قيد التشغيل</string>
+<string name="chat_activity_section_unread">غير مقروءة</string>
+<string name="chat_activity_mark_read">تحديد كمقروء</string>
+<string name="chat_activity_mark_all_read">قراءة الكل</string>
+<string name="chat_activity_current_session">الحالية</string>
+<string name="chat_activity_empty_title">لا يوجد نشاط جديد</string>
+<string name="chat_activity_empty_subtitle">ستظهر هنا الجلسات قيد التشغيل وطلبات الموافقة والردود غير المقروءة.</string>
+<string name="chat_activity_disconnected_notice">غير متصل. سيتم تحديث حالة الجلسات المباشرة عند إعادة الاتصال.</string>
 <string name="screen_providers">المزوّدون</string>
 <string name="screen_analytics">التحليلات</string>
 <string name="screen_billing">الفواتير والاشتراكات</string>

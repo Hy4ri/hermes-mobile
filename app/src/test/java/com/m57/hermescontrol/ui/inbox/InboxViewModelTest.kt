@@ -8,6 +8,8 @@ import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
@@ -369,5 +371,58 @@ class InboxViewModelTest {
             vm.uiState.value.attentionItems
                 .map { it.sessionId },
         )
+    }
+
+    @Test
+    fun `default attention reader and dismiss match sessionAttentionScopeKey (#2142)`() {
+        SessionAttentionStore.resetForTesting()
+        try {
+            val scopeKey = requireNotNull(sessionAttentionScopeKey(workScope))
+            SessionAttentionStore.markFinished(scopeKey, "sess-done", failed = false)
+            SessionAttentionStore.markFinished(scopeKey, "sess-fail", failed = true)
+
+            val vm =
+                InboxViewModel(mockApp).apply {
+                    ioDispatcher = testDispatcher
+                    cronInboxSource =
+                        object : CronInboxSource {
+                            override suspend fun list(
+                                profile: String?,
+                                limit: Int,
+                            ): InboxListResult = InboxListResult()
+
+                            override suspend fun markRead(
+                                profile: String?,
+                                sessionId: String,
+                                read: Boolean,
+                            ): InboxReadResult = InboxReadResult(sessionId = sessionId, unread = !read)
+                        }
+                    agentsSource =
+                        object : AgentsSource {
+                            override suspend fun listProcesses(sessionId: String): List<ProcessInfo> = emptyList()
+                        }
+                    liveStatusSource = FakeLiveStatusSource()
+                    scopeProvider = { workScope }
+                }
+
+            vm.refresh()
+            settle()
+
+            assertEquals(
+                listOf("sess-fail", "sess-done"),
+                vm.uiState.value.attentionItems
+                    .map { it.sessionId },
+            )
+
+            vm.dismissAttention("sess-fail")
+            assertEquals(
+                listOf("sess-done"),
+                vm.uiState.value.attentionItems
+                    .map { it.sessionId },
+            )
+            assertEquals(mapOf("sess-done" to SessionLiveStatus.DONE), SessionAttentionStore.marksFor(scopeKey))
+        } finally {
+            SessionAttentionStore.resetForTesting()
+        }
     }
 }

@@ -313,6 +313,21 @@
     <string name="chat_timeline_load_more">Load more</string>
     <string name="chat_timeline_retry">Retry</string>
     <string name="chat_timeline_refresh">Refresh</string>
+    <string name="chat_activity_title">Activity</string>
+    <string name="chat_activity_button_desc">Session activity</string>
+    <plurals name="chat_activity_button_badge_desc">
+        <item quantity="one">Session activity, %1$d active</item>
+        <item quantity="other">Session activity, %1$d active</item>
+    </plurals>
+    <string name="chat_activity_section_needs_input">Needs input</string>
+    <string name="chat_activity_section_running">Running</string>
+    <string name="chat_activity_section_unread">Unread</string>
+    <string name="chat_activity_mark_read">Mark as read</string>
+    <string name="chat_activity_mark_all_read">Mark all read</string>
+    <string name="chat_activity_current_session">Current</string>
+    <string name="chat_activity_empty_title">All caught up</string>
+    <string name="chat_activity_empty_subtitle">Running sessions, approval prompts, and unread replies appear here.</string>
+    <string name="chat_activity_disconnected_notice">Offline. Live session status will update when reconnected.</string>
     <string name="chat_history_window_title">Viewing earlier messages</string>
     <string name="chat_history_window_latest">Back to latest</string>
     <string name="chat_history_window_more_older">Earlier messages exist before this window.</string>

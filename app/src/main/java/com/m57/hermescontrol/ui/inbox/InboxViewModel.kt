@@ -12,6 +12,7 @@ import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
@@ -489,8 +490,8 @@ class InboxViewModel(
     }
 
     fun dismissAttention(sessionId: String) {
-        val scope = scopeProvider() ?: return
-        clearAttentionMark(scope.persistentKey(), sessionId)
+        val scopeKey = sessionAttentionScopeKey(scopeProvider()) ?: return
+        clearAttentionMark(scopeKey, sessionId)
         rebuildDerivedLists()
     }
 
@@ -511,7 +512,7 @@ class InboxViewModel(
 
     private fun computeDerivedLists(scope: DataScope): DerivedLists {
         val liveStatuses = liveTracking.liveStatuses
-        val attentionMarks = attentionMarksProvider(scope.persistentKey())
+        val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
         val attention = mutableListOf<AttentionSessionItem>()
         val seenAttention = mutableSetOf<String>()
 

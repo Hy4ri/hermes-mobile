@@ -87,6 +87,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.update.WhatsNewNotice
 import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
 import com.m57.hermescontrol.data.ws.ChangeEventHub
@@ -717,7 +718,7 @@ private fun NavigationDrawerBody(
         val attentionMarks by SessionAttentionStore.marks.collectAsState()
         val inboxUnreadTotal =
             inboxBadgeState.unreadCountFor(dataScope) +
-                (dataScope?.persistentKey()?.let { attentionMarks[it]?.size } ?: 0)
+                (sessionAttentionScopeKey(dataScope)?.let { attentionMarks[it]?.size } ?: 0)
         Column(
             modifier =
                 Modifier
@@ -855,7 +856,7 @@ private fun NavigationRailBody(
     val attentionMarks by SessionAttentionStore.marks.collectAsState()
     val inboxUnreadTotal =
         inboxBadgeState.unreadCountFor(dataScope) +
-            (dataScope?.persistentKey()?.let { attentionMarks[it]?.size } ?: 0)
+            (sessionAttentionScopeKey(dataScope)?.let { attentionMarks[it]?.size } ?: 0)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

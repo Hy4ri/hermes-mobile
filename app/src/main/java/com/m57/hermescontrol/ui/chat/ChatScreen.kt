@@ -838,6 +838,15 @@ fun ChatScreen(
                         snackbar = snackbarHostState,
                         onRenamed = viewModel::onChatTitleRenamed,
                         onArchived = viewModel::onChatArchived,
+<<<<<<< HEAD
+=======
+                        projectName =
+                            state.sessionProjectName
+                                ?: state.allProjects.firstOrNull { it.id == state.sessionProjectId }?.name,
+                        projects = state.allProjects,
+                        onAttach = { viewModel.setSessionProject(it) },
+                        onDetach = { viewModel.setSessionProject(null) },
+>>>>>>> 5b733176 (Manage chat: resolve the project name with the id, not via a list load)
                     )
                 }
                 // Connection status dot — red when offline, hidden when connected

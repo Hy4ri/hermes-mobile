@@ -433,6 +433,14 @@ data class ChatUiState(
     val stagedProject: ProjectInfo? = null,
     /** Projects a new chat can start in, from `projects.list`; empty hides the picker. */
     val startableProjects: List<ProjectInfo> = emptyList(),
+<<<<<<< HEAD
+=======
+    // Resolved name stored with sessionProjectId so the sheet never depends on a
+    // list load to show the attachment (the old footer badge resolved live).
+    val sessionProjectName: String? = null,
+    // Every non-archived project, for the move/detach menu (startable filters out folder-less ones).
+    val allProjects: List<ProjectInfo> = emptyList(),
+>>>>>>> 5b733176 (Manage chat: resolve the project name with the id, not via a list load)
     /** Id of the named project owning the live session's cwd (`session.info.project`); null = default workspace. */
     val sessionProjectId: String? = null,
     /** True while `session.workspace.move` is in flight. */
@@ -7545,6 +7553,63 @@ class ChatViewModel(
      * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
      * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
      */
+<<<<<<< HEAD
+=======
+    /**
+     * Attach/detach the open chat from a project via the authority's `sidebar` mutation
+     * (`project_membership` assigned/detached). Detaching keeps the chat in History; it only
+     * drops the project link. Works for folder-less projects because it never touches cwd.
+     */
+    fun setSessionProject(project: ProjectInfo?) {
+        val state = _uiState.value
+        val storageId = state.currentSessionId ?: return
+        if (state.isMovingProject) return
+        val currentGen = scopeGeneration
+        val app = getApplication<Application>()
+        _uiState.update { it.copy(isMovingProject = true) }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                wsClient.call(
+                    RpcMethods.SESSION_MUTATE,
+                    SessionMutateParams(
+                        sessionId = storageId,
+                        operation = "sidebar",
+                        payload = buildJsonObject {
+                            put(
+                                "project_membership",
+                                buildJsonObject {
+                                    if (project == null) {
+                                        put("state", "detached")
+                                    } else {
+                                        put("state", "assigned")
+                                        put("project_id", project.id)
+                                    }
+                                },
+                            )
+                        },
+                    ),
+                )
+                if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
+                    _uiState.update {
+                        it.copy(sessionProjectId = project?.id, sessionProjectName = project?.name, isMovingProject = false)
+                    }
+                }
+                coalescedSilentLoadSessions()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: e.toString()
+                _uiState.update {
+                    it.copy(
+                        isMovingProject = false,
+                        errorMessage = app.getString(R.string.chat_project_move_failed, reason),
+                    )
+                }
+            }
+        }
+    }
+
+>>>>>>> 5b733176 (Manage chat: resolve the project name with the id, not via a list load)
     fun moveSessionToProject(project: ProjectInfo) {
         val state = _uiState.value
         val storageId = state.currentSessionId ?: return
@@ -7779,6 +7844,38 @@ class ChatViewModel(
         }
     }
 
+<<<<<<< HEAD
+=======
+    /**
+     * The WS session.list projection drops project_id, so the open chat's attachment is
+     * read from the REST row (which carries it) and stored in sessionProjectId. The Manage
+     * sheet then resolves the name from the Projects list, showing None when absent.
+     */
+    fun adoptProjectForSession(sessionId: String) {
+        viewModelScope.launch(ioDispatcher) {
+            val result =
+                safeApiRead {
+                    ApiClient.hermesApi.getSessions(
+                        limit = 500,
+                        offset = 0,
+                        order = "recent",
+                        archived = "include",
+                    )
+                }
+            val row = (result as? NetworkResult.Success)?.data?.sessions?.firstOrNull { it.id == sessionId }
+            val projectId = row?.project_id
+            val name =
+                if (projectId != null) {
+                    (projectsRepository.list() as? ProjectsResult.Ok)?.value
+                        ?.firstOrNull { it.id == projectId }?.name
+                } else {
+                    null
+                }
+            _uiState.update { it.copy(sessionProjectId = projectId, sessionProjectName = name) }
+        }
+    }
+
+>>>>>>> 5b733176 (Manage chat: resolve the project name with the id, not via a list load)
     private fun currentCatalogOwner(): CatalogOwner {
         val scope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         return CatalogOwner(

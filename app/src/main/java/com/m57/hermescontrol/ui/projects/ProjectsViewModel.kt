@@ -396,8 +396,10 @@ class ProjectsViewModel(
                 val projects = _uiState.value.projects
                 val counts = HashMap<String, Int>()
                 projects.forEach { counts[it.id] = 0 }
+                // Count only recorded attachments: the folder fallback double-counts
+                // chats whose cwd sits under a project folder without being attached.
                 page.sessions.forEach { session ->
-                    val id = session.project_id ?: resolveSessionProject(session, projects)?.id
+                    val id = session.project_id
                     if (id != null) counts[id] = (counts[id] ?: 0) + 1
                 }
                 _uiState.update { it.copy(chatCounts = counts) }

@@ -88,6 +88,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.HistoryScreen
+import com.m57.hermescontrol.InboxScreen
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
@@ -119,6 +120,8 @@ import com.m57.hermescontrol.theme.chatFontScaleForIndex
 import com.m57.hermescontrol.theme.chatFontScaleIndex
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
+import com.m57.hermescontrol.ui.chat.components.ChatActivityBellButton
+import com.m57.hermescontrol.ui.chat.components.ChatActivitySheet
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
 import com.m57.hermescontrol.ui.chat.components.ChatConnectionBanner
 import com.m57.hermescontrol.ui.chat.components.ChatFooterRow
@@ -186,6 +189,7 @@ import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
 import com.m57.hermescontrol.ui.pet.ChatPetCompanion
 import com.m57.hermescontrol.ui.pet.PetBubble
 import com.m57.hermescontrol.ui.pet.PetViewModel
+import com.m57.hermescontrol.ui.sessions.SessionActivityViewModel
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.wrapped.ChatWrappedBannerSection
 import com.m57.hermescontrol.util.ConnectorUrlValidator
@@ -248,6 +252,13 @@ fun ChatScreen(
     val sessionControlState by viewModel.sessionControlState.collectAsStateWithLifecycle()
     val settingsViewModel: SettingsViewModel = viewModel()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val activityViewModel: SessionActivityViewModel = viewModel()
+    val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
+    val profileLockState by ProfileLock.state.collectAsStateWithLifecycle()
+    var showActivitySheet by remember { mutableStateOf(false) }
+    LaunchedEffect(activityViewModel) {
+        activityViewModel.startObserving()
+    }
     ChatKeepScreenAwakeEffect(enabled = settingsState.keepScreenAwake)
     androidx.lifecycle.compose.LifecycleResumeEffect(settingsViewModel) {
         settingsViewModel.refreshKeepScreenAwake()
@@ -832,6 +843,20 @@ fun ChatScreen(
             }
         },
         actions = {
+            val activityBadgeItems =
+                remember(activityState.items, state.currentSessionId) {
+                    activityState.badgeItemsExcluding(state.currentSessionId)
+                }
+            ChatActivityBellButton(
+                badgeItems = activityBadgeItems,
+                onClick = {
+                    focusManager.clearFocus(force = true)
+                    softwareKeyboard?.hide()
+                    activityViewModel.refresh()
+                    showActivitySheet = true
+                },
+            )
+
             HermesIconButton(
                 imageVector = Icons.Filled.Add,
                 label = stringResource(R.string.content_desc_new_chat),
@@ -1524,6 +1549,36 @@ fun ChatScreen(
             title = stringResource(R.string.system_update_progress_title),
             onOpenChat = NavigationController::openChatSession,
         )
+
+        if (showActivitySheet) {
+            ChatActivitySheet(
+                state = activityState,
+                currentSessionId = state.currentSessionId,
+                showOpenInbox = !profileLockState.locked || ProfileLock.allows(InboxScreen),
+                onDismiss = { showActivitySheet = false },
+                onRefresh = { activityViewModel.refresh() },
+                onOpenSession = { targetSessionId ->
+                    showActivitySheet = false
+                    if (targetSessionId != state.currentSessionId) {
+                        viewModel.switchSession(targetSessionId)
+                    }
+                },
+                onMarkRead = { targetSessionId ->
+                    activityViewModel.markRead(targetSessionId)
+                },
+                onMarkAllRead = {
+                    activityViewModel.markAllRead()
+                },
+                onOpenHistory = {
+                    showActivitySheet = false
+                    NavigationController.navigateTo(HistoryScreen)
+                },
+                onOpenInbox = {
+                    showActivitySheet = false
+                    NavigationController.navigateTo(InboxScreen)
+                },
+            )
+        }
 
         // In-session model picker (issue #589) — opens on "/model".
         if (state.showModelPicker) {

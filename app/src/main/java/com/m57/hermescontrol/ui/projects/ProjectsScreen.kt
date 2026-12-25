@@ -414,6 +414,11 @@ private fun ProjectCard(
                 text =
                     pluralStringResource(R.plurals.projects_folder_count, project.folders.size, project.folders.size),
             )
+            if (chatCount != null) {
+                StatusBadge(
+                    text = pluralStringResource(R.plurals.projects_chat_count, chatCount, chatCount),
+                )
+            }
             val sharedCount = project.agents?.size ?: 0
             if (sharedCount > 1) {
                 StatusBadge(

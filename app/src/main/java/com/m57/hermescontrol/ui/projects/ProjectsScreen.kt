@@ -415,7 +415,9 @@ private fun ProjectCard(
         modifier =
             Modifier
                 .testTag("project_card_${project.id}")
-                .semantics { stateDescription = if (expanded) "expanded" else "collapsed" },
+                .semantics {
+                            stateDescription = if (expanded) "expanded" else "collapsed"
+                        },
         onClick = onToggleChats,
         badges = {
             ColorDot(project.color)

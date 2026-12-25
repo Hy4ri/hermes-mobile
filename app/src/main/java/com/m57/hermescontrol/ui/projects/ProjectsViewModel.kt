@@ -97,7 +97,9 @@ class ProjectsViewModel(
     private val scopes: StateFlow<DataScope?> = AuthManager.dataScopeFlow,
     events: Flow<WsEvent> = HermesWsClient.events,
     private val sessionsFetcher: suspend (Int, Int) -> NetworkResult<SessionListResponse> = { limit, offset ->
-        ApiClient.hermesApi.getSessions(limit = limit, offset = offset, order = "recent", archived = "include")
+        safeApiRead {
+            ApiClient.hermesApi.getSessions(limit = limit, offset = offset, order = "recent", archived = "include")
+        }
     },
 ) : ViewModel(),
     ToastHost {

@@ -2022,6 +2022,35 @@
     <string name="chat_undo_confirm_desc">This will archive your recent conversation history.</string>
     <string name="chat_undo_confirm_action">Rewind</string>
     <string name="model_expensive_title">Expensive Model</string>
+    <string name="model_fallback_action_add">Add fallback</string>
+    <string name="model_fallback_action_clear_all">Clear all</string>
+    <string name="model_fallback_action_move_down">Move down</string>
+    <string name="model_fallback_action_move_up">Move up</string>
+    <string name="model_fallback_action_replace">Replace model</string>
+    <plurals name="model_fallback_clear_confirm_desc">
+        <item quantity="one">Remove %1$d fallback model from the chain? You can still cancel before saving.</item>
+        <item quantity="other">Remove all %1$d fallback models from the chain? You can still cancel before saving.</item>
+    </plurals>
+    <string name="model_fallback_clear_confirm_title">Clear fallback chain?</string>
+    <plurals name="model_fallback_count">
+        <item quantity="one">%1$d model · %2$s</item>
+        <item quantity="other">%1$d models · %2$s</item>
+    </plurals>
+    <string name="model_fallback_desc">Tried in order if the main model hits rate limits, auth failures, or outages.</string>
+    <string name="model_fallback_duplicate_notice">That provider and model is already in the fallback chain.</string>
+    <string name="model_fallback_empty">No fallback models configured. Add a backup provider and model to fail over automatically.</string>
+    <string name="model_fallback_label">Fallback models</string>
+    <string name="model_fallback_legacy_notice">Legacy fallback_model is also set (%1$s). Run \'hermes fallback\' on the host to migrate or remove it.</string>
+    <string name="model_fallback_legacy_summary">Legacy (%1$s)</string>
+    <string name="model_fallback_min_reset_error">Enter 0 or a positive number of seconds.</string>
+    <string name="model_fallback_min_reset_help">Wait instead of switching if a rate limit resets sooner (0 always switches).</string>
+    <string name="model_fallback_min_reset_label">Min reset wait (seconds)</string>
+    <string name="model_fallback_min_reset_placeholder">0 (always switch)</string>
+    <string name="model_fallback_none">None configured</string>
+    <string name="model_fallback_not_loaded">not loaded</string>
+    <string name="model_fallback_picker_add_title">Add Fallback Model</string>
+    <string name="model_fallback_picker_replace_title">Replace Fallback #%1$d</string>
+    <string name="model_fallback_title">Fallback Models</string>
     <string name="model_main_label">Main model</string>
     <string name="model_moa_label">Mixture of Agents</string>
     <string name="model_new_sessions">applies to new sessions</string>

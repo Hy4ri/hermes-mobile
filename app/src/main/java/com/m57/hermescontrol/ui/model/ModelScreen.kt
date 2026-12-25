@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -50,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +68,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
+import com.m57.hermescontrol.data.model.FallbackProvidersConfig
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.common.EmptyState
@@ -80,6 +83,7 @@ import com.m57.hermescontrol.ui.localmodels.LocalModelsBody
 import com.m57.hermescontrol.ui.localmodels.LocalModelsViewModel
 import com.m57.hermescontrol.ui.model.components.AuxTaskEditDialog
 import com.m57.hermescontrol.ui.model.components.AuxTasksDialog
+import com.m57.hermescontrol.ui.model.components.FallbackModelsDialog
 import com.m57.hermescontrol.ui.model.components.MoaConfigDialog
 import com.m57.hermescontrol.ui.model.components.ModelCapabilitySummary
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
@@ -236,6 +240,8 @@ fun ModelScreen(
                                             mainProvider = state.mainModelProvider,
                                             mainModel = state.mainModelModel,
                                             auxLoaded = state.auxLoaded,
+                                            fallbackConfigLoaded = state.fallbackConfigLoaded,
+                                            fallbackConfig = state.fallbackConfig,
                                             auxTasks = state.auxTasks,
                                             moaEnabled = state.moaConfig != null,
                                             moaSummary =
@@ -244,6 +250,7 @@ fun ModelScreen(
                                                     "${mc.reference_models.size} ref · ${mc.aggregator.provider}/$shortAgg"
                                                 } ?: "",
                                             onSetMainModel = { viewModel.openMainModelPicker() },
+                                            onConfigureFallback = { viewModel.openFallbackDialog() },
                                             onConfigureAux = { viewModel.openAuxDialog() },
                                             onConfigureMoa = { viewModel.openMoaDialog() },
                                         )
@@ -418,6 +425,20 @@ fun ModelScreen(
         )
     }
 
+    // Fallback models dialog
+    if (state.showFallbackDialog) {
+        FallbackModelsDialog(
+            config = state.fallbackConfig,
+            providers = state.providers,
+            pinnedModels = state.pinnedModels,
+            catalogLoading = state.isLoading || state.catalogLoading,
+            busy = state.modelPickerBusy,
+            onPinToggle = { provider, model -> viewModel.togglePinModel(provider, model) },
+            onSave = { viewModel.saveFallbackConfig(it) },
+            onDismiss = { viewModel.closeFallbackDialog() },
+        )
+    }
+
     // MOA config dialog
     if (state.showMoaDialog && state.moaConfig != null) {
         MoaConfigDialog(
@@ -439,14 +460,45 @@ private fun ModelSettingsSection(
     mainProvider: String,
     mainModel: String,
     auxLoaded: Boolean,
+    fallbackConfigLoaded: Boolean,
+    fallbackConfig: FallbackProvidersConfig,
     auxTasks: List<AuxiliaryTaskAssignment>,
     moaEnabled: Boolean,
     moaSummary: String,
     onSetMainModel: () -> Unit,
+    onConfigureFallback: () -> Unit,
     onConfigureAux: () -> Unit,
     onConfigureMoa: () -> Unit,
 ) {
     val auxSummary = summarizeAuxTasks(auxTasks)
+    val fallbackSummary =
+        when {
+            !fallbackConfigLoaded -> {
+                stringResource(R.string.model_fallback_not_loaded)
+            }
+
+            fallbackConfig.entries.isNotEmpty() -> {
+                val first = fallbackConfig.entries.first()
+                pluralStringResource(
+                    R.plurals.model_fallback_count,
+                    fallbackConfig.entries.size,
+                    fallbackConfig.entries.size,
+                    "${first.provider}/${shortModelName(first.model)}",
+                )
+            }
+
+            fallbackConfig.legacyEntries.isNotEmpty() -> {
+                val first = fallbackConfig.legacyEntries.first()
+                stringResource(
+                    R.string.model_fallback_legacy_summary,
+                    "${first.provider}/${shortModelName(first.model)}",
+                )
+            }
+
+            else -> {
+                stringResource(R.string.model_fallback_none)
+            }
+        }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -494,6 +546,25 @@ private fun ModelSettingsSection(
                 value = if (mainProvider.isNotBlank()) "$mainProvider · $mainModel" else "(unset)",
                 actionLabel = "Change",
                 onAction = onSetMainModel,
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // Fallback models row
+            SettingsRow(
+                icon = {
+                    Icon(
+                        Icons.Filled.SwapVert,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                },
+                label = stringResource(R.string.model_fallback_label),
+                value = fallbackSummary,
+                actionLabel = "Configure",
+                onAction = onConfigureFallback,
+                actionEnabled = fallbackConfigLoaded,
             )
 
             Spacer(modifier = Modifier.height(8.dp))

@@ -2,8 +2,14 @@ package com.m57.hermescontrol.data.model
 
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelSerializationTest {
@@ -100,5 +106,54 @@ class ModelSerializationTest {
         assertEquals("unknown", response.disk?.pressure)
         assertNull(response.disk?.total_mb)
         assertNull(response.disk?.free_mb)
+    }
+
+    @Test
+    fun testModelAssignmentRequestSerialization_triStateReasoningEffort() {
+        val unchangedJson =
+            json
+                .parseToJsonElement(
+                    json.encodeToString(
+                        ModelAssignmentRequest(
+                            scope = "auxiliary",
+                            task = "vision",
+                            provider = "openrouter",
+                            model = "google/gemini-2.5-flash",
+                            reasoning_effort = ReasoningEffortUpdate.Unchanged,
+                        ),
+                    ),
+                ).jsonObject
+        assertFalse(unchangedJson.containsKey("reasoning_effort"))
+
+        val inheritJson =
+            json
+                .parseToJsonElement(
+                    json.encodeToString(
+                        ModelAssignmentRequest(
+                            scope = "auxiliary",
+                            task = "vision",
+                            provider = "openrouter",
+                            model = "google/gemini-2.5-flash",
+                            reasoning_effort = ReasoningEffortUpdate.Inherit,
+                        ),
+                    ),
+                ).jsonObject
+        assertTrue(inheritJson.containsKey("reasoning_effort"))
+        assertEquals(JsonNull, inheritJson["reasoning_effort"])
+
+        val levelJson =
+            json
+                .parseToJsonElement(
+                    json.encodeToString(
+                        ModelAssignmentRequest(
+                            scope = "auxiliary",
+                            task = "compression",
+                            provider = "auto",
+                            model = "",
+                            reasoning_effort = ReasoningEffortUpdate.Level("none"),
+                        ),
+                    ),
+                ).jsonObject
+        assertEquals("none", levelJson["reasoning_effort"]?.jsonPrimitive?.content)
     }
 }

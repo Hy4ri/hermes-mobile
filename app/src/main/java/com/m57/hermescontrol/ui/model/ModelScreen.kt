@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Psychology
@@ -32,11 +30,9 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
@@ -69,6 +65,7 @@ import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.common.EmptyState
@@ -81,6 +78,8 @@ import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.localmodels.LocalModelsBody
 import com.m57.hermescontrol.ui.localmodels.LocalModelsViewModel
+import com.m57.hermescontrol.ui.model.components.AuxTaskEditDialog
+import com.m57.hermescontrol.ui.model.components.AuxTasksDialog
 import com.m57.hermescontrol.ui.model.components.MoaConfigDialog
 import com.m57.hermescontrol.ui.model.components.ModelCapabilitySummary
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
@@ -236,6 +235,7 @@ fun ModelScreen(
                                         ModelSettingsSection(
                                             mainProvider = state.mainModelProvider,
                                             mainModel = state.mainModelModel,
+                                            auxLoaded = state.auxLoaded,
                                             auxTasks = state.auxTasks,
                                             moaEnabled = state.moaConfig != null,
                                             moaSummary =
@@ -386,24 +386,35 @@ fun ModelScreen(
         AuxTasksDialog(
             auxTasks = state.auxTasks,
             busy = state.modelPickerBusy,
-            onSetTask = { task -> viewModel.openAuxModelPicker(task) },
+            onEditTask = { task -> viewModel.openAuxTaskEditor(task) },
             onResetAll = { viewModel.resetAllAuxTasks() },
             onDismiss = { viewModel.closeAuxDialog() },
         )
     }
 
-    // Auxiliary model picker dialog
-    if (state.showAuxModelPicker) {
-        ModelPickerDialog(
+    // Auxiliary task editor dialog (model + reasoning effort)
+    val editingAuxTask =
+        state.editingAuxTaskKey?.let { key ->
+            state.auxTasks.firstOrNull { it.task == key }
+        }
+    if (editingAuxTask != null) {
+        AuxTaskEditDialog(
+            task = editingAuxTask,
+            allTasks = state.auxTasks,
             providers = state.providers,
-            title = stringResource(R.string.model_set_aux, state.auxPickerTask),
-            isLoading = (state.isLoading || state.catalogLoading) && state.providers.isEmpty(),
+            providersLoading = state.isLoading || state.catalogLoading,
             pinnedModels = state.pinnedModels,
+            busy = state.modelPickerBusy,
             onPinToggle = { provider, model -> viewModel.togglePinModel(provider, model) },
-            onSelect = { provider, model ->
-                viewModel.setAuxTask(state.auxPickerTask, provider, model)
+            onSave = { provider, model, reasoningEffort ->
+                viewModel.setAuxTask(
+                    task = editingAuxTask.task,
+                    provider = provider,
+                    model = model,
+                    reasoningEffort = reasoningEffort,
+                )
             },
-            onDismiss = { viewModel.closeAuxModelPicker() },
+            onDismiss = { viewModel.closeAuxTaskEditor() },
         )
     }
 
@@ -427,19 +438,15 @@ fun ModelScreen(
 private fun ModelSettingsSection(
     mainProvider: String,
     mainModel: String,
-    auxTasks: List<*>?,
+    auxLoaded: Boolean,
+    auxTasks: List<AuxiliaryTaskAssignment>,
     moaEnabled: Boolean,
     moaSummary: String,
     onSetMainModel: () -> Unit,
     onConfigureAux: () -> Unit,
     onConfigureMoa: () -> Unit,
 ) {
-    val auxOverrideCount =
-        auxTasks?.let { tasks ->
-            tasks
-                .filterIsInstance<com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment>()
-                .count { a -> a.provider.isNotBlank() && a.provider != "auto" }
-        } ?: 0
+    val auxSummary = summarizeAuxTasks(auxTasks)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -503,10 +510,22 @@ private fun ModelSettingsSection(
                 },
                 label = stringResource(R.string.model_aux_tasks_label),
                 value =
-                    if (auxOverrideCount > 0) {
-                        "$auxOverrideCount override · ${AUX_TASKS.size - auxOverrideCount} auto"
-                    } else {
-                        "${AUX_TASKS.size} tasks · all auto"
+                    when {
+                        !auxLoaded && auxSummary.totalCount == 0 -> {
+                            stringResource(R.string.model_aux_not_loaded)
+                        }
+
+                        auxSummary.overrideCount > 0 -> {
+                            stringResource(
+                                R.string.model_aux_summary_mixed,
+                                auxSummary.overrideCount,
+                                auxSummary.autoCount,
+                            )
+                        }
+
+                        else -> {
+                            stringResource(R.string.model_aux_summary_all_auto, auxSummary.totalCount)
+                        }
                     },
                 actionLabel = "Configure",
                 onAction = onConfigureAux,
@@ -574,99 +593,6 @@ private fun SettingsRow(
             Text(actionLabel, style = MaterialTheme.typography.labelSmall)
         }
     }
-}
-
-// ────────────────────────────────────────────────────────────────────
-// Auxiliary Tasks Dialog
-// ────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun AuxTasksDialog(
-    auxTasks: List<com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment>,
-    busy: Boolean,
-    onSetTask: (String) -> Unit,
-    onResetAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.model_aux_tasks_title)) },
-        text = {
-            Column {
-                Text(
-                    text =
-                        "Auxiliary tasks handle side-jobs like vision, session" +
-                            " search, and compression. \"auto\" means use the main model.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                AUX_TASKS.forEach { info ->
-                    val cur = auxTasks.find { it.task == info.key }
-                    val isAuto = cur == null || cur.provider.isBlank() || cur.provider == "auto"
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = info.label,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
-                                    text = info.hint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Text(
-                                text =
-                                    if (isAuto) {
-                                        "auto (use main model)"
-                                    } else {
-                                        "${cur.provider} · ${cur.model.ifBlank { "(provider default)" }}"
-                                    },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { onSetTask(info.key) },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        ) {
-                            Text("Change", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onResetAll,
-                    enabled = !busy,
-                    colors =
-                        ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(R.string.model_reset_all_auto))
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
-        },
-    )
 }
 
 // ────────────────────────────────────────────────────────────────────

@@ -11,6 +11,7 @@ import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProfileInfo
+import com.m57.hermescontrol.data.model.ReasoningEffortUpdate
 import com.m57.hermescontrol.data.model.UpdateProfileModelRequest
 import com.m57.hermescontrol.data.model.withModelInfoCapabilities
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -32,22 +33,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class AuxTaskInfo(
-    val key: String,
-    val label: String,
-    val hint: String,
-)
-
-val AUX_TASKS =
-    listOf(
-        AuxTaskInfo("vision", "Vision", "image/video analysis"),
-        AuxTaskInfo("session_search", "Session search", "past conversation search"),
-        AuxTaskInfo("summarizer", "Compression", "context compression"),
-        AuxTaskInfo("code_exec", "Code execution", "runtime for code blocks"),
-        AuxTaskInfo("computer_use", "Computer use", "desktop/browser automation"),
-        AuxTaskInfo("web_search", "Web search", "live search queries"),
-    )
-
 data class ModelUiState(
     val isLoading: Boolean = false,
     val catalogLoading: Boolean = false,
@@ -61,6 +46,7 @@ data class ModelUiState(
     val mainModelProvider: String = "",
     val mainModelModel: String = "",
     // Auxiliary tasks
+    val auxLoaded: Boolean = false,
     val auxTasks: List<AuxiliaryTaskAssignment> = emptyList(),
     // MOA config
     val moaConfig: MoaConfigResponse? = null,
@@ -68,8 +54,7 @@ data class ModelUiState(
     val showAuxDialog: Boolean = false,
     val showMoaDialog: Boolean = false,
     val showMainModelPicker: Boolean = false,
-    val showAuxModelPicker: Boolean = false,
-    val auxPickerTask: String = "",
+    val editingAuxTaskKey: String? = null,
     // Model picker busy (for expensive model confirmation)
     val modelPickerBusy: Boolean = false,
     val modelPickerConfirmMessage: String? = null,
@@ -204,6 +189,7 @@ class ModelViewModel(
                     pinnedModels = AuthManager.getPinnedModels(),
                     mainModelProvider = mainModel.first,
                     mainModelModel = mainModel.second,
+                    auxLoaded = auxResult is NetworkResult.Success,
                     auxTasks = auxTasks,
                     moaConfig = moaConfig ?: it.moaConfig,
                 )
@@ -284,9 +270,12 @@ class ModelViewModel(
             _uiState.update {
                 it.copy(
                     activeProfile = activeProfile ?: it.activeProfile,
-                    mainModelProvider = mainModel.first,
-                    mainModelModel = mainModel.second,
-                    auxTasks = auxTasks,
+                    mainModelProvider =
+                        if (auxResult is NetworkResult.Success) mainModel.first else it.mainModelProvider,
+                    mainModelModel =
+                        if (auxResult is NetworkResult.Success) mainModel.second else it.mainModelModel,
+                    auxLoaded = if (auxResult is NetworkResult.Success) true else it.auxLoaded,
+                    auxTasks = if (auxResult is NetworkResult.Success) auxTasks else it.auxTasks,
                     modelPickerBusy = false,
                 )
             }
@@ -458,17 +447,26 @@ class ModelViewModel(
     }
 
     fun dismissModelPickerConfirm() {
+        val resolve = _uiState.value.pendingModelPickerResolve
+        _uiState.update {
+            it.copy(
+                modelPickerConfirmMessage = null,
+                pendingModelPickerResolve = null,
+                modelPickerBusy = false,
+            )
+        }
+        resolve?.invoke(false)
+    }
+
+    fun confirmModelPickerExpensive() {
+        val resolve = _uiState.value.pendingModelPickerResolve
         _uiState.update {
             it.copy(
                 modelPickerConfirmMessage = null,
                 pendingModelPickerResolve = null,
             )
         }
-        _uiState.value.pendingModelPickerResolve?.invoke(false)
-    }
-
-    fun confirmModelPickerExpensive() {
-        _uiState.value.pendingModelPickerResolve?.invoke(true)
+        resolve?.invoke(true)
     }
 
     // -------------------- Auxiliary tasks --------------------
@@ -478,53 +476,97 @@ class ModelViewModel(
     }
 
     fun closeAuxDialog() {
-        _uiState.update { it.copy(showAuxDialog = false) }
+        _uiState.update { it.copy(showAuxDialog = false, editingAuxTaskKey = null) }
     }
 
-    fun openAuxModelPicker(task: String) {
-        _uiState.update { it.copy(showAuxModelPicker = true, auxPickerTask = task) }
+    fun openAuxTaskEditor(task: String) {
+        _uiState.update { it.copy(editingAuxTaskKey = task) }
     }
 
-    fun closeAuxModelPicker() {
-        _uiState.update { it.copy(showAuxModelPicker = false, auxPickerTask = "") }
+    fun closeAuxTaskEditor() {
+        _uiState.update { it.copy(editingAuxTaskKey = null) }
     }
 
-    /** Set an auxiliary task model override. */
+    /** Set an auxiliary task model override and/or reasoning effort. */
     fun setAuxTask(
         task: String,
         provider: String,
         model: String,
+        reasoningEffort: ReasoningEffortUpdate = ReasoningEffortUpdate.Unchanged,
+        confirmExpensiveModel: Boolean = false,
     ) {
+        _uiState.update { it.copy(modelPickerBusy = true) }
         viewModelScope.launch {
             val result =
-                withContext(Dispatchers.IO) {
+                withContext(ioDispatcher) {
                     safeApiCall {
                         ApiClient.hermesApi.setModelAssignment(
                             ModelAssignmentRequest(
+                                confirm_expensive_model = confirmExpensiveModel,
                                 scope = "auxiliary",
                                 task = task,
                                 provider = provider,
                                 model = model,
+                                reasoning_effort = reasoningEffort,
                             ),
                         )
                     }
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            toastMessage = "Aux task '$task' set to $provider / $model",
-                            showAuxModelPicker = false,
-                            auxPickerTask = "",
-                        )
+                    val data = result.data
+                    if (data.confirm_required == true) {
+                        _uiState.update {
+                            it.copy(
+                                modelPickerConfirmMessage =
+                                    data.confirm_message ?: "This model is expensive. Continue?",
+                                pendingModelPickerResolve = { confirmed ->
+                                    if (confirmed) {
+                                        setAuxTask(
+                                            task = task,
+                                            provider = provider,
+                                            model = model,
+                                            reasoningEffort = reasoningEffort,
+                                            confirmExpensiveModel = true,
+                                        )
+                                    } else {
+                                        _uiState.update { s -> s.copy(modelPickerBusy = false) }
+                                    }
+                                },
+                            )
+                        }
+                    } else {
+                        val label = resolveAuxTaskLabel(_uiState.value.auxTasks, task)
+                        val routeDesc =
+                            if (provider.equals("auto", ignoreCase = true) || provider.isBlank()) {
+                                "auto"
+                            } else if (model.isBlank()) {
+                                provider
+                            } else {
+                                "$provider / $model"
+                            }
+                        val effortDesc =
+                            when (reasoningEffort) {
+                                ReasoningEffortUpdate.Unchanged -> ""
+                                ReasoningEffortUpdate.Inherit -> " · effort inherit"
+                                is ReasoningEffortUpdate.Level -> " · effort ${reasoningEffort.value}"
+                            }
+                        _uiState.update {
+                            it.copy(
+                                toastMessage = "$label updated ($routeDesc$effortDesc)",
+                                editingAuxTaskKey = null,
+                                modelPickerBusy = false,
+                            )
+                        }
+                        loadQuick()
                     }
-                    loadQuick()
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
                             toastMessage = "Failed to set aux task: ${result.error.message}",
+                            modelPickerBusy = false,
                         )
                     }
                 }
@@ -537,7 +579,7 @@ class ModelViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(modelPickerBusy = true) }
             val result =
-                withContext(Dispatchers.IO) {
+                withContext(ioDispatcher) {
                     safeApiCall {
                         ApiClient.hermesApi.setModelAssignment(
                             ModelAssignmentRequest(
@@ -552,7 +594,11 @@ class ModelViewModel(
             when (result) {
                 is NetworkResult.Success -> {
                     _uiState.update {
-                        it.copy(toastMessage = "All auxiliary tasks reset to auto", modelPickerBusy = false)
+                        it.copy(
+                            toastMessage = "All auxiliary tasks reset to auto",
+                            editingAuxTaskKey = null,
+                            modelPickerBusy = false,
+                        )
                     }
                     loadQuick()
                 }

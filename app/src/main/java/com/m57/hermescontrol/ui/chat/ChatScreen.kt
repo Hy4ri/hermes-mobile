@@ -90,7 +90,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.HistoryScreen
-import com.m57.hermescontrol.InboxScreen
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
@@ -99,10 +98,6 @@ import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SystemLogsKey
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
-import com.m57.hermescontrol.applock.LocalPrivateWindowsBlocked
-import com.m57.hermescontrol.assistant.AssistantLaunch
-import com.m57.hermescontrol.assistant.AssistantLaunchMode
-import com.m57.hermescontrol.assistant.AssistantLauncher
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
@@ -126,8 +121,6 @@ import com.m57.hermescontrol.theme.chatFontScaleForIndex
 import com.m57.hermescontrol.theme.chatFontScaleIndex
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
-import com.m57.hermescontrol.ui.chat.components.ChatActivityBellButton
-import com.m57.hermescontrol.ui.chat.components.ChatActivitySheet
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
 import com.m57.hermescontrol.ui.chat.components.ChatConnectionBanner
 import com.m57.hermescontrol.ui.chat.components.ChatFooterRow
@@ -195,7 +188,6 @@ import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
 import com.m57.hermescontrol.ui.pet.ChatPetCompanion
 import com.m57.hermescontrol.ui.pet.PetBubble
 import com.m57.hermescontrol.ui.pet.PetViewModel
-import com.m57.hermescontrol.ui.sessions.SessionActivityViewModel
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.wrapped.ChatWrappedBannerSection
 import com.m57.hermescontrol.util.ConnectorUrlValidator
@@ -258,13 +250,6 @@ fun ChatScreen(
     val sessionControlState by viewModel.sessionControlState.collectAsStateWithLifecycle()
     val settingsViewModel: SettingsViewModel = viewModel()
     val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
-    val activityViewModel: SessionActivityViewModel = viewModel()
-    val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
-    val profileLockState by ProfileLock.state.collectAsStateWithLifecycle()
-    var showActivitySheet by remember { mutableStateOf(false) }
-    LaunchedEffect(activityViewModel) {
-        activityViewModel.startObserving()
-    }
     ChatKeepScreenAwakeEffect(enabled = settingsState.keepScreenAwake)
     androidx.lifecycle.compose.LifecycleResumeEffect(settingsViewModel) {
         settingsViewModel.refreshKeepScreenAwake()
@@ -629,7 +614,6 @@ fun ChatScreen(
     }
 
     val voiceLiveStatus by viewModel.voiceLiveStatus.collectAsStateWithLifecycle()
-    val voiceLiveStatusSettled by viewModel.voiceLiveStatusSettled.collectAsStateWithLifecycle()
     val voiceLiveState by viewModel.voiceLiveState.collectAsStateWithLifecycle()
     LaunchedEffect(voiceLiveState.isActive, speechController) {
         if (voiceLiveState.isActive) {
@@ -719,48 +703,6 @@ fun ChatScreen(
             context = context,
         )
 
-    // Assist gesture: consume the one-shot launch request parked by
-    // AssistantLauncher once the session can actually honour it — straight into
-    // listening, never an empty chat. Gated on the app-lock and relogin state
-    // so a gesture (or any external ACTION_ASSIST) cannot arm the mic behind
-    // the lock screen, and on the live-engine status having settled so a cold
-    // start does not consume the request before the delegate knows whether
-    // Live Voice is available.
-    val pendingAssistantLaunch = AssistantLaunch.pending
-    val privateWindowsBlocked = LocalPrivateWindowsBlocked.current
-    LaunchedEffect(
-        pendingAssistantLaunch,
-        state.connectionStatus,
-        state.isSessionReady,
-        state.isDraftSession,
-        voiceLiveStatusSettled,
-        privateWindowsBlocked,
-        reloginState.visible,
-    ) {
-        if (!pendingAssistantLaunch) return@LaunchedEffect
-        if (privateWindowsBlocked || reloginState.visible) return@LaunchedEffect
-        if (state.connectionStatus != ConnectionStatus.CONNECTED) return@LaunchedEffect
-        if (!(state.isSessionReady || state.isDraftSession)) return@LaunchedEffect
-        val mode = AssistantLauncher.resolveMode()
-        if (mode == AssistantLaunchMode.LIVE_VOICE && !voiceLiveStatusSettled) return@LaunchedEffect
-        if (!AssistantLaunch.take()) return@LaunchedEffect
-        when (mode) {
-            AssistantLaunchMode.LIVE_VOICE -> {
-                if (voiceLiveStatus?.activeLiveEngine != null) {
-                    requestStartLiveCall()
-                } else {
-                    // Gateway has no Live Voice engine — fall back to mic dictation.
-                    mediaLaunchers.onMicTap()
-                }
-            }
-
-            AssistantLaunchMode.NEW_CHAT -> {
-                viewModel.startNewChat(null)
-                mediaLaunchers.onMicTap()
-            }
-        }
-    }
-
     val isChatContentReadable =
         !reloginState.visible &&
             updateConfirmation == null &&
@@ -840,6 +782,10 @@ fun ChatScreen(
                         snackbar = snackbarHostState,
                         onRenamed = viewModel::onChatTitleRenamed,
                         onArchived = viewModel::onChatArchived,
+                        projectName = state.allProjects.firstOrNull { it.id == state.sessionProjectId }?.name,
+                        projects = state.allProjects,
+                        onAttach = { viewModel.setSessionProject(it) },
+                        onDetach = { viewModel.setSessionProject(null) },
                     )
                 }
                 // Connection status dot — red when offline, hidden when connected
@@ -892,20 +838,6 @@ fun ChatScreen(
             }
         },
         actions = {
-            val activityBadgeItems =
-                remember(activityState.items, state.currentSessionId) {
-                    activityState.badgeItemsExcluding(state.currentSessionId)
-                }
-            ChatActivityBellButton(
-                badgeItems = activityBadgeItems,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboard?.hide()
-                    activityViewModel.refresh()
-                    showActivitySheet = true
-                },
-            )
-
             HermesIconButton(
                 imageVector = Icons.Filled.Add,
                 label = stringResource(R.string.content_desc_new_chat),
@@ -914,46 +846,6 @@ fun ChatScreen(
 
             // Session actions overflow menu (issue #1091, #1886)
             var showSessionMenu by remember { mutableStateOf(false) }
-            var showProjectPicker by remember { mutableStateOf(false) }
-            var showProjectMenu by remember { mutableStateOf(false) }
-            if (showProjectMenu) {
-                DropdownMenu(
-                    expanded = true,
-                    onDismissRequest = { showProjectMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_move_to_project)) },
-                        leadingIcon = { Icon(Icons.Filled.Workspaces, contentDescription = null) },
-                        onClick = {
-                            showProjectMenu = false
-                            showProjectPicker = true
-                        },
-                    )
-                    if (state.sessionProjectId != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_menu_remove_from_project)) },
-                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
-                            onClick = {
-                                showProjectMenu = false
-                                viewModel.setSessionProject(null)
-                            },
-                        )
-                    }
-                }
-            }
-            if (showProjectPicker) {
-                ProjectPickerSheet(
-                    title = stringResource(R.string.chat_project_move_title),
-                    projects = state.allProjects,
-                    selected = state.allProjects.firstOrNull { it.id == state.sessionProjectId },
-                    allowDefault = false,
-                    onSelect = {
-                        showProjectPicker = false
-                        it?.let(viewModel::setSessionProject)
-                    },
-                    onDismiss = { showProjectPicker = false },
-                )
-            }
             Box {
                 HermesIconButton(
                     imageVector = Icons.Filled.MoreVert,
@@ -993,10 +885,6 @@ fun ChatScreen(
                         onOpenMcpToggle = {
                             showSessionMenu = false
                             showMcpToggle = true
-                        },
-                        onOpenProjectMenu = {
-                            showSessionMenu = false
-                            showProjectMenu = true
                         },
                         onOpenTimeline = {
                             showSessionMenu = false
@@ -1453,8 +1341,6 @@ fun ChatScreen(
                 usedTokens = state.usedContextTokens,
                 fullTokens = state.fullContextTokens,
                 compressionCount = state.compressionCount,
-                promptCacheMiss = state.sessionUsage?.promptCacheMiss,
-                promptCacheWarmUntil = state.sessionUsage?.promptCacheWarmUntil,
                 onClick = {
                     showContextSheet = true
                     viewModel.fetchSessionDetailBreakdown()
@@ -1645,36 +1531,6 @@ fun ChatScreen(
             onOpenChat = NavigationController::openChatSession,
         )
 
-        if (showActivitySheet) {
-            ChatActivitySheet(
-                state = activityState,
-                currentSessionId = state.currentSessionId,
-                showOpenInbox = !profileLockState.locked || ProfileLock.allows(InboxScreen),
-                onDismiss = { showActivitySheet = false },
-                onRefresh = { activityViewModel.refresh() },
-                onOpenSession = { targetSessionId ->
-                    showActivitySheet = false
-                    if (targetSessionId != state.currentSessionId) {
-                        viewModel.switchSession(targetSessionId)
-                    }
-                },
-                onMarkRead = { targetSessionId ->
-                    activityViewModel.markRead(targetSessionId)
-                },
-                onMarkAllRead = {
-                    activityViewModel.markAllRead()
-                },
-                onOpenHistory = {
-                    showActivitySheet = false
-                    NavigationController.navigateTo(HistoryScreen)
-                },
-                onOpenInbox = {
-                    showActivitySheet = false
-                    NavigationController.navigateTo(InboxScreen)
-                },
-            )
-        }
-
         // In-session model picker (issue #589) — opens on "/model".
         if (state.showModelPicker) {
             ModelPickerDialog(
@@ -1737,12 +1593,10 @@ fun ChatScreen(
         if (showContextSheet) {
             ContextDetailSheet(
                 breakdown = state.contextBreakdown,
-                usedTokens = state.usedContextTokens,
-                fullTokens = state.fullContextTokens,
-                promptCacheMiss = state.sessionUsage?.promptCacheMiss,
-                promptCacheWarmUntil = state.sessionUsage?.promptCacheWarmUntil,
                 isLoading = state.isContextDetailLoading,
                 errorMessage = state.contextDetailError,
+                usedTokens = state.usedContextTokens,
+                fullTokens = state.fullContextTokens,
                 onRetry = viewModel::fetchSessionDetailBreakdown,
                 onDismiss = { showContextSheet = false },
             )

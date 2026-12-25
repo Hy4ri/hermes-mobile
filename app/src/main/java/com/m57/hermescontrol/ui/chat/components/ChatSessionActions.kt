@@ -1,11 +1,18 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,8 +20,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -44,6 +53,10 @@ internal fun ChatSessionActions(
     snackbar: SnackbarHostState,
     onRenamed: (DataScope, String, String) -> Unit,
     onArchived: (DataScope, String) -> Unit,
+    projectName: String? = null,
+    projects: List<com.m57.hermescontrol.data.model.ProjectInfo> = emptyList(),
+    onAttach: (com.m57.hermescontrol.data.model.ProjectInfo) -> Unit = {},
+    onDetach: () -> Unit = {},
 ) {
     val actions: SessionsViewModel = viewModel(key = "chatSessionActions", factory = sessionActionsFactory)
     val state by actions.uiState.collectAsStateWithLifecycle()
@@ -103,6 +116,74 @@ internal fun ChatSessionActions(
     if (owner == null || sessionId == null) return
     val loaded = target
     SessionActionMenu(expanded = expanded, onDismiss = onDismiss) {
+        var projectAddOpen by remember(expanded) { mutableStateOf(false) }
+        var projectRemoveOpen by remember(expanded) { mutableStateOf(false) }
+        Column(
+            modifier =
+                Modifier
+                    .padding(horizontal = LocalSpacing.current.lg)
+                    .padding(top = LocalSpacing.current.sm),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_session_project_section),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(LocalSpacing.current.xs))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = projectName ?: stringResource(R.string.chat_session_project_none),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                if (projectName == null) {
+                    TextButton(onClick = { projectAddOpen = !projectAddOpen }) {
+                        Text(stringResource(R.string.chat_session_project_add))
+                    }
+                } else {
+                    TextButton(onClick = { projectRemoveOpen = !projectRemoveOpen }) {
+                        Text(stringResource(R.string.chat_session_project_remove))
+                    }
+                }
+            }
+            if (projectName == null && projectAddOpen) {
+                projects.forEach { project ->
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    projectAddOpen = false
+                                    onAttach(project)
+                                }
+                                .padding(vertical = LocalSpacing.current.xs),
+                    ) {
+                        Text(
+                            text = project.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+            if (projectName != null && projectRemoveOpen) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                projectRemoveOpen = false
+                                onDetach()
+                            }
+                            .padding(vertical = LocalSpacing.current.xs),
+                ) {
+                    Text(
+                        text = projectName,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
         when {
             isBusy || !didLoad -> {
                 val status =

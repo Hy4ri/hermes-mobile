@@ -168,7 +168,9 @@ internal class TranscriptComparison(
         if (a.role == MessageRole.ASSISTANT && (a.completionId != null || b.completionId != null)) {
             return a.completionId != null && a.completionId == b.completionId
         }
-        if (a.role == MessageRole.ASSISTANT && a.content.isBlank() && b.content.isBlank() &&
+        if (a.role == MessageRole.ASSISTANT &&
+            a.content.isBlank() &&
+            b.content.isBlank() &&
             (a.reasoningText.isNotBlank() || b.reasoningText.isNotBlank())
         ) {
             return a.reasoningText.isNotBlank() && a.reasoningText == b.reasoningText
@@ -197,7 +199,8 @@ internal class TranscriptComparison(
         if (a.role == MessageRole.ASSISTANT &&
             (a.completionId != null || b.completionId != null) &&
             a.completionId == b.completionId &&
-            ta.isNotBlank() && tb.isNotBlank() &&
+            ta.isNotBlank() &&
+            tb.isNotBlank() &&
             ChatVerifierFooter.matchesBase(ta, tb)
         ) {
             return true
@@ -299,8 +302,10 @@ internal fun matchTranscriptMessages(
                     other.id !in contentMatchExcludedIds &&
                     message.id !in contentMatchExcludedIds &&
                     (
-                        allowAssistantContentMatches || message.role != MessageRole.ASSISTANT ||
-                            message.completionId != null || other.completionId != null
+                        allowAssistantContentMatches ||
+                            message.role != MessageRole.ASSISTANT ||
+                            message.completionId != null ||
+                            other.completionId != null
                     ) &&
                     // Distinct IDs within the same source are separate occurrences, not echoes.
                     ((message.canonicalRestId == null) != (other.canonicalRestId == null)) &&
@@ -309,7 +314,8 @@ internal fun matchTranscriptMessages(
                             (
                                 allowAssistantContentMatches &&
                                     message.role == MessageRole.ASSISTANT &&
-                                    message.content.isNotBlank() && other.content.isNotBlank() &&
+                                    message.content.isNotBlank() &&
+                                    other.content.isNotBlank() &&
                                     message.completionId != null &&
                                     message.completionId == other.completionId &&
                                     ChatVerifierFooter.matchesBase(message.content, other.content)
@@ -378,16 +384,21 @@ private fun matchRewrittenUserRows(
     fun sameText(
         a: ChatMessage,
         b: ChatMessage,
-    ) = a.role == MessageRole.USER && b.role == MessageRole.USER &&
-        a.displayKind != DisplayKind.CLARIFY_RESPONSE && b.displayKind != DisplayKind.CLARIFY_RESPONSE &&
-        !a.isPermanentlyLocal() && !b.isPermanentlyLocal() && a.content.isNotBlank() &&
+    ) = a.role == MessageRole.USER &&
+        b.role == MessageRole.USER &&
+        a.displayKind != DisplayKind.CLARIFY_RESPONSE &&
+        b.displayKind != DisplayKind.CLARIFY_RESPONSE &&
+        !a.isPermanentlyLocal() &&
+        !b.isPermanentlyLocal() &&
+        a.content.isNotBlank() &&
         comparison.same(a.withoutIdentity(), b.withoutIdentity()) &&
         kotlin.math.abs(a.timestamp - b.timestamp) <= REWRITTEN_ROW_WINDOW_MS
 
     // #1520: a delivered (receipt-backed) row is never "restored", but its proven-superseded id qualifies.
     val restored =
         existing.indices.filter {
-            !used[it] && existing[it].role == MessageRole.USER &&
+            !used[it] &&
+                existing[it].role == MessageRole.USER &&
                 (existing[it].isRestoredUnconfirmed || existing[it].knownRowId in supersededRowIds)
         }
     if (restored.isEmpty()) return
@@ -521,7 +532,8 @@ internal fun dedupeCachedMessages(
             match,
             ->
             match?.takeIf {
-                !confirmedOnly || rest[index].canonicalRestId == it.canonicalRestId ||
+                !confirmedOnly ||
+                    rest[index].canonicalRestId == it.canonicalRestId ||
                     (rest[index].completionId != null && rest[index].completionId == it.completionId)
             }
         }
@@ -658,8 +670,10 @@ internal fun mergeCachedTranscriptPage(
                         localAnchorOrder = placement.localAnchorOrder,
                         localPredecessorId = placement.localPredecessorId,
                         isRestoredUnconfirmed =
-                            match.isRestoredUnconfirmed && message.isRestoredUnconfirmed &&
-                                match.canonicalRestId == null && message.canonicalRestId == null,
+                            match.isRestoredUnconfirmed &&
+                                message.isRestoredUnconfirmed &&
+                                match.canonicalRestId == null &&
+                                message.canonicalRestId == null,
                     )
             }.toMap()
     val resolvedOrders =
@@ -841,8 +855,10 @@ private fun List<ChatMessage>.inTranscriptOrder(
             precedingCanonical = order
             hasPendingPredecessor = false
             pendingLocalOrder = null
-        } else if (message.localOrder != null && message.isPermanentlyLocal() &&
-            message.localAnchorOrder == null && message.localPredecessorId == null
+        } else if (message.localOrder != null &&
+            message.isPermanentlyLocal() &&
+            message.localAnchorOrder == null &&
+            message.localPredecessorId == null
         ) {
             // Only migrated legacy rows lack durable placement. Room groups them after server rows;
             // seat those by time, never overriding an explicit anchor or pending predecessor.
@@ -947,10 +963,14 @@ private val ChatMessage.canonicalOrder: Long?
 private fun List<ChatMessage>.reconcileReasoningRows(): List<ChatMessage> =
     mapIndexed { index, message ->
         val previous = getOrNull(index - 1)
-        if (previous?.role == MessageRole.ASSISTANT && previous.content.isBlank() &&
-            previous.canonicalRestId != null && previous.reasoningText.isNotBlank() &&
-            message.role == MessageRole.ASSISTANT && message.content.isNotBlank() &&
-            message.canonicalRestId != null && message.reasoningText == previous.reasoningText
+        if (previous?.role == MessageRole.ASSISTANT &&
+            previous.content.isBlank() &&
+            previous.canonicalRestId != null &&
+            previous.reasoningText.isNotBlank() &&
+            message.role == MessageRole.ASSISTANT &&
+            message.content.isNotBlank() &&
+            message.canonicalRestId != null &&
+            message.reasoningText == previous.reasoningText
         ) {
             message.copy(reasoningText = "")
         } else {

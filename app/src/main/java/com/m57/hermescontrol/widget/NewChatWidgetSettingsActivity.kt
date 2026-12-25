@@ -171,7 +171,8 @@ class NewChatWidgetSettingsActivity : ComponentActivity() {
                                             val owner = current?.owner ?: return@save
                                             val now = NewChatWidgets.environment(applicationContext)
                                             val choice = NewChatWidgetChoice.forProfile(owner, profile)
-                                            if (now == current && now.action(choice) == NewChatWidgetAction.Start &&
+                                            if (now == current &&
+                                                now.action(choice) == NewChatWidgetAction.Start &&
                                                 NewChatWidgets.isBound(this, id)
                                             ) {
                                                 NewChatWidgets.setChoice(this, id, choice)

@@ -27,7 +27,9 @@ internal class NativeExchange(
     val isCurrent: () -> Boolean,
 ) {
     fun permits(url: HttpUrl): Boolean =
-        url.scheme == baseUrl.scheme && url.host == baseUrl.host && url.port == baseUrl.port &&
+        url.scheme == baseUrl.scheme &&
+            url.host == baseUrl.host &&
+            url.port == baseUrl.port &&
             url.encodedPath.startsWith(baseUrl.encodedPath + "api/")
 }
 

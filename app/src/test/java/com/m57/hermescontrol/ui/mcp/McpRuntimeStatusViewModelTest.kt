@@ -7,7 +7,6 @@ import com.m57.hermescontrol.data.model.McpServersResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.ws.HermesWsClient
-import com.m57.hermescontrol.data.ws.contract.McpServersStatusParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import io.mockk.coEvery
 import io.mockk.every

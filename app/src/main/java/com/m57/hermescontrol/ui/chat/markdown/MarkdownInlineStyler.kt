@@ -129,7 +129,8 @@ object MarkdownInlineStyler {
 
                     src.startsWith("**", i) -> {
                         var end = src.indexOf("**", i + 2)
-                        if (end >= 0 && src.startsWith("***", end) &&
+                        if (end >= 0 &&
+                            src.startsWith("***", end) &&
                             src.substring(i + 2, end).count { it == '*' } % 2 == 1
                         ) {
                             end++ // Inner italic closes with the first star of the trailing run.
@@ -332,7 +333,8 @@ object MarkdownInlineStyler {
                     }
 
                     // Plain text / words in RTL
-                    isRtl && Character.isLetterOrDigit(src.codePointAt(i)) &&
+                    isRtl &&
+                        Character.isLetterOrDigit(src.codePointAt(i)) &&
                         Character.getDirectionality(src.codePointAt(i)) == Character.DIRECTIONALITY_LEFT_TO_RIGHT -> {
                         var end = i + Character.charCount(src.codePointAt(i))
                         while (end < src.length) {
@@ -343,7 +345,8 @@ object MarkdownInlineStyler {
                                 dir == Character.DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR ||
                                 dir == Character.DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR ||
                                 (
-                                    dir == Character.DIRECTIONALITY_WHITESPACE && end + 1 < src.length &&
+                                    dir == Character.DIRECTIONALITY_WHITESPACE &&
+                                        end + 1 < src.length &&
                                         Character.getDirectionality(src.codePointAt(end + 1)) ==
                                         Character.DIRECTIONALITY_LEFT_TO_RIGHT
                                 )

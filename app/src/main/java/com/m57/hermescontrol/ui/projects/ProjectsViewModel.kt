@@ -88,16 +88,20 @@ data class ProjectChatsState(
     val hasMore: Boolean = false,
     val loaded: Boolean = false,
     val error: String? = null,
+    val nextOffset: Int = 0,
 )
 
 class ProjectsViewModel(
     private val repository: ProjectsRepository = ProjectsRepository(),
     private val scopes: StateFlow<DataScope?> = AuthManager.dataScopeFlow,
     events: Flow<WsEvent> = HermesWsClient.events,
+    private val sessionsFetcher: suspend (Int, Int) -> NetworkResult<SessionListResponse> = { limit, offset ->
+        ApiClient.hermesApi.getSessions(limit = limit, offset = offset, order = "recent", archived = "include")
+    },
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(ProjectsUiState())
-    private var chatsJob: Job? = null
+    private val chatsJobs = HashMap<String, Job>()
     private var chatCountsJob: Job? = null
 
     init {
@@ -388,12 +392,7 @@ class ProjectsViewModel(
             viewModelScope.launch {
                 val result =
                     safeApiRead {
-                        // The proxy path 422s above limit=50; History uses 50 too.
-                        ApiClient.hermesApi.getSessions(
-                            limit = 50,
-                            offset = 0,
-                            order = "recent",
-                        )
+                        sessionsFetcher(50, 0)
                     }
                 val page = (result as? NetworkResult.Success)?.data ?: return@launch
                 val projects = _uiState.value.projects
@@ -427,7 +426,7 @@ class ProjectsViewModel(
     fun loadMoreProjectChats(project: ProjectInfo) {
         val chats = _uiState.value.projectChats[project.id] ?: return
         if (chats.isLoading || !chats.hasMore) return
-        loadProjectChats(project, chats.items.size)
+        loadProjectChats(project, chats.nextOffset)
     }
 
     /**
@@ -444,8 +443,9 @@ class ProjectsViewModel(
             val current = it.projectChats[id] ?: ProjectChatsState()
             it.copy(projectChats = it.projectChats + (id to current.copy(isLoading = true, error = null)))
         }
-        chatsJob?.cancel()
-        chatsJob =
+        chatsJobs[id]?.cancel()
+        val generation = scopeGeneration
+        chatsJobs[id] =
             viewModelScope.launch {
                 val projects = _uiState.value.projects
                 val collected = mutableListOf<SessionInfo>()
@@ -454,14 +454,7 @@ class ProjectsViewModel(
                 var done = false
                 while (!done && collected.size < PROJECT_CHATS_CAP) {
                     val result =
-                        safeApiRead {
-                            ApiClient.hermesApi.getSessions(
-                                limit = PROJECT_CHATS_PAGE,
-                                offset = nextOffset,
-                                order = "recent",
-                                archived = "include",
-                            )
-                        }
+                        safeApiRead { sessionsFetcher(PROJECT_CHATS_PAGE, nextOffset) }
                     val page =
                         when (result) {
                             is NetworkResult.Success -> {
@@ -480,6 +473,7 @@ class ProjectsViewModel(
                     nextOffset += step
                     done = rows.isEmpty() || (page.total > 0 && nextOffset >= page.total)
                 }
+                if (generation != scopeGeneration) return@launch
                 _uiState.update {
                     val existing = it.projectChats[id]
                     val merged =
@@ -494,6 +488,7 @@ class ProjectsViewModel(
                                             hasMore = !done,
                                             loaded = true,
                                             error = error,
+                                            nextOffset = nextOffset,
                                         )
                                 ),
                     )

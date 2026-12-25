@@ -23,7 +23,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -269,7 +268,8 @@ private suspend fun readSelectedReceipt(
                 timeoutMs = RECEIPT_INTERVAL_MS,
                 suppressErrorEvent = true,
             ).takeIf {
-                it.admissionId == key.admissionId && it.ref?.sessionId == key.sessionId &&
+                it.admissionId == key.admissionId &&
+                    it.ref?.sessionId == key.sessionId &&
                     (it.ref.profileId ?: AuthManager.DEFAULT_PROFILE_ID) == key.owner.activeProfileId
             }
     } catch (e: CancellationException) {

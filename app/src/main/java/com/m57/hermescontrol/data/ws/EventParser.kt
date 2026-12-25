@@ -46,8 +46,10 @@ object EventParser {
         val jsonParams = response.params ?: return WsEvent.Unknown(rawJson)
         // Issue #1163: token events need only scalar lookups, never recursive map/list copies.
         val eventType = jsonParams["type"].eventStringOrNull()
-        if (eventType == "message.token" || eventType == "message.delta" ||
-            eventType == "thinking.delta" || eventType == "reasoning.delta"
+        if (eventType == "message.token" ||
+            eventType == "message.delta" ||
+            eventType == "thinking.delta" ||
+            eventType == "reasoning.delta"
         ) {
             val sessionId = jsonParams.eventSessionId()
             val payload = jsonParams["payload"] as? JsonObject

@@ -69,7 +69,9 @@ internal fun ChatSessionActions(
     val message = feedback?.let { stringResource(it.messageRes) }
     val undoLabel = stringResource(R.string.sessions_undo_action)
     LaunchedEffect(owner, feedback, message, undoLabel) {
-        if (owner == null || feedback == null || message == null ||
+        if (owner == null ||
+            feedback == null ||
+            message == null ||
             AuthManager.currentDataScope() != owner
         ) {
             return@LaunchedEffect

@@ -75,8 +75,12 @@ internal fun parseApprovalMetadata(map: Map<*, *>): ApprovalMetadata {
             val mountsSource = mountsMap?.let { text(it, "source") }
             val netPolicy = networkMap?.let { text(it, "policy") }
             val netSource = networkMap?.let { text(it, "source") }
-            if (host != null && availability != null && mountsScope != null && mountsSource != null &&
-                netPolicy != null && netSource != null
+            if (host != null &&
+                availability != null &&
+                mountsScope != null &&
+                mountsSource != null &&
+                netPolicy != null &&
+                netSource != null
             ) {
                 ApprovalBoundary(
                     host = host,

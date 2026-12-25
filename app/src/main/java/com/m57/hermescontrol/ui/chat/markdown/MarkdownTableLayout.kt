@@ -1,6 +1,5 @@
 package com.m57.hermescontrol.ui.chat.markdown
 
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 

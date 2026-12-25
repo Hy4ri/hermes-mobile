@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,9 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -329,6 +333,7 @@ private fun ProjectChatsList(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable { onChatClick(session) }
                             .padding(vertical = spacing.xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -407,10 +412,22 @@ private fun ProjectCard(
     ManageableItemCard(
         title = project.displayName(),
         subtitle = project.description?.takeIf(String::isNotBlank),
-        modifier = Modifier.testTag("project_card_${project.id}"),
+        modifier =
+            Modifier
+                .testTag("project_card_${project.id}")
+                .semantics { stateDescription = if (expanded) "expanded" else "collapsed" },
         onClick = onToggleChats,
         badges = {
             ColorDot(project.color)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .size(18.dp)
+                        .rotate(if (expanded) 90f else 0f),
+            )
             StatusBadge(
                 text =
                     pluralStringResource(R.plurals.projects_folder_count, project.folders.size, project.folders.size),
@@ -523,22 +540,24 @@ private fun ProjectCard(
             }
         },
         actions = {
-            if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            TextButton(onClick = onEdit, enabled = !busy) {
-                Text(stringResource(R.string.projects_action_edit))
-            }
-            TextButton(onClick = onAddFolder, enabled = !busy) {
-                Text(stringResource(R.string.projects_action_add_folder))
-            }
-            TextButton(onClick = onArchive, enabled = !busy) {
-                Text(
-                    stringResource(
-                        if (project.isArchived) R.string.projects_action_restore else R.string.projects_action_archive,
-                    ),
-                )
-            }
-            TextButton(onClick = onDelete, enabled = !busy) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            FlowRow(horizontalArrangement = Arrangement.End, verticalArrangement = Arrangement.Center) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                TextButton(onClick = onEdit, enabled = !busy) {
+                    Text(stringResource(R.string.projects_action_edit))
+                }
+                TextButton(onClick = onAddFolder, enabled = !busy) {
+                    Text(stringResource(R.string.projects_action_add_folder))
+                }
+                TextButton(onClick = onArchive, enabled = !busy) {
+                    Text(
+                        stringResource(
+                            if (project.isArchived) R.string.projects_action_restore else R.string.projects_action_archive,
+                        ),
+                    )
+                }
+                TextButton(onClick = onDelete, enabled = !busy) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
             }
         },
     )

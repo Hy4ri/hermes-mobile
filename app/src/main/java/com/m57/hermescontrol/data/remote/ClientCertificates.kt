@@ -142,8 +142,10 @@ object ClientCertificates {
         check(Looper.myLooper() == Looper.getMainLooper())
         val origin = requireNotNull(CertificateOrigin.from(url))
         val lifecycle = (host as? LifecycleOwner)?.lifecycle
-        if (host.isFinishing || host.isDestroyed ||
-            lifecycle?.currentState != Lifecycle.State.RESUMED || !chooserBusy.compareAndSet(false, true)
+        if (host.isFinishing ||
+            host.isDestroyed ||
+            lifecycle?.currentState != Lifecycle.State.RESUMED ||
+            !chooserBusy.compareAndSet(false, true)
         ) {
             result(null, false)
             return

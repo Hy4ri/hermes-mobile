@@ -31,7 +31,6 @@ import com.m57.hermescontrol.data.ws.ConnectionOperationParser
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.JsonRpcError
-import com.m57.hermescontrol.data.ws.ModelCatalogStore
 import com.m57.hermescontrol.data.ws.SegmentStamp
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.WsMethods
@@ -506,7 +505,8 @@ class ChatViewModelTest {
             assertEquals("new-storage", store.all().single().sessionId)
             assertTrue(
                 vm.uiState.value.messages.any {
-                    it.role == MessageRole.SYSTEM && it.content ==
+                    it.role == MessageRole.SYSTEM &&
+                        it.content ==
                         "Attachments were not carried. Add them again in the new conversation."
                 },
             )

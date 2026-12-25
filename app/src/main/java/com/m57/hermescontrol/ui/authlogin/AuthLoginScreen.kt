@@ -281,7 +281,8 @@ internal fun AuthLoginContent(
     var showConnectionOptions by rememberSaveable { mutableStateOf(false) }
     val busy = state.isLoading || state.preparing || state.probing || state.lanPermissionNeeded || state.browserWaiting
     val canSubmit =
-        !busy && (!addGateway || state.canSubmitGatewayForm()) &&
+        !busy &&
+            (!addGateway || state.canSubmitGatewayForm()) &&
             (state.authMode != DashboardAuthMode.BROWSER || state.browserSupported)
     val submitFromKeyboard = { if (canSubmit) onPrimaryAction() }
     val validUrl = remember(state.baseUrl) { runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.isSuccess }

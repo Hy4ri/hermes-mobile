@@ -74,8 +74,12 @@ class HostedRoomsViewModel : ViewModel() {
             val previousReceipt = state.value.contextSavedEventId
             val pending = state.value.pendingContextSave
             if (
-                retry && pending != null && pending.purpose == purpose && pending.notes == notes &&
-                pending.routing == routing && pending.leadMemberId == leadMemberId
+                retry &&
+                pending != null &&
+                pending.purpose == purpose &&
+                pending.notes == notes &&
+                pending.routing == routing &&
+                pending.leadMemberId == leadMemberId
             ) {
                 controller.retryContextSave()
             } else {
@@ -143,7 +147,8 @@ class HostedRoomsViewModel : ViewModel() {
             val previousReceipt = state.value.membersSavedEventId
             val pending = state.value.pendingMembersUpdate
             if (
-                retry && pending != null &&
+                retry &&
+                pending != null &&
                 pending.expectedRevision == expectedRevision &&
                 pending.members == members
             ) {

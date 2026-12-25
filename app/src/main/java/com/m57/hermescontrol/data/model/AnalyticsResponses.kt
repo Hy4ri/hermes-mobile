@@ -136,8 +136,12 @@ data class AnalyticsModelCapabilities(
 ) {
     val hasMetadata: Boolean
         get() =
-            supports_tools != null || supports_vision != null || supports_reasoning != null ||
-                context_window != null || max_output_tokens != null || !model_family.isNullOrBlank()
+            supports_tools != null ||
+                supports_vision != null ||
+                supports_reasoning != null ||
+                context_window != null ||
+                max_output_tokens != null ||
+                !model_family.isNullOrBlank()
 }
 
 @Serializable

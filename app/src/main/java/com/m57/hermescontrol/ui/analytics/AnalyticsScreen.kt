@@ -233,11 +233,16 @@ private fun AnalyticsResults(
     val activeError = if (usesModelEndpoint) state.models.error else state.usage.error
     val activeHasData = if (usesModelEndpoint) models != null else usage != null
     val showPartialLoading =
-        state.scopeMode == AnalyticsScopeMode.AllProfiles && activeSectionLoading &&
-            activePartial != null && activePartial.loadedProfiles > 0
+        state.scopeMode == AnalyticsScopeMode.AllProfiles &&
+            activeSectionLoading &&
+            activePartial != null &&
+            activePartial.loadedProfiles > 0
     val partialFailure =
-        state.scopeMode == AnalyticsScopeMode.AllProfiles && !activeSectionLoading &&
-            activeError != null && activeHasData && activePartial != null &&
+        state.scopeMode == AnalyticsScopeMode.AllProfiles &&
+            !activeSectionLoading &&
+            activeError != null &&
+            activeHasData &&
+            activePartial != null &&
             activePartial.loadedProfiles < activePartial.totalProfiles
 
     LazyColumn(
@@ -304,8 +309,11 @@ private fun AnalyticsResults(
                 }
                 if (usage != null) {
                     val empty =
-                        usage.totals.total_sessions == 0 && (usage.totals.total_api_calls ?: 0) == 0 &&
-                            usage.summary().tokens == 0L && usage.daily.isEmpty() && usage.by_task.isEmpty()
+                        usage.totals.total_sessions == 0 &&
+                            (usage.totals.total_api_calls ?: 0) == 0 &&
+                            usage.summary().tokens == 0L &&
+                            usage.daily.isEmpty() &&
+                            usage.by_task.isEmpty()
                     if (empty) {
                         item {
                             EmptyState(

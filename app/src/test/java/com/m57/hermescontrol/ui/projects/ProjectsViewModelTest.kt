@@ -4,6 +4,9 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.DiscoveredRepo
 import com.m57.hermescontrol.data.model.ProjectFolder
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.model.SessionListResponse
+import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
@@ -330,5 +333,57 @@ class ProjectsViewModelTest {
             // Projects list must be updated silently without blanking state
             assertEquals(false, state.isLoading)
             assertEquals("App Updated", state.projects.first().name)
+        }
+
+    @Test
+    fun chatCountsCountOnlyRecordedAttachments() =
+        runTest(dispatcher) {
+            val vm =
+                ProjectsViewModel(
+                    repository = repo,
+                    scopes = MutableStateFlow<DataScope?>(null),
+                    events = emptyFlow<WsEvent>(),
+                    sessionsFetcher = { _, _ ->
+                        NetworkResult.Success(
+                            SessionListResponse(
+                                sessions =
+                                    listOf(
+                                        SessionInfo(id = "s1", project_id = "p_1"),
+                                        SessionInfo(id = "s2", project_id = null),
+                                    ),
+                                total = 2,
+                            ),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+            assertEquals(1, vm.uiState.value.chatCounts["p_1"])
+        }
+
+    @Test
+    fun loadMorePagesOnTheApiOffsetNotTheFilteredListSize() =
+        runTest(dispatcher) {
+            val offsets = mutableListOf<Int>()
+            val vm =
+                ProjectsViewModel(
+                    repository = repo,
+                    scopes = MutableStateFlow<DataScope?>(null),
+                    events = emptyFlow<WsEvent>(),
+                    sessionsFetcher = { _, offset ->
+                        offsets += offset
+                        NetworkResult.Success(
+                            SessionListResponse(
+                                sessions = listOf(SessionInfo(id = "s$offset", project_id = "p_1")),
+                                total = 4,
+                            ),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+            vm.toggleProjectChats(app)
+            advanceUntilIdle()
+            vm.loadMoreProjectChats(app)
+            advanceUntilIdle()
+            assertEquals(listOf(0, 1), offsets)
         }
 }

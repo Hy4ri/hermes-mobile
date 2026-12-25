@@ -83,10 +83,12 @@ class AccountConnectorsViewModel(
                 if (event is WsEvent.GatewayReady) refresh()
                 val snapshot = (event as? WsEvent.ConnectionUpdate)?.snapshot ?: return@collect
                 // Never adopt an unsolicited account event: only our acknowledged operation belongs here.
-                if (isCurrent(generation) && snapshot.accountOwned &&
+                if (isCurrent(generation) &&
+                    snapshot.accountOwned &&
                     snapshot.opId ==
                     operation.state.value.operation
-                        ?.opId && operation.acceptUpdate(snapshot)
+                        ?.opId &&
+                    operation.acceptUpdate(snapshot)
                 ) {
                     if (snapshot.settled) load()
                 }
@@ -232,8 +234,11 @@ class AccountConnectorsViewModel(
     // Reserve synchronously, not inside launch: repeated taps must not start concurrent writes.
     private fun mutate(action: suspend () -> String?) {
         scopedJobs.removeAll { it.isCompleted }
-        if (_state.value.scope == null || _state.value.busy || _state.value.loading ||
-            _state.value.unavailable || !isCurrent(generation)
+        if (_state.value.scope == null ||
+            _state.value.busy ||
+            _state.value.loading ||
+            _state.value.unavailable ||
+            !isCurrent(generation)
         ) {
             return
         }

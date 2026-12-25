@@ -98,7 +98,9 @@ internal fun HostedRoomContextDialog(
             )
     // A lost ACK can be retried after its lead leaves. Only the exact original payload bypasses roster validation.
     val valid =
-        current != null && purposeChars <= MAX_PURPOSE_CHARS && notesBytes <= MAX_NOTES_BYTES &&
+        current != null &&
+            purposeChars <= MAX_PURPOSE_CHARS &&
+            notesBytes <= MAX_NOTES_BYTES &&
             (!invalidLead || exactPendingRetry)
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -268,8 +270,12 @@ internal fun isExactHostedContextRetry(
     routing: String?,
     leadMemberId: String?,
 ): Boolean =
-    error != null && pending != null && pending.purpose == purpose && pending.notes == notes &&
-        pending.routing == routing && pending.leadMemberId == leadMemberId
+    error != null &&
+        pending != null &&
+        pending.purpose == purpose &&
+        pending.notes == notes &&
+        pending.routing == routing &&
+        pending.leadMemberId == leadMemberId
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

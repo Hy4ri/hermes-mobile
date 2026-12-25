@@ -259,7 +259,9 @@ object ReplyNotificationTracker {
     }
 
     private fun ActiveReplyInfo.toTarget(): ReplyNotificationTarget? {
-        if (kind != KIND_REPLY || generation <= ignoreThrough || sessionId.isNullOrBlank() ||
+        if (kind != KIND_REPLY ||
+            generation <= ignoreThrough ||
+            sessionId.isNullOrBlank() ||
             scopeId.isNullOrBlank()
         ) {
             return null

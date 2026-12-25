@@ -151,7 +151,9 @@ internal object ToolCounts {
 
         if (noun.endsWith(
                 "y",
-            ) && noun.length > 1 && !CONSONANT_Y_NOUN_REGEX.containsMatchIn(noun)
+            ) &&
+            noun.length > 1 &&
+            !CONSONANT_Y_NOUN_REGEX.containsMatchIn(noun)
         ) {
             return "${noun.dropLast(1)}ies"
         }

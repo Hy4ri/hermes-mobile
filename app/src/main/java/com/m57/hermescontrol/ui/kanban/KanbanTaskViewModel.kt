@@ -746,10 +746,8 @@ class KanbanTaskViewModel(
                             toastMessage = if (result.data.ok) "Run terminated" else "Run was not terminated",
                         )
                     }
-                    if (result.data.ok &&
-                        result.data.taskId == taskId &&
-                        activeTaskId == taskId &&
-                        activeBoard == board
+                    if (result.data.ok && result.data.taskId == taskId &&
+                        activeTaskId == taskId && activeBoard == board
                     ) {
                         val latestRun = repository.getRun(runId, board)
                         _uiState.update { it.copy(selectedRun = (latestRun as? NetworkResult.Success)?.data?.run) }
@@ -787,8 +785,7 @@ class KanbanTaskViewModel(
                                 },
                         )
                     }
-                    if (result.data.ok &&
-                        activeTaskId == taskId &&
+                    if (result.data.ok && activeTaskId == taskId &&
                         activeBoard == board
                     ) {
                         loadTaskSilently(board, taskId)

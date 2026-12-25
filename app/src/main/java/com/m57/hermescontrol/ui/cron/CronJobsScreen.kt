@@ -509,15 +509,11 @@ fun CronJobEditorDialog(
 ) {
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val hasChanges =
-        state.name.isNotEmpty() ||
-            state.schedule.isNotEmpty() ||
-            state.prompt.isNotEmpty() ||
-            state.skills.isNotEmpty() ||
-            state.timezone.isNotEmpty() ||
-            state.grace_minutes.isNotEmpty() ||
+        state.name.isNotEmpty() || state.schedule.isNotEmpty() ||
+            state.prompt.isNotEmpty() || state.skills.isNotEmpty() ||
+            state.timezone.isNotEmpty() || state.grace_minutes.isNotEmpty() ||
             state.catch_up != "default" ||
-            state.monitor_script.isNotEmpty() ||
-            state.monitor_url.isNotEmpty() ||
+            state.monitor_script.isNotEmpty() || state.monitor_url.isNotEmpty() ||
             state.monitorMode != "off"
 
     val promptTextFieldState =

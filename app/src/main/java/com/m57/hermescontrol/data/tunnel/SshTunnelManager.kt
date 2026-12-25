@@ -383,8 +383,7 @@ internal open class SshTunnelManagerInstance(
         val config = target.config
         // Every dial, including automatic reconnects, checks permission on the IO thread.
         val context = appContext
-        if (context != null &&
-            Build.VERSION.SDK_INT >= 37 &&
+        if (context != null && Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED &&
             requiresLocalNetworkPermission(Build.VERSION.SDK_INT, target.origin, config.host)

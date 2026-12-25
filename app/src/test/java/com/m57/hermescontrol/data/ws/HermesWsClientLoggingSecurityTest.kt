@@ -257,11 +257,10 @@ class HermesWsClientLoggingSecurityTest {
         assertTrue(
             "Log.d must record safe sanitized incoming frame log with id and sanitized keys",
             capturedDebugLogs.any {
-                it.contains("id=$reqId") &&
-                    (
-                        it.contains("result=[status,connect_url]") ||
-                            it.contains("result=[connect_url,status]")
-                    )
+                it.contains("id=$reqId") && (
+                    it.contains("result=[status,connect_url]") ||
+                        it.contains("result=[connect_url,status]")
+                )
             },
         )
     }

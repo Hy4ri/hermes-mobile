@@ -97,8 +97,7 @@ class AndroidSpeechSynthesizer(
                             meta.contains(
                                 "audio/mpeg",
                                 ignoreCase = true,
-                            ) ||
-                                meta.contains("audio/mp3", ignoreCase = true) -> "mp3"
+                            ) || meta.contains("audio/mp3", ignoreCase = true) -> "mp3"
 
                             meta.contains("audio/wav", ignoreCase = true) -> "wav"
 

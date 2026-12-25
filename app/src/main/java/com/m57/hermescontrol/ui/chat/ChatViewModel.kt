@@ -1070,8 +1070,7 @@ class ChatViewModel(
         oldModel: String?,
         newModel: String?,
     ) {
-        if (newModel != null &&
-            !newModel.equals(oldModel, ignoreCase = true) &&
+        if (newModel != null && !newModel.equals(oldModel, ignoreCase = true) &&
             newModel.equals(_uiState.value.currentSessionModel, ignoreCase = true) &&
             !modelSwitchDelegate.isSwitchPending()
         ) {
@@ -1130,10 +1129,8 @@ class ChatViewModel(
         contextDetailOwner = owner
 
         fun ownsDetail(): Boolean =
-            contextDetailOwner == owner &&
-                sessionGeneration == owner.generation &&
-                _uiState.value.currentSessionId == sessionId &&
-                AuthManager.currentDataScope() == scope &&
+            contextDetailOwner == owner && sessionGeneration == owner.generation &&
+                _uiState.value.currentSessionId == sessionId && AuthManager.currentDataScope() == scope &&
                 (scope != null || AuthManager.activeProfileId.value == profile)
 
         val job =
@@ -2715,10 +2712,8 @@ class ChatViewModel(
         messageId: String,
     ): Boolean =
         sendStore.all().any {
-            it.id == messageId &&
-                it.scope == request.receiptScope &&
-                it.sessionId == request.sessionId &&
-                it.attempts == request.receiptAttempt
+            it.id == messageId && it.scope == request.receiptScope &&
+                it.sessionId == request.sessionId && it.attempts == request.receiptAttempt
         }
 
     private fun ownsTrackedResponseReceipt(id: String): Boolean {
@@ -2740,8 +2735,7 @@ class ChatViewModel(
     ) {
         val messageId = outgoingRequestById.remove(requestId) ?: return
         val receipt = sendStore.all().firstOrNull { it.id == messageId } ?: return
-        if (receipt.scope != request.receiptScope ||
-            receipt.sessionId != request.sessionId ||
+        if (receipt.scope != request.receiptScope || receipt.sessionId != request.sessionId ||
             receipt.attempts != request.receiptAttempt
         ) {
             return
@@ -5624,8 +5618,7 @@ class ChatViewModel(
         if (sessionId == null && !draftSession) return null
         // Connection status is combined into public uiState, not written to _uiState.
         if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            !(state.isSessionReady || draftSession) ||
-            _timelineState.value.isHistorical
+            !(state.isSessionReady || draftSession) || _timelineState.value.isHistorical
         ) {
             return null
         }
@@ -6494,8 +6487,7 @@ class ChatViewModel(
                                             ?.second
                                     }
                                 val persisted =
-                                    if (reanchor != null &&
-                                        capturedMessage.isPermanentlyLocal() &&
+                                    if (reanchor != null && capturedMessage.isPermanentlyLocal() &&
                                         !capturedMessage.isSessionStartMarker()
                                     ) {
                                         capturedMessage.copy(localAnchorOrder = reanchor, localPredecessorId = null)
@@ -7089,12 +7081,8 @@ class ChatViewModel(
         if (response == null ||
             (response.status != null && response.status !in setOf("ok", "compressed", "preview", "noop")) ||
             (
-                response.status == null &&
-                    response.messages == null &&
-                    response.summary == null &&
-                    response.message == null &&
-                    response.compressed == null &&
-                    response.target_session_id == null
+                response.status == null && response.messages == null && response.summary == null &&
+                    response.message == null && response.compressed == null && response.target_session_id == null
             )
         ) {
             throw IllegalStateException("Unrecognized session.compress response; history was not reconciled")
@@ -8738,11 +8726,8 @@ class ChatViewModel(
         val eligibleStates = setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
         val candidates =
             sendStore.all().filter {
-                it.scope == scope &&
-                    it.sessionId == sessionId &&
-                    it.state in eligibleStates &&
-                    it.userRowId != null &&
-                    it.userRowId in 1L..Int.MAX_VALUE.toLong()
+                it.scope == scope && it.sessionId == sessionId && it.state in eligibleStates &&
+                    it.userRowId != null && it.userRowId in 1L..Int.MAX_VALUE.toLong()
             }
         val rowIds = candidates.mapNotNull { it.userRowId }.distinct().sorted()
         // Rotate a bounded batch so one unavailable old row cannot starve later receipts.
@@ -9540,8 +9525,7 @@ class ChatViewModel(
             targetRequestSequence == contextFetchSequence &&
             _uiState.value.currentSessionId == sessionId &&
             contextUsageOwner?.let { owner ->
-                owner.scope == AuthManager.currentDataScope() &&
-                    owner.runtimeId == runtimeSessionId &&
+                owner.scope == AuthManager.currentDataScope() && owner.runtimeId == runtimeSessionId &&
                     (owner.scope != null || owner.profile == AuthManager.activeProfileId.value)
             } == true
 
@@ -9556,8 +9540,7 @@ class ChatViewModel(
             targetSessionGeneration,
             targetModelGeneration,
             targetRequestSequence,
-        ) &&
-            contextUsageOwner?.model == _uiState.value.currentSessionModel
+        ) && contextUsageOwner?.model == _uiState.value.currentSessionModel
 
     internal fun isMatchingModel(
         currentModel: String?,
@@ -9647,8 +9630,7 @@ class ChatViewModel(
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
         val runtimeId = runtimeSessionId ?: return
-        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            !state.isSessionReady ||
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !state.isSessionReady ||
             state.isAgentTyping
         ) {
             return

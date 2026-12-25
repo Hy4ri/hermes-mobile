@@ -14,6 +14,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.local.NotificationCheckpointEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
+import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.repository.KanbanRepository

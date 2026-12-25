@@ -808,8 +808,7 @@ fun ProfilesScreen(
                 TextButton(
                     onClick = {
                         val sourceName = cloneProfileName
-                        if (sourceName != null &&
-                            newCloneName.isNotBlank() &&
+                        if (sourceName != null && newCloneName.isNotBlank() &&
                             validateProfileName(newCloneName) == null
                         ) {
                             viewModel.cloneProfile(sourceName, newCloneName)

@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -379,9 +380,7 @@ class GeminiLiveTransport(
                 is NetworkResult.Success -> result.data
                 is NetworkResult.Failure -> throw IOException(result.error.message)
             }
-        if (!response.ok ||
-            response.token.isNullOrBlank() ||
-            response.wsUrl.isNullOrBlank() ||
+        if (!response.ok || response.token.isNullOrBlank() || response.wsUrl.isNullOrBlank() ||
             response.model.isNullOrBlank()
         ) {
             throw IOException("Gemini Live session creation failed")

@@ -59,10 +59,8 @@ internal class DetachedReplyAdmissions(
         status: String?,
     ) {
         val request = sent.remove(id) ?: return
-        if (request.owner != owner ||
-            request.sessionId != sessionId ||
-            admissionId.isNullOrBlank() ||
-            status !in setOf("queued", "started")
+        if (request.owner != owner || request.sessionId != sessionId ||
+            admissionId.isNullOrBlank() || status !in setOf("queued", "started")
         ) {
             return
         }

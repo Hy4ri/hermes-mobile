@@ -10,6 +10,7 @@ import com.m57.hermescontrol.data.ws.contract.PetGalleryParams
 import com.m57.hermescontrol.data.ws.contract.PetGalleryResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoMetaResult
 import com.m57.hermescontrol.data.ws.contract.PetInfoParams
+import com.m57.hermescontrol.data.ws.contract.PetInfoResult
 import com.m57.hermescontrol.data.ws.contract.PetScaleParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugParams
 import com.m57.hermescontrol.data.ws.contract.PetSlugResult

@@ -8,6 +8,7 @@ import com.m57.hermescontrol.data.ws.contract.ClarifyLockParams
 import com.m57.hermescontrol.data.ws.contract.ClarifyLockResult
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi

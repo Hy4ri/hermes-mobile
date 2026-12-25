@@ -72,15 +72,11 @@ internal suspend fun preparePhotoUpload(
         val mime = bounds.outMimeType
         val supported = mime in setOf("image/jpeg", "image/png", "image/heic", "image/heif")
         // Unknown/corrupt or animated data falls back to the original and its existing outbound limit.
-        if (!supported ||
-            bounds.outWidth <= 0 ||
-            bounds.outHeight <= 0 ||
+        if (!supported || bounds.outWidth <= 0 || bounds.outHeight <= 0 ||
             (mime == "image/png" && source.isAnimatedPng()) ||
             (
-                bounds.outWidth <= PHOTO_LONG_EDGE &&
-                    bounds.outHeight <= PHOTO_LONG_EDGE &&
-                    mime != "image/heic" &&
-                    mime != "image/heif"
+                bounds.outWidth <= PHOTO_LONG_EDGE && bounds.outHeight <= PHOTO_LONG_EDGE &&
+                    mime != "image/heic" && mime != "image/heif"
             )
         ) {
             retained = source

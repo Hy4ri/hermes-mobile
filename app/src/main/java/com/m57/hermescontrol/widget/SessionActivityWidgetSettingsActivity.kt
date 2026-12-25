@@ -168,11 +168,9 @@ class SessionActivityWidgetSettingsActivity : ComponentActivity() {
                                 SessionActivityWidgets.currentOwner(
                                     applicationContext,
                                 )
-                            if (current != null &&
-                                current == owner &&
+                            if (current != null && current == owner &&
                                 manager.getAppWidgetInfo(id)?.provider == provider &&
-                                !AuthManager.isProfileHidden(profile) &&
-                                profiles.any { it.name == profile }
+                                !AuthManager.isProfileHidden(profile) && profiles.any { it.name == profile }
                             ) {
                                 SessionActivityWidgetSettings.set(
                                     applicationContext,

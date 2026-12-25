@@ -834,8 +834,7 @@ class SessionsViewModel(
                 )
             }
         val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-        if (requestGeneration != searchGeneration ||
-            _uiState.value.section != section ||
+        if (requestGeneration != searchGeneration || _uiState.value.section != section ||
             currentScope != requestScope
         ) {
             return

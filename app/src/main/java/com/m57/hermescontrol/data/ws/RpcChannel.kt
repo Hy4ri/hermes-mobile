@@ -181,8 +181,7 @@ internal class RpcChannel(
                 method = wire,
                 params = decorated.mapValues { it.value.toJsonElement() },
             )
-        if (sessionAuthority &&
-            method == WsMethods.PROMPT_SUBMIT &&
+        if (sessionAuthority && method == WsMethods.PROMPT_SUBMIT &&
             (request.params["queued"] as? JsonPrimitive)?.booleanOrNull != true
         ) {
             val owner = detachedAdmissionOwner()

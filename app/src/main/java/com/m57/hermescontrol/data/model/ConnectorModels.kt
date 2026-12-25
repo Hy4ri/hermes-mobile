@@ -276,10 +276,8 @@ data class ConnectorPolicy(
         slug: String,
         tool: ConnectorTool,
     ): Boolean =
-        connectorEnabled(slug) &&
-            tool.slug !in tools[slug].orEmpty() &&
-            disabledTags.none { it in tool.hints } &&
-            (enabledTags.isEmpty() || enabledTags.any { it in tool.hints })
+        connectorEnabled(slug) && tool.slug !in tools[slug].orEmpty() &&
+            disabledTags.none { it in tool.hints } && (enabledTags.isEmpty() || enabledTags.any { it in tool.hints })
 
     fun connectorEnabled(slug: String): Boolean =
         when (mode) {

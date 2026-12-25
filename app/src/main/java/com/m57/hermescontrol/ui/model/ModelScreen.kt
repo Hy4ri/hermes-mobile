@@ -194,9 +194,7 @@ fun ModelScreen(
                             modifier = Modifier.padding(horizontal = 16.dp),
                         )
                         when {
-                            state.isLoading &&
-                                state.mainModelProvider.isEmpty() &&
-                                state.providers.isEmpty() &&
+                            state.isLoading && state.mainModelProvider.isEmpty() && state.providers.isEmpty() &&
                                 state.pinnedModels.isEmpty() -> {
                                 SkeletonListState()
                             }

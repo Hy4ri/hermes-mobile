@@ -13,9 +13,7 @@ internal fun selectShortcutSessions(
     sessions
         // Policy: no hidden/archived rows, cron, bot rooms, or internal child agents (#1602).
         .filter {
-            it.id.isNotBlank() &&
-                it.hidden != true &&
-                it.archived != true &&
+            it.id.isNotBlank() && it.hidden != true && it.archived != true &&
                 it.forkParentId() == null &&
                 it.source?.lowercase(Locale.ROOT) !in setOf("cron", "bot_room", "subagent")
         }.distinctBy { it.id }

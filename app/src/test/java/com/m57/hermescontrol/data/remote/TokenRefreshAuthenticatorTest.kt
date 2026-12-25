@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
+import io.mockk.verify
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request

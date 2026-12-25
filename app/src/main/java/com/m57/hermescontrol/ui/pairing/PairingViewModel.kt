@@ -14,6 +14,7 @@ import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.ui.common.ToastHost
 import com.m57.hermescontrol.ui.common.refreshOnChange
+import com.m57.hermescontrol.ui.common.safeLaunchLoad
 import com.m57.hermescontrol.ui.common.safeLaunchSwrLoad
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -163,8 +164,7 @@ class PairingViewModel :
             try {
                 val result = withContext(ioDispatcher) { apiCall() }
                 val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-                if (generation != actionGeneration ||
-                    currentScope != actionScope ||
+                if (generation != actionGeneration || currentScope != actionScope ||
                     AuthManager.activeProfileId.value != actionProfile
                 ) {
                     return@launch

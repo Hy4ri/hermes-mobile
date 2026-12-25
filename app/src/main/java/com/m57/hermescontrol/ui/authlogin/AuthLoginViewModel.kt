@@ -518,8 +518,7 @@ class AuthLoginViewModel(
                 if (certificateFailure && state.canEditTransportOptions) {
                     certificatePrompt.offer(certificateAttempt, endpoint.baseUrl)
                 }
-                if (addGateway &&
-                    result?.authMode == DashboardAuthMode.TOKEN_ONLY &&
+                if (addGateway && result?.authMode == DashboardAuthMode.TOKEN_ONLY &&
                     !result.extractedToken.isNullOrBlank()
                 ) {
                     connect()

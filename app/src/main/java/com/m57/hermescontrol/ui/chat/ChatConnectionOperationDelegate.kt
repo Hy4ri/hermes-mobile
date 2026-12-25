@@ -281,8 +281,7 @@ class ChatConnectionOperationDelegate(
         if (accountOwned) {
             snapshot.accountOwned
         } else {
-            !snapshot.accountOwned &&
-                !sessionId.isNullOrBlank() &&
+            !snapshot.accountOwned && !sessionId.isNullOrBlank() &&
                 snapshot.sessionId == sessionId
         }
 

@@ -394,8 +394,7 @@ private fun parseList(
             }
             if (lookahead < lines.size && LIST_ITEM_LINE_RE.matches(lines[lookahead])) {
                 j = lookahead
-            } else if (items.isNotEmpty() &&
-                lookahead < lines.size &&
+            } else if (items.isNotEmpty() && lookahead < lines.size &&
                 computeIndent(lines[lookahead].takeWhile { it == ' ' || it == '\t' }) >= 2
             ) {
                 items.last().continuationLines.add("")

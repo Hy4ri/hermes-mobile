@@ -11,6 +11,7 @@ import com.m57.hermescontrol.data.ws.contract.SessionControlAction
 import com.m57.hermescontrol.data.ws.contract.SessionControlArgs
 import com.m57.hermescontrol.data.ws.contract.SessionControlDispatch
 import com.m57.hermescontrol.data.ws.contract.SessionControlParams
+import com.m57.hermescontrol.data.ws.contract.SessionControlReadParams
 import com.m57.hermescontrol.data.ws.contract.SessionControlReadResult
 import com.m57.hermescontrol.data.ws.contract.SessionControlResult
 import com.m57.hermescontrol.data.ws.contract.SessionControlSnapshot

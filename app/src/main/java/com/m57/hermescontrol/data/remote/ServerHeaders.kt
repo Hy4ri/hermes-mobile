@@ -59,9 +59,7 @@ class ScopedServerHeaders(
     val headers: CustomHeaders,
 ) {
     fun contains(url: HttpUrl): Boolean =
-        url.scheme == baseUrl.scheme &&
-            url.host == baseUrl.host &&
-            url.port == baseUrl.port &&
+        url.scheme == baseUrl.scheme && url.host == baseUrl.host && url.port == baseUrl.port &&
             (
                 url.encodedPath.startsWith(baseUrl.encodedPath) ||
                     url.encodedPath == baseUrl.encodedPath.removeSuffix("/")

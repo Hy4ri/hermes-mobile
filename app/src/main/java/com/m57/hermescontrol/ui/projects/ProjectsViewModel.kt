@@ -16,6 +16,7 @@ import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.ui.common.ToastHost
+import com.m57.hermescontrol.ui.sessions.resolveSessionProject
 import com.m57.hermescontrol.ui.sessions.sessionsForProject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async

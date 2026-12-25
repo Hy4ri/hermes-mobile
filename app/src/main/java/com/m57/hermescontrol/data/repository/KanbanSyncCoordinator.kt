@@ -62,8 +62,7 @@ class KanbanSyncCoordinator(
         activeScope = requestScope
         _syncStatus.value = KanbanSyncStatus.Disconnected
         val isCurrent = {
-            generation == connectionGeneration &&
-                activeBoard == board &&
+            generation == connectionGeneration && activeBoard == board &&
                 requestScope == runCatching { AuthManager.currentDataScope() }.getOrNull()
         }
 

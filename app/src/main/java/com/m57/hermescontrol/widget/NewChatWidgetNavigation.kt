@@ -144,16 +144,13 @@ private suspend fun route(
     fun canRoute(owner: DataScope): Boolean {
         val now = NewChatWidgets.environment(context)
         return lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-            sameBinding() &&
-            now.owner == owner &&
-            AuthManager.getToken() == token &&
+            sameBinding() && now.owner == owner && AuthManager.getToken() == token &&
             now.action(request.choice) == NewChatWidgetAction.Start
     }
 
     val initial = NewChatWidgets.environment(context)
     initial.action(request.choice).recovery()?.let { return it }
-    if (!sameBinding() ||
-        SystemClock.elapsedRealtime() - request.createdAt > 30_000L ||
+    if (!sameBinding() || SystemClock.elapsedRealtime() - request.createdAt > 30_000L ||
         AuthManager.authGenerationFlow.value != request.authGeneration
     ) {
         return NewChatRecovery.Retry

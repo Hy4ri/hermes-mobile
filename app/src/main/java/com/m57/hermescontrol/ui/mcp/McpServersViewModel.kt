@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
+import com.m57.hermescontrol.data.model.AddMcpServerRequest
 import com.m57.hermescontrol.data.model.McpCatalogEntry
 import com.m57.hermescontrol.data.model.McpCatalogInstallRequest
 import com.m57.hermescontrol.data.model.McpOAuthFlowResponse
@@ -26,6 +27,7 @@ import com.m57.hermescontrol.data.ws.McpRuntimeStatusDecoder
 import com.m57.hermescontrol.data.ws.contract.McpServersStatusParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.ui.common.ToastHost
+import com.m57.hermescontrol.ui.common.safeLaunchLoad
 import com.m57.hermescontrol.ui.common.safeLaunchSwrLoad
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -710,9 +712,7 @@ class McpServersViewModel(
     private var oauthCleared = false
 
     private fun ownsOAuthSession(session: OAuthFlowSession): Boolean =
-        !oauthCleared &&
-            currentOAuthSession === session &&
-            session.generation == currentOAuthGeneration &&
+        !oauthCleared && currentOAuthSession === session && session.generation == currentOAuthGeneration &&
             AuthManager.currentDataScope() == session.scope
 
     private fun captureCurrentOAuthService(): Pair<HermesApiService, DataScope?> {
@@ -769,8 +769,7 @@ class McpServersViewModel(
                             if (failedCleanupSession === session) failedCleanupSession = null
                         } else {
                             failedCleanupSession = session
-                            if (!oauthCleared &&
-                                generation == currentOAuthGeneration &&
+                            if (!oauthCleared && generation == currentOAuthGeneration &&
                                 AuthManager.currentDataScope() == session.scope
                             ) {
                                 val message =
@@ -793,8 +792,7 @@ class McpServersViewModel(
                     }
                 } catch (e: Exception) {
                     failedCleanupSession = session
-                    if (!oauthCleared &&
-                        generation == currentOAuthGeneration &&
+                    if (!oauthCleared && generation == currentOAuthGeneration &&
                         AuthManager.currentDataScope() == session.scope
                     ) {
                         _uiState.update {

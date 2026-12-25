@@ -305,10 +305,8 @@ class ChatSubagentsDelegate(
                         existing.status ?: item.status ?: "running"
                     } else if (existing.isComplete || existing.isFailed || existing.isCancelled) {
                         // Terminal state guard: don't revert to running
-                        if (item.status == "completed" ||
-                            item.status == "failed" ||
-                            item.status == "cancelled" ||
-                            item.status == "stopped"
+                        if (item.status == "completed" || item.status == "failed" ||
+                            item.status == "cancelled" || item.status == "stopped"
                         ) {
                             item.status
                         } else {

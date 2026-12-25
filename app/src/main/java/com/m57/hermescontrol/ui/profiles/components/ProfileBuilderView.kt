@@ -616,11 +616,10 @@ private fun AddMcpDialog(
                     )
                 },
                 enabled =
-                    name.isNotBlank() &&
-                        (
-                            (transport == "sse" && url.isNotBlank()) ||
-                                (transport == "stdio" && command.isNotBlank())
-                        ),
+                    name.isNotBlank() && (
+                        (transport == "sse" && url.isNotBlank()) ||
+                            (transport == "stdio" && command.isNotBlank())
+                    ),
             ) {
                 Text(stringResource(R.string.profiles_builder_action_add))
             }

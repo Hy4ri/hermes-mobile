@@ -61,11 +61,8 @@ class SessionReadMarkerTest {
                 api.setSessionRead(
                     "s",
                     match {
-                        it.unread == false &&
-                            it.profile == "work" &&
-                            it.expectedRevision == 7 &&
-                            it.expectedGeneration == 2 &&
-                            !it.requestId.isNullOrBlank()
+                        it.unread == false && it.profile == "work" && it.expectedRevision == 7 &&
+                            it.expectedGeneration == 2 && !it.requestId.isNullOrBlank()
                     },
                 )
             }

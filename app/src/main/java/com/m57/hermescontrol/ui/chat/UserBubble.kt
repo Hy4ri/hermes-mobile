@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -107,8 +108,7 @@ fun UserBubble(
                 pendingSendState == PendingSendState.SENDING -> DeliveryState.SENT
 
                 pendingSendState == PendingSendState.ACCEPTED ||
-                    message.canonicalRestId != null ||
-                    message.serverRowId != null -> DeliveryState.DELIVERED
+                    message.canonicalRestId != null || message.serverRowId != null -> DeliveryState.DELIVERED
 
                 else -> null
             }
@@ -261,10 +261,8 @@ fun UserBubble(
                                         tint = userBubbleTextColor,
                                         messageId = message.id,
                                     )
-                                    if (messageStatsEnabled &&
-                                        showUserMessageTokens &&
-                                        message.tokenCount != null &&
-                                        message.tokenCount > 0
+                                    if (messageStatsEnabled && showUserMessageTokens &&
+                                        message.tokenCount != null && message.tokenCount > 0
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Spacer(modifier = Modifier.width(4.dp))

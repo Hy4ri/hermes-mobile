@@ -441,8 +441,7 @@ fun FullBleedChatList(
                                             val isProseReasoningLive =
                                                 proseMessage.isStreaming &&
                                                     (streamingState.isReasoning || proseMessage.content.isBlank())
-                                            if (!proseMessage.hasVisibleAgentContent() &&
-                                                !hoistedReasoning &&
+                                            if (!proseMessage.hasVisibleAgentContent() && !hoistedReasoning &&
                                                 proseMessage.reasoningText.isNotBlank()
                                             ) {
                                                 item(
@@ -689,8 +688,7 @@ private fun LazyListScope.toolRow(
                         ""
                     },
                 isCurrentMatch =
-                    searchState.isActive &&
-                        searchState.currentMatchId == message.id &&
+                    searchState.isActive && searchState.currentMatchId == message.id &&
                         searchState.matchTargets.getOrNull(searchState.currentIndex) == SearchTarget.TOOL,
                 delegationOutcomes = delegationOutcomes,
             )

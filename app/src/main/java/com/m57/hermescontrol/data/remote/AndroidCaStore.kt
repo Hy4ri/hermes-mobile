@@ -54,10 +54,8 @@ internal class AndroidCaStore(
 
     fun resolve(reference: CaReference): X509Certificate {
         val certificate = load().getCertificate(reference.alias) as? X509Certificate
-        if (source(reference.alias) != reference.source ||
-            certificate == null ||
-            certificate.basicConstraints < 0 ||
-            fingerprint(certificate) != reference.sha256
+        if (source(reference.alias) != reference.source || certificate == null ||
+            certificate.basicConstraints < 0 || fingerprint(certificate) != reference.sha256
         ) {
             throw CertificateException("Selected Android CA is unavailable")
         }

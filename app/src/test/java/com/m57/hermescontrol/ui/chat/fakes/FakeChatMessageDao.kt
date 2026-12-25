@@ -58,8 +58,7 @@ class FakeChatMessageDao : ChatMessageDao {
         beforeRead()
         return messages.values
             .filter {
-                it.sessionId == sessionId &&
-                    it.messageProvenance != "COMPRESSED_ALIAS" &&
+                it.sessionId == sessionId && it.messageProvenance != "COMPRESSED_ALIAS" &&
                     (
                         it.sortGroup < beforeGroup ||
                             (

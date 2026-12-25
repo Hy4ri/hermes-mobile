@@ -44,8 +44,7 @@ internal fun mapServerMessages(
         } else {
             liveMessages
                 .filter {
-                    it.role == MessageRole.ASSISTANT &&
-                        it.canonicalRestId == null &&
+                    it.role == MessageRole.ASSISTANT && it.canonicalRestId == null &&
                         !it.completionId.isNullOrBlank()
                 }
         }
@@ -140,11 +139,9 @@ internal fun mapServerMessages(
         for (index in messages.indices.reversed()) {
             val row = messages[index]
             val displayContent = row.displayContentText ?: row.contentText
-            if (reasoningSources[index] != null ||
-                displayContent.isBlank() ||
+            if (reasoningSources[index] != null || displayContent.isBlank() ||
                 row.role?.lowercase() in listOf("user", "system", "tool") ||
-                liveByExactId[restIdAt(index)]?.completionId != null ||
-                index in wsCompletionIdByRestIndex
+                liveByExactId[restIdAt(index)]?.completionId != null || index in wsCompletionIdByRestIndex
             ) {
                 continue
             }
@@ -155,11 +152,9 @@ internal fun mapServerMessages(
         for (index in messages.indices.reversed()) {
             val row = messages[index]
             val displayContent = row.displayContentText ?: row.contentText
-            if (reasoningSources[index] != null ||
-                displayContent.isBlank() ||
+            if (reasoningSources[index] != null || displayContent.isBlank() ||
                 row.role?.lowercase() in listOf("user", "system", "tool") ||
-                liveByExactId[restIdAt(index)]?.completionId != null ||
-                index in wsCompletionIdByRestIndex
+                liveByExactId[restIdAt(index)]?.completionId != null || index in wsCompletionIdByRestIndex
             ) {
                 continue
             }

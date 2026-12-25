@@ -422,10 +422,8 @@ private fun ActionStatusResponse.forUpdateRun(expectedId: String): ActionStatusR
     val sameRun = action_id == expectedId
     val finalReceipt =
         receipt?.takeIf {
-            it.actionId == expectedId &&
-                !it.finishedAt.isNullOrBlank() &&
-                !it.outcome.isNullOrBlank() &&
-                it.outcome != "running"
+            it.actionId == expectedId && !it.finishedAt.isNullOrBlank() &&
+                !it.outcome.isNullOrBlank() && it.outcome != "running"
         }
     if (sameRun && running == true) return copy(receipt = null)
     if (finalReceipt != null) {

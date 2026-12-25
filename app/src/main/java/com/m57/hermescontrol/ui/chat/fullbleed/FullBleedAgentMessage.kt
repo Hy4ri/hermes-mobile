@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -168,13 +169,10 @@ internal fun FullBleedAgentMessage(
             exit = fadeOut(animationSpec = tween(durationMillis = 120)),
         ) {
             val showTokenStat =
-                messageStatsEnabled &&
-                    showAssistantMessageTokens &&
-                    message.tokenCount != null &&
-                    message.tokenCount > 0
+                messageStatsEnabled && showAssistantMessageTokens &&
+                    message.tokenCount != null && message.tokenCount > 0
             val showTpsStat =
-                messageStatsEnabled &&
-                    showTokensPerSecond &&
+                messageStatsEnabled && showTokensPerSecond &&
                     TokenEstimator.isDisplayableTps(message.tps)
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

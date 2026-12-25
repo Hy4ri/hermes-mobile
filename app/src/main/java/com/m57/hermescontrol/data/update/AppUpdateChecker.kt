@@ -96,10 +96,9 @@ fun selectLatestUpdate(
         }
 
 private fun hasUsableApk(release: UpdateInfo): Boolean =
-    !release.draft &&
-        release.apkAsset?.browserDownloadUrl?.toHttpUrlOrNull()?.let {
-            it.scheme == "https"
-        } == true
+    !release.draft && release.apkAsset?.browserDownloadUrl?.toHttpUrlOrNull()?.let {
+        it.scheme == "https"
+    } == true
 
 private fun isEligibleRelease(
     release: UpdateInfo,

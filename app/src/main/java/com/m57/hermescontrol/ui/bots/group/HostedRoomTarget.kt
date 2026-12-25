@@ -60,11 +60,7 @@ internal fun hostedRoomTarget(driver: HostedDriverStatus?): HostedRoomTarget {
     val indeterminate = counts["indeterminate"] ?: 0
     val blocked = driver.blocked && (indeterminate > 0 || stopping == 0)
     val live =
-        driver.working ||
-            queued > 0 ||
-            deferred > 0 ||
-            running > 0 ||
-            stopping > 0 ||
+        driver.working || queued > 0 || deferred > 0 || running > 0 || stopping > 0 ||
             !driver.memberActivity.isNullOrEmpty()
     val state =
         when {

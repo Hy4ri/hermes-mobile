@@ -144,8 +144,7 @@ class ChatSearchDelegate(
         val preservedIndex =
             result.matches
                 .indexOfFirst { match ->
-                    messages[match.messageIndex].id == previousId &&
-                        match.target == previousTarget &&
+                    messages[match.messageIndex].id == previousId && match.target == previousTarget &&
                         match.contentOffset == previousOffset
                 }.takeIf { it >= 0 } ?: result.matches
                 .indexOfFirst { match ->

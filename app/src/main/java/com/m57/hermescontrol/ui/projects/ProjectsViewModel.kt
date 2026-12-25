@@ -348,8 +348,9 @@ class ProjectsViewModel(
             return
         }
         _uiState.update { it.copy(expandedProjectIds = expanded + id) }
-        val chats = _uiState.value.projectChats[id]
-        if (chats == null || (!chats.loaded && !chats.isLoading)) loadProjectChats(project, 0)
+        // Always refetch on expand: a chat attached from inside the chat screen must
+        // show up without waiting for an app restart.
+        if (_uiState.value.projectChats[id]?.isLoading != true) loadProjectChats(project, 0)
     }
 
     /** Append the next page of a project's chats. */

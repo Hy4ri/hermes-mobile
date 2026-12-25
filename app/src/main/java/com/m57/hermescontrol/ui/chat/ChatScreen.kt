@@ -882,6 +882,7 @@ fun ChatScreen(
                         isHistoricalTimeline = timelineState.isHistorical,
                         canManageSession = savedSessionId != null,
                         keepScreenAwake = settingsState.keepScreenAwake,
+                        onOpenProjectMenu = { },
                         keepConnectedInBackground = settingsState.keepConnectedInBackground,
                         onOpenConnectionSwitcher = {
                             showSessionMenu = false

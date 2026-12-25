@@ -269,7 +269,7 @@ private fun ProjectsList(
                 onSetPrimary = { viewModel.setPrimaryFolder(project, it) },
                 onArchive = { viewModel.setArchived(project, !project.isArchived) },
                 onDelete = { viewModel.requestDelete(project) },
-                chatCount = viewModel.uiState.chatCounts[project.id],
+                chatCount = state.chatCounts[project.id],
             )
         }
 

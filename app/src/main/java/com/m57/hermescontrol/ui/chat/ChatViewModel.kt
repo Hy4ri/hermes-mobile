@@ -688,6 +688,7 @@ class ChatViewModel(
             coroutineScope = viewModelScope,
         )
     val voiceLiveStatus: StateFlow<VoiceLiveStatusResponse?> = voiceLiveDelegate.status
+    val voiceLiveStatusSettled: StateFlow<Boolean> = voiceLiveDelegate.statusSettled
     val voiceLiveState: StateFlow<VoiceLiveUiState> = voiceLiveDelegate.uiState
 
     private val _autoSpeakEvents = MutableSharedFlow<AutoSpeakEvent>(extraBufferCapacity = 4)

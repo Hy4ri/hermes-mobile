@@ -2,6 +2,7 @@ package com.m57.hermescontrol.assistant
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -10,8 +11,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import kotlinx.serialization.Serializable
 
 /**
- * What an assist gesture should open (PLAN.md §3). Mirrors the official app's
- * "Collapsed Voice Button" preference:
+ * What an assist gesture should open:
  *
  *  - [LIVE_VOICE] — cold/warm-launch straight into a Live Voice call (listening).
  *  - [NEW_CHAT]   — open a fresh chat with the microphone armed.
@@ -23,43 +23,55 @@ enum class AssistantLaunchMode {
 }
 
 /**
- * One-shot handoff for assist-gesture launches (PLAN.md §3; mirrors the iOS
- * `IntentBridge` consume-once launch buffer). [offer] parks the requested mode when
- * the gesture fires — from [AssistantSession.onShow] or [AssistActivity], both of which
- * run in this process — and the chat [take]s it once it is connected and ready, so a
- * cold start, a rotation, or a sign-in detour never drops or duplicates it.
+ * One-shot handoff for assist-gesture launches. [offer] parks a launch request
+ * when the gesture fires — from [AssistantSession.onShow] or [AssistActivity],
+ * both of which run in this process — and the chat [take]s it once it is
+ * connected, session-ready, and not behind the app lock, so a cold start, a
+ * rotation, or a sign-in detour never drops or duplicates it.
  *
- * This is the Android analogue of the iOS commit `fc121ec` ("arm dictation on the
- * first `.ready` transition"): the gesture only *requests* the launch; the UI consumes
- * the request at the first moment it can actually honour it.
+ * The gesture only *requests* the launch; the UI consumes the request at the
+ * first moment it can actually honour it. Requests expire after [TTL_MS] so a
+ * gesture fired while offline, signed out, or locked does not unexpectedly
+ * start Live Voice much later.
  */
 object AssistantLaunch {
-    var pending: AssistantLaunchMode? by mutableStateOf(null)
-        private set
+    internal const val TTL_MS = 30_000L
 
-    /** Park [mode] for the chat to consume. Last gesture wins. */
-    fun offer(mode: AssistantLaunchMode) {
-        pending = mode
+    private var pendingSince: Long? by mutableStateOf(null)
+
+    /** True while a launch request is parked (not yet consumed or expired). */
+    val pending: Boolean
+        get() = pendingSince != null
+
+    /** Park a launch request. Last gesture wins (refreshes the TTL). */
+    fun offer() {
+        pendingSince = SystemClock.elapsedRealtime()
     }
 
-    /** Consume and clear the parked mode (null if nothing is pending). */
-    fun take(): AssistantLaunchMode? = pending.also { pending = null }
+    /** Consume the parked request; false if nothing was pending or it expired. */
+    fun take(): Boolean {
+        val since = pendingSince ?: return false
+        pendingSince = null
+        return SystemClock.elapsedRealtime() - since <= TTL_MS
+    }
 
     /** Drop anything parked (tests / cancellation). */
     fun clear() {
-        pending = null
+        pendingSince = null
     }
 }
 
 /**
  * Single entry point used by both assist triggers ([AssistantSession.onShow] and
- * [AssistActivity]): read the user's preferred launch mode, park it in [AssistantLaunch],
- * and bring [MainActivity] to the front. The mode is read defensively because the assist
- * gesture can fire on a cold launch before [AuthManager] has finished initializing.
+ * [AssistActivity]): park a launch request in [AssistantLaunch] and bring
+ * [MainActivity] to the front. The configured mode is deliberately NOT read
+ * here — [AuthManager] initializes asynchronously, so a cold assist launch
+ * would fall back to the default; [resolveMode] is called at consume time in
+ * the chat instead, once [AuthManager] is ready.
  */
 object AssistantLauncher {
     fun launch(context: Context) {
-        AssistantLaunch.offer(currentMode())
+        AssistantLaunch.offer()
         context.startActivity(
             Intent(context, MainActivity::class.java).apply {
                 addFlags(
@@ -71,7 +83,10 @@ object AssistantLauncher {
         )
     }
 
-    /** The configured mode, or [AssistantLaunchMode.LIVE_VOICE] if settings aren't ready. */
-    fun currentMode(): AssistantLaunchMode =
+    /**
+     * The configured mode, resolved at consume time. Falls back to
+     * [AssistantLaunchMode.LIVE_VOICE] only if settings are not ready yet.
+     */
+    fun resolveMode(): AssistantLaunchMode =
         runCatching { AuthManager.getAssistantLaunchMode() }.getOrDefault(AssistantLaunchMode.LIVE_VOICE)
 }

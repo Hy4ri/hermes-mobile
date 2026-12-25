@@ -100,6 +100,11 @@ class ChatVoiceLiveDelegate(
     private val _status = MutableStateFlow<VoiceLiveStatusResponse?>(null)
     val status: StateFlow<VoiceLiveStatusResponse?> = _status.asStateFlow()
 
+    private val _statusSettled = MutableStateFlow(false)
+
+    /** True once [refreshStatus] has completed at least once for the current scope. */
+    val statusSettled: StateFlow<Boolean> = _statusSettled.asStateFlow()
+
     private val _uiState = MutableStateFlow(VoiceLiveUiState())
     val uiState: StateFlow<VoiceLiveUiState> = _uiState.asStateFlow()
 
@@ -138,6 +143,7 @@ class ChatVoiceLiveDelegate(
                 is NetworkResult.Success -> {
                     val normalized = result.data.normalized()
                     _status.value = normalized
+                    _statusSettled.value = true
                     val resolved = normalized.resolvedMode
                     if (resolved in VoiceLiveMode.PREWARMABLE && normalized.statusOf(resolved)?.available == true) {
                         grantCache.prewarm(targetScope, resolved, historyProvider(), coroutineScope)
@@ -147,6 +153,7 @@ class ChatVoiceLiveDelegate(
                 is NetworkResult.Failure -> {
                     // Older gateways without /api/audio/voice-live/status simply hide the live trigger.
                     _status.value = null
+                    _statusSettled.value = true
                 }
             }
         }
@@ -158,6 +165,7 @@ class ChatVoiceLiveDelegate(
             endCall("scope_changed")
         }
         grantCache.clear()
+        _statusSettled.value = false
         refreshStatus(newScope)
     }
 

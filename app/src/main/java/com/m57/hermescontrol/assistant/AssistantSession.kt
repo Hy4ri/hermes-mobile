@@ -10,10 +10,10 @@ import androidx.annotation.RequiresApi
 
 /**
  * Handles a single assistant invocation. Every trigger (long-press Home / corner
- * swipe / earbud button) routes through [AssistantLauncher], which parks the
- * user's preferred launch mode in [AssistantLaunch] and brings the app to the
- * front; the chat then consumes that request and opens Live Voice (or a mic-armed
- * new chat) — straight into listening, not an empty chat (PLAN.md §3).
+ * swipe / earbud button) routes through [AssistantLauncher], which parks a launch
+ * request in [AssistantLaunch] and brings the app to the front; the chat then
+ * consumes that request and opens Live Voice (or a mic-armed new chat) — straight
+ * into listening, not an empty chat.
  *
  * [onShow] fires for every invocation; [onHandleAssist] additionally receives
  * the assist data. Both route to the same guarded launch so the app opens

@@ -334,12 +334,12 @@ fun MainNavigation(sessionId: String? = null) {
         }
     }
 
-    // Assist gesture (PLAN.md §3): bring the app to Chat so the chat can consume the
-    // parked launch request and open Live Voice / a mic-armed chat. Not consumed here —
+    // Assist gesture: bring the app to Chat so the chat can consume the parked
+    // launch request and open Live Voice / a mic-armed chat. Not consumed here —
     // ChatScreen takes it once connected (see AssistantLaunch).
     val pendingAssistantLaunch = AssistantLaunch.pending
     LaunchedEffect(pendingAssistantLaunch, hasToken) {
-        if (pendingAssistantLaunch != null && hasToken) {
+        if (pendingAssistantLaunch && hasToken) {
             NavigationController.navigateTo(ChatScreen)
         }
     }

@@ -128,6 +128,9 @@ data class SessionInfo(
     val end_reason: String? = null,
     // Recorded cron-run verdict on run-history rows (GET /api/cron/jobs/{id}/runs).
     val execution_outcome: CronExecutionOutcome? = null,
+    // The project the chat was started under, when the backend recorded one.
+    // Projects cards list chats by this first; folder matching is the fallback.
+    val project_id: String? = null,
 )
 
 @Serializable

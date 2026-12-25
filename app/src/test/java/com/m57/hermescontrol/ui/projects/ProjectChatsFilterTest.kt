@@ -47,6 +47,6 @@ class ProjectChatsFilterTest {
     @Test
     fun sessionsWithoutWorkspaceNeverMatch() {
         val sessions = listOf(SessionInfo(id = "s1"))
-        assertEquals(emptyList<String>(), sessionsForProject(sessions, projects, "p1").map { it.id })
+        assertEquals(emptyList<String>(), sessionsForProject(sessions, projects, "p1"))
     }
 }

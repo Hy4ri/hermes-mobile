@@ -70,6 +70,7 @@ data class SessionListResponse(
 @Serializable
 data class SessionInfo(
     val id: String,
+    val project_id: String? = null,
     val title: String? = null,
     val created_at: String? = null,
     val message_count: Int? = null,

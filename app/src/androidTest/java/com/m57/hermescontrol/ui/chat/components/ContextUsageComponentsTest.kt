@@ -4,6 +4,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import com.m57.hermescontrol.data.model.PromptCacheMiss
@@ -147,15 +148,15 @@ class ContextUsageComponentsTest {
             }
         }
 
-        composeTestRule.onNodeWithText("Last miss").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Tool list changed").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Likely", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("2k / —").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Misses").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Rebuilds").assertIsDisplayed()
-        composeTestRule.onNodeWithText("3k").assertIsDisplayed()
-        composeTestRule.onNodeWithText("~4.2k").assertIsDisplayed()
-        composeTestRule.onNodeWithText("1 exp · 1 unexp").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Last miss").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Tool list changed").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Likely", substring = true).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("2k / —").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Misses").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Rebuilds").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("3k").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("~4.2k").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 exp · 1 unexp").performScrollTo().assertIsDisplayed()
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

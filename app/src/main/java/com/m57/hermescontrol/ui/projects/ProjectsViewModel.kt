@@ -16,6 +16,7 @@ import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.ui.common.ToastHost
+import com.m57.hermescontrol.ui.sessions.resolveSessionProject
 import com.m57.hermescontrol.ui.sessions.sessionsForProject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -62,6 +63,8 @@ data class ProjectsUiState(
     val deleteTarget: ProjectInfo? = null,
     val toastMessage: String? = null,
     val expandedProjectIds: Set<String> = emptySet(),
+    // Chats per project id, from one paged sessions fetch; null until loaded.
+    val chatCounts: Map<String, Int> = emptyMap(),
     val projectChats: Map<String, ProjectChatsState> = emptyMap(),
 ) {
     val visibleProjects: List<ProjectInfo>
@@ -96,6 +99,7 @@ class ProjectsViewModel(
     ToastHost {
     private val _uiState = MutableStateFlow(ProjectsUiState())
     private var chatsJob: Job? = null
+    private var chatCountsJob: Job? = null
 
     init {
         // Any session mutation (attach/detach from any surface) invalidates the
@@ -149,6 +153,7 @@ class ProjectsViewModel(
                             coalescedSilentRefresh(scopes.value)
                         }
                         if (event.type == ChangeEvents.SESSIONS) {
+                            loadProjectChatCounts()
                             // A session row moved (attach/detach from the chat screen):
                             // refetch any expanded project's chat list immediately.
                             _uiState.value.projects
@@ -227,6 +232,7 @@ class ProjectsViewModel(
                 availableProfiles = profiles ?: it.availableProfiles,
             )
         }
+        loadProjectChatCounts()
     }
 
     fun setFilter(filter: ProjectsFilter) = _uiState.update { it.copy(filter = filter) }
@@ -367,6 +373,35 @@ class ProjectsViewModel(
             }
             load()
         }
+    }
+
+    /**
+     * One paged sessions fetch counted per project, so cards can show a chat badge
+     * without expanding. Capped at [PROJECT_CHATS_CAP]; the badge reads null until done.
+     */
+    fun loadProjectChatCounts() {
+        chatCountsJob?.cancel()
+        chatCountsJob =
+            viewModelScope.launch {
+                val result =
+                    safeApiRead {
+                        // The proxy path 422s above limit=50; History uses 50 too.
+                        ApiClient.hermesApi.getSessions(
+                            limit = 50,
+                            offset = 0,
+                            order = "recent",
+                        )
+                    }
+                val page = (result as? NetworkResult.Success)?.data ?: return@launch
+                val projects = _uiState.value.projects
+                val counts = HashMap<String, Int>()
+                projects.forEach { counts[it.id] = 0 }
+                page.sessions.forEach { session ->
+                    val id = session.project_id ?: resolveSessionProject(session, projects)?.id
+                    if (id != null) counts[id] = (counts[id] ?: 0) + 1
+                }
+                _uiState.update { it.copy(chatCounts = counts) }
+            }
     }
 
     /** Expand/collapse a project's chat list on the Projects screen; loads on first expand. */

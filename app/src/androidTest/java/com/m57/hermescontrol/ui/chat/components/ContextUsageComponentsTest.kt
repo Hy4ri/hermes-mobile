@@ -4,8 +4,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
+import com.m57.hermescontrol.data.model.PromptCacheMiss
+import com.m57.hermescontrol.data.model.PromptCacheMissChildren
+import com.m57.hermescontrol.data.model.PromptCacheMissReport
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.chat.ContextBreakdown
 import org.junit.Rule
@@ -106,5 +110,82 @@ class ContextUsageComponentsTest {
         composeTestRule
             .onNodeWithText("0% of context window used")
             .assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun detailSheet_promptCacheMiss_rendersLedgerAndUnknownWrite() {
+        composeTestRule.setContent {
+            HermesControlTheme {
+                ContextDetailSheet(
+                    breakdown = null,
+                    usedTokens = 64_000L,
+                    fullTokens = 128_000L,
+                    promptCacheMiss =
+                        PromptCacheMiss(
+                            scope = "main",
+                            observed = "miss",
+                            requests = 4,
+                            expected = 1,
+                            surprises = 2,
+                            recachedTokens = 4_200,
+                            writtenTokens = 3_000,
+                            last =
+                                PromptCacheMissReport(
+                                    at = 1_700_000_000.0,
+                                    kind = "surprise",
+                                    cause = "tools_changed",
+                                    confidence = "likely",
+                                    readTokens = 2_000,
+                                    writeTokens = null,
+                                    promptTokens = 8_192,
+                                    divergedAt = "tools",
+                                ),
+                            children = PromptCacheMissChildren(expected = 1, surprises = 1, writtenTokens = 512),
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Last miss").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Tool list changed").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Likely", substring = true).performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("2k / —").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Misses").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Rebuilds").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("3k").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("~4.2k").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 exp · 1 unexp").performScrollTo().assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun detailSheet_promptCacheUnreported_explainsWhyMissIsHidden() {
+        composeTestRule.setContent {
+            HermesControlTheme {
+                ContextDetailSheet(
+                    breakdown = null,
+                    usedTokens = 64_000L,
+                    fullTokens = 128_000L,
+                    promptCacheMiss =
+                        PromptCacheMiss(
+                            scope = "main",
+                            observed = "unreported",
+                            requests = 0,
+                            expected = 0,
+                            surprises = 0,
+                            recachedTokens = 0,
+                        ),
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithText("Provider doesn't report cache reads.")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("No cache misses yet.").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Misses").assertDoesNotExist()
     }
 }

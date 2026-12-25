@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -275,5 +276,143 @@ class UsageSnapshotResponseTest {
         assertEquals(400L, stats?.contextUsed)
         assertEquals(1000L, stats?.contextMax)
         assertEquals(12.5, stats?.avgTps)
+    }
+
+    private fun cacheMissPayload(observed: String = "miss"): Map<String, Any?> =
+        mapOf(
+            "scope" to "main",
+            "observed" to observed,
+            "requests" to 12.0,
+            "expected" to 1.0,
+            "surprises" to 2.0,
+            "recached_tokens" to 4096.0,
+            "written_tokens" to 2048.0,
+            "writes_unknown" to 1.0,
+            "last" to
+                mapOf(
+                    "at" to 1_734_999_000.25,
+                    "kind" to "surprise",
+                    "cause" to "tools_changed",
+                    "confidence" to "likely",
+                    "read_tokens" to 1024.0,
+                    "write_tokens" to null,
+                    "prompt_tokens" to 8192.0,
+                    "diverged_at" to "tools",
+                ),
+            "children" to
+                mapOf(
+                    "expected" to 0.0,
+                    "surprises" to 1.0,
+                    "written_tokens" to 512.0,
+                    "last" to null,
+                ),
+        )
+
+    @Test
+    fun `nested usage cache_miss parses the full prompt cache ledger`() {
+        val parsed =
+            parseUsageSnapshot(
+                mapOf(
+                    "usage" to
+                        mapOf(
+                            "calls" to 4L,
+                            "cache_warm_until" to 1_735_000_000.5,
+                            "cache_miss" to cacheMissPayload(),
+                        ),
+                ),
+            )
+
+        assertEquals(1_735_000_000.5, parsed?.promptCacheWarmUntil ?: 0.0, 0.001)
+        val miss = parsed?.promptCacheMiss
+        assertNotNull(miss)
+        assertEquals("main", miss?.scope)
+        assertEquals("miss", miss?.observed)
+        assertEquals(12L, miss?.requests)
+        assertEquals(1L, miss?.expected)
+        assertEquals(2L, miss?.surprises)
+        assertEquals(4096L, miss?.recachedTokens)
+        assertEquals(2048L, miss?.writtenTokens)
+        assertEquals(1L, miss?.writesUnknown)
+        val last = miss?.last
+        assertNotNull(last)
+        assertEquals(1_734_999_000.25, last?.at ?: 0.0, 0.001)
+        assertEquals("surprise", last?.kind)
+        assertEquals("tools_changed", last?.cause)
+        assertEquals("likely", last?.confidence)
+        assertEquals(1024L, last?.readTokens)
+        assertNull(last?.writeTokens)
+        assertEquals(8192L, last?.promptTokens)
+        assertEquals("tools", last?.divergedAt)
+        assertEquals(0L, miss?.children?.expected)
+        assertEquals(1L, miss?.children?.surprises)
+        assertEquals(512L, miss?.children?.writtenTokens)
+        assertNull(miss?.children?.last)
+    }
+
+    @Test
+    fun `top-level prompt_cache_miss and stats spelling parse too`() {
+        val parsed =
+            parseUsageSnapshot(
+                mapOf(
+                    "api_calls" to 1L,
+                    "prompt_cache_warm_until" to 99.0,
+                    "prompt_cache_miss" to
+                        mapOf(
+                            "scope" to "child",
+                            "observed" to "unreported",
+                            "requests" to 0L,
+                            "expected" to 0L,
+                            "surprises" to 0L,
+                            "recached_tokens" to 0L,
+                        ),
+                ),
+            )
+
+        assertEquals(99.0, parsed?.promptCacheWarmUntil ?: 0.0, 0.001)
+        assertEquals("child", parsed?.promptCacheMiss?.scope)
+        assertEquals("unreported", parsed?.promptCacheMiss?.observed)
+        assertEquals(0L, parsed?.promptCacheMiss?.writtenTokens)
+        assertNull(parsed?.promptCacheMiss?.last)
+        assertNull(parsed?.promptCacheMiss?.children)
+    }
+
+    @Test
+    fun `malformed cache ledger is ignored instead of rendering zero counts`() {
+        val missingRequired = mapOf("scope" to "main", "observed" to "miss")
+
+        assertNull(parseUsageSnapshot(mapOf("cache_miss" to missingRequired))?.promptCacheMiss)
+        assertNull(parseUsageSnapshot(mapOf("cache_miss" to "oops"))?.promptCacheMiss)
+    }
+
+    @Test
+    fun `mergeWith keeps partial tick cache fields but a complete tick clears or replaces them`() {
+        val previousMiss = parsePromptCacheMiss(cacheMissPayload())!!
+        val previous =
+            UsageSnapshotResponse(
+                apiCalls = 2,
+                promptCacheWarmUntil = 100.0,
+                promptCacheMiss = previousMiss,
+            )
+
+        val partial = UsageSnapshotResponse(outputTokens = 300)
+        val kept = partial.mergeWith(previous)
+        assertEquals(100.0, kept.promptCacheWarmUntil ?: 0.0, 0.001)
+        assertEquals(previousMiss, kept.promptCacheMiss)
+
+        val completeWithoutCache = UsageSnapshotResponse(apiCalls = 3)
+        val cleared = completeWithoutCache.mergeWith(previous)
+        assertNull(cleared.promptCacheWarmUntil)
+        assertNull(cleared.promptCacheMiss)
+
+        val replacementMiss = parsePromptCacheMiss(cacheMissPayload(observed = "hit"))!!
+        val completeWithCache =
+            UsageSnapshotResponse(
+                apiCalls = 4,
+                promptCacheWarmUntil = 200.0,
+                promptCacheMiss = replacementMiss,
+            )
+        val replaced = completeWithCache.mergeWith(previous)
+        assertEquals(200.0, replaced.promptCacheWarmUntil ?: 0.0, 0.001)
+        assertEquals(replacementMiss, replaced.promptCacheMiss)
     }
 }

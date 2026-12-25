@@ -2001,4 +2001,51 @@ class ChatWsEventReducerTest {
         assertEquals(2, indicator.toolCount)
         assertTrue(indicator.logs.isEmpty())
     }
+
+    @Test
+    fun testSessionUsage_promptCacheMissAndWarmUntilReachState() {
+        val state = ChatUiState(currentSessionId = "session-1", currentSessionModel = "openai/gpt-4o")
+        val usagePayload =
+            mapOf(
+                "usage" to
+                    mapOf(
+                        "calls" to 3L,
+                        "cache_warm_until" to 1_700_000_000.0,
+                        "cache_miss" to
+                            mapOf(
+                                "scope" to "main",
+                                "observed" to "miss",
+                                "requests" to 2L,
+                                "expected" to 0L,
+                                "surprises" to 1L,
+                                "recached_tokens" to 512L,
+                                "written_tokens" to 256L,
+                                "last" to
+                                    mapOf(
+                                        "at" to 1_699_999_990.0,
+                                        "kind" to "surprise",
+                                        "cause" to "expired",
+                                        "confidence" to "likely",
+                                        "read_tokens" to 100L,
+                                        "write_tokens" to 256L,
+                                        "prompt_tokens" to 1_000L,
+                                        "diverged_at" to "cache",
+                                    ),
+                            ),
+                    ),
+            )
+        val result =
+            ChatWsEventReducer.reduce(
+                state = state,
+                streamingState = StreamingState(),
+                event = WsEvent.SessionUsage(data = usagePayload, sessionId = "session-1"),
+                currentSessionId = "session-1",
+            )
+
+        val miss = result.state.sessionUsage?.promptCacheMiss
+        assertEquals("miss", miss?.observed)
+        assertEquals(1L, miss?.surprises)
+        assertEquals("expired", miss?.last?.cause)
+        assertEquals(1_700_000_000.0, result.state.sessionUsage?.promptCacheWarmUntil ?: 0.0, 0.001)
+    }
 }

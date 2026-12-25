@@ -84,6 +84,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
+import com.m57.hermescontrol.assistant.AssistantLaunch
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.session.SessionAttentionStore
@@ -331,6 +332,16 @@ fun MainNavigation(sessionId: String? = null) {
     LaunchedEffect(pendingNewChat, hasToken) {
         if (pendingNewChat?.fromTile == true) {
             NavigationController.navigateTo(if (hasToken) ChatScreen else AuthLoginScreen)
+        }
+    }
+
+    // Assist gesture: bring the app to Chat so the chat can consume the parked
+    // launch request and open Live Voice / a mic-armed chat. Not consumed here —
+    // ChatScreen takes it once connected (see AssistantLaunch).
+    val pendingAssistantLaunch = AssistantLaunch.pending
+    LaunchedEffect(pendingAssistantLaunch, hasToken) {
+        if (pendingAssistantLaunch && hasToken) {
+            NavigationController.navigateTo(ChatScreen)
         }
     }
 

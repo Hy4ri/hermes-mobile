@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.ServerStore
 import com.m57.hermescontrol.data.config.ServerStoreMigration
@@ -1025,6 +1026,12 @@ object AuthManager {
 
     fun setVoiceInputMode(mode: VoiceInputMode) {
         serverStore.update { it.copy(voiceInputMode = mode) }
+    }
+
+    fun getAssistantLaunchMode(): AssistantLaunchMode = serverStore.getLatestState().assistantLaunchMode
+
+    fun setAssistantLaunchMode(mode: AssistantLaunchMode) {
+        serverStore.update { it.copy(assistantLaunchMode = mode) }
     }
 
     fun getTtsMode(): TtsMode = serverStore.getLatestState().ttsMode

@@ -3160,4 +3160,7 @@
     <string name="chat_session_project_add">Add</string>
     <string name="chat_session_project_remove">Remove</string>
     <string name="projects_chats_empty">No chats in this project yet</string>
+    <string name="projects_action_edit">Projects action edit</string>
+    <string name="projects_chats_load_more">Projects chats load more</string>
+    <string name="projects_chats_title">Projects chats title</string>
 </resources>

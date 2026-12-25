@@ -757,7 +757,8 @@ internal class WsTransport(
         code: Int,
         reason: String,
     ): Boolean =
-        code == 4401 || code == 4403 ||
+        code == 4401 ||
+            code == 4403 ||
             reason.contains("unauthorized", ignoreCase = true) ||
             reason.startsWith("auth:", ignoreCase = true)
 
@@ -902,7 +903,9 @@ internal class WsTransport(
                 replayTracker.cancelInFlightReplay()
                 onSocketDisconnected(false)
                 val code = response?.code ?: 0
-                if (code == 401 || code == 4401 || code == 4403 ||
+                if (code == 401 ||
+                    code == 4401 ||
+                    code == 4403 ||
                     t.message?.contains("401") == true ||
                     t.message?.contains("4401") == true ||
                     t.message?.contains("4403") == true ||

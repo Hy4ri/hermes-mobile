@@ -19,7 +19,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,9 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -94,7 +91,6 @@ import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
-import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SystemLogsKey
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
@@ -741,11 +737,17 @@ fun ChatScreen(
         viewModel = viewModel,
         isOverlayActive = !isChatContentReadable,
         hasUnsentWork =
-            inputState.text.isNotEmpty() || state.pendingAttachments.isNotEmpty() ||
-                state.pendingSends.isNotEmpty() || state.pendingPrefillText != null ||
-                state.pendingSharedText != null || state.composerTextToRestore != null || parkedShare != null,
+            inputState.text.isNotEmpty() ||
+                state.pendingAttachments.isNotEmpty() ||
+                state.pendingSends.isNotEmpty() ||
+                state.pendingPrefillText != null ||
+                state.pendingSharedText != null ||
+                state.composerTextToRestore != null ||
+                parkedShare != null,
         deferTileNavigation =
-            state.isLoading || mediaLaunchers.isListening || mediaLaunchers.isRecordingVoice ||
+            state.isLoading ||
+                mediaLaunchers.isListening ||
+                mediaLaunchers.isRecordingVoice ||
                 state.isTranscribingVoiceNote,
         onClearDraft = { inputState.replaceComposerDraft("") },
     )
@@ -1450,7 +1452,8 @@ fun ChatScreen(
                             status = voiceLiveStatus,
                             isRecordingVoice = mediaLaunchers.isRecordingVoice,
                             isTranscribingVoiceNote = state.isTranscribingVoiceNote,
-                        ) && !voiceLiveState.isActive,
+                        ) &&
+                            !voiceLiveState.isActive,
                     onLiveCallTap = requestStartLiveCall,
                     amplitudeProvider = mediaLaunchers.amplitudeProvider,
                     onStopGeneration = { viewModel.interruptSession() },

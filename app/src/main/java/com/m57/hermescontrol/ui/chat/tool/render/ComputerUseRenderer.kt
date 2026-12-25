@@ -133,12 +133,14 @@ internal object ComputerUseRenderer : ToolRenderer {
                             append("  ... and ${elements.size - previewCount} more")
                         }
                     }
-                } else if (action.isNotEmpty() && multimodalText.isEmpty() &&
+                } else if (action.isNotEmpty() &&
+                    multimodalText.isEmpty() &&
                     ToolJson
                         .firstString(
                             result,
                             listOf("text_summary"),
-                        ).isEmpty() && textSummary.isEmpty()
+                        ).isEmpty() &&
+                    textSummary.isEmpty()
                 ) {
                     append("$action:")
                     when {

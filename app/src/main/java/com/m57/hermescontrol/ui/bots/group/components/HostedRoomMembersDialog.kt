@@ -219,7 +219,9 @@ internal fun HostedRoomMembersDialog(
                                     val checked = !entry.isConflict && entry.key in selectedKeys
                                     val atCap = selectedCount >= HOSTED_ROOM_MAX_MEMBERS
                                     val toggleable =
-                                        !saving && !entry.isConflict && !entry.isLocked &&
+                                        !saving &&
+                                            !entry.isConflict &&
+                                            !entry.isLocked &&
                                             (checked || !atCap)
                                     MemberCandidateRow(
                                         entry = entry,

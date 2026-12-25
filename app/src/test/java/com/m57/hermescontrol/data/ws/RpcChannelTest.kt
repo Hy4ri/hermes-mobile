@@ -17,7 +17,6 @@ import com.m57.hermescontrol.data.ws.contract.SideAttachment
 import com.m57.hermescontrol.data.ws.contract.SlashExecParams
 import com.m57.hermescontrol.notification.DetachedReplyAdmissions
 import com.m57.hermescontrol.notification.ReplyAdmissionKey
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi

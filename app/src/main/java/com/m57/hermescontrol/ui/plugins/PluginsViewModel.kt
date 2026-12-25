@@ -23,7 +23,6 @@ import com.m57.hermescontrol.data.ws.AgentPluginRow
 import com.m57.hermescontrol.data.ws.PluginAutoUpdateState
 import com.m57.hermescontrol.data.ws.PluginManageRepository
 import com.m57.hermescontrol.data.ws.PluginRemovalRepository
-import com.m57.hermescontrol.data.ws.PluginSettingField
 import com.m57.hermescontrol.data.ws.PluginSettingFieldType
 import com.m57.hermescontrol.data.ws.PluginUpdateAllResult
 import com.m57.hermescontrol.data.ws.contract.PluginCapabilityConsent
@@ -42,9 +41,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 
 enum class PluginsTab {
     INSTALLED,

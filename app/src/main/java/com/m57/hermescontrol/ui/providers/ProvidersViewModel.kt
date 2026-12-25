@@ -191,7 +191,8 @@ class ProvidersViewModel :
             return
         }
         val phase = _uiState.value.flowPhase
-        if (phase == OAuthFlowPhase.STARTING || phase == OAuthFlowPhase.WAITING_CODE ||
+        if (phase == OAuthFlowPhase.STARTING ||
+            phase == OAuthFlowPhase.WAITING_CODE ||
             phase == OAuthFlowPhase.POLLING
         ) {
             return

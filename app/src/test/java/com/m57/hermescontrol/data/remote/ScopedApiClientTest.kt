@@ -4,7 +4,6 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.McpOAuthCancelResponse
 import kotlinx.coroutines.runBlocking
 import okhttp3.Cookie
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After

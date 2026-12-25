@@ -48,7 +48,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,7 +71,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -183,8 +181,11 @@ fun ComposerToolbar(
             micHoldHandler(
                 isEnabled = {
                     currentEnableVoiceNoteHold.value &&
-                        currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
-                        !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
+                        currentIsConnected.value &&
+                        currentShowSend.value &&
+                        !currentCanInterrupt.value &&
+                        !currentIsVoiceNoteLocked.value &&
+                        !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
                 onHoldEnd = { currentOnMicHoldEnd.value() },
@@ -205,8 +206,11 @@ fun ComposerToolbar(
             micHoldHandler(
                 isEnabled = {
                     currentEnableVoiceNoteHold.value &&
-                        currentIsConnected.value && !currentShowSend.value && !currentCanInterrupt.value &&
-                        !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
+                        currentIsConnected.value &&
+                        !currentShowSend.value &&
+                        !currentCanInterrupt.value &&
+                        !currentIsVoiceNoteLocked.value &&
+                        !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
                 onHoldEnd = { currentOnMicHoldEnd.value() },
@@ -446,7 +450,8 @@ fun ComposerToolbar(
                             val noneDisabled = isNone && (canDisable == false || reasoningDisabledForModel)
                             val isSelected = selectedLevel.equals(level, ignoreCase = true)
                             val isClampedTarget =
-                                isSelected && effectiveWireLevel != null &&
+                                isSelected &&
+                                    effectiveWireLevel != null &&
                                     !effectiveWireLevel.equals(level, ignoreCase = true)
                             DropdownMenuItem(
                                 text = {

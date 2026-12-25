@@ -248,7 +248,8 @@ object ApiClient {
                     .tag(DataScope::class.java, scope)
                     .build()
             scope?.baseUrl?.toHttpUrlOrNull()?.let { endpoint ->
-                if (request.url.scheme != endpoint.scheme || request.url.host != endpoint.host ||
+                if (request.url.scheme != endpoint.scheme ||
+                    request.url.host != endpoint.host ||
                     request.url.port != endpoint.port
                 ) {
                     throw java.io.IOException("Request no longer belongs to the selected connection")

@@ -59,11 +59,11 @@ import com.m57.hermescontrol.data.ws.EventParser
 import com.m57.hermescontrol.data.ws.GateAdmission
 import com.m57.hermescontrol.data.ws.HermesProjectsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
-import com.m57.hermescontrol.data.ws.ProjectsRepository
-import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_CODE
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_MESSAGE
+import com.m57.hermescontrol.data.ws.ProjectsRepository
+import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.ProjectsSource
 import com.m57.hermescontrol.data.ws.PromptHistoryRepository
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
@@ -1073,7 +1073,8 @@ class ChatViewModel(
         oldModel: String?,
         newModel: String?,
     ) {
-        if (newModel != null && !newModel.equals(oldModel, ignoreCase = true) &&
+        if (newModel != null &&
+            !newModel.equals(oldModel, ignoreCase = true) &&
             newModel.equals(_uiState.value.currentSessionModel, ignoreCase = true) &&
             !modelSwitchDelegate.isSwitchPending()
         ) {
@@ -1132,8 +1133,10 @@ class ChatViewModel(
         contextDetailOwner = owner
 
         fun ownsDetail(): Boolean =
-            contextDetailOwner == owner && sessionGeneration == owner.generation &&
-                _uiState.value.currentSessionId == sessionId && AuthManager.currentDataScope() == scope &&
+            contextDetailOwner == owner &&
+                sessionGeneration == owner.generation &&
+                _uiState.value.currentSessionId == sessionId &&
+                AuthManager.currentDataScope() == scope &&
                 (scope != null || AuthManager.activeProfileId.value == profile)
 
         val job =
@@ -2709,8 +2712,10 @@ class ChatViewModel(
         messageId: String,
     ): Boolean =
         sendStore.all().any {
-            it.id == messageId && it.scope == request.receiptScope &&
-                it.sessionId == request.sessionId && it.attempts == request.receiptAttempt
+            it.id == messageId &&
+                it.scope == request.receiptScope &&
+                it.sessionId == request.sessionId &&
+                it.attempts == request.receiptAttempt
         }
 
     private fun ownsTrackedResponseReceipt(id: String): Boolean {
@@ -2732,7 +2737,8 @@ class ChatViewModel(
     ) {
         val messageId = outgoingRequestById.remove(requestId) ?: return
         val receipt = sendStore.all().firstOrNull { it.id == messageId } ?: return
-        if (receipt.scope != request.receiptScope || receipt.sessionId != request.sessionId ||
+        if (receipt.scope != request.receiptScope ||
+            receipt.sessionId != request.sessionId ||
             receipt.attempts != request.receiptAttempt
         ) {
             return
@@ -3025,7 +3031,8 @@ class ChatViewModel(
                 // A fresh install never receives a session.info push carrying the
                 // project, so adopt the row's recorded project_id for the open chat.
                 val currentProjectId =
-                    sessionsList.firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
+                    sessionsList
+                        .firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
                         ?.get("project_id") as? String
                 _uiState.update { it.copy(sessionProjectId = currentProjectId) }
                 _uiState.update { state ->
@@ -5621,7 +5628,8 @@ class ChatViewModel(
         if (sessionId == null && !draftSession) return null
         // Connection status is combined into public uiState, not written to _uiState.
         if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            !(state.isSessionReady || draftSession) || _timelineState.value.isHistorical
+            !(state.isSessionReady || draftSession) ||
+            _timelineState.value.isHistorical
         ) {
             return null
         }
@@ -6490,7 +6498,8 @@ class ChatViewModel(
                                             ?.second
                                     }
                                 val persisted =
-                                    if (reanchor != null && capturedMessage.isPermanentlyLocal() &&
+                                    if (reanchor != null &&
+                                        capturedMessage.isPermanentlyLocal() &&
                                         !capturedMessage.isSessionStartMarker()
                                     ) {
                                         capturedMessage.copy(localAnchorOrder = reanchor, localPredecessorId = null)
@@ -7084,8 +7093,12 @@ class ChatViewModel(
         if (response == null ||
             (response.status != null && response.status !in setOf("ok", "compressed", "preview", "noop")) ||
             (
-                response.status == null && response.messages == null && response.summary == null &&
-                    response.message == null && response.compressed == null && response.target_session_id == null
+                response.status == null &&
+                    response.messages == null &&
+                    response.summary == null &&
+                    response.message == null &&
+                    response.compressed == null &&
+                    response.target_session_id == null
             )
         ) {
             throw IllegalStateException("Unrecognized session.compress response; history was not reconciled")
@@ -7550,6 +7563,7 @@ class ChatViewModel(
      * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
      * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
      */
+
     /**
      * Attach/detach the open chat from a project via the authority's `sidebar` mutation
      * (`project_membership` assigned/detached). Detaching keeps the chat in History; it only
@@ -7569,19 +7583,20 @@ class ChatViewModel(
                     SessionMutateParams(
                         sessionId = storageId,
                         operation = "sidebar",
-                        payload = buildJsonObject {
-                            put(
-                                "project_membership",
-                                buildJsonObject {
-                                    if (project == null) {
-                                        put("state", "detached")
-                                    } else {
-                                        put("state", "assigned")
-                                        put("project_id", project.id)
-                                    }
-                                },
-                            )
-                        },
+                        payload =
+                            buildJsonObject {
+                                put(
+                                    "project_membership",
+                                    buildJsonObject {
+                                        if (project == null) {
+                                            put("state", "detached")
+                                        } else {
+                                            put("state", "assigned")
+                                            put("project_id", project.id)
+                                        }
+                                    },
+                                )
+                            },
                     ),
                 )
                 if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
@@ -8783,8 +8798,11 @@ class ChatViewModel(
         val eligibleStates = setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
         val candidates =
             sendStore.all().filter {
-                it.scope == scope && it.sessionId == sessionId && it.state in eligibleStates &&
-                    it.userRowId != null && it.userRowId in 1L..Int.MAX_VALUE.toLong()
+                it.scope == scope &&
+                    it.sessionId == sessionId &&
+                    it.state in eligibleStates &&
+                    it.userRowId != null &&
+                    it.userRowId in 1L..Int.MAX_VALUE.toLong()
             }
         val rowIds = candidates.mapNotNull { it.userRowId }.distinct().sorted()
         // Rotate a bounded batch so one unavailable old row cannot starve later receipts.
@@ -9581,7 +9599,8 @@ class ChatViewModel(
             targetRequestSequence == contextFetchSequence &&
             _uiState.value.currentSessionId == sessionId &&
             contextUsageOwner?.let { owner ->
-                owner.scope == AuthManager.currentDataScope() && owner.runtimeId == runtimeSessionId &&
+                owner.scope == AuthManager.currentDataScope() &&
+                    owner.runtimeId == runtimeSessionId &&
                     (owner.scope != null || owner.profile == AuthManager.activeProfileId.value)
             } == true
 
@@ -9596,7 +9615,8 @@ class ChatViewModel(
             targetSessionGeneration,
             targetModelGeneration,
             targetRequestSequence,
-        ) && contextUsageOwner?.model == _uiState.value.currentSessionModel
+        ) &&
+            contextUsageOwner?.model == _uiState.value.currentSessionModel
 
     internal fun isMatchingModel(
         currentModel: String?,
@@ -9686,7 +9706,8 @@ class ChatViewModel(
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
         val runtimeId = runtimeSessionId ?: return
-        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !state.isSessionReady ||
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
+            !state.isSessionReady ||
             state.isAgentTyping
         ) {
             return

@@ -26,14 +26,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.ChatBubbleOutline
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Warning
@@ -327,7 +323,8 @@ fun KanbanTaskScreen(
                 }
             },
             confirmButton = {
-                if (selectedRun.endedAt == null && selectedRun.status == "running" &&
+                if (selectedRun.endedAt == null &&
+                    selectedRun.status == "running" &&
                     state.detail?.task?.status == "running"
                 ) {
                     TextButton(onClick = { runToTerminate = selectedRun.id }, enabled = !state.isTerminatingRun) {

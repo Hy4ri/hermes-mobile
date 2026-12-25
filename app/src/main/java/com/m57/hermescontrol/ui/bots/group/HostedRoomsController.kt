@@ -79,25 +79,47 @@ data class HostedRoomsState(
 ) {
     val writable: Boolean
         get() =
-            owner?.connected == true && capabilities?.supported == true &&
-                capabilities.driver && snapshot?.driverStatus?.running == true &&
-                snapshot.room.disbandedAt == null && error == null && !loading && !busy && !contextSaving &&
-                !membersSaving && !renaming
+            owner?.connected == true &&
+                capabilities?.supported == true &&
+                capabilities.driver &&
+                snapshot?.driverStatus?.running == true &&
+                snapshot.room.disbandedAt == null &&
+                error == null &&
+                !loading &&
+                !busy &&
+                !contextSaving &&
+                !membersSaving &&
+                !renaming
 
     /** Settings do not require a running discussion driver; the server owns write authorization. */
     val contextWritable: Boolean
         get() =
-            owner?.connected == true && capabilities?.supported == true && capabilities.contextSupported &&
-                snapshot?.context != null && snapshot.room.roomId == selectedRoomId &&
-                snapshot.room.disbandedAt == null && !loading && !busy && !contextSaving && !membersSaving && !renaming
+            owner?.connected == true &&
+                capabilities?.supported == true &&
+                capabilities.contextSupported &&
+                snapshot?.context != null &&
+                snapshot.room.roomId == selectedRoomId &&
+                snapshot.room.disbandedAt == null &&
+                !loading &&
+                !busy &&
+                !contextSaving &&
+                !membersSaving &&
+                !renaming
 
     /** Renaming does not require a running discussion driver; the server owns write authorization. */
     val renameWritable: Boolean
         get() {
             val room = snapshot?.room ?: return false
-            return owner?.connected == true && capabilities?.supported == true && capabilities.renameSupported &&
-                room.roomId == selectedRoomId && room.disbandedAt == null &&
-                !loading && !busy && !contextSaving && !membersSaving && !renaming
+            return owner?.connected == true &&
+                capabilities?.supported == true &&
+                capabilities.renameSupported &&
+                room.roomId == selectedRoomId &&
+                room.disbandedAt == null &&
+                !loading &&
+                !busy &&
+                !contextSaving &&
+                !membersSaving &&
+                !renaming
         }
 
     /** Latest discussion_event_id paused at its round cap (room.activity bounded) and still continuable. */
@@ -111,14 +133,17 @@ data class HostedRoomsState(
     /** True when the room supports uploading attachments and has capacity for another staged attachment. */
     val attachmentsWritable: Boolean
         get() =
-            writable && capabilities?.attachmentsSupported == true &&
-                !uploadingAttachment && pendingSend == null &&
+            writable &&
+                capabilities?.attachmentsSupported == true &&
+                !uploadingAttachment &&
+                pendingSend == null &&
                 stagedAttachments.size < MAX_HOSTED_ATTACHMENTS_PER_MESSAGE
 
     /** True when the room has no active or pending work that would block a membership edit. */
     val roomIdle: Boolean
         get() =
-            !busy && snapshot?.driverStatus?.working != true &&
+            !busy &&
+                snapshot?.driverStatus?.working != true &&
                 snapshot
                     ?.driverStatus
                     ?.pendingActions
@@ -129,9 +154,16 @@ data class HostedRoomsState(
     val membersWritable: Boolean
         get() {
             val room = snapshot?.room ?: return false
-            return owner?.connected == true && capabilities?.supported == true && capabilities.membersUpdateSupported &&
-                room.roomId == selectedRoomId && room.disbandedAt == null &&
-                room.revision != null && !loading && !contextSaving && !membersSaving && roomIdle
+            return owner?.connected == true &&
+                capabilities?.supported == true &&
+                capabilities.membersUpdateSupported &&
+                room.roomId == selectedRoomId &&
+                room.disbandedAt == null &&
+                room.revision != null &&
+                !loading &&
+                !contextSaving &&
+                !membersSaving &&
+                roomIdle
         }
 }
 
@@ -441,7 +473,8 @@ class HostedRoomsController(
                 )
             if (!owns(owner, stamp)) return
             require(
-                receipt.event.roomId == roomId && receipt.event.eventId == pending.eventId &&
+                receipt.event.roomId == roomId &&
+                    receipt.event.eventId == pending.eventId &&
                     receipt.event.kind == "room.context_set",
             ) { "Hosted room context receipt identity mismatch" }
             mutableState.update {
@@ -826,7 +859,8 @@ class HostedRoomsController(
         choice: String,
     ) = mutate { owner, roomId ->
         require(
-            task.kind == "approval" && task in
+            task.kind == "approval" &&
+                task in
                 state.value.snapshot
                     ?.driverStatus
                     ?.pendingActions

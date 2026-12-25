@@ -37,8 +37,12 @@ internal fun parseSessionActivity(payload: JsonElement): SessionActivityPayload?
     val sampled = long("sampled_at") ?: return null
     val start = long("day_start") ?: return null
     val end = long("day_end") ?: return null
-    if (start < 0 || end > Long.MAX_VALUE / 1_000L || end <= start || end - start != SECONDS_PER_DAY ||
-        start % SECONDS_PER_DAY != 0L || sampled !in start until end
+    if (start < 0 ||
+        end > Long.MAX_VALUE / 1_000L ||
+        end <= start ||
+        end - start != SECONDS_PER_DAY ||
+        start % SECONDS_PER_DAY != 0L ||
+        sampled !in start until end
     ) {
         return null
     }

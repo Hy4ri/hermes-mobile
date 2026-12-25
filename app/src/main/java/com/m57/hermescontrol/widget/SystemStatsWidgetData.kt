@@ -71,7 +71,8 @@ internal data class StatsReadout(
 
     fun isStale(now: Long): Boolean {
         val last = sample ?: return false
-        return notice == StatsNotice.Offline || notice == StatsNotice.RefreshFailed ||
+        return notice == StatsNotice.Offline ||
+            notice == StatsNotice.RefreshFailed ||
             now - last.elapsedAt >= STATS_REFRESH_PERIOD_MS
     }
 }

@@ -208,7 +208,8 @@ internal class SessionMutations {
         val reason = (refusal["reason"] as? JsonPrimitive)?.contentOrNull
         val operation = (params["operation"] as? JsonPrimitive)?.contentOrNull
         val wroteNothing =
-            reason == "revision_conflict" || reason == "stale_generation" ||
+            reason == "revision_conflict" ||
+                reason == "stale_generation" ||
                 (reason == "session_busy" && operation in setOf("workspace", "delete", "branch", "rewind", "reset")) ||
                 (reason == "runtime_coordination_required" && operation == "delete")
         if (!wroteNothing) return

@@ -278,7 +278,8 @@ class FilesViewModel(
                                             null
                                         }
                                     _uiState.update {
-                                        if (gen == uploadGeneration && getCurrentScope() == expectedScope &&
+                                        if (gen == uploadGeneration &&
+                                            getCurrentScope() == expectedScope &&
                                             it.currentPath == expectedPath
                                         ) {
                                             it.copy(uploadProgress = progressFraction)

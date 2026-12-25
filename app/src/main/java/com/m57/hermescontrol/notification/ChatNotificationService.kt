@@ -295,7 +295,9 @@ class ChatNotificationService : Service() {
                                             } else {
                                                 null
                                             }
-                                        if (owner != null && sessionId != null && admissionId != null &&
+                                        if (owner != null &&
+                                            sessionId != null &&
+                                            admissionId != null &&
                                             (
                                                 owner != AuthManager.currentDataScope() ||
                                                     DetachedReplyAdmissions.process.alreadyAlerted(

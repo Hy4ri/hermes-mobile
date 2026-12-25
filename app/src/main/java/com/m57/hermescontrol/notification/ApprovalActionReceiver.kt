@@ -45,10 +45,12 @@ class ApprovalActionReceiver : BroadcastReceiver() {
                         appLocked = AppLockStore.blocksNotificationReplies(app),
                         transport = HermesApprovalTransport(owner),
                     )
-                if (AuthManager.currentDataScope() == owner && AuthManager.notificationEnrollment(
+                if (AuthManager.currentDataScope() == owner &&
+                    AuthManager.notificationEnrollment(
                         owner,
                     ) == enrollment &&
-                    outcome != ApprovalActionOutcome.SCOPE_CHANGED && !ChatNotificationService.isAppInForeground()
+                    outcome != ApprovalActionOutcome.SCOPE_CHANGED &&
+                    !ChatNotificationService.isAppInForeground()
                 ) {
                     RequestNotifications.postOutcome(app, key, notice, choice, outcome, enrollment)
                 } else {

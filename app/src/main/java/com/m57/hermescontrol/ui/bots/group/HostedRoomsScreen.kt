@@ -101,7 +101,6 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.HostedAttachmentManifestEntry
 import com.m57.hermescontrol.data.ws.HostedEvent
 import com.m57.hermescontrol.data.ws.HostedRoom
-import com.m57.hermescontrol.data.ws.HostedRoomMember
 import com.m57.hermescontrol.data.ws.HostedRoomSnapshot
 import com.m57.hermescontrol.data.ws.HostedTask
 import com.m57.hermescontrol.data.ws.contract.HostedRoomMemberInput
@@ -387,10 +386,15 @@ internal fun HostedRoomsContent(
     var renameError by remember(contextOwner, contextRoom) { mutableStateOf<String?>(null) }
     var renameSaving by remember(contextOwner, contextRoom) { mutableStateOf(false) }
     val contextEnabled =
-        contextOwner?.connected == true && state.capabilities?.contextSupported == true &&
-            state.snapshot?.room?.disbandedAt == null && !state.busy && !state.contextSaving && !state.membersSaving
+        contextOwner?.connected == true &&
+            state.capabilities?.contextSupported == true &&
+            state.snapshot?.room?.disbandedAt == null &&
+            !state.busy &&
+            !state.contextSaving &&
+            !state.membersSaving
     val membersEditorAvailable =
-        contextOwner?.connected == true && state.capabilities?.membersUpdateSupported == true &&
+        contextOwner?.connected == true &&
+            state.capabilities?.membersUpdateSupported == true &&
             state.snapshot?.room?.let { it.disbandedAt == null && it.revision != null } == true
     val loadMembers: () -> Unit = {
         if (contextOwner != null && contextRoom != null) {
@@ -541,7 +545,8 @@ internal fun HostedRoomsContent(
                         if (choice == null) onRetry(task) else onApprove(task, choice)
                     },
                     enabled =
-                        state.writable && task in
+                        state.writable &&
+                            task in
                             state.snapshot
                                 ?.driverStatus
                                 ?.pendingActions
@@ -1698,7 +1703,9 @@ private fun HostedComposer(
                     FilledIconButton(
                         onClick = onSend,
                         enabled =
-                            writable && !pendingSend && !uploading &&
+                            writable &&
+                                !pendingSend &&
+                                !uploading &&
                                 (draft.isNotBlank() || stagedAttachments.isNotEmpty()),
                     ) {
                         Icon(

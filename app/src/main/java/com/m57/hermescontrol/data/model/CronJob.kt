@@ -133,7 +133,9 @@ data class CronJob(
             val liveStatus = live_execution?.status?.lowercase()
             val latestStatus = latest_execution?.status?.lowercase()
             return live_execution != null ||
-                liveStatus == "claimed" || liveStatus == "running" ||
-                latestStatus == "claimed" || latestStatus == "running"
+                liveStatus == "claimed" ||
+                liveStatus == "running" ||
+                latestStatus == "claimed" ||
+                latestStatus == "running"
         }
 }

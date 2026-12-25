@@ -215,7 +215,8 @@ internal object SessionActivityWidgets {
                     async {
                         val requestedAt = SystemClock.elapsedRealtime()
                         val result = fetch(current, profile)
-                        if (ownerRevision == revision && currentOwner(context) == current &&
+                        if (ownerRevision == revision &&
+                            currentOwner(context) == current &&
                             !AuthManager.isProfileHidden(profile)
                         ) {
                             when (result) {

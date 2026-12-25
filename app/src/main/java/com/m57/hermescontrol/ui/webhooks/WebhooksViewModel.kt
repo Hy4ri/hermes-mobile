@@ -14,7 +14,6 @@ import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.ui.common.ToastHost
-import com.m57.hermescontrol.ui.common.safeLaunchLoad
 import com.m57.hermescontrol.ui.common.safeLaunchSwrLoad
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -155,7 +154,8 @@ class WebhooksViewModel(
 
                     val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
                     val currentProfile = AuthManager.activeProfileId.value ?: AuthManager.DEFAULT_PROFILE_ID
-                    if (generation != toggleGeneration || currentScope != capturedScope ||
+                    if (generation != toggleGeneration ||
+                        currentScope != capturedScope ||
                         currentProfile != capturedProfile
                     ) {
                         return@launch

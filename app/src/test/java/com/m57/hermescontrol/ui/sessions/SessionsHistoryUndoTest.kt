@@ -662,7 +662,9 @@ class SessionsHistoryUndoTest {
             api.renameSession(
                 "s",
                 match {
-                    it.title == "New title" && it.expectedRevision == 3 && it.expectedGeneration == 0 &&
+                    it.title == "New title" &&
+                        it.expectedRevision == 3 &&
+                        it.expectedGeneration == 0 &&
                         it.requestId != null
                 },
             )
@@ -813,7 +815,9 @@ class SessionsHistoryUndoTest {
             api.setSessionPinned(
                 "s",
                 match {
-                    it.pinned == true && it.expectedRevision == 3 && it.expectedGeneration == 0 &&
+                    it.pinned == true &&
+                        it.expectedRevision == 3 &&
+                        it.expectedGeneration == 0 &&
                         it.requestId != null
                 },
             )
@@ -847,7 +851,8 @@ class SessionsHistoryUndoTest {
             ambientApi.renameSession(
                 "s",
                 match {
-                    it.title == "New title" && it.expectedRevision == 2 &&
+                    it.title == "New title" &&
+                        it.expectedRevision == 2 &&
                         it.requestId != null
                 },
             )

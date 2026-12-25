@@ -193,7 +193,8 @@ private fun SshTunnelDialog(
                 withContext(Dispatchers.IO) {
                     toSave.enabled && requiresLocalNetworkPermission(Build.VERSION.SDK_INT, origin, toSave.host)
                 }
-            if (requiresLan && ContextCompat.checkSelfPermission(
+            if (requiresLan &&
+                ContextCompat.checkSelfPermission(
                     context,
                     android.Manifest.permission.ACCESS_LOCAL_NETWORK,
                 ) != PackageManager.PERMISSION_GRANTED

@@ -84,8 +84,10 @@ object HermesWsClient {
 
     private fun emitParsed(event: WsEvent) {
         val enriched =
-            if (event is WsEvent.MessageComplete && !event.paused &&
-                event.admissionId != null && event.sessionId != null
+            if (event is WsEvent.MessageComplete &&
+                !event.paused &&
+                event.admissionId != null &&
+                event.sessionId != null
             ) {
                 val owner = AuthManager.currentDataScope()
                 if (owner != null) {
@@ -104,7 +106,8 @@ object HermesWsClient {
 
     private fun detachedAdmissionOwner() =
         if (AuthManager.initializationState.value == AuthManager.InitializationState.Ready &&
-            AuthManager.isNotifySessionCompletions() && !ProfileLock.isLocked
+            AuthManager.isNotifySessionCompletions() &&
+            !ProfileLock.isLocked
         ) {
             AuthManager.currentDataScope()
         } else {

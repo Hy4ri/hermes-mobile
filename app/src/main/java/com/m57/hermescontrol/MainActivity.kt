@@ -132,7 +132,8 @@ class MainActivity : ComponentActivity() {
         }
         val launchAction = intent?.action
         val launchedWithDirectIntent =
-            launchAction != null && launchAction != Intent.ACTION_MAIN &&
+            launchAction != null &&
+                launchAction != Intent.ACTION_MAIN &&
                 (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         consumeTileIntent(intent)
         consumeNotificationIntent(intent)
@@ -333,10 +334,11 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             val grantedOrNotRequired =
-                !required || ContextCompat.checkSelfPermission(
-                    this@MainActivity,
-                    android.Manifest.permission.ACCESS_LOCAL_NETWORK,
-                ) == PackageManager.PERMISSION_GRANTED
+                !required ||
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        android.Manifest.permission.ACCESS_LOCAL_NETWORK,
+                    ) == PackageManager.PERMISSION_GRANTED
             startupLanState = startupLanState.next(StartupLanEvent.PermissionChecked(grantedOrNotRequired))
         }
         // Settings may grant access while paused. Ordinary resumes must not

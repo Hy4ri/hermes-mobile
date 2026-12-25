@@ -1407,6 +1407,8 @@ fun ChatScreen(
                 usedTokens = state.usedContextTokens,
                 fullTokens = state.fullContextTokens,
                 compressionCount = state.compressionCount,
+                promptCacheMiss = state.sessionUsage?.promptCacheMiss,
+                promptCacheWarmUntil = state.sessionUsage?.promptCacheWarmUntil,
                 onClick = {
                     showContextSheet = true
                     viewModel.fetchSessionDetailBreakdown()
@@ -1689,10 +1691,12 @@ fun ChatScreen(
         if (showContextSheet) {
             ContextDetailSheet(
                 breakdown = state.contextBreakdown,
-                isLoading = state.isContextDetailLoading,
-                errorMessage = state.contextDetailError,
                 usedTokens = state.usedContextTokens,
                 fullTokens = state.fullContextTokens,
+                promptCacheMiss = state.sessionUsage?.promptCacheMiss,
+                promptCacheWarmUntil = state.sessionUsage?.promptCacheWarmUntil,
+                isLoading = state.isContextDetailLoading,
+                errorMessage = state.contextDetailError,
                 onRetry = viewModel::fetchSessionDetailBreakdown,
                 onDismiss = { showContextSheet = false },
             )

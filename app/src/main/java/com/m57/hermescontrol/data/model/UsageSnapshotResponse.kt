@@ -3,6 +3,7 @@ package com.m57.hermescontrol.data.model
 import com.m57.hermescontrol.data.ws.toAny
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -28,6 +29,8 @@ data class UsageSnapshotResponse(
     val contextSource: String? = null,
     val contextEstimated: Boolean? = null,
     val cacheHitPercent: Int? = null,
+    val promptCacheWarmUntil: Double? = null,
+    val promptCacheMiss: PromptCacheMiss? = null,
     val avgLatencySeconds: Double? = null,
     val avgTps: Double? = null,
     val activeSubagents: Int? = null,
@@ -62,6 +65,20 @@ fun UsageSnapshotResponse.mergeWith(previous: UsageSnapshotResponse?): UsageSnap
             contextSource = contextSource ?: previous.contextSource,
             contextEstimated = contextEstimated ?: previous.contextEstimated,
             cacheHitPercent = cacheHitPercent ?: previous.cacheHitPercent,
+            // Upstream mergeUsage: a complete tick (carries calls) replaces the cache window and
+            // miss even with null (the window went away); a partial tick keeps the previous ones.
+            promptCacheWarmUntil =
+                if (apiCalls != null) {
+                    promptCacheWarmUntil
+                } else {
+                    promptCacheWarmUntil ?: previous.promptCacheWarmUntil
+                },
+            promptCacheMiss =
+                if (apiCalls != null) {
+                    promptCacheMiss
+                } else {
+                    promptCacheMiss ?: previous.promptCacheMiss
+                },
             avgLatencySeconds = avgLatencySeconds ?: previous.avgLatencySeconds,
             avgTps = avgTps ?: previous.avgTps,
             activeSubagents = activeSubagents ?: previous.activeSubagents,
@@ -221,6 +238,28 @@ fun parseUsageSnapshot(result: Any?): UsageSnapshotResponse? {
             else -> null
         }
 
+    // Nested `usage` carries cache_miss/cache_warm_until; the top-level payload carries
+    // prompt_cache_miss/prompt_cache_warm_until. Accept both spellings from either envelope.
+    fun cacheField(vararg keys: String): Any? {
+        for (key in keys) {
+            usageMap[key]?.takeIf { it !is JsonNull }?.let { return it }
+        }
+        if (usageMap !== rawMap) {
+            for (key in keys) {
+                rawMap[key]?.takeIf { it !is JsonNull }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    fun doubleValue(value: Any?): Double? =
+        when (value) {
+            is Number -> value.toDouble()
+            is JsonPrimitive -> value.doubleOrNull ?: value.longOrNull?.toDouble()
+            is String -> value.toDoubleOrNull()
+            else -> null
+        }?.takeIf { it.isFinite() }
+
     return UsageSnapshotResponse(
         model = string("model"),
         provider = string("provider") ?: string("billing_provider"),
@@ -240,6 +279,10 @@ fun parseUsageSnapshot(result: Any?): UsageSnapshotResponse? {
         contextSource = string("context_source"),
         contextEstimated = bool("context_estimated"),
         cacheHitPercent = intNum("cache_hit_pct"),
+        promptCacheWarmUntil =
+            doubleValue(cacheField("cache_warm_until", "prompt_cache_warm_until")),
+        promptCacheMiss =
+            parsePromptCacheMiss(cacheField("cache_miss", "prompt_cache_miss")),
         avgLatencySeconds = doubleNum("avg_latency_s"),
         avgTps = doubleNum("avg_tps"),
         activeSubagents = intNum("active_subagents"),

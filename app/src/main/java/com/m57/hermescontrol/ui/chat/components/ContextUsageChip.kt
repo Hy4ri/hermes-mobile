@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,16 +10,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.model.PromptCacheMiss
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import kotlin.math.min
 
@@ -44,12 +54,16 @@ import kotlin.math.min
  * @param compressionCount how many times the session has been context-compressed;
  * when > 0 a "compressed ×N" badge renders next to the percentage — the badge
  * explains a meter drop after auto-compaction or `/compress` (issue #756)
+ * @param promptCacheMiss latest prompt-cache miss ledger from `session.usage`
+ * @param promptCacheWarmUntil epoch seconds until which the prompt cache stays warm
  */
 @Composable
 fun ContextUsageChip(
     usedTokens: Long?,
     fullTokens: Long?,
     compressionCount: Int? = null,
+    promptCacheMiss: PromptCacheMiss? = null,
+    promptCacheWarmUntil: Double? = null,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -142,6 +156,50 @@ fun ContextUsageChip(
                         ),
             )
         }
+        val cacheLabel = rememberPromptCacheLabel(promptCacheWarmUntil, promptCacheMiss)
+        if (cacheLabel != null) {
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag("context_usage_prompt_cache"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(6.dp)
+                                .background(color = cacheLabel.color, shape = CircleShape),
+                    )
+                    Text(
+                        text = cacheLabel.text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cacheLabel.color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val surprises = promptCacheMiss?.surprises ?: 0L
+                if (surprises > 0L) {
+                    Text(
+                        text =
+                            pluralStringResource(
+                                R.plurals.prompt_cache_misses_badge,
+                                surprises.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                surprises,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColors.warning,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -168,3 +226,46 @@ internal fun formatTokens(tokens: Long): String =
             tokens.toString()
         }
     }
+
+@Preview(name = "Light live & cold", widthDp = 360)
+@Preview(name = "Dark live & cold", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Narrow large font", widthDp = 320, fontScale = 1.5f)
+@Composable
+private fun ContextUsageChipPromptCachePreview() {
+    val liveWarmUntil = remember { System.currentTimeMillis() / 1000.0 + 270.0 }
+    val sampleMiss =
+        PromptCacheMiss(
+            scope = "main",
+            observed = "miss",
+            requests = 6,
+            expected = 1,
+            surprises = 2,
+            recachedTokens = 0,
+        )
+    val cleanMiss = sampleMiss.copy(observed = "hit", surprises = 0)
+    HermesControlTheme {
+        Surface {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ContextUsageChip(
+                    usedTokens = 64_000L,
+                    fullTokens = 128_000L,
+                    compressionCount = 1,
+                    promptCacheMiss = sampleMiss,
+                    promptCacheWarmUntil = liveWarmUntil,
+                )
+                ContextUsageChip(
+                    usedTokens = 98_000L,
+                    fullTokens = 128_000L,
+                    promptCacheMiss = cleanMiss,
+                    promptCacheWarmUntil = 1_700_000_000.0,
+                )
+                ContextUsageChip(
+                    usedTokens = 24_000L,
+                    fullTokens = 128_000L,
+                    promptCacheMiss = cleanMiss,
+                    promptCacheWarmUntil = null,
+                )
+            }
+        }
+    }
+}

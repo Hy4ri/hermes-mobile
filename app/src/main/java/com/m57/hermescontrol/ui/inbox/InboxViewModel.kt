@@ -26,6 +26,7 @@ import com.m57.hermescontrol.data.ws.WsCronInboxSource
 import com.m57.hermescontrol.data.ws.contract.InboxItem
 import com.m57.hermescontrol.data.ws.isAgentsListUnsupported
 import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
+import com.m57.hermescontrol.ui.sessions.SessionActivityRanker
 import com.m57.hermescontrol.ui.sessions.SessionLiveStatusReducer
 import com.m57.hermescontrol.ui.sessions.SessionLiveTrackingState
 import kotlinx.coroutines.CancellationException
@@ -513,51 +514,27 @@ class InboxViewModel(
     private fun computeDerivedLists(scope: DataScope): DerivedLists {
         val liveStatuses = liveTracking.liveStatuses
         val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
-        val attention = mutableListOf<AttentionSessionItem>()
-        val seenAttention = mutableSetOf<String>()
+        val ranked =
+            SessionActivityRanker.rank(
+                liveStatuses = liveStatuses,
+                attentionMarks = attentionMarks,
+                meta = sessionMetaByStoredId,
+            )
 
-        // 1. Live waiting sessions first (approval -> clarify -> generic waiting).
-        liveStatuses
-            .filterValues { it.isWaiting }
-            .entries
-            .sortedWith(
-                compareBy<Map.Entry<String, SessionLiveStatus>> { waitingPriority(it.value) }
-                    .thenByDescending { sessionMetaByStoredId[it.key]?.lastActive ?: 0.0 }
-                    .thenBy { it.key },
-            ).forEach { (storedId, status) ->
-                val meta = sessionMetaByStoredId[storedId]
-                attention +=
+        // Live waiting sessions first, then unseen finished/failed marks (live status always wins).
+        val attention =
+            ranked
+                .filter { it.status != SessionLiveStatus.WORKING }
+                .map { item ->
                     AttentionSessionItem(
-                        sessionId = storedId,
-                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
-                        status = status,
-                        source = meta?.source,
-                        lastActive = meta?.lastActive,
-                        liveWork = liveWorkByStoredId[storedId],
+                        sessionId = item.sessionId,
+                        title = item.title ?: item.sessionId,
+                        status = item.status,
+                        source = item.source,
+                        lastActive = item.lastActive,
+                        liveWork = liveWorkByStoredId[item.sessionId],
                     )
-                seenAttention += storedId
-            }
-
-        // 2. Unseen finished/failed sessions from SessionAttentionStore (live status always wins).
-        attentionMarks
-            .entries
-            .filter { (storedId, _) -> storedId !in seenAttention && liveStatuses[storedId] == null }
-            .sortedWith(
-                compareBy<Map.Entry<String, SessionLiveStatus>> {
-                    if (it.value == SessionLiveStatus.FAILED) 0 else 1
-                }.thenBy { it.key },
-            ).forEach { (storedId, status) ->
-                val meta = sessionMetaByStoredId[storedId]
-                attention +=
-                    AttentionSessionItem(
-                        sessionId = storedId,
-                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
-                        status = status,
-                        source = meta?.source,
-                        lastActive = meta?.lastActive,
-                        liveWork = liveWorkByStoredId[storedId],
-                    )
-            }
+                }
 
         // 3. Global active agents: every live WORKING/WAITING session + any session with active subagents.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
@@ -593,14 +570,6 @@ class InboxViewModel(
             activeAgents = activeAgents,
         )
     }
-
-    private fun waitingPriority(status: SessionLiveStatus): Int =
-        when (status) {
-            SessionLiveStatus.WAITING_APPROVAL -> 0
-            SessionLiveStatus.WAITING_CLARIFY -> 1
-            SessionLiveStatus.WAITING -> 2
-            else -> 3
-        }
 
     private data class DerivedLists(
         val attentionItems: List<AttentionSessionItem>,

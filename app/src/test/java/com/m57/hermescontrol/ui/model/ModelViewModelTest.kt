@@ -5,9 +5,12 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveProfileResponse
 import com.m57.hermescontrol.data.model.AuxiliaryModelsResponse
+import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
 import com.m57.hermescontrol.data.model.MainModelAssignment
 import com.m57.hermescontrol.data.model.MoaConfigResponse
 import com.m57.hermescontrol.data.model.MoaModelSlot
+import com.m57.hermescontrol.data.model.ModelAssignmentRequest
+import com.m57.hermescontrol.data.model.ModelAssignmentResponse
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
@@ -15,6 +18,7 @@ import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.model.ProfilesResponse
+import com.m57.hermescontrol.data.model.ReasoningEffortUpdate
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.remote.NetworkResult
@@ -364,5 +368,168 @@ class ModelViewModelTest {
             assertTrue(viewModel.uiState.value.showUnconfiguredProviders)
             assertTrue(storedShowUnconfiguredProviders)
             assertEquals(listOf(true), includeFlags)
+        }
+
+    @Test
+    fun `issue 2145 summarizeAuxTasks and resolveAuxTaskInfo handle 11 overrides and dynamic plugin tasks`() {
+        val elevenOverrides =
+            listOf(
+                "vision",
+                "compression",
+                "approval",
+                "mcp",
+                "title_generation",
+                "review",
+                "voice_chat",
+                "triage_specifier",
+                "kanban_decomposer",
+                "profile_describer",
+                "curator",
+            ).map { key ->
+                AuxiliaryTaskAssignment(
+                    task = key,
+                    provider = "openrouter",
+                    model = "google/gemini-2.5-flash",
+                    reasoning_effort = "low",
+                )
+            }
+
+        val summary = summarizeAuxTasks(elevenOverrides)
+        assertEquals(11, summary.totalCount)
+        assertEquals(11, summary.overrideCount)
+        assertEquals(0, summary.autoCount)
+
+        val pluginTask =
+            AuxiliaryTaskAssignment(
+                task = "digest_plugin",
+                provider = "auto",
+                model = "",
+                label = "Digest Builder",
+                hint = "Daily thread summary",
+                inherit_from = "compression",
+            )
+        val combinedSummary = summarizeAuxTasks(elevenOverrides + pluginTask)
+        assertEquals(12, combinedSummary.totalCount)
+        assertEquals(11, combinedSummary.overrideCount)
+        assertEquals(1, combinedSummary.autoCount)
+
+        val pluginInfo = resolveAuxTaskInfo(pluginTask)
+        assertEquals("Digest Builder", pluginInfo.label)
+        assertEquals("Daily thread summary", pluginInfo.hint)
+
+        val unknownTask = AuxiliaryTaskAssignment(task = "future_router_slot", provider = "auto")
+        val unknownInfo = resolveAuxTaskInfo(unknownTask)
+        assertEquals("Future Router Slot", unknownInfo.label)
+        assertEquals("", unknownInfo.hint)
+    }
+
+    @Test
+    fun `issue 2145 computeReasoningEffortUpdate distinguishes unchanged inherit and level`() {
+        assertEquals(ReasoningEffortUpdate.Unchanged, computeReasoningEffortUpdate(null, ""))
+        assertEquals(ReasoningEffortUpdate.Unchanged, computeReasoningEffortUpdate("medium", "MEDIUM"))
+        assertEquals(ReasoningEffortUpdate.Inherit, computeReasoningEffortUpdate("medium", ""))
+        assertEquals(ReasoningEffortUpdate.Level("none"), computeReasoningEffortUpdate("medium", "none"))
+        assertEquals(ReasoningEffortUpdate.Level("high"), computeReasoningEffortUpdate(null, "high"))
+    }
+
+    @Test
+    fun `issue 2145 setAuxTask preserves reasoning effort across expensive confirmation and dismiss resets busy`() =
+        runTest(testDispatcher) {
+            val mockApiService = mockk<HermesApiService>()
+            mockkObject(ApiClient)
+            every { ApiClient.hermesApi } returns mockApiService
+
+            val captured = mutableListOf<ModelAssignmentRequest>()
+            coEvery { mockApiService.setModelAssignment(any()) } answers {
+                val req = firstArg<ModelAssignmentRequest>()
+                captured += req
+                if (!req.confirm_expensive_model) {
+                    Response.success(
+                        ModelAssignmentResponse(
+                            ok = false,
+                            confirm_required = true,
+                            confirm_message = "Expensive model",
+                        ),
+                    )
+                } else {
+                    Response.success(ModelAssignmentResponse(ok = true, scope = "auxiliary"))
+                }
+            }
+            coEvery { mockApiService.getActiveProfile() } returns
+                Response.success(ActiveProfileResponse("default", null))
+            coEvery { mockApiService.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
+            coEvery { mockApiService.getAuxiliaryModels() } returns
+                Response.success(
+                    AuxiliaryModelsResponse(
+                        tasks =
+                            listOf(
+                                AuxiliaryTaskAssignment(
+                                    task = "compression",
+                                    provider = "anthropic",
+                                    model = "claude-opus-4",
+                                    reasoning_effort = "high",
+                                ),
+                            ),
+                        main = MainModelAssignment("openai", "gpt-5"),
+                    ),
+                )
+
+            val store =
+                ModelCatalogStore(
+                    repository =
+                        ModelOptionsRepository(
+                            connected = { false },
+                            rest = { _, _, _ -> NetworkResult.Success(ModelOptionsResponse(emptyList())) },
+                        ),
+                    getCurrentScope = { null },
+                    scope = this,
+                )
+            val viewModel =
+                ModelViewModel(
+                    catalogStore = store,
+                    getCurrentScope = { null },
+                    ioDispatcher = testDispatcher,
+                    getModelInfoCall = { NetworkResult.Success(ModelInfoResponse()) },
+                )
+
+            // First attempt: dismiss confirmation must clear busy state without retrying.
+            viewModel.setAuxTask(
+                task = "compression",
+                provider = "anthropic",
+                model = "claude-opus-4",
+                reasoningEffort = ReasoningEffortUpdate.Inherit,
+            )
+            advanceUntilIdle()
+            assertEquals("Expensive model", viewModel.uiState.value.modelPickerConfirmMessage)
+
+            viewModel.dismissModelPickerConfirm()
+            advanceUntilIdle()
+            assertNull(viewModel.uiState.value.modelPickerConfirmMessage)
+            assertFalse(viewModel.uiState.value.modelPickerBusy)
+            assertEquals(1, captured.size)
+            assertEquals(ReasoningEffortUpdate.Inherit, captured[0].reasoning_effort)
+
+            // Second attempt: confirm retries with confirm_expensive_model = true and same effort update.
+            viewModel.setAuxTask(
+                task = "compression",
+                provider = "anthropic",
+                model = "claude-opus-4",
+                reasoningEffort = ReasoningEffortUpdate.Level("high"),
+            )
+            advanceUntilIdle()
+            viewModel.confirmModelPickerExpensive()
+            advanceUntilIdle()
+
+            assertEquals(3, captured.size)
+            assertTrue(captured[2].confirm_expensive_model)
+            assertEquals(ReasoningEffortUpdate.Level("high"), captured[2].reasoning_effort)
+            assertNull(viewModel.uiState.value.editingAuxTaskKey)
+            assertEquals(1, viewModel.uiState.value.auxTasks.size)
+            assertEquals(
+                "high",
+                viewModel.uiState.value.auxTasks
+                    .single()
+                    .reasoning_effort,
+            )
         }
 }

@@ -2365,6 +2365,12 @@
       "source": "hermes_cli/web_routers/status.py"
     },
     {
+      "method": "GET",
+      "path": "/api/tools/browser/real-profile",
+      "normalized_path": "/api/tools/browser/real-profile",
+      "source": "hermes_cli/web_routers/tools.py"
+    },
+    {
       "method": "POST",
       "path": "/api/tools/computer-use/permissions/grant",
       "normalized_path": "/api/tools/computer-use/permissions/grant",

@@ -2429,6 +2429,7 @@ class ChatViewModel(
                         repo.persistMessage(effect.message, effect.sessionId)
                     }
                 }
+                is ReducerEffect.SyncCurrentSession -> {}
 
                 is ReducerEffect.CreateNewSession -> {
                     createNewSession()

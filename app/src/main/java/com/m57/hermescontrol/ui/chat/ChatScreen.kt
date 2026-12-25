@@ -915,6 +915,32 @@ fun ChatScreen(
             // Session actions overflow menu (issue #1091, #1886)
             var showSessionMenu by remember { mutableStateOf(false) }
             var showProjectPicker by remember { mutableStateOf(false) }
+            var showProjectMenu by remember { mutableStateOf(false) }
+            if (showProjectMenu) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { showProjectMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_menu_move_to_project)) },
+                        leadingIcon = { Icon(Icons.Filled.Workspaces, contentDescription = null) },
+                        onClick = {
+                            showProjectMenu = false
+                            showProjectPicker = true
+                        },
+                    )
+                    if (state.sessionProjectId != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_menu_remove_from_project)) },
+                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
+                            onClick = {
+                                showProjectMenu = false
+                                viewModel.setSessionProject(null)
+                            },
+                        )
+                    }
+                }
+            }
             if (showProjectPicker) {
                 ProjectPickerSheet(
                     title = stringResource(R.string.chat_project_move_title),
@@ -951,24 +977,6 @@ fun ChatScreen(
                     val exportShareTitle = stringResource(R.string.chat_export_share_chooser)
                     val exportFailedMessage = stringResource(R.string.chat_export_failed)
 
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chat_menu_move_to_project)) },
-                        leadingIcon = { Icon(Icons.Filled.Workspaces, contentDescription = null) },
-                        onClick = {
-                            showSessionMenu = false
-                            showProjectPicker = true
-                        },
-                    )
-                    if (state.sessionProjectId != null) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_menu_remove_from_project)) },
-                            leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
-                            onClick = {
-                                showSessionMenu = false
-                                viewModel.setSessionProject(null)
-                            },
-                        )
-                    }
                     ChatOverflowMenuContent(
                         activeConnectionName = activeConnectionName,
                         profileLocked = profileLocked,
@@ -985,6 +993,10 @@ fun ChatScreen(
                         onOpenMcpToggle = {
                             showSessionMenu = false
                             showMcpToggle = true
+                        },
+                        onOpenProjectMenu = {
+                            showSessionMenu = false
+                            showProjectMenu = true
                         },
                         onOpenTimeline = {
                             showSessionMenu = false

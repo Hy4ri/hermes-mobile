@@ -56,11 +56,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.theme.HermesStatusColors
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.chat.tool.ToolView
 import com.m57.hermescontrol.ui.chat.tool.ToolViewBuilder
 import com.m57.hermescontrol.ui.chat.tool.ToolViewCache
+import com.m57.hermescontrol.ui.chat.tool.render.DelegateTaskRenderer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -138,12 +140,24 @@ internal fun ToolBubble(
     modifier: Modifier = Modifier,
     searchQuery: String = "",
     isCurrentMatch: Boolean = false,
+    delegationOutcomes: List<DelegationOutcome> = emptyList(),
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showRawJson by rememberSaveable { mutableStateOf(false) }
-    val view =
+    val baseView =
         remember(message.content, message.toolName, message.isToolRunning) {
             ToolViewCache.getOrParse(message.content, message.toolName, message.isToolRunning)
+        }
+    val view =
+        remember(baseView, message.content, message.toolName, delegationOutcomes) {
+            val isDelegateTask =
+                message.toolName == "delegate_task" ||
+                    (message.toolName == null && message.content.contains("delegation_id"))
+            if (baseView != null && isDelegateTask && delegationOutcomes.isNotEmpty()) {
+                DelegateTaskRenderer.applyOutcomes(message.content, baseView, delegationOutcomes)
+            } else {
+                baseView
+            }
         }
     val disclosure =
         stringResource(

@@ -2,7 +2,6 @@ package com.m57.hermescontrol.data.model
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonElement
 
 /**
  * Item returned in the [SubagentListResponse] from `subagent.list` (issue #1089).
@@ -18,10 +17,36 @@ data class SubagentListItem(
     @SerialName("parent_id") val parentId: String? = null,
     val depth: Int? = null,
     @SerialName("delegation_id") val delegationId: String? = null,
+    @SerialName("task_index") val taskIndex: Int? = null,
     @SerialName("tool_count") val toolCount: Int? = null,
     @SerialName("last_tool") val lastTool: String? = null,
     @SerialName("accepting_steer") val acceptingSteer: Boolean? = null,
     @SerialName("child_session_id") val childSessionId: String? = null,
+)
+
+/**
+ * Recently failed async delegation task returned in `subagent.list` (`delegations`).
+ */
+@Serializable
+data class FailedDelegation(
+    @SerialName("delegation_id") val delegationId: String = "",
+    @SerialName("task_index") val taskIndex: Int = 0,
+    val status: String = "",
+    val goal: String = "",
+    val error: String? = null,
+    @SerialName("dispatched_at") val dispatchedAt: Double? = null,
+    @SerialName("completed_at") val completedAt: Double? = null,
+)
+
+/**
+ * Durable finished-task outcome returned in `subagent.list` (`outcomes`), so a fan-out
+ * card or subagent row settles after a process/app reload.
+ */
+@Serializable
+data class DelegationOutcome(
+    @SerialName("delegation_id") val delegationId: String = "",
+    @SerialName("task_index") val taskIndex: Int = -1,
+    val status: String = "",
 )
 
 /**
@@ -30,7 +55,8 @@ data class SubagentListItem(
 @Serializable
 data class SubagentListResponse(
     val subagents: List<SubagentListItem> = emptyList(),
-    val delegations: List<JsonElement> = emptyList(),
+    val delegations: List<FailedDelegation> = emptyList(),
+    val outcomes: List<DelegationOutcome> = emptyList(),
 )
 
 /**

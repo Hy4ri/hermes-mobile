@@ -26,6 +26,24 @@ sealed class WsEvent {
         val sessionId: String?,
         /** Prompt-turn identity (backend v0.22.6+); null on older backends. */
         val turnId: String? = null,
+        /** Peer human prompt text carried on visible human admissions. */
+        val userText: String? = null,
+        /** Gateway attachment refs (`@image:/...`, `@file:/...`) carried alongside [userText]. */
+        val userAttachmentRefs: List<String> = emptyList(),
+        /** Client submission id for the peer/queued prompt, if present. */
+        val userSubmissionId: String? = null,
+        /** True when the prompt body was omitted (oversized or compiled batch) and must be hydrated. */
+        val userPromptDeferred: Boolean = false,
+        /** True when [userPromptDeferred] covers a combined multi-send queue batch. */
+        val userPromptBatch: Boolean = false,
+        /** Automation admission display kind (`process_complete`, `async_delegation_complete`, etc.). */
+        val displayKind: String? = null,
+        /** Concise human-readable display text carried on automation admissions. */
+        val displayText: String? = null,
+        val notificationCategory: String? = null,
+        /** Raw prompt/card text carried on automation admissions. */
+        val text: String? = null,
+        val admissionId: String? = null,
     ) : WsEvent()
 
     data class MessageToken(

@@ -29,4 +29,8 @@ data class StreamingState(
     val turnUsageBaseline: UsageSnapshotResponse? = null,
     /** Distinguishes a captured-but-unavailable baseline from a not-yet-captured one. */
     val turnUsageBaselineCaptured: Boolean = false,
+    /** True when the turn's prompt was deferred by the gateway and needs post-turn hydration. */
+    val deferredPeerPrompt: Boolean = false,
+    /** True when a deferred compiled queue batch covers multiple sends. */
+    val deferredBatchPrompt: Boolean = false,
 )

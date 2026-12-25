@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.chat
 
 import android.util.Log
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.data.model.SubagentListItem
 import com.m57.hermescontrol.data.ws.SubagentRepository
 import kotlinx.coroutines.CancellationException
@@ -48,8 +49,40 @@ class ChatSubagentsDelegate(
                 try {
                     val response = subagentRepository.listSubagents(targetSession) ?: return@launch
                     uiState.update { current ->
-                        val merged = mergeSubagentList(current.subagentIndicators, response.subagents, requestTime)
-                        current.copy(subagentIndicators = merged)
+                        val activeRuntime = runtimeSessionId()?.trim()
+                        val activeStored = current.currentSessionId?.trim()
+                        if (targetSession != activeRuntime && targetSession != activeStored) {
+                            return@update current
+                        }
+                        val failedDelegationOutcomes =
+                            response.delegations.mapNotNull { failed ->
+                                val delegationId = failed.delegationId.trim()
+                                if (delegationId.isEmpty() || failed.taskIndex < 0) {
+                                    null
+                                } else {
+                                    DelegationOutcome(
+                                        delegationId = delegationId,
+                                        taskIndex = failed.taskIndex,
+                                        status = failed.status.ifBlank { "failed" },
+                                    )
+                                }
+                            }
+                        val nextOutcomes =
+                            mergeDelegationOutcomes(
+                                current.delegationOutcomes,
+                                failedDelegationOutcomes + response.outcomes,
+                            )
+                        val merged =
+                            mergeSubagentList(
+                                current = current.subagentIndicators,
+                                listItems = response.subagents,
+                                requestTime = requestTime,
+                                outcomes = nextOutcomes,
+                            )
+                        current.copy(
+                            subagentIndicators = merged,
+                            delegationOutcomes = nextOutcomes,
+                        )
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -226,11 +259,13 @@ class ChatSubagentsDelegate(
         current: List<SubagentIndicator>,
         listItems: List<SubagentListItem>,
         requestTime: Long,
+        outcomes: List<DelegationOutcome> = emptyList(),
     ): List<SubagentIndicator> {
         val merged = current.toMutableList()
 
         for (item in listItems) {
             val subagentId = item.subagentId.trim()
+            val itemDelegationId = item.delegationId?.trim()?.takeIf { it.isNotEmpty() }
             val itemChildSessionId = item.childSessionId?.trim()?.takeIf { it.isNotEmpty() }
             if (subagentId.isEmpty() && item.goal.isNullOrBlank()) continue
 
@@ -315,6 +350,8 @@ class ChatSubagentsDelegate(
                                 existing.controlState
                             },
                         subagentId = if (subagentId.isNotEmpty()) subagentId else existing.subagentId,
+                        delegationId = itemDelegationId ?: existing.delegationId,
+                        taskIndex = item.taskIndex ?: existing.taskIndex,
                         durationSeconds =
                             if (isPushEventNewer) {
                                 existing.durationSeconds ?: item.elapsedSeconds
@@ -346,8 +383,10 @@ class ChatSubagentsDelegate(
                     SubagentIndicator(
                         type = type,
                         goal = item.goal,
+                        taskIndex = item.taskIndex,
                         status = status,
                         subagentId = subagentId.takeIf { it.isNotEmpty() },
+                        delegationId = itemDelegationId,
                         durationSeconds = item.elapsedSeconds,
                         model = item.model,
                         childSessionId = itemChildSessionId,
@@ -356,6 +395,40 @@ class ChatSubagentsDelegate(
                         lastEventTimestamp = requestTime,
                     ),
                 )
+            }
+        }
+
+        if (outcomes.isNotEmpty()) {
+            for (i in merged.indices) {
+                val indicator = merged[i]
+                val delegationId = indicator.delegationId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                val taskIndex = indicator.taskIndex ?: continue
+                if (indicator.lastEventTimestamp > requestTime) continue
+                if (!indicator.isRunning && !indicator.isQueued) continue
+                val outcome =
+                    outcomes.lastOrNull {
+                        it.taskIndex == taskIndex &&
+                            (
+                                sameDelegation(it.delegationId, delegationId) ||
+                                    sameDelegation(delegationId, it.delegationId)
+                            )
+                    } ?: continue
+                val settledStatus = normalizeDelegationOutcomeStatus(outcome.status) ?: continue
+                val settledType =
+                    if (settledStatus == "completed") {
+                        "subagent.complete"
+                    } else if (indicator.type.isNotBlank() && indicator.type != "subagent.complete") {
+                        indicator.type
+                    } else {
+                        "subagent.progress"
+                    }
+                merged[i] =
+                    indicator.copy(
+                        type = settledType,
+                        status = settledStatus,
+                        controlState = null,
+                        lastEventTimestamp = maxOf(indicator.lastEventTimestamp, requestTime),
+                    )
             }
         }
 

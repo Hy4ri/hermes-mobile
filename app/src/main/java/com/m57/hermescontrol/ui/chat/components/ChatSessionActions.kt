@@ -1,13 +1,7 @@
 package com.m57.hermescontrol.ui.chat.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -19,11 +13,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -53,18 +44,7 @@ internal fun ChatSessionActions(
     snackbar: SnackbarHostState,
     onRenamed: (DataScope, String, String) -> Unit,
     onArchived: (DataScope, String) -> Unit,
-    projectName: String? = null,
-    projects: List<com.m57.hermescontrol.data.model.ProjectInfo> = emptyList(),
-    onAttach: (com.m57.hermescontrol.data.model.ProjectInfo) -> Unit = {},
-    onDetach: () -> Unit = {},
-    onRefreshProject: () -> Unit = {},
 ) {
-    // Re-run the attachment adoption every time the sheet opens so open-time
-    // ordering can never leave the row stale.
-    LaunchedEffect(expanded) {
-        android.util.Log.i("HermesProj", "sheet expanded=" + expanded)
-        if (expanded) onRefreshProject()
-    }
     val actions: SessionsViewModel = viewModel(key = "chatSessionActions", factory = sessionActionsFactory)
     val state by actions.uiState.collectAsStateWithLifecycle()
     var target by remember(owner, sessionId, expanded) { mutableStateOf<SessionInfo?>(null) }
@@ -89,9 +69,7 @@ internal fun ChatSessionActions(
     val message = feedback?.let { stringResource(it.messageRes) }
     val undoLabel = stringResource(R.string.sessions_undo_action)
     LaunchedEffect(owner, feedback, message, undoLabel) {
-        if (owner == null ||
-            feedback == null ||
-            message == null ||
+        if (owner == null || feedback == null || message == null ||
             AuthManager.currentDataScope() != owner
         ) {
             return@LaunchedEffect
@@ -125,64 +103,6 @@ internal fun ChatSessionActions(
     if (owner == null || sessionId == null) return
     val loaded = target
     SessionActionMenu(expanded = expanded, onDismiss = onDismiss) {
-        loaded?.title?.takeIf { it.isNotBlank() }?.let { title ->
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .padding(horizontal = LocalSpacing.current.lg)
-                        .padding(top = LocalSpacing.current.sm),
-            )
-        }
-        var projectAddOpen by remember(expanded) { mutableStateOf(false) }
-        DropdownMenuItem(
-            text = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.chat_session_project_section) +
-                            " - " +
-                            (projectName ?: stringResource(R.string.chat_session_project_none)),
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (projectName == null) {
-                        Text(
-                            stringResource(R.string.chat_session_project_add),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { projectAddOpen = !projectAddOpen },
-                        )
-                    } else {
-                        Text(
-                            stringResource(R.string.chat_session_project_remove),
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.clickable { onDetach() },
-                        )
-                    }
-                }
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Filled.Workspaces,
-                    contentDescription = null,
-                )
-            },
-            onClick = { if (projectName == null) projectAddOpen = !projectAddOpen },
-        )
-        if (projectName == null && projectAddOpen) {
-            projects.forEach { project ->
-                DropdownMenuItem(
-                    text = { Text(project.name) },
-                    onClick = {
-                        projectAddOpen = false
-                        onAttach(project)
-                    },
-                )
-            }
-        }
         when {
             isBusy || !didLoad -> {
                 val status =
@@ -206,7 +126,6 @@ internal fun ChatSessionActions(
             else -> {
                 SessionActionItems(
                     title = loaded.title.orEmpty(),
-                    showTitle = false,
                     onDismiss = onDismiss,
                     isDeleting = false,
                     onRename = {

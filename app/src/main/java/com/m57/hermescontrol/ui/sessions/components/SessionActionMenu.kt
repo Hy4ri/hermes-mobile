@@ -51,7 +51,6 @@ internal fun SessionActionMenu(
 @Composable
 internal fun SessionActionItems(
     title: String,
-    showTitle: Boolean = true,
     onDismiss: () -> Unit,
     isDeleting: Boolean,
     onRename: () -> Unit,
@@ -69,16 +68,14 @@ internal fun SessionActionItems(
     val canDelete = !isDeleting && canCloseSession
     val deleteTint = MaterialTheme.colorScheme.error
 
-    if (showTitle) {
-        Text(
-            text = title.ifBlank { stringResource(R.string.history_untitled) },
-            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    Text(
+        text = title.ifBlank { stringResource(R.string.history_untitled) },
+        modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+    )
     DropdownMenuItem(
         text = { Text(stringResource(R.string.sessions_action_rename)) },
         leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },

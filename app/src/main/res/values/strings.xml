@@ -3155,10 +3155,6 @@
     <string name="wrapped_2026_persona_weekend_warrior_desc">Saturdays and Sundays are your playground.</string>
     <string name="wrapped_2026_persona_daytime_builder">Daytime Builder</string>
     <string name="wrapped_2026_persona_daytime_builder_desc">Steady focus when the lights are on.</string>
-    <string name="chat_session_project_section">Project</string>
-    <string name="chat_session_project_none">None</string>
-    <string name="chat_session_project_add">Add</string>
-    <string name="chat_session_project_remove">Remove</string>
     <string name="projects_chats_empty">No chats in this project yet</string>
     <string name="projects_action_edit">Projects action edit</string>
     <string name="projects_chats_load_more">Projects chats load more</string>

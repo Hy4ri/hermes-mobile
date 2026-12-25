@@ -51,6 +51,7 @@ internal fun SessionActionMenu(
 @Composable
 internal fun SessionActionItems(
     title: String,
+    showTitle: Boolean = true,
     onDismiss: () -> Unit,
     isDeleting: Boolean,
     onRename: () -> Unit,
@@ -68,7 +69,7 @@ internal fun SessionActionItems(
     val canDelete = !isDeleting && canCloseSession
     val deleteTint = MaterialTheme.colorScheme.error
 
-    Text(
+    if (showTitle) Text(
         text = title.ifBlank { stringResource(R.string.history_untitled) },
         modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
         style = MaterialTheme.typography.labelLarge,

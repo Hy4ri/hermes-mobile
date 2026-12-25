@@ -228,6 +228,10 @@
     <string name="projects_no_folders">No folders: new chats cannot start here until you add one.</string>
     <string name="projects_folder_primary">Primary folder</string>
     <string name="projects_folder_make_primary">Make primary folder</string>
+    <string name="projects_action_edit">Edit</string>
+    <string name="projects_chats_title">Chats</string>
+    <string name="projects_chats_empty">No chats in this project yet</string>
+    <string name="projects_chats_load_more">Load more</string>
     <string name="projects_folder_remove">Remove folder %1$s</string>
     <string name="projects_empty_title">No projects yet</string>
     <string name="projects_empty_archived">No archived projects</string>

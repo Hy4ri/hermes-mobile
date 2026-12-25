@@ -6,12 +6,17 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.DiscoveredRepo
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.ui.common.ToastHost
+import com.m57.hermescontrol.ui.sessions.sessionsForProject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -21,6 +26,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+private const val PROJECT_CHATS_PAGE = 50
+private const val PROJECT_CHATS_CAP = 500
 
 /** Which projects the list shows; archived projects stay out of pickers but remain manageable here. */
 enum class ProjectsFilter { ACTIVE, ARCHIVED }
@@ -53,6 +61,8 @@ data class ProjectsUiState(
     val editorError: String? = null,
     val deleteTarget: ProjectInfo? = null,
     val toastMessage: String? = null,
+    val expandedProjectIds: Set<String> = emptySet(),
+    val projectChats: Map<String, ProjectChatsState> = emptyMap(),
 ) {
     val visibleProjects: List<ProjectInfo>
         get() {
@@ -69,6 +79,15 @@ data class ProjectsUiState(
     val archivedCount: Int get() = projects.count { it.isArchived }
 }
 
+/** Chat list state for one expanded Projects card. */
+data class ProjectChatsState(
+    val isLoading: Boolean = false,
+    val items: List<SessionInfo> = emptyList(),
+    val hasMore: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+)
+
 class ProjectsViewModel(
     private val repository: ProjectsRepository = ProjectsRepository(),
     private val scopes: StateFlow<DataScope?> = AuthManager.dataScopeFlow,
@@ -76,6 +95,7 @@ class ProjectsViewModel(
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(ProjectsUiState())
+    private var chatsJob: Job? = null
     val uiState: StateFlow<ProjectsUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var refreshJob: Job? = null
@@ -317,6 +337,94 @@ class ProjectsViewModel(
             }
             load()
         }
+    }
+
+    /** Expand/collapse a project's chat list on the Projects screen; loads on first expand. */
+    fun toggleProjectChats(project: ProjectInfo) {
+        val id = project.id
+        val expanded = _uiState.value.expandedProjectIds
+        if (id in expanded) {
+            _uiState.update { it.copy(expandedProjectIds = expanded - id) }
+            return
+        }
+        _uiState.update { it.copy(expandedProjectIds = expanded + id) }
+        val chats = _uiState.value.projectChats[id]
+        if (chats == null || (!chats.loaded && !chats.isLoading)) loadProjectChats(project, 0)
+    }
+
+    /** Append the next page of a project's chats. */
+    fun loadMoreProjectChats(project: ProjectInfo) {
+        val chats = _uiState.value.projectChats[project.id] ?: return
+        if (chats.isLoading || !chats.hasMore) return
+        loadProjectChats(project, chats.items.size)
+    }
+
+    /**
+     * Pages [ApiClient.hermesApi.getSessions] from [offset] and keeps the sessions whose
+     * resolved project is [project.id] — the same attribution History groups by. Archived
+     * sessions are included so the list is complete. Capped at [PROJECT_CHATS_CAP].
+     */
+    private fun loadProjectChats(
+        project: ProjectInfo,
+        offset: Int,
+    ) {
+        val id = project.id
+        _uiState.update {
+            val current = it.projectChats[id] ?: ProjectChatsState()
+            it.copy(projectChats = it.projectChats + (id to current.copy(isLoading = true, error = null)))
+        }
+        chatsJob?.cancel()
+        chatsJob =
+            viewModelScope.launch {
+                val projects = _uiState.value.projects
+                val collected = mutableListOf<SessionInfo>()
+                var nextOffset = offset
+                var error: String? = null
+                var done = false
+                while (!done && collected.size < PROJECT_CHATS_CAP) {
+                    val result =
+                        safeApiRead {
+                            ApiClient.hermesApi.getSessions(
+                                limit = PROJECT_CHATS_PAGE,
+                                offset = nextOffset,
+                                order = "recent",
+                                archived = "include",
+                            )
+                        }
+                    val page =
+                        when (result) {
+                            is NetworkResult.Success -> result.data
+                            is NetworkResult.Failure -> {
+                                error = result.error.toString()
+                                null
+                            }
+                        }
+                    if (page == null) break
+                    val rows = page.sessions
+                    collected += sessionsForProject(rows, projects, id)
+                    val step = if (page.limit > 0) page.limit else PROJECT_CHATS_PAGE
+                    nextOffset += step
+                    done = rows.isEmpty() || (page.total > 0 && nextOffset >= page.total)
+                }
+                _uiState.update {
+                    val existing = it.projectChats[id]
+                    val merged =
+                        if (offset == 0) collected else existing?.items.orEmpty() + collected
+                    it.copy(
+                        projectChats =
+                            it.projectChats +
+                                (
+                                    id to
+                                        ProjectChatsState(
+                                            items = merged,
+                                            hasMore = !done,
+                                            loaded = true,
+                                            error = error,
+                                        )
+                                ),
+                    )
+                }
+            }
     }
 
     override fun clearToast() = _uiState.update { it.copy(toastMessage = null) }

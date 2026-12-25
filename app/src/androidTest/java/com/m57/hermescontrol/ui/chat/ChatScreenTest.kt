@@ -90,6 +90,7 @@ class ChatScreenTest {
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveStatusSettled } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
         every { mockViewModel.autoSpeakEvents } returns emptyFlow()
 
@@ -148,6 +149,7 @@ class ChatScreenTest {
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveStatusSettled } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
         every { mockViewModel.autoSpeakEvents } returns emptyFlow()
 
@@ -237,6 +239,7 @@ class ChatScreenTest {
         every { mockViewModel.petState } returns MutableStateFlow(PetState.IDLE).asStateFlow()
         every { mockViewModel.petUnread } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveStatus } returns MutableStateFlow<VoiceLiveStatusResponse?>(null).asStateFlow()
+        every { mockViewModel.voiceLiveStatusSettled } returns MutableStateFlow(false).asStateFlow()
         every { mockViewModel.voiceLiveState } returns MutableStateFlow(VoiceLiveUiState()).asStateFlow()
         every { mockViewModel.autoSpeakEvents } returns emptyFlow()
         every { mockViewModel.sendMessage(any()) } returns sendResult

@@ -6,6 +6,9 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveProfileResponse
 import com.m57.hermescontrol.data.model.AuxiliaryModelsResponse
 import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
+import com.m57.hermescontrol.data.model.ConfigUpdateRequest
+import com.m57.hermescontrol.data.model.FallbackProviderEntry
+import com.m57.hermescontrol.data.model.FallbackProvidersConfig
 import com.m57.hermescontrol.data.model.MainModelAssignment
 import com.m57.hermescontrol.data.model.MoaConfigResponse
 import com.m57.hermescontrol.data.model.MoaModelSlot
@@ -38,6 +41,14 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -298,6 +309,7 @@ class ModelViewModelTest {
                         max_tokens = 4096,
                     ),
                 )
+            coEvery { mockApiService.getConfig() } returns Response.success(emptyMap())
 
             val viewModel =
                 ModelViewModel(
@@ -531,5 +543,158 @@ class ModelViewModelTest {
                     .single()
                     .reasoning_effort,
             )
+        }
+
+    @Test
+    fun `loadAll loads fallback config and saveFallbackConfig persists or keeps dialog open on error`() =
+        runTest(testDispatcher) {
+            val mockApiService = mockk<HermesApiService>()
+            mockkObject(ApiClient)
+            every { ApiClient.hermesApi } returns mockApiService
+
+            val capturedUpdates = mutableListOf<ConfigUpdateRequest>()
+            var failNextUpdate = false
+
+            coEvery { mockApiService.getModelOptions(any(), any(), any()) } returns
+                Response.success(ModelOptionsResponse(emptyList()))
+            coEvery { mockApiService.getModelInfo(any()) } returns Response.success(ModelInfoResponse())
+            coEvery { mockApiService.getActiveProfile() } returns
+                Response.success(ActiveProfileResponse("default", null))
+            coEvery { mockApiService.getProfiles() } returns Response.success(ProfilesResponse(emptyList()))
+            coEvery { mockApiService.getAuxiliaryModels() } returns
+                Response.success(
+                    AuxiliaryModelsResponse(
+                        tasks = emptyList(),
+                        main = MainModelAssignment("openai", "gpt-5"),
+                    ),
+                )
+            coEvery { mockApiService.getMoaModels() } returns Response.success(MoaConfigResponse())
+            coEvery { mockApiService.getConfig() } returns
+                Response.success(
+                    mapOf(
+                        "fallback_providers" to
+                            JsonArray(
+                                listOf(
+                                    buildJsonObject {
+                                        put("provider", JsonPrimitive("openrouter"))
+                                        put("model", JsonPrimitive("anthropic/claude-sonnet-4"))
+                                        put("key_env", JsonPrimitive("ALT_OR_KEY"))
+                                    },
+                                ),
+                            ),
+                        "fallback" to
+                            buildJsonObject {
+                                put("min_switch_reset_seconds", JsonPrimitive(60))
+                            },
+                    ),
+                )
+            coEvery { mockApiService.updateConfig(any()) } answers {
+                val req = firstArg<ConfigUpdateRequest>()
+                capturedUpdates += req
+                if (failNextUpdate) {
+                    Response.error(500, "boom".toResponseBody("text/plain".toMediaType()))
+                } else {
+                    Response.success(Unit)
+                }
+            }
+
+            var currentScope =
+                DataScope(
+                    connectionProfileId = "conn-1",
+                    baseUrl = "http://localhost:9119",
+                    activeProfileId = "default",
+                    inMemoryAuthGeneration = 1L,
+                )
+            val catalogStore =
+                ModelCatalogStore(
+                    repository = ModelOptionsRepository(connected = { false }),
+                    getCurrentScope = { currentScope },
+                    scope = this,
+                )
+            val viewModel =
+                ModelViewModel(
+                    catalogStore = catalogStore,
+                    getCurrentScope = { currentScope },
+                    ioDispatcher = testDispatcher,
+                )
+
+            try {
+                viewModel.loadAll()
+                advanceUntilIdle()
+
+                assertTrue(viewModel.uiState.value.fallbackConfigLoaded)
+                assertEquals(1, viewModel.uiState.value.fallbackConfig.entries.size)
+                assertEquals(60.0, viewModel.uiState.value.fallbackConfig.minSwitchResetSeconds, 0.0)
+
+                viewModel.openFallbackDialog()
+                assertTrue(viewModel.uiState.value.showFallbackDialog)
+
+                // Failure keeps dialog open so edits are not discarded
+                failNextUpdate = true
+                val edited =
+                    FallbackProvidersConfig(
+                        entries =
+                            listOf(
+                                FallbackProviderEntry("deepseek", "deepseek-chat"),
+                                viewModel.uiState.value.fallbackConfig.entries
+                                    .first(),
+                            ),
+                        minSwitchResetSeconds = 120.0,
+                    )
+                viewModel.saveFallbackConfig(edited)
+                advanceUntilIdle()
+
+                assertTrue(viewModel.uiState.value.showFallbackDialog)
+                assertFalse(viewModel.uiState.value.modelPickerBusy)
+                assertTrue(
+                    viewModel.uiState.value.toastMessage
+                        ?.contains("Failed to save fallback models") == true,
+                )
+
+                // Success updates state, preserves extra fields, and closes dialog
+                failNextUpdate = false
+                viewModel.saveFallbackConfig(edited)
+                advanceUntilIdle()
+
+                assertFalse(viewModel.uiState.value.showFallbackDialog)
+                assertEquals(2, viewModel.uiState.value.fallbackConfig.entries.size)
+                assertEquals(
+                    "deepseek",
+                    viewModel.uiState.value.fallbackConfig.entries[0]
+                        .provider,
+                )
+                val sentEntries =
+                    capturedUpdates
+                        .last()
+                        .config
+                        .getValue("fallback_providers")
+                        .jsonArray
+                assertEquals("ALT_OR_KEY", sentEntries[1].jsonObject["key_env"]?.jsonPrimitive?.content)
+                assertEquals(
+                    "120",
+                    capturedUpdates
+                        .last()
+                        .config
+                        .getValue("fallback")
+                        .jsonObject["min_switch_reset_seconds"]
+                        ?.jsonPrimitive
+                        ?.content,
+                )
+
+                // Switching DataScope resets loaded fallback state so stale entries cannot leak
+                currentScope = currentScope.copy(activeProfileId = "work")
+                catalogStore.onScopeChanged(currentScope)
+                advanceUntilIdle()
+
+                assertFalse(viewModel.uiState.value.fallbackConfigLoaded)
+                assertTrue(
+                    viewModel.uiState.value.fallbackConfig.entries
+                        .isEmpty(),
+                )
+            } finally {
+                viewModel.viewModelScope.coroutineContext.job.children
+                    .toList()
+                    .forEach { it.cancelAndJoin() }
+            }
         }
 }

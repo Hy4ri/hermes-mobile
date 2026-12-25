@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
+import com.m57.hermescontrol.data.model.ConfigUpdateRequest
+import com.m57.hermescontrol.data.model.FallbackProvidersConfig
 import com.m57.hermescontrol.data.model.MoaConfigResponse
 import com.m57.hermescontrol.data.model.ModelAssignmentRequest
 import com.m57.hermescontrol.data.model.ModelInfoResponse
@@ -13,6 +15,7 @@ import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.model.ReasoningEffortUpdate
 import com.m57.hermescontrol.data.model.UpdateProfileModelRequest
+import com.m57.hermescontrol.data.model.parseFallbackProvidersConfig
 import com.m57.hermescontrol.data.model.withModelInfoCapabilities
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
@@ -45,12 +48,16 @@ data class ModelUiState(
     // Main model
     val mainModelProvider: String = "",
     val mainModelModel: String = "",
+    // Fallback providers config
+    val fallbackConfigLoaded: Boolean = false,
+    val fallbackConfig: FallbackProvidersConfig = FallbackProvidersConfig(),
     // Auxiliary tasks
     val auxLoaded: Boolean = false,
     val auxTasks: List<AuxiliaryTaskAssignment> = emptyList(),
     // MOA config
     val moaConfig: MoaConfigResponse? = null,
     // Dialog state
+    val showFallbackDialog: Boolean = false,
     val showAuxDialog: Boolean = false,
     val showMoaDialog: Boolean = false,
     val showMainModelPicker: Boolean = false,
@@ -104,6 +111,9 @@ class ModelViewModel(
                         providers = catalogState.providers.withModelInfoCapabilities(modelInfo),
                         modelInfo = modelInfo,
                         catalogLoading = catalogState.isRefreshing,
+                        fallbackConfigLoaded = if (scopeChanged) false else it.fallbackConfigLoaded,
+                        fallbackConfig = if (scopeChanged) FallbackProvidersConfig() else it.fallbackConfig,
+                        showFallbackDialog = if (scopeChanged) false else it.showFallbackDialog,
                     )
                 }
             }
@@ -111,10 +121,11 @@ class ModelViewModel(
     }
 
     fun loadAll(refresh: Boolean = false) {
+        val requestScope = getCurrentScope()
         _uiState.update { it.copy(isLoading = true, catalogLoading = true, errorMessage = null) }
         loadModelCapabilities()
         viewModelScope.launch {
-            // Phase 1: Launch fast lightweight calls first (profiles, aux, moa)
+            // Phase 1: Launch fast lightweight calls first (profiles, aux, moa, config)
             val activeProfileDeferred =
                 async(ioDispatcher) {
                     fetchActiveProfile()
@@ -130,6 +141,10 @@ class ModelViewModel(
             val moaDeferred =
                 async(ioDispatcher) {
                     safeApiRead { ApiClient.hermesApi.getMoaModels() }
+                }
+            val configDeferred =
+                async(ioDispatcher) {
+                    safeApiRead { ApiClient.hermesApi.getConfig() }
                 }
 
             // Phase 2: Launch model options concurrently via shared catalog store
@@ -149,7 +164,9 @@ class ModelViewModel(
             val profilesResult = profilesDeferred.await()
             val auxResult = auxDeferred.await()
             val moaResult = moaDeferred.await()
+            val configResult = configDeferred.await()
 
+            val scopeStillMatches = requestScope == null || getCurrentScope() == requestScope
             val activeName =
                 if (activeProfileResult is NetworkResult.Success) {
                     activeProfileResult.data.active
@@ -180,6 +197,12 @@ class ModelViewModel(
                 } else {
                     null
                 }
+            val parsedFallback =
+                if (scopeStillMatches && configResult is NetworkResult.Success) {
+                    parseFallbackProvidersConfig(configResult.data)
+                } else {
+                    null
+                }
 
             // Render Phase 1 results right away so UI controls update without waiting for model options
             _uiState.update {
@@ -190,6 +213,8 @@ class ModelViewModel(
                     mainModelProvider = mainModel.first,
                     mainModelModel = mainModel.second,
                     auxLoaded = auxResult is NetworkResult.Success,
+                    fallbackConfigLoaded = if (parsedFallback != null) true else it.fallbackConfigLoaded,
+                    fallbackConfig = parsedFallback ?: it.fallbackConfig,
                     auxTasks = auxTasks,
                     moaConfig = moaConfig ?: it.moaConfig,
                 )
@@ -223,6 +248,7 @@ class ModelViewModel(
 
     /** Fast refresh after model assignments/updates without re-fetching full provider catalog. */
     fun loadQuick() {
+        val requestScope = getCurrentScope()
         loadModelCapabilities(clearExisting = true)
         viewModelScope.launch {
             val activeProfileDeferred =
@@ -237,11 +263,17 @@ class ModelViewModel(
                 async(ioDispatcher) {
                     safeApiRead { ApiClient.hermesApi.getAuxiliaryModels() }
                 }
+            val configDeferred =
+                async(ioDispatcher) {
+                    safeApiRead { ApiClient.hermesApi.getConfig() }
+                }
 
             val activeProfileResult = activeProfileDeferred.await()
             val profilesResult = profilesDeferred.await()
             val auxResult = auxDeferred.await()
+            val configResult = configDeferred.await()
 
+            val scopeStillMatches = requestScope == null || getCurrentScope() == requestScope
             val activeName =
                 if (activeProfileResult is NetworkResult.Success) {
                     activeProfileResult.data.active
@@ -266,6 +298,12 @@ class ModelViewModel(
                 } else {
                     emptyList()
                 }
+            val parsedFallback =
+                if (scopeStillMatches && configResult is NetworkResult.Success) {
+                    parseFallbackProvidersConfig(configResult.data)
+                } else {
+                    null
+                }
 
             _uiState.update {
                 it.copy(
@@ -276,6 +314,8 @@ class ModelViewModel(
                         if (auxResult is NetworkResult.Success) mainModel.second else it.mainModelModel,
                     auxLoaded = if (auxResult is NetworkResult.Success) true else it.auxLoaded,
                     auxTasks = if (auxResult is NetworkResult.Success) auxTasks else it.auxTasks,
+                    fallbackConfigLoaded = if (parsedFallback != null) true else it.fallbackConfigLoaded,
+                    fallbackConfig = parsedFallback ?: it.fallbackConfig,
                     modelPickerBusy = false,
                 )
             }
@@ -607,6 +647,60 @@ class ModelViewModel(
                     _uiState.update {
                         it.copy(
                             toastMessage = "Failed to reset aux tasks: ${result.error.message}",
+                            modelPickerBusy = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // -------------------- Fallback providers config --------------------
+
+    fun openFallbackDialog() {
+        if (!_uiState.value.fallbackConfigLoaded) return
+        _uiState.update { it.copy(showFallbackDialog = true) }
+    }
+
+    fun closeFallbackDialog() {
+        _uiState.update { it.copy(showFallbackDialog = false) }
+    }
+
+    fun saveFallbackConfig(updated: FallbackProvidersConfig) {
+        val current = _uiState.value
+        if (!current.fallbackConfigLoaded || current.modelPickerBusy) return
+        val requestScope = getCurrentScope()
+        val patch = updated.toConfigPatch(current.fallbackConfig.minSwitchResetSeconds)
+        viewModelScope.launch {
+            _uiState.update { it.copy(modelPickerBusy = true) }
+            val result =
+                withContext(ioDispatcher) {
+                    safeApiCall {
+                        ApiClient.hermesApi.updateConfig(
+                            ConfigUpdateRequest(config = patch),
+                        )
+                    }
+                }
+            if (requestScope != null && getCurrentScope() != requestScope) {
+                _uiState.update { it.copy(modelPickerBusy = false) }
+                return@launch
+            }
+            when (result) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            fallbackConfig = updated,
+                            toastMessage = "Fallback models saved",
+                            showFallbackDialog = false,
+                            modelPickerBusy = false,
+                        )
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            toastMessage = "Failed to save fallback models: ${result.error.message}",
                             modelPickerBusy = false,
                         )
                     }

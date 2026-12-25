@@ -249,6 +249,7 @@ private fun ChatOverflowMenuPreview() {
                         keepConnectedInBackground = false,
                         onOpenConnectionSwitcher = {},
                         onOpenMcpToggle = {},
+                        onOpenProjectMenu = {},
                         onOpenTimeline = {},
                         onToggleSearch = {},
                         onOpenIntegrations = {},

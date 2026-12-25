@@ -468,6 +468,7 @@ class ProjectsViewModel(
                             is NetworkResult.Success -> {
                                 result.data
                             }
+
                             is NetworkResult.Failure -> {
                                 error = result.error.toString()
                                 null

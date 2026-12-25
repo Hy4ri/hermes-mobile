@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +60,14 @@ internal fun ChatSessionActions(
     projects: List<com.m57.hermescontrol.data.model.ProjectInfo> = emptyList(),
     onAttach: (com.m57.hermescontrol.data.model.ProjectInfo) -> Unit = {},
     onDetach: () -> Unit = {},
+    onRefreshProject: () -> Unit = {},
 ) {
+    // Re-run the attachment adoption every time the sheet opens so open-time
+    // ordering can never leave the row stale.
+    LaunchedEffect(expanded) {
+        android.util.Log.i("HermesProj", "sheet expanded=" + expanded)
+        if (expanded) onRefreshProject()
+    }
     val actions: SessionsViewModel = viewModel(key = "chatSessionActions", factory = sessionActionsFactory)
     val state by actions.uiState.collectAsStateWithLifecycle()
     var target by remember(owner, sessionId, expanded) { mutableStateOf<SessionInfo?>(null) }
@@ -117,73 +126,58 @@ internal fun ChatSessionActions(
     if (owner == null || sessionId == null) return
     val loaded = target
     SessionActionMenu(expanded = expanded, onDismiss = onDismiss) {
-        var projectAddOpen by remember(expanded) { mutableStateOf(false) }
-        var projectRemoveOpen by remember(expanded) { mutableStateOf(false) }
-        Column(
-            modifier =
-                Modifier
-                    .padding(horizontal = LocalSpacing.current.lg)
-                    .padding(top = LocalSpacing.current.sm),
-        ) {
+        loaded?.title?.takeIf { it.isNotBlank() }?.let { title ->
             Text(
-                text = stringResource(R.string.chat_session_project_section),
+                text = title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier =
+                    Modifier
+                        .padding(horizontal = LocalSpacing.current.lg)
+                        .padding(top = LocalSpacing.current.sm),
             )
-            Spacer(Modifier.height(LocalSpacing.current.xs))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        }
+        var projectAddOpen by remember(expanded) { mutableStateOf(false) }
+        DropdownMenuItem(
+            text = {
                 Text(
-                    text = projectName ?: stringResource(R.string.chat_session_project_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f),
+                    stringResource(R.string.chat_session_project_section) +
+                        " - " +
+                        (projectName ?: stringResource(R.string.chat_session_project_none)),
                 )
-                if (projectName == null) {
-                    TextButton(onClick = { projectAddOpen = !projectAddOpen }) {
-                        Text(stringResource(R.string.chat_session_project_add))
-                    }
-                } else {
-                    TextButton(onClick = { projectRemoveOpen = !projectRemoveOpen }) {
-                        Text(stringResource(R.string.chat_session_project_remove))
-                    }
-                }
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Workspaces,
+                    contentDescription = null,
+                )
+            },
+            onClick = { if (projectName == null) projectAddOpen = !projectAddOpen },
+        )
+        if (projectName == null && projectAddOpen) {
+            projects.forEach { project ->
+                DropdownMenuItem(
+                    text = { Text(project.name) },
+                    onClick = {
+                        projectAddOpen = false
+                        onAttach(project)
+                    },
+                )
             }
-            if (projectName == null && projectAddOpen) {
-                projects.forEach { project ->
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    projectAddOpen = false
-                                    onAttach(project)
-                                }
-                                .padding(vertical = LocalSpacing.current.xs),
-                    ) {
-                        Text(
-                            text = project.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-            if (projectName != null && projectRemoveOpen) {
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                projectRemoveOpen = false
-                                onDetach()
-                            }
-                            .padding(vertical = LocalSpacing.current.xs),
-                ) {
+        }
+        if (projectName != null) {
+            DropdownMenuItem(
+                text = {
                     Text(
-                        text = projectName,
-                        style = MaterialTheme.typography.bodyMedium,
+                        stringResource(R.string.chat_session_project_remove),
+                        color = MaterialTheme.colorScheme.error,
                     )
-                }
-            }
+                },
+                onClick = onDetach,
+            )
         }
         when {
             isBusy || !didLoad -> {
@@ -208,7 +202,6 @@ internal fun ChatSessionActions(
             else -> {
                 SessionActionItems(
                     title = loaded.title.orEmpty(),
-                    showTitle = false,
                     onDismiss = onDismiss,
                     isDeleting = false,
                     onRename = {

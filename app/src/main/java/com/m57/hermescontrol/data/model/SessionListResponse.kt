@@ -128,7 +128,24 @@ data class SessionInfo(
     val end_reason: String? = null,
     // Recorded cron-run verdict on run-history rows (GET /api/cron/jobs/{id}/runs).
     val execution_outcome: CronExecutionOutcome? = null,
+    // Tri-state project membership persisted on the backend:
+    // null = infer from folder/cwd, "" = explicitly detached (no project), non-empty = explicit project id.
+    val project_id: String? = null,
 )
+
+/** Explicit tri-state project membership update on `PATCH /api/sessions/{id}`. */
+@Serializable
+data class ProjectMembershipEdit(
+    val state: String,
+    @SerialName("project_id") val projectId: String? = null,
+) {
+    companion object {
+        fun assigned(projectId: String): ProjectMembershipEdit =
+            ProjectMembershipEdit(state = "assigned", projectId = projectId)
+
+        fun detached(): ProjectMembershipEdit = ProjectMembershipEdit(state = "detached")
+    }
+}
 
 @Serializable
 data class SessionStatsResponse(
@@ -148,6 +165,8 @@ data class SessionRenameRequest(
     val archived: Boolean? = null,
     // Read watermark: false = read now, true = unread, null = leave (backend SessionRename.unread).
     val unread: Boolean? = null,
+    // Tri-state project membership edit (backend SessionRename.project_membership). Omitted when null.
+    @SerialName("project_membership") val projectMembership: ProjectMembershipEdit? = null,
     // Mutation identity, as for DELETE: current backends refuse an unfenced PATCH
     // (409 client_upgrade_required). Omitted on older backends, which accept that.
     @SerialName("request_id") val requestId: String? = null,

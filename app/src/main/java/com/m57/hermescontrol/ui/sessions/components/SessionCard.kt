@@ -191,6 +191,7 @@ fun SessionCard(
     onRename: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleArchive: () -> Unit,
+    onChooseProject: (() -> Unit)? = null,
     onDelete: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
@@ -286,6 +287,7 @@ fun SessionCard(
                 }
             }
 
+            val namedProject = project?.takeIf { it.id != null }
             SessionActionMenu(expanded = menuExpanded, onDismiss = { menuExpanded = false }) {
                 SessionActionItems(
                     title = session.title.orEmpty(),
@@ -299,6 +301,9 @@ fun SessionCard(
                     onTogglePin = onTogglePin,
                     isArchived = isArchived,
                     onToggleArchive = onToggleArchive,
+                    projectLabel = namedProject?.label,
+                    projectColor = namedProject?.color,
+                    onChooseProject = onChooseProject,
                 )
             }
         }

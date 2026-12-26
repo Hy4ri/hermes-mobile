@@ -104,6 +104,7 @@ import com.m57.hermescontrol.data.model.flattenSessionsWithBranches
 import com.m57.hermescontrol.data.model.startable
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.LocalSpacing
+import com.m57.hermescontrol.ui.chat.components.ProjectMembershipSheet
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesIconButton
@@ -218,6 +219,8 @@ fun SessionsScreen(
     val onPrimaryContainer = MaterialTheme.colorScheme.onPrimaryContainer
 
     var expandedAutomationGroups by remember { mutableStateOf(emptySet<String>()) }
+    var projectPickerSession by remember { mutableStateOf<SessionInfo?>(null) }
+    val activeProjects = remember(state.projects) { state.projects.filterNot { it.isArchived } }
 
     val sessionsToDisplay =
         remember(
@@ -484,6 +487,22 @@ fun SessionsScreen(
             onDraftChange = viewModel::updateRenameDraft,
             onConfirm = { viewModel.renameSession(sessionId, state.renameDraft.trim()) },
             onDismiss = viewModel::closeRenameDialog,
+        )
+    }
+
+    val projectTarget = projectPickerSession
+    if (projectTarget != null) {
+        val currentProject =
+            remember(projectTarget, state.projects) {
+                resolveSessionProject(projectTarget, state.projects)?.takeIf { it.id != null }
+            }
+        ProjectMembershipSheet(
+            projects = activeProjects,
+            selectedProjectId = currentProject?.id,
+            hasAttachedProject = currentProject != null,
+            onSelectProject = { project -> viewModel.setSessionProject(projectTarget.id, project) },
+            onRemoveProject = { viewModel.setSessionProject(projectTarget.id, null) },
+            onDismiss = { projectPickerSession = null },
         )
     }
 
@@ -968,9 +987,10 @@ fun SessionsScreen(
                             val sessionCard: @Composable (SessionTreeItem) -> Unit = { item ->
                                 val session = item.session
                                 val project =
-                                    remember(session.cwd, session.git_repo_root, state.projects) {
+                                    remember(session.project_id, session.cwd, session.git_repo_root, state.projects) {
                                         resolveSessionProject(session, state.projects)
                                     }
+                                val canChooseProject = activeProjects.isNotEmpty() || project?.id != null
                                 BranchRow(item = item) {
                                     SessionCard(
                                         session = session,
@@ -1011,6 +1031,8 @@ fun SessionsScreen(
                                         },
                                         onTogglePin = { viewModel.togglePin(session.id) },
                                         onToggleArchive = { viewModel.toggleArchive(session.id) },
+                                        onChooseProject =
+                                            if (canChooseProject) ({ projectPickerSession = session }) else null,
                                         onDelete = { viewModel.requestDeleteSession(session.id) },
                                     )
                                 }

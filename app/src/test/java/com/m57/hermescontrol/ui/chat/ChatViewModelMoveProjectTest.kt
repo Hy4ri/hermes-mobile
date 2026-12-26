@@ -6,11 +6,13 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.model.ProjectFolder
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionDetailResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.ProjectsSource
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.data.ws.WsMethods
 import com.m57.hermescontrol.ui.chat.fakes.FakeChatPersistenceRepository
@@ -177,7 +179,12 @@ class ChatViewModelMoveProjectTest {
         unmockkAll()
     }
 
-    private fun createViewModel(): ChatViewModel =
+    private fun createViewModel(
+        projectsSource: ProjectsSource =
+            object : ProjectsSource {
+                override suspend fun fetchProjects(): List<ProjectInfo>? = null
+            },
+    ): ChatViewModel =
         ChatViewModel(
             application = app,
             startCleanup = false,
@@ -185,6 +192,7 @@ class ChatViewModelMoveProjectTest {
             slashUsageStore = fakeSlashUsageStore,
             ioDispatcher = testDispatcher,
             sendStore = ChatSendStore(),
+            projectsSource = projectsSource,
         )
 
     private suspend fun TestScope.createViewModelWithActiveSession(
@@ -328,5 +336,64 @@ class ChatViewModelMoveProjectTest {
             advanceUntilIdle()
 
             assertNull(vm.uiState.value.sessionProjectId)
+        }
+
+    @Test
+    fun loadStartableProjects_splitsActiveAllProjectsAndFolderBackedStartable() =
+        runTest {
+            val folderless = ProjectInfo(id = "p2", name = "Notes")
+            val archived = ProjectInfo(id = "p3", name = "Old", archived = true)
+            val vm =
+                createViewModel(
+                    projectsSource =
+                        object : ProjectsSource {
+                            override suspend fun fetchProjects(): List<ProjectInfo> =
+                                listOf(project, folderless, archived)
+                        },
+                )
+
+            vm.loadStartableProjects()
+            advanceUntilIdle()
+
+            val allIds =
+                vm.uiState.value.allProjects
+                    .map { it.id }
+            val startableIds =
+                vm.uiState.value.startableProjects
+                    .map { it.id }
+            assertEquals(listOf("p1", "p2"), allIds)
+            assertEquals(listOf("p1"), startableIds)
+        }
+
+    @Test
+    fun onSessionProjectChanged_updatesExplicitProjectAndFencesStaleDetailFetch() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+
+            val detailGate = CompletableDeferred<Response<SessionDetailResponse>>()
+            coEvery { mockApi.getSessionDetail(storageId, any()) } coAnswers { detailGate.await() }
+
+            vm.refreshAccountUsage(force = true)
+            runCurrent()
+
+            // User detaches while getSessionDetail is still in flight with stale project_id="p1".
+            vm.onSessionProjectChanged(scope, storageId, "")
+            runCurrent()
+            assertEquals("", vm.uiState.value.explicitProjectId)
+
+            detailGate.complete(Response.success(SessionDetailResponse(project_id = "p1")))
+            advanceUntilIdle()
+
+            // Stale detail response must not clobber the newer explicit detach.
+            assertEquals("", vm.uiState.value.explicitProjectId)
+
+            // Wrong scope or wrong session id is ignored.
+            val otherScope = DataScope("srv-2", "http://other.local/", "default")
+            vm.onSessionProjectChanged(otherScope, storageId, "p1")
+            vm.onSessionProjectChanged(scope, "other-session", "p1")
+            runCurrent()
+            assertEquals("", vm.uiState.value.explicitProjectId)
         }
 }

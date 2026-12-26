@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat.components
 
+import android.content.res.Configuration
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,15 +19,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,14 +41,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.parseProjectColor
 
@@ -144,6 +158,235 @@ fun ProjectPickerSheet(
                     onSelect(project)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ProjectLeadingMarker(color: String?) {
+    val parsed = remember(color) { parseProjectColor(color) }
+    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        if (parsed != null) {
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(parsed))
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Workspaces,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Bottom sheet to attach or detach a chat's explicit project membership (`project_membership`
+ * `assigned` / `detached`) without altering its working folder.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProjectMembershipSheet(
+    projects: List<ProjectInfo>,
+    selectedProjectId: String?,
+    hasAttachedProject: Boolean,
+    onSelectProject: (ProjectInfo) -> Unit,
+    onRemoveProject: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState =
+        rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        ProjectMembershipSheetContent(
+            projects = projects,
+            selectedProjectId = selectedProjectId,
+            hasAttachedProject = hasAttachedProject,
+            onSelectProject = { project ->
+                onDismiss()
+                if (project.id != selectedProjectId) onSelectProject(project)
+            },
+            onRemoveProject = {
+                onDismiss()
+                onRemoveProject()
+            },
+        )
+    }
+}
+
+@Composable
+internal fun ProjectMembershipSheetContent(
+    projects: List<ProjectInfo>,
+    selectedProjectId: String?,
+    hasAttachedProject: Boolean,
+    onSelectProject: (ProjectInfo) -> Unit,
+    onRemoveProject: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    val transparentRowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = spacing.lg)
+                .testTag("project_membership_sheet"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.sm),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        if (hasAttachedProject) {
+                            R.string.sessions_project_change_title
+                        } else {
+                            R.string.sessions_project_attach_title
+                        },
+                    ),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.sessions_project_sheet_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = spacing.xs),
+            )
+        }
+
+        if (projects.isEmpty()) {
+            Text(
+                text = stringResource(R.string.sessions_project_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
+            )
+        } else {
+            projects.forEach { project ->
+                val isSelected = selectedProjectId == project.id
+                ListItem(
+                    colors = transparentRowColors,
+                    leadingContent = { ProjectLeadingMarker(project.color) },
+                    trailingContent = {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Filled.Check,
+                                contentDescription = stringResource(R.string.sessions_project_selected),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .clickable { onSelectProject(project) }
+                            .testTag("project_membership_item_${project.id}"),
+                ) {
+                    Text(
+                        text = project.displayName(),
+                        style =
+                            MaterialTheme.typography.bodyLarge.copy(
+                                textDirection = TextDirection.Content,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            ),
+                        color =
+                            if (isSelected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        if (hasAttachedProject) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = spacing.xs))
+            ListItem(
+                colors = transparentRowColors,
+                leadingContent = {
+                    Box(modifier = Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.LinkOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                supportingContent = {
+                    Text(
+                        text = stringResource(R.string.sessions_project_remove_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                modifier =
+                    Modifier
+                        .clickable(onClick = onRemoveProject)
+                        .testTag("project_membership_remove"),
+            ) {
+                Text(
+                    text = stringResource(R.string.sessions_project_remove),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Attached (Light)", widthDp = 360)
+@Preview(name = "Attached (Dark)", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Narrow RTL, large text", widthDp = 320, fontScale = 1.5f, locale = "ar")
+@Composable
+private fun ProjectMembershipSheetPreview() {
+    val direction =
+        if (LocalConfiguration.current.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+    val sampleProjects =
+        listOf(
+            ProjectInfo(id = "p1", name = "Hermes Mobile", color = "#3B82F6"),
+            ProjectInfo(id = "p2", name = "Homelab Infrastructure", color = "#10B981"),
+            ProjectInfo(id = "p3", name = "Quick Notes"),
+        )
+    CompositionLocalProvider(LocalLayoutDirection provides direction) {
+        HermesControlTheme {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                ProjectMembershipSheetContent(
+                    projects = sampleProjects,
+                    selectedProjectId = "p1",
+                    hasAttachedProject = true,
+                    onSelectProject = {},
+                    onRemoveProject = {},
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Unattached (Dark)", widthDp = 360, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun ProjectMembershipSheetUnattachedPreview() {
+    val sampleProjects =
+        listOf(
+            ProjectInfo(id = "p1", name = "Hermes Mobile", color = "#3B82F6"),
+            ProjectInfo(id = "p2", name = "Quick Notes"),
+        )
+    HermesControlTheme {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            ProjectMembershipSheetContent(
+                projects = sampleProjects,
+                selectedProjectId = null,
+                hasAttachedProject = false,
+                onSelectProject = {},
+                onRemoveProject = {},
+            )
         }
     }
 }

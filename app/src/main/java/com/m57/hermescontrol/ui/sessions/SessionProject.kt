@@ -13,21 +13,40 @@ data class SessionProject(
 )
 
 /**
- * Names the project a session belongs to, mirroring the desktop sidebar card
- * (`liveSessionProjectId` + `sessionProjectLabel`):
+ * Names the project a session belongs to, mirroring the desktop/backend tri-state
+ * project membership (`tui_gateway/project_tree.py`):
  *
+ * 0. explicit `project_id`: empty string `""` means explicitly detached (returns null,
+ *    bypassing folder and auto buckets); a non-empty id matching a non-archived project
+ *    wins over folder/cwd inference (and supports folder-less projects). An archived or
+ *    deleted explicit id falls through to folder/auto inference.
  * 1. the non-archived project whose folder contains the cwd or the repo root
  *    (deepest folder wins, so nested projects resolve to the innermost one);
  * 2. the repo root itself when the cwd sits under it (an auto project);
  * 3. the recorded repo root's leaf (a worktree outside its repo still names it);
  * 4. the cwd's leaf.
  *
- * Returns null when the session recorded no workspace; the card shows "Home".
+ * Returns null when detached or when the session recorded no workspace; the card shows "Home".
  */
 fun resolveSessionProject(
     session: SessionInfo,
     projects: List<ProjectInfo>,
 ): SessionProject? {
+    val explicit = session.project_id
+    if (explicit != null) {
+        val trimmed = explicit.trim()
+        if (trimmed.isEmpty()) return null
+        val owner = projects.firstOrNull { it.id == trimmed && !it.isArchived }
+        if (owner != null) {
+            val label =
+                owner.name
+                    .trim()
+                    .ifEmpty { owner.slug?.trim().orEmpty() }
+                    .ifEmpty { trimmed }
+            return SessionProject(label = label, color = owner.color, id = owner.id)
+        }
+    }
+
     val cwd = session.cwd?.trim().orEmpty()
     val recordedRoot = session.git_repo_root?.trim().orEmpty()
     val repoRoot = recordedRoot.ifEmpty { cwd }

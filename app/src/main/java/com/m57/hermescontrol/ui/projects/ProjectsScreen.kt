@@ -1,5 +1,7 @@
 package com.m57.hermescontrol.ui.projects
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,22 +11,29 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,20 +50,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.DiscoveredRepo
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.parseProjectColor
 import com.m57.hermescontrol.ui.common.ConfirmDialog
@@ -73,6 +89,12 @@ import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.sessions.activityEpochSeconds
+import com.m57.hermescontrol.ui.sessions.components.sessionAgeDescription
+import com.m57.hermescontrol.ui.sessions.components.sessionAgeLabel
+import com.m57.hermescontrol.ui.sessions.sessionAge
+import java.time.Instant
+import java.time.ZoneId
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -245,6 +267,14 @@ private fun ProjectsList(
             ProjectCard(
                 project = project,
                 busy = state.busyId == project.id,
+                expanded = project.id in state.expandedProjectIds,
+                chatCount = state.chatCounts[project.id],
+                chats = state.chatsByProjectId[project.id].orEmpty(),
+                sessionsSnapshot = state.sessionsSnapshot,
+                onToggleChats = { viewModel.toggleProjectChats(project) },
+                onChatClick = { NavigationController.openChatSession(it.id) },
+                onRetryChats = viewModel::retryProjectChats,
+                onLoadMoreChats = viewModel::loadMoreProjectChats,
                 onEdit = { viewModel.startEdit(project) },
                 onAddFolder = { onAddFolder(project) },
                 onRemoveFolder = { viewModel.removeFolder(project, it) },
@@ -266,9 +296,17 @@ private fun ProjectsList(
 }
 
 @Composable
-private fun ProjectCard(
+internal fun ProjectCard(
     project: ProjectInfo,
     busy: Boolean,
+    expanded: Boolean,
+    chatCount: Int?,
+    chats: List<SessionInfo>,
+    sessionsSnapshot: ProjectSessionsSnapshot,
+    onToggleChats: () -> Unit,
+    onChatClick: (SessionInfo) -> Unit,
+    onRetryChats: () -> Unit,
+    onLoadMoreChats: () -> Unit,
     onEdit: () -> Unit,
     onAddFolder: () -> Unit,
     onRemoveFolder: (String) -> Unit,
@@ -277,17 +315,49 @@ private fun ProjectCard(
     onDelete: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
+    val cardStateDescription =
+        stringResource(
+            if (expanded) R.string.projects_card_expanded else R.string.projects_card_collapsed,
+        )
+    val toggleActionLabel =
+        stringResource(
+            if (expanded) R.string.projects_card_collapse_action else R.string.projects_card_expand_action,
+        )
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        label = "projectCardChevron",
+    )
     ManageableItemCard(
         title = project.displayName(),
         subtitle = project.description?.takeIf(String::isNotBlank),
-        modifier = Modifier.testTag("project_card_${project.id}"),
-        onClick = onEdit,
+        modifier =
+            Modifier
+                .testTag("project_card_${project.id}")
+                .semantics { stateDescription = cardStateDescription },
+        onClick = onToggleChats,
+        onClickLabel = toggleActionLabel,
+        trailing = {
+            Icon(
+                imageVector = Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier =
+                    Modifier
+                        .size(20.dp)
+                        .rotate(chevronRotation),
+            )
+        },
         badges = {
             ColorDot(project.color)
             StatusBadge(
                 text =
                     pluralStringResource(R.plurals.projects_folder_count, project.folders.size, project.folders.size),
             )
+            if (chatCount != null) {
+                StatusBadge(
+                    text = pluralStringResource(R.plurals.projects_chat_count, chatCount, chatCount),
+                )
+            }
             val sharedCount = project.agents?.size ?: 0
             if (sharedCount > 1) {
                 StatusBadge(
@@ -364,24 +434,210 @@ private fun ProjectCard(
                     }
                 }
             }
+            AnimatedVisibility(visible = expanded) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = spacing.sm)) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Spacer(Modifier.height(spacing.sm))
+                    Text(
+                        text = stringResource(R.string.projects_chats_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(spacing.xs))
+                    ProjectChatsList(
+                        chats = chats,
+                        snapshot = sessionsSnapshot,
+                        onChatClick = onChatClick,
+                        onRetry = onRetryChats,
+                        onLoadMore = onLoadMoreChats,
+                    )
+                }
+            }
         },
         actions = {
-            if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            TextButton(onClick = onAddFolder, enabled = !busy) {
-                Text(stringResource(R.string.projects_action_add_folder))
-            }
-            TextButton(onClick = onArchive, enabled = !busy) {
-                Text(
-                    stringResource(
-                        if (project.isArchived) R.string.projects_action_restore else R.string.projects_action_archive,
-                    ),
-                )
-            }
-            TextButton(onClick = onDelete, enabled = !busy) {
-                Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.End),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                TextButton(onClick = onEdit, enabled = !busy) {
+                    Text(stringResource(R.string.projects_action_edit))
+                }
+                TextButton(onClick = onAddFolder, enabled = !busy) {
+                    Text(stringResource(R.string.projects_action_add_folder))
+                }
+                TextButton(onClick = onArchive, enabled = !busy) {
+                    Text(
+                        stringResource(
+                            if (project.isArchived) {
+                                R.string.projects_action_restore
+                            } else {
+                                R.string.projects_action_archive
+                            },
+                        ),
+                    )
+                }
+                TextButton(onClick = onDelete, enabled = !busy) {
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
+                }
             }
         },
     )
+}
+
+@Composable
+private fun ProjectChatsList(
+    chats: List<SessionInfo>,
+    snapshot: ProjectSessionsSnapshot,
+    onChatClick: (SessionInfo) -> Unit,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    val loadError = snapshot.error
+    when {
+        snapshot.isLoading && !snapshot.loaded -> {
+            Box(
+                modifier = Modifier.fillMaxWidth().padding(vertical = spacing.sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+            }
+        }
+
+        loadError != null && !snapshot.loaded -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Text(
+                    text = loadError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onRetry) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
+        }
+
+        chats.isEmpty() -> {
+            Text(
+                text = stringResource(R.string.projects_chats_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = spacing.xs),
+            )
+            if (snapshot.hasMore) {
+                ProjectChatsFooter(
+                    isLoadingMore = snapshot.isLoadingMore,
+                    error = loadError,
+                    onRetry = onRetry,
+                    onLoadMore = onLoadMore,
+                )
+            }
+        }
+
+        else -> {
+            val now = remember(chats) { Instant.now() }
+            val zone = remember { ZoneId.systemDefault() }
+            val untitled = stringResource(R.string.history_untitled)
+            chats.forEachIndexed { index, session ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                }
+                val age = sessionAge(session.activityEpochSeconds(), now, zone)
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(MaterialTheme.shapes.small)
+                            .clickable { onChatClick(session) }
+                            .padding(horizontal = spacing.xs, vertical = spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = session.title?.takeIf { it.isNotBlank() } ?: untitled,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (age != null) {
+                            val ageLabel = sessionAgeLabel(age)
+                            val ageDescription = sessionAgeDescription(age)
+                            Text(
+                                text = ageLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.semantics { contentDescription = ageDescription },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(spacing.sm))
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            if (snapshot.hasMore || loadError != null) {
+                ProjectChatsFooter(
+                    isLoadingMore = snapshot.isLoadingMore,
+                    error = loadError,
+                    onRetry = onRetry,
+                    onLoadMore = onLoadMore,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectChatsFooter(
+    isLoadingMore: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    if (error != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Text(
+                text = error,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.action_retry))
+            }
+        }
+    } else {
+        TextButton(
+            onClick = onLoadMore,
+            enabled = !isLoadingMore,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (isLoadingMore) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Text(stringResource(R.string.projects_chats_load_more))
+            }
+        }
+    }
 }
 
 @Composable

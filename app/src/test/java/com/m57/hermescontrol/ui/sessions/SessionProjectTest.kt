@@ -191,4 +191,27 @@ class SessionProjectTest {
             resolveSessionProject(session(cwd = "/srv/app/src", projectId = "missing"), projects)?.label,
         )
     }
+
+    @Test
+    fun `resolvedProjectId and sessionsForProject honor tri-state membership including archived cards`() {
+        val folderless = project("Coding", color = "hsl(210 68% 58%)")
+        val archived = project("Old", "/srv/old", archived = true)
+        val app = project("App", "/srv/app")
+        val projects = listOf(folderless, archived, app)
+
+        val explicit = SessionInfo(id = "s_explicit", project_id = folderless.id, cwd = "/srv/app/src")
+        val detached = SessionInfo(id = "s_detached", project_id = "", cwd = "/srv/app/src", git_repo_root = "/srv/app")
+        val archivedChat = SessionInfo(id = "s_archived", project_id = archived.id, cwd = "/srv/app/src")
+        val orphan = SessionInfo(id = "s_orphan", project_id = "p_deleted", cwd = "/srv/app/src")
+        val all = listOf(explicit, detached, archivedChat, orphan)
+
+        assertEquals(folderless.id, resolvedProjectId(explicit, projects))
+        assertNull(resolvedProjectId(detached, projects))
+        assertEquals(archived.id, resolvedProjectId(archivedChat, projects))
+        assertEquals(app.id, resolvedProjectId(orphan, projects))
+
+        assertEquals(listOf("s_explicit"), sessionsForProject(all, projects, folderless.id).map { it.id })
+        assertEquals(listOf("s_archived"), sessionsForProject(all, projects, archived.id).map { it.id })
+        assertEquals(listOf("s_orphan"), sessionsForProject(all, projects, app.id).map { it.id })
+    }
 }

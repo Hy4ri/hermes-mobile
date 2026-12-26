@@ -6,12 +6,18 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.DiscoveredRepo
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.model.SessionListResponse
+import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.WsEvent
 import com.m57.hermescontrol.ui.common.ToastHost
+import com.m57.hermescontrol.ui.sessions.resolvedProjectId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -37,6 +43,17 @@ data class ProjectDraft(
     val originalAgents: List<String> = emptyList(),
 )
 
+/** Shared paged sessions snapshot used for both project chat badges and inline expanded lists. */
+data class ProjectSessionsSnapshot(
+    val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val loaded: Boolean = false,
+    val sessions: List<SessionInfo> = emptyList(),
+    val nextOffset: Int = 0,
+    val hasMore: Boolean = false,
+    val error: String? = null,
+)
+
 data class ProjectsUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
@@ -53,6 +70,8 @@ data class ProjectsUiState(
     val editorError: String? = null,
     val deleteTarget: ProjectInfo? = null,
     val toastMessage: String? = null,
+    val expandedProjectIds: Set<String> = emptySet(),
+    val sessionsSnapshot: ProjectSessionsSnapshot = ProjectSessionsSnapshot(),
 ) {
     val visibleProjects: List<ProjectInfo>
         get() {
@@ -67,18 +86,49 @@ data class ProjectsUiState(
         }
 
     val archivedCount: Int get() = projects.count { it.isArchived }
+
+    /**
+     * Per-project chat lists derived from [sessionsSnapshot] using [resolvedProjectId], so card
+     * badges and expanded chat lists always agree.
+     */
+    val chatsByProjectId: Map<String, List<SessionInfo>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (!sessionsSnapshot.loaded && sessionsSnapshot.sessions.isEmpty()) {
+            emptyMap()
+        } else {
+            val grouped = HashMap<String, MutableList<SessionInfo>>(projects.size)
+            projects.forEach { grouped[it.id] = mutableListOf() }
+            sessionsSnapshot.sessions.forEach { session ->
+                val projectId = resolvedProjectId(session, projects) ?: return@forEach
+                grouped.getOrPut(projectId) { mutableListOf() }.add(session)
+            }
+            grouped
+        }
+    }
+
+    /** Chat counts per project id; empty until the initial sessions snapshot has loaded. */
+    val chatCounts: Map<String, Int>
+        get() =
+            if (!sessionsSnapshot.loaded) {
+                emptyMap()
+            } else {
+                chatsByProjectId.mapValues { it.value.size }
+            }
 }
 
 class ProjectsViewModel(
     private val repository: ProjectsRepository = ProjectsRepository(),
     private val scopes: StateFlow<DataScope?> = AuthManager.dataScopeFlow,
     events: Flow<WsEvent> = HermesWsClient.events,
+    private val sessionsFetcher: suspend (limit: Int, offset: Int) -> NetworkResult<SessionListResponse> =
+        defaultSessionsFetcher,
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(ProjectsUiState())
     val uiState: StateFlow<ProjectsUiState> = _uiState.asStateFlow()
     private var loadJob: Job? = null
     private var refreshJob: Job? = null
+    private var sessionsJob: Job? = null
+    private var sessionsDebounceJob: Job? = null
     private var scopeGeneration: Long = 0L
 
     init {
@@ -90,6 +140,10 @@ class ProjectsViewModel(
                 refreshJob = null
                 loadJob?.cancel()
                 loadJob = null
+                sessionsDebounceJob?.cancel()
+                sessionsDebounceJob = null
+                sessionsJob?.cancel()
+                sessionsJob = null
                 _uiState.value = ProjectsUiState()
                 load()
             }
@@ -105,6 +159,13 @@ class ProjectsViewModel(
                         if (event.type == ChangeEvents.PROJECTS) {
                             coalescedSilentRefresh(scopes.value)
                         }
+                        if (event.type == ChangeEvents.SESSIONS) {
+                            coalescedSessionsRefresh(scopes.value)
+                        }
+                    }
+
+                    is WsEvent.SessionUpdated -> {
+                        coalescedSessionsRefresh(scopes.value)
                     }
 
                     else -> {}
@@ -168,6 +229,7 @@ class ProjectsViewModel(
         profiles: List<String>? = null,
     ) {
         val owned = projects.flatMap { project -> project.folders.map { it.path } }.toSet()
+        val liveIds = projects.mapTo(HashSet(projects.size)) { it.id }
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -175,7 +237,17 @@ class ProjectsViewModel(
                 projects = projects,
                 suggestions = repos.filter { repo -> repo.root !in owned },
                 availableProfiles = profiles ?: it.availableProfiles,
+                expandedProjectIds = it.expandedProjectIds.filterTo(HashSet()) { id -> id in liveIds },
             )
+        }
+        if (projects.isEmpty()) {
+            sessionsDebounceJob?.cancel()
+            sessionsDebounceJob = null
+            sessionsJob?.cancel()
+            sessionsJob = null
+            _uiState.update { it.copy(sessionsSnapshot = ProjectSessionsSnapshot()) }
+        } else {
+            loadSessions(reset = true, silent = _uiState.value.sessionsSnapshot.loaded)
         }
     }
 
@@ -319,10 +391,164 @@ class ProjectsViewModel(
         }
     }
 
+    /** Toggle inline chat expansion on a project card; fetches sessions if not yet loaded. */
+    fun toggleProjectChats(project: ProjectInfo) {
+        val id = project.id
+        val expanded = _uiState.value.expandedProjectIds
+        if (id in expanded) {
+            _uiState.update { it.copy(expandedProjectIds = expanded - id) }
+            return
+        }
+        _uiState.update { it.copy(expandedProjectIds = expanded + id) }
+        val snapshot = _uiState.value.sessionsSnapshot
+        if (!snapshot.loaded && !snapshot.isLoading) {
+            loadSessions(reset = true, silent = false)
+        }
+    }
+
+    /** Retry loading project chats after a failure. */
+    fun retryProjectChats() {
+        val snapshot = _uiState.value.sessionsSnapshot
+        if (snapshot.isLoading || snapshot.isLoadingMore) return
+        loadSessions(reset = !snapshot.loaded, silent = false)
+    }
+
+    /** Load the next batch of global session pages when more exist beyond the current window. */
+    fun loadMoreProjectChats() {
+        val snapshot = _uiState.value.sessionsSnapshot
+        if (snapshot.isLoading || snapshot.isLoadingMore || !snapshot.hasMore) return
+        loadSessions(reset = false, silent = false)
+    }
+
+    private fun coalescedSessionsRefresh(expectedScope: DataScope?) {
+        val currentGeneration = scopeGeneration
+        sessionsDebounceJob?.cancel()
+        sessionsDebounceJob =
+            viewModelScope.launch {
+                delay(BURST_DEBOUNCE_MS)
+                if (
+                    currentGeneration == scopeGeneration &&
+                    scopes.value == expectedScope &&
+                    _uiState.value.projects.isNotEmpty()
+                ) {
+                    loadSessions(reset = true, silent = _uiState.value.sessionsSnapshot.loaded)
+                }
+            }
+    }
+
+    private fun loadSessions(
+        reset: Boolean,
+        silent: Boolean,
+    ) {
+        val currentGeneration = scopeGeneration
+        val expectedScope = scopes.value
+        sessionsDebounceJob?.cancel()
+        sessionsDebounceJob = null
+        sessionsJob?.cancel()
+        val startOffset = if (reset) 0 else _uiState.value.sessionsSnapshot.nextOffset
+        _uiState.update { state ->
+            val current = state.sessionsSnapshot
+            state.copy(
+                sessionsSnapshot =
+                    current.copy(
+                        isLoading = if (reset) !silent else current.isLoading,
+                        isLoadingMore = !reset,
+                        error = if (silent) current.error else null,
+                    ),
+            )
+        }
+        sessionsJob =
+            viewModelScope.launch {
+                val fetched = mutableListOf<SessionInfo>()
+                var nextOffset = startOffset
+                var error: String? = null
+                var done = false
+                var pagesFetched = 0
+                while (!done && pagesFetched < PROJECT_CHATS_BATCH_PAGES) {
+                    val result = sessionsFetcher(PROJECT_CHATS_PAGE, nextOffset)
+                    if (currentGeneration != scopeGeneration || scopes.value != expectedScope) return@launch
+                    when (result) {
+                        is NetworkResult.Success -> {
+                            val page = result.data
+                            val rows = page.sessions
+                            fetched += rows
+                            pagesFetched++
+                            val step = if (page.limit > 0) page.limit else PROJECT_CHATS_PAGE
+                            nextOffset = if (page.limit > 0) page.offset + page.limit else nextOffset + step
+                            done =
+                                rows.isEmpty() ||
+                                (page.total > 0 && nextOffset >= page.total) ||
+                                (page.total <= 0 && rows.size < step)
+                        }
+
+                        is NetworkResult.Failure -> {
+                            error = result.error.message
+                            break
+                        }
+                    }
+                }
+                if (currentGeneration != scopeGeneration || scopes.value != expectedScope) return@launch
+                _uiState.update { state ->
+                    val current = state.sessionsSnapshot
+                    val updated =
+                        if (error != null) {
+                            if (reset && silent && current.loaded) {
+                                current.copy(isLoading = false, isLoadingMore = false)
+                            } else if (reset && fetched.isEmpty()) {
+                                current.copy(
+                                    isLoading = false,
+                                    isLoadingMore = false,
+                                    hasMore = false,
+                                    error = error,
+                                )
+                            } else {
+                                val merged =
+                                    (if (reset) fetched else current.sessions + fetched).distinctBy { it.id }
+                                ProjectSessionsSnapshot(
+                                    isLoading = false,
+                                    isLoadingMore = false,
+                                    loaded = current.loaded || fetched.isNotEmpty(),
+                                    sessions = merged,
+                                    nextOffset = nextOffset,
+                                    hasMore = !done,
+                                    error = error,
+                                )
+                            }
+                        } else {
+                            val merged = (if (reset) fetched else current.sessions + fetched).distinctBy { it.id }
+                            ProjectSessionsSnapshot(
+                                isLoading = false,
+                                isLoadingMore = false,
+                                loaded = true,
+                                sessions = merged,
+                                nextOffset = nextOffset,
+                                hasMore = !done,
+                                error = null,
+                            )
+                        }
+                    state.copy(sessionsSnapshot = updated)
+                }
+            }
+    }
+
     override fun clearToast() = _uiState.update { it.copy(toastMessage = null) }
 
     companion object {
         private const val BURST_DEBOUNCE_MS = 250L
+        internal const val PROJECT_CHATS_PAGE = 50
+        internal const val PROJECT_CHATS_BATCH_PAGES = 10
+
+        private val defaultSessionsFetcher: suspend (Int, Int) -> NetworkResult<SessionListResponse> =
+            { limit, offset ->
+                safeApiRead {
+                    ApiClient.hermesApi.getSessions(
+                        limit = limit,
+                        offset = offset,
+                        order = "recent",
+                        archived = "include",
+                    )
+                }
+            }
 
         /** Sentinel the screen maps to a localized "name is required" message. */
         const val NAME_REQUIRED = "name_required"

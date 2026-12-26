@@ -113,6 +113,10 @@ class RawRpcParamsRatchetTest {
             )
             val ordered = listOf(WsMethods.PROMPT_SUBMIT)
 
+            // Data-class copy rewrites should be ignored:
+            val retried = request.copy(method = WsMethods.SESSION_LIST)
+            val copied = copy(method = WsMethods.SESSION_CREATE)
+
             // Positional single-line call:
             HermesWsClient.request(WsMethods.SESSION_LIST, emptyMap())
 
@@ -321,6 +325,8 @@ class RawRpcParamsRatchetTest {
                         if (lowerFn.contains("track")) return false
                         // A method constant inside a collection literal (e.g. `setOf(WsMethods.X, ...)`) is not a call.
                         if (fnName in COLLECTION_BUILDERS) return false
+                        // Data-class copy rewrites (e.g. `sent.copy(method = WsMethods.X)`) are not raw RPC calls.
+                        if (fnName == "copy" || fnName.endsWith(".copy")) return false
                         return true
                     }
                 } else if (c == '{' || c == '}' || c == ';') {

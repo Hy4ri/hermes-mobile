@@ -1303,4 +1303,125 @@ class RpcChannelTest {
             val later = gateway.channel.createRequest(WsMethods.SESSION_CREATE, desktop)
             assertEquals(JsonPrimitive("desktop"), later.params["source"])
         }
+
+    private fun methodNotFound(
+        id: String,
+        method: String = WsMethods.SESSION_USAGE,
+    ): String =
+        """{"jsonrpc":"2.0","id":"$id","error":{"code":-32601,"message":"unknown method: $method","data":{"reason":"unknown_method"}}}"""
+
+    @Test
+    fun sessionUsageBeforeGatewayReadyRetriesOnceAsSessionStatsOnMethodNotFound() =
+        runTest {
+            val events = mutableListOf<WsEvent>()
+            val gateway = FakeGateway(scope = this, json = testJson)
+            val replayTracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = { events.add(it) },
+                )
+            lateinit var first: JsonRpcRequest
+            val deferred =
+                gateway.channel.requestOnSocket(
+                    method = WsMethods.SESSION_USAGE,
+                    params = mapOf("session_id" to "s1"),
+                ) { method, params, onSent ->
+                    first = gateway.channel.createRequest(method, params)
+                    onSent(first.id)
+                    first.id
+                }
+            assertEquals(WsMethods.SESSION_USAGE, first.method)
+
+            // openSocket() clears capabilities before draining queued frames; keep the retry entry alive.
+            gateway.channel.clearCapabilityRequests()
+
+            gateway.channel.handleIncomingFrame(methodNotFound(first.id), replayTracker) { events.add(it) }
+
+            assertTrue("retried -32601 must not emit an error event", events.isEmpty())
+            assertFalse("pending call stays open while retry is in flight", deferred.isCompleted)
+            val retry = testJson.decodeFromString<JsonRpcRequest>(gateway.sentFrames.single())
+            assertEquals(first.id, retry.id)
+            assertEquals(WsMethods.SESSION_STATS, retry.method)
+            assertEquals(JsonPrimitive("s1"), retry.params["session_id"])
+
+            gateway.channel.handleIncomingFrame(
+                """{"jsonrpc":"2.0","id":"${first.id}","result":{"total_tokens":4200,"prompt_tokens":3000}}""",
+                replayTracker,
+            ) { events.add(it) }
+
+            val result = deferred.await() as JsonObject
+            assertEquals(4200, result["total_tokens"]?.jsonPrimitive?.int)
+            assertEquals(1, events.count { it is WsEvent.RpcResult })
+        }
+
+    @Test
+    fun sessionUsageStatsRetryStopsAfterOneAttemptAndSkipsNonMethodNotFoundOrAuthorityCalls() =
+        runTest {
+            val events = mutableListOf<WsEvent>()
+            val gateway = FakeGateway(scope = this, json = testJson)
+            val replayTracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = { events.add(it) },
+                )
+
+            fun startUsage(sid: String): Pair<JsonRpcRequest, CompletableDeferred<Any?>> {
+                lateinit var req: JsonRpcRequest
+                val deferred =
+                    gateway.channel.requestOnSocket(
+                        method = WsMethods.SESSION_USAGE,
+                        params = mapOf("session_id" to sid),
+                    ) { method, params, onSent ->
+                        req = gateway.channel.createRequest(method, params)
+                        onSent(req.id)
+                        req.id
+                    }
+                return req to deferred
+            }
+
+            // A second -32601 on the retried session.stats reaches callers without looping.
+            val (doubleMiss, doubleMissDeferred) = startUsage("s-both-missing")
+            gateway.channel.handleIncomingFrame(methodNotFound(doubleMiss.id), replayTracker) { events.add(it) }
+            assertEquals(1, gateway.sentFrames.size)
+            gateway.channel.handleIncomingFrame(
+                methodNotFound(doubleMiss.id, WsMethods.SESSION_STATS),
+                replayTracker,
+            ) { events.add(it) }
+            assertEquals(1, gateway.sentFrames.size)
+            assertTrue(doubleMissDeferred.isCompleted)
+            assertTrue(events.single() is WsEvent.RpcError)
+
+            // Non--32601 errors (e.g. 4001 session not found) are never retried.
+            val (notFound, notFoundDeferred) = startUsage("s-4001")
+            gateway.channel.handleIncomingFrame(
+                """{"jsonrpc":"2.0","id":"${notFound.id}","error":{"code":4001,"message":"session not found"}}""",
+                replayTracker,
+            ) { events.add(it) }
+            assertEquals(1, gateway.sentFrames.size)
+            assertTrue(notFoundDeferred.isCompleted)
+
+            // A failed sendFrame settles the pending call immediately instead of hanging.
+            gateway.sendFrameReturnValue = false
+            val (sendFailed, sendFailedDeferred) = startUsage("s-send-fail")
+            gateway.channel.handleIncomingFrame(methodNotFound(sendFailed.id), replayTracker) { events.add(it) }
+            assertTrue(sendFailedDeferred.isCompleted)
+            gateway.sendFrameReturnValue = true
+
+            // Once GatewayReady sets sessionAuthority=true, the request is already session.stats and never retries.
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                replayTracker,
+            ) {}
+            val framesBeforeAuthority = gateway.sentFrames.size
+            val (alreadyStats, alreadyStatsDeferred) = startUsage("s-authority")
+            assertEquals(WsMethods.SESSION_STATS, alreadyStats.method)
+            gateway.channel.handleIncomingFrame(
+                methodNotFound(alreadyStats.id, WsMethods.SESSION_STATS),
+                replayTracker,
+            ) { events.add(it) }
+            assertEquals(framesBeforeAuthority, gateway.sentFrames.size)
+            assertTrue(alreadyStatsDeferred.isCompleted)
+        }
 }

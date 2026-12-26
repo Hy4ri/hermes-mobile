@@ -690,4 +690,27 @@ class ChatViewModelContextRefreshTest {
 
             assertTrue(sentRequests.none { it.first == WsMethods.PROCESS_LIST || it.first == WsMethods.SUBAGENT_LIST })
         }
+
+    @Test
+    fun fetchContextUsage_suppressesErrorEventsOnBestEffortLiveRpcs() =
+        runTest {
+            val (vm, _) = createViewModelWithActiveSession(runtimeId = "rt-silent-2155", storageId = "hist-2155")
+
+            every {
+                HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any(), any())
+            } answers { CompletableDeferred<Any?>().apply { complete(null) } }
+            every {
+                HermesWsClient.request(WsMethods.SESSION_USAGE, any(), any(), any())
+            } answers { CompletableDeferred<Any?>().apply { complete(null) } }
+
+            vm.fetchContextUsage()
+            advanceUntilIdle()
+
+            verify {
+                HermesWsClient.request(WsMethods.SESSION_CONTEXT_BREAKDOWN, any(), any(), true)
+            }
+            verify {
+                HermesWsClient.request(WsMethods.SESSION_USAGE, any(), any(), true)
+            }
+        }
 }

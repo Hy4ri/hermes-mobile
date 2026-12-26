@@ -113,6 +113,36 @@ fun groupSessionsByProject(
         .sortedBy { it.key == NO_PROJECT_KEY }
 }
 
+/**
+ * Named project id owning [session] for Projects-screen badges and inline chat lists.
+ *
+ * Honors the gateway's 3-state `project_id`:
+ * - non-blank id matching a known project -> that project (even if archived or folder-less,
+ *   so attached chats stay visible on its card);
+ * - `""` (detached) -> `null` (never falls back to folder matching);
+ * - `null` (auto) or deleted/unknown explicit id -> deepest active project folder match via
+ *   [resolveSessionProject].
+ */
+fun resolvedProjectId(
+    session: SessionInfo,
+    projects: List<ProjectInfo>,
+): String? {
+    val explicit = session.project_id
+    if (explicit != null) {
+        val trimmed = explicit.trim()
+        if (trimmed.isEmpty()) return null
+        projects.firstOrNull { it.id == trimmed }?.let { return it.id }
+    }
+    return resolveSessionProject(session, projects)?.id
+}
+
+/** Sessions owned by [projectId] under [resolvedProjectId]. */
+fun sessionsForProject(
+    sessions: List<SessionInfo>,
+    projects: List<ProjectInfo>,
+    projectId: String,
+): List<SessionInfo> = sessions.filter { resolvedProjectId(it, projects) == projectId }
+
 /** Path segments, ignoring mixed separators, repeated separators and trailing slashes. */
 private fun pathSegments(path: String): List<String> = path.trim().split('/', '\\').filter(String::isNotEmpty)
 

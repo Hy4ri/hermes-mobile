@@ -4,6 +4,10 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.DiscoveredRepo
 import com.m57.hermescontrol.data.model.ProjectFolder
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.SessionInfo
+import com.m57.hermescontrol.data.model.SessionListResponse
+import com.m57.hermescontrol.data.remote.NetworkError
+import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ProjectsRepository
 import com.m57.hermescontrol.data.ws.ProjectsResult
@@ -25,6 +29,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,12 +56,20 @@ class ProjectsViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() =
-        ProjectsViewModel(
-            repository = repo,
-            scopes = MutableStateFlow<DataScope?>(null),
-            events = emptyFlow<WsEvent>(),
-        )
+    private val emptySessionsFetcher: suspend (Int, Int) -> NetworkResult<SessionListResponse> = { _, _ ->
+        NetworkResult.Success(SessionListResponse(sessions = emptyList(), total = 0, limit = 50, offset = 0))
+    }
+
+    private fun viewModel(
+        scopes: MutableStateFlow<DataScope?> = MutableStateFlow(null),
+        events: MutableSharedFlow<WsEvent>? = null,
+        sessionsFetcher: suspend (Int, Int) -> NetworkResult<SessionListResponse> = emptySessionsFetcher,
+    ) = ProjectsViewModel(
+        repository = repo,
+        scopes = scopes,
+        events = events ?: emptyFlow(),
+        sessionsFetcher = sessionsFetcher,
+    )
 
     @Test
     fun deleteRunsOnlyAfterConfirm() =
@@ -78,11 +91,7 @@ class ProjectsViewModelTest {
             val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
             val updatedApp = app.copy(name = "App Refreshed")
             val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = MutableStateFlow<DataScope?>(null),
-                    events = eventsFlow,
-                )
+                viewModel(events = eventsFlow)
             advanceUntilIdle()
             assertEquals(
                 "App",
@@ -120,12 +129,7 @@ class ProjectsViewModelTest {
     fun nonMatchingChangeEvents_areIgnoredByProjectsViewModel() =
         runTest(dispatcher) {
             val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = MutableStateFlow<DataScope?>(null),
-                    events = eventsFlow,
-                )
+            val vm = viewModel(events = eventsFlow)
             advanceUntilIdle()
             coVerify(exactly = 1) { repo.list() }
 
@@ -142,12 +146,7 @@ class ProjectsViewModelTest {
     fun projectChangeEvents_preserveOpenEditorAndDoNotBlankState() =
         runTest(dispatcher) {
             val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = MutableStateFlow<DataScope?>(null),
-                    events = eventsFlow,
-                )
+            val vm = viewModel(events = eventsFlow)
             advanceUntilIdle()
             // Open the editor with an in-progress draft (save() would submit and close it).
             vm.startCreate(DiscoveredRepo(root = "/code/app", label = "Draft Name"))
@@ -178,12 +177,7 @@ class ProjectsViewModelTest {
             val scopesFlow = MutableStateFlow<DataScope?>(scope1)
             val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
 
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = scopesFlow,
-                    events = eventsFlow,
-                )
+            val vm = viewModel(scopes = scopesFlow, events = eventsFlow)
             advanceUntilIdle()
             coVerify(exactly = 1) { repo.list() }
 
@@ -209,12 +203,7 @@ class ProjectsViewModelTest {
             coEvery { repo.list() } returns ProjectsResult.Ok(oldProjects)
             coEvery { repo.discoveredRepos() } coAnswers { pendingOldDiscovered.await() }
 
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = scopesFlow,
-                    events = emptyFlow(),
-                )
+            val vm = viewModel(scopes = scopesFlow)
 
             // Let repo.list() complete while discoveredRepos() is still suspended
             dispatcher.scheduler.runCurrent()
@@ -251,12 +240,7 @@ class ProjectsViewModelTest {
             coEvery { repo.list() } coAnswers { pendingStaleList.await() }
             coEvery { repo.discoveredRepos() } returns emptyList()
 
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = scopesFlow,
-                    events = emptyFlow(),
-                )
+            val vm = viewModel(scopes = scopesFlow)
 
             // Let load start and suspend at repo.list()
             dispatcher.scheduler.runCurrent()
@@ -282,12 +266,7 @@ class ProjectsViewModelTest {
         runTest(dispatcher) {
             val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
             val updatedApp = app.copy(name = "App Updated")
-            val vm =
-                ProjectsViewModel(
-                    repository = repo,
-                    scopes = MutableStateFlow<DataScope?>(null),
-                    events = eventsFlow,
-                )
+            val vm = viewModel(events = eventsFlow)
             advanceUntilIdle()
             coVerify(exactly = 1) { repo.list() }
 
@@ -330,5 +309,225 @@ class ProjectsViewModelTest {
             // Projects list must be updated silently without blanking state
             assertEquals(false, state.isLoading)
             assertEquals("App Updated", state.projects.first().name)
+        }
+
+    @Test
+    fun chatCountsAndExpandedListsShareUnifiedAttribution() =
+        runTest(dispatcher) {
+            val coding = ProjectInfo(id = "p_coding", name = "Coding", folders = emptyList())
+            coEvery { repo.list() } returns ProjectsResult.Ok(listOf(app, coding, old))
+            val vm =
+                viewModel(
+                    sessionsFetcher = { _, _ ->
+                        NetworkResult.Success(
+                            SessionListResponse(
+                                sessions =
+                                    listOf(
+                                        SessionInfo(id = "s_explicit", project_id = coding.id, cwd = "/code/app"),
+                                        SessionInfo(id = "s_folder", project_id = null, cwd = "/code/app/sub"),
+                                        SessionInfo(id = "s_detached", project_id = "", cwd = "/code/app/sub"),
+                                        SessionInfo(id = "s_archived", project_id = old.id, archived = true),
+                                    ),
+                                total = 4,
+                                limit = 50,
+                                offset = 0,
+                            ),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(1, state.chatCounts[app.id])
+            assertEquals(1, state.chatCounts[coding.id])
+            assertEquals(1, state.chatCounts[old.id])
+            assertEquals(listOf("s_folder"), state.chatsByProjectId[app.id]?.map { it.id })
+            assertEquals(listOf("s_explicit"), state.chatsByProjectId[coding.id]?.map { it.id })
+            assertEquals(listOf("s_archived"), state.chatsByProjectId[old.id]?.map { it.id })
+
+            // Expanding multiple cards works simultaneously without cancelling each other.
+            vm.toggleProjectChats(app)
+            vm.toggleProjectChats(coding)
+            assertEquals(setOf(app.id, coding.id), vm.uiState.value.expandedProjectIds)
+            assertFalse(vm.uiState.value.sessionsSnapshot.isLoading)
+            vm.toggleProjectChats(app)
+            assertEquals(setOf(coding.id), vm.uiState.value.expandedProjectIds)
+        }
+
+    @Test
+    fun paginationAdvancesGlobalOffsetAndDeduplicatesOnLoadMore() =
+        runTest(dispatcher) {
+            val requestedOffsets = mutableListOf<Int>()
+            val totalRows = 550
+            val vm =
+                viewModel(
+                    sessionsFetcher = { limit, offset ->
+                        requestedOffsets += offset
+                        val rows =
+                            when (offset) {
+                                0 -> {
+                                    listOf(SessionInfo(id = "s_shared", project_id = app.id))
+                                }
+
+                                500 -> {
+                                    listOf(
+                                        SessionInfo(id = "s_shared", project_id = app.id),
+                                        SessionInfo(id = "s_tail", project_id = app.id),
+                                    )
+                                }
+
+                                else -> {
+                                    listOf(SessionInfo(id = "s_other_$offset", project_id = null))
+                                }
+                            }
+                        NetworkResult.Success(
+                            SessionListResponse(
+                                sessions = rows,
+                                total = totalRows,
+                                limit = limit,
+                                offset = offset,
+                            ),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+
+            // First batch caps at 10 pages (offsets 0..450), exposing hasMore = true at offset 500.
+            assertEquals((0 until 500 step 50).toList(), requestedOffsets)
+            assertTrue(vm.uiState.value.sessionsSnapshot.hasMore)
+            assertEquals(500, vm.uiState.value.sessionsSnapshot.nextOffset)
+            assertEquals(1, vm.uiState.value.chatCounts[app.id])
+
+            vm.loadMoreProjectChats()
+            advanceUntilIdle()
+
+            val finalState = vm.uiState.value
+            assertEquals(500, requestedOffsets.last())
+            assertFalse(finalState.sessionsSnapshot.hasMore)
+            assertEquals(listOf("s_shared", "s_tail"), finalState.chatsByProjectId[app.id].orEmpty().map { it.id })
+            assertEquals(2, finalState.chatCounts[app.id])
+        }
+
+    @Test
+    fun sessionsErrorUsesCleanMessageAndRetryRecovers() =
+        runTest(dispatcher) {
+            var fail = true
+            val vm =
+                viewModel(
+                    sessionsFetcher = { _, _ ->
+                        if (fail) {
+                            NetworkResult.Failure(NetworkError.Http(503, "Gateway temporarily unavailable"))
+                        } else {
+                            NetworkResult.Success(
+                                SessionListResponse(
+                                    sessions = listOf(SessionInfo(id = "s1", project_id = app.id)),
+                                    total = 1,
+                                    limit = 50,
+                                    offset = 0,
+                                ),
+                            )
+                        }
+                    },
+                )
+            advanceUntilIdle()
+
+            val failedState = vm.uiState.value
+            assertEquals("Gateway temporarily unavailable", failedState.sessionsSnapshot.error)
+            assertTrue(failedState.chatCounts.isEmpty())
+
+            fail = false
+            vm.retryProjectChats()
+            advanceUntilIdle()
+
+            val recoveredState = vm.uiState.value
+            assertNull(recoveredState.sessionsSnapshot.error)
+            assertEquals(1, recoveredState.chatCounts[app.id])
+        }
+
+    @Test
+    fun sessionEventsDebounceIntoSingleSilentRefresh() =
+        runTest(dispatcher) {
+            val eventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 16)
+            var fetchCalls = 0
+            var sessions = listOf(SessionInfo(id = "s1", project_id = app.id))
+            val vm =
+                viewModel(
+                    events = eventsFlow,
+                    sessionsFetcher = { _, _ ->
+                        fetchCalls++
+                        NetworkResult.Success(
+                            SessionListResponse(sessions = sessions, total = sessions.size, limit = 50, offset = 0),
+                        )
+                    },
+                )
+            advanceUntilIdle()
+            assertEquals(1, fetchCalls)
+
+            sessions =
+                listOf(
+                    SessionInfo(id = "s1", project_id = app.id),
+                    SessionInfo(id = "s2", project_id = app.id),
+                )
+            eventsFlow.emit(WsEvent.ChangeEvent(type = ChangeEvents.SESSIONS, data = null))
+            advanceTimeBy(80L)
+            eventsFlow.emit(WsEvent.SessionUpdated(data = emptyMap()))
+            advanceTimeBy(80L)
+            eventsFlow.emit(WsEvent.ChangeEvent(type = ChangeEvents.SESSIONS, data = null))
+            assertEquals(1, fetchCalls)
+
+            advanceTimeBy(260L)
+            advanceUntilIdle()
+            assertEquals(2, fetchCalls)
+            assertEquals(2, vm.uiState.value.chatCounts[app.id])
+        }
+
+    @Test
+    fun scopeSwitchDropsStaleSessionsFetch() =
+        runTest(dispatcher) {
+            val scopeA = DataScope("c1", "http://server1", "p1", 0L)
+            val scopeB = DataScope("c2", "http://server2", "p2", 0L)
+            val scopesFlow = MutableStateFlow<DataScope?>(scopeA)
+            val gateA = CompletableDeferred<NetworkResult<SessionListResponse>>()
+            var currentScope = scopeA
+            val vm =
+                viewModel(
+                    scopes = scopesFlow,
+                    sessionsFetcher = { _, _ ->
+                        if (currentScope == scopeA) {
+                            gateA.await()
+                        } else {
+                            NetworkResult.Success(
+                                SessionListResponse(
+                                    sessions = listOf(SessionInfo(id = "s_b", project_id = app.id)),
+                                    total = 1,
+                                    limit = 50,
+                                    offset = 0,
+                                ),
+                            )
+                        }
+                    },
+                )
+            advanceUntilIdle()
+
+            currentScope = scopeB
+            scopesFlow.value = scopeB
+            advanceUntilIdle()
+
+            // Late completion from scope A must not overwrite scope B's state.
+            gateA.complete(
+                NetworkResult.Success(
+                    SessionListResponse(
+                        sessions = listOf(SessionInfo(id = "s_a_stale", project_id = app.id)),
+                        total = 1,
+                        limit = 50,
+                        offset = 0,
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            val chatIds = state.chatsByProjectId[app.id].orEmpty().map { it.id }
+            assertEquals(listOf("s_b"), chatIds)
         }
 }

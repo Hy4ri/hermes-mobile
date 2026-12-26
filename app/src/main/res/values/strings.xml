@@ -207,6 +207,7 @@
     <string name="screen_projects">Projects</string>
     <string name="projects_action_new">New project</string>
     <string name="projects_action_create">Create</string>
+    <string name="projects_action_edit">Edit</string>
     <string name="projects_action_add">Add</string>
     <string name="projects_action_add_folder">Add folder</string>
     <string name="projects_action_archive">Archive</string>
@@ -242,9 +243,20 @@
     <string name="projects_picker_empty">No subfolders found</string>
     <string name="projects_picker_loading_path">Loading…</string>
     <string name="projects_picker_path_unavailable">Path unavailable</string>
+    <string name="projects_chats_title">Chats</string>
+    <string name="projects_chats_empty">No chats in this project yet</string>
+    <string name="projects_chats_load_more">Load more</string>
+    <string name="projects_card_expanded">Expanded</string>
+    <string name="projects_card_collapsed">Collapsed</string>
+    <string name="projects_card_expand_action">Show chats</string>
+    <string name="projects_card_collapse_action">Hide chats</string>
     <plurals name="projects_folder_count">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="projects_chat_count">
+        <item quantity="one">%d chat</item>
+        <item quantity="other">%d chats</item>
     </plurals>
     <plurals name="projects_agent_count">
         <item quantity="one">%d agent</item>

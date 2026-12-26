@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -48,8 +49,10 @@ fun ManageableItemCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     badges: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
     toggle: ManageableToggle? = null,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     body: (@Composable ColumnScope.() -> Unit)? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -58,7 +61,7 @@ fun ManageableItemCard(
         modifier =
             modifier
                 .fillMaxWidth()
-                .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+                .let { if (onClick != null) it.clickable(onClickLabel = onClickLabel, onClick = onClick) else it },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
@@ -84,13 +87,18 @@ fun ManageableItemCard(
                         )
                     }
                     if (badges != null) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.padding(top = spacing.xs),
                             horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                             content = badges,
                         )
                     }
+                }
+                if (trailing != null) {
+                    Spacer(Modifier.width(spacing.sm))
+                    trailing()
                 }
                 if (toggle != null) {
                     Spacer(Modifier.width(spacing.sm))

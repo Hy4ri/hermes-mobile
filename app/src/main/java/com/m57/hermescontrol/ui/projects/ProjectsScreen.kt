@@ -416,8 +416,8 @@ private fun ProjectCard(
             Modifier
                 .testTag("project_card_${project.id}")
                 .semantics {
-                            stateDescription = if (expanded) "expanded" else "collapsed"
-                        },
+                    stateDescription = if (expanded) "expanded" else "collapsed"
+                },
         onClick = onToggleChats,
         badges = {
             ColorDot(project.color)
@@ -553,7 +553,11 @@ private fun ProjectCard(
                 TextButton(onClick = onArchive, enabled = !busy) {
                     Text(
                         stringResource(
-                            if (project.isArchived) R.string.projects_action_restore else R.string.projects_action_archive,
+                            if (project.isArchived) {
+                        R.string.projects_action_restore
+                    } else {
+                        R.string.projects_action_archive
+                    },
                         ),
                     )
                 }

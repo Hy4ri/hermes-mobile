@@ -394,9 +394,7 @@ class ProjectsViewModel(
         chatCountsJob =
             viewModelScope.launch {
                 val result =
-                    safeApiRead {
-                        sessionsFetcher(50, 0)
-                    }
+                    sessionsFetcher(50, 0)
                 val page = (result as? NetworkResult.Success)?.data ?: return@launch
                 val projects = _uiState.value.projects
                 val counts = HashMap<String, Int>()
@@ -457,7 +455,7 @@ class ProjectsViewModel(
                 var done = false
                 while (!done && collected.size < PROJECT_CHATS_CAP) {
                     val result =
-                        safeApiRead { sessionsFetcher(PROJECT_CHATS_PAGE, nextOffset) }
+                        sessionsFetcher(PROJECT_CHATS_PAGE, nextOffset)
                     val page =
                         when (result) {
                             is NetworkResult.Success -> {

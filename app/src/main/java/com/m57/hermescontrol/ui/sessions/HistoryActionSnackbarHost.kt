@@ -20,7 +20,14 @@ internal fun HistoryActionSnackbarHost(
     modifier: Modifier = Modifier,
 ) {
     val host = remember { SnackbarHostState() }
-    val message = feedback?.let { stringResource(it.messageRes) }
+    val message =
+        feedback?.let {
+            if (it.messageArg != null) {
+                stringResource(it.messageRes, it.messageArg)
+            } else {
+                stringResource(it.messageRes)
+            }
+        }
     val undo = stringResource(R.string.sessions_undo_action)
     LaunchedEffect(feedback?.id) {
         if (feedback == null || message == null) return@LaunchedEffect

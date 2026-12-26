@@ -13,6 +13,7 @@ data class HistoryActionFeedback(
     val id: Long,
     @param:StringRes val messageRes: Int,
     val canUndo: Boolean = false,
+    val messageArg: String? = null,
 )
 
 /** Freeze the endpoint, profile, token, and cookies before the first suspension. */

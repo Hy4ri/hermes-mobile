@@ -35,4 +35,6 @@ data class SessionDetailResponse(
     val billing_provider: String? = null,
     val estimated_cost_usd: Double? = null,
     val actual_cost_usd: Double? = null,
+    // Tri-state persisted project membership (null = auto, "" = detached, non-empty = assigned id).
+    val project_id: String? = null,
 )

@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.model.BulkDeleteRequest
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.ProjectMembershipEdit
 import com.m57.hermescontrol.data.model.PruneRequest
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionListResponse
@@ -1171,6 +1172,105 @@ class SessionsViewModel(
         owner: DataScope,
         onArchived: () -> Unit,
     ) = changeHistoryFlag(session.id, HistoryFlag.ARCHIVE, session, owner, onArchived)
+
+    fun setSessionProject(
+        sessionId: String,
+        project: ProjectInfo?,
+    ) = updateSessionProject(sessionId, project)
+
+    internal fun setSessionProject(
+        sessionId: String,
+        project: ProjectInfo?,
+        owner: DataScope,
+        onUpdated: (String) -> Unit,
+    ) = updateSessionProject(sessionId, project, owner, onUpdated)
+
+    private fun updateSessionProject(
+        sessionId: String,
+        project: ProjectInfo?,
+        expectedOwner: DataScope? = null,
+        onUpdated: (String) -> Unit = {},
+    ) {
+        if (historyMutationJob?.isActive == true) return
+        val owner = runCatching { currentActionScope() }.getOrNull() ?: return
+        if (expectedOwner != null && expectedOwner != owner) return
+        clearHistoryFeedback()
+        val id = historySequence
+        val edit =
+            if (project != null) {
+                ProjectMembershipEdit.assigned(project.id)
+            } else {
+                ProjectMembershipEdit.detached()
+            }
+        val storedProjectId = project?.id ?: ""
+        val projectLabel =
+            project?.let {
+                it.name
+                    .trim()
+                    .ifEmpty {
+                        it.slug
+                            ?.trim()
+                            .orEmpty()
+                            .ifEmpty { it.id }
+                    }
+            }
+        launchHistoryMutation {
+            val result =
+                safeApiCall {
+                    val api = actionServiceFactory(owner)
+                    check(currentActionScope() == owner) { "History owner changed" }
+                    val body =
+                        fenced(
+                            api,
+                            sessionId,
+                            SessionRenameRequest(projectMembership = edit),
+                            owner.activeProfileId,
+                        )
+                    api.setSessionProject(sessionId, body)
+                }
+            when (result) {
+                is NetworkResult.Success -> {
+                    invalidateHistoryCaches(owner)
+                    if (currentActionScope() != owner) return@launchHistoryMutation
+                    if (!actionsOnly) {
+                        _uiState.update { state ->
+                            state.copy(
+                                sessions =
+                                    state.sessions.map { row ->
+                                        if (row.id == sessionId) row.copy(project_id = storedProjectId) else row
+                                    },
+                            )
+                        }
+                    }
+                    if (historySequence == id) {
+                        val feedback =
+                            if (projectLabel != null) {
+                                HistoryActionFeedback(
+                                    id = id,
+                                    messageRes = R.string.sessions_feedback_project_assigned,
+                                    messageArg = projectLabel,
+                                )
+                            } else {
+                                HistoryActionFeedback(
+                                    id = id,
+                                    messageRes = R.string.sessions_feedback_project_removed,
+                                )
+                            }
+                        _uiState.update { it.copy(historyFeedback = feedback) }
+                    }
+                    onUpdated(storedProjectId)
+                }
+
+                is NetworkResult.Failure -> {
+                    if (currentActionScope() == owner && historySequence == id) {
+                        _uiState.update {
+                            it.copy(toastMessage = "Project update failed: ${result.error.message}")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private fun changeHistoryFlag(
         sessionId: String,

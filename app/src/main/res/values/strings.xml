@@ -1137,6 +1137,15 @@
     <string name="sessions_action_unpin">Unpin</string>
     <string name="sessions_action_archive">Archive</string>
     <string name="sessions_action_unarchive">Unarchive</string>
+    <string name="sessions_action_project">Project</string>
+    <string name="sessions_action_project_none">None</string>
+    <string name="sessions_project_attach_title">Attach to project</string>
+    <string name="sessions_project_change_title">Change project</string>
+    <string name="sessions_project_sheet_subtitle">Organize this chat without changing its working folder.</string>
+    <string name="sessions_project_remove">Remove from project</string>
+    <string name="sessions_project_remove_hint">Keeps this chat in History</string>
+    <string name="sessions_project_empty">No active projects available.</string>
+    <string name="sessions_project_selected">Selected</string>
     <string name="sessions_archived_empty_title">No archived sessions</string>
     <string name="sessions_archived_empty_desc">Sessions you archive will show up here.</string>
     <string name="sessions_show_archived">Show archived sessions</string>
@@ -2558,6 +2567,8 @@
     <string name="sessions_feedback_unpinned">Session unpinned</string>
     <string name="sessions_feedback_archived">Session archived</string>
     <string name="sessions_feedback_unarchived">Session unarchived</string>
+    <string name="sessions_feedback_project_assigned">Added to %1$s</string>
+    <string name="sessions_feedback_project_removed">Removed from project</string>
     <string name="sessions_undo_done">Change undone</string>
     <string name="sessions_undo_failed">Undo failed. Refresh history to check the current state.</string>
     <string name="sessions_undo_changed">Session changed. Undo is no longer available.</string>

@@ -836,8 +836,10 @@ fun ChatScreen(
                         onDismiss = { showTitleActions = false },
                         canCloseSession = canCloseSession,
                         snackbar = snackbarHostState,
+                        projects = state.allProjects,
                         onRenamed = viewModel::onChatTitleRenamed,
                         onArchived = viewModel::onChatArchived,
+                        onProjectChanged = viewModel::onSessionProjectChanged,
                     )
                 }
                 // Connection status dot — red when offline, hidden when connected
@@ -1336,9 +1338,9 @@ fun ChatScreen(
                 )
             }
 
-            // Workspace: pickable until the first message, then a read-only badge (#1527).
-            LaunchedEffect(state.isConnected, state.hasConversation) {
-                if (state.isConnected && !state.hasConversation) viewModel.loadStartableProjects()
+            // Workspace: load active projects whenever connected so both draft picker and Manage chat have them.
+            LaunchedEffect(state.isConnected, dataScope) {
+                if (state.isConnected) viewModel.loadStartableProjects()
             }
             LaunchedEffect(
                 state.isConnected,
@@ -1365,9 +1367,28 @@ fun ChatScreen(
                         )
                     } else {
                         val sessionProject =
-                            remember(state.sessionProjectId, state.stagedProject, state.startableProjects) {
-                                state.startableProjects.firstOrNull { it.id == state.sessionProjectId }
-                                    ?: state.stagedProject
+                            remember(
+                                state.explicitProjectId,
+                                state.sessionProjectId,
+                                state.stagedProject,
+                                state.allProjects,
+                            ) {
+                                when (val explicit = state.explicitProjectId?.trim()) {
+                                    "" -> {
+                                        null
+                                    }
+
+                                    null -> {
+                                        state.allProjects.firstOrNull { it.id == state.sessionProjectId }
+                                            ?: state.stagedProject
+                                    }
+
+                                    else -> {
+                                        state.allProjects.firstOrNull { it.id == explicit }
+                                            ?: state.allProjects.firstOrNull { it.id == state.sessionProjectId }
+                                            ?: state.stagedProject
+                                    }
+                                }
                             }
                         var showMoveSheet by remember { mutableStateOf(false) }
                         if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {

@@ -433,8 +433,15 @@ data class ChatUiState(
     val stagedProject: ProjectInfo? = null,
     /** Projects a new chat can start in, from `projects.list`; empty hides the picker. */
     val startableProjects: List<ProjectInfo> = emptyList(),
+    /** Every non-archived project, including folder-less projects for chat membership. */
+    val allProjects: List<ProjectInfo> = emptyList(),
     /** Id of the named project owning the live session's cwd (`session.info.project`); null = default workspace. */
     val sessionProjectId: String? = null,
+    /**
+     * Tri-state persisted project membership (`sessions.project_id`):
+     * null = infer from [sessionProjectId] / cwd, "" = explicitly detached, non-empty = explicit project id.
+     */
+    val explicitProjectId: String? = null,
     /** True while `session.workspace.move` is in flight. */
     val isMovingProject: Boolean = false,
     val resumeError: String? = null,
@@ -3027,9 +3034,17 @@ class ChatViewModel(
                     }
                 _uiState.update { state ->
                     val newTitle = sessions.find { s -> s.id == state.currentSessionId }?.title
+                    val currentRow = sessionsList.firstOrNull { (it["id"] as? String) == state.currentSessionId }
+                    val updatedExplicitProject =
+                        if (currentRow != null && currentRow.containsKey("project_id")) {
+                            currentRow["project_id"] as? String
+                        } else {
+                            state.explicitProjectId
+                        }
                     state.copy(
                         sessions = sessions,
                         chatTitle = newTitle ?: state.chatTitle,
+                        explicitProjectId = updatedExplicitProject,
                     )
                 }
             }
@@ -7501,14 +7516,14 @@ class ChatViewModel(
         createNewSession(project = project?.takeIf { it.launchCwd != null })
     }
 
-    /** Loads the projects the picker offers; an unreachable or older gateway leaves it empty (no picker). */
+    /** Loads active projects (`allProjects` for membership, `startableProjects` for new-chat launch). */
     fun loadStartableProjects() {
         val currentScope = AuthManager.currentDataScope()
         val currentGen = scopeGeneration
         viewModelScope.launch(ioDispatcher) {
-            val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
+            val active = projectsSource.fetchProjects()?.filterNot { it.isArchived } ?: return@launch
             if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
-                _uiState.update { it.copy(startableProjects = projects) }
+                _uiState.update { it.copy(startableProjects = active.startable(), allProjects = active) }
             }
         }
     }
@@ -7521,9 +7536,9 @@ class ChatViewModel(
             viewModelScope.launch(ioDispatcher) {
                 // #1562: events landing while this job is active fold into this single refresh.
                 delay(CHANGE_COALESCE_MS)
-                val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
+                val active = projectsSource.fetchProjects()?.filterNot { it.isArchived } ?: return@launch
                 if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
-                    _uiState.update { it.copy(startableProjects = projects) }
+                    _uiState.update { it.copy(startableProjects = active.startable(), allProjects = active) }
                 }
             }
     }
@@ -7766,6 +7781,21 @@ class ChatViewModel(
     ) {
         if (AuthManager.currentDataScope() == owner && _uiState.value.currentSessionId == sessionId) {
             createNewSession()
+        }
+    }
+
+    internal fun onSessionProjectChanged(
+        owner: DataScope,
+        sessionId: String,
+        storedProjectId: String?,
+    ) {
+        if (AuthManager.currentDataScope() != owner || _uiState.value.currentSessionId != sessionId) return
+        projectMembershipRevision++
+        _uiState.update { state ->
+            state.copy(
+                explicitProjectId = storedProjectId,
+                stagedProject = if (storedProjectId != null) null else state.stagedProject,
+            )
         }
     }
 
@@ -9020,9 +9050,11 @@ class ChatViewModel(
                 replyTarget = null,
                 stagedProject = null,
                 sessionProjectId = null,
+                explicitProjectId = null,
                 isMovingProject = false,
             )
         }
+        projectMembershipRevision++
         publishPendingSends()
         return generation
     }
@@ -9575,10 +9607,13 @@ class ChatViewModel(
             currentModel.substringAfter('/').equals(rpcModel, ignoreCase = true)
     }
 
+    private var projectMembershipRevision = 0L
+
     private data class AccountUsageDetail(
         val costUsd: Double?,
         val costStatus: String?,
         val provider: String?,
+        val projectId: String?,
     )
 
     private suspend fun fetchAccountUsage(runtimeId: String): AccountUsageResponse? {
@@ -9660,6 +9695,7 @@ class ChatViewModel(
         accountUsageLastFetchMs = now
         accountUsageJob?.cancel()
         val requestSequence = accountUsageRequestSequence.incrementAndGet()
+        val capturedProjectRev = projectMembershipRevision
         if (force) {
             _uiState.update { current ->
                 if (current.currentSessionId == sessionId && sessionGeneration == capturedGeneration) {
@@ -9696,15 +9732,12 @@ class ChatViewModel(
                                                 else -> null to null
                                             }
                                         val provider = detail.billing_provider?.trim()?.takeIf { it.isNotBlank() }
-                                        if (costUsd != null || provider != null) {
-                                            AccountUsageDetail(
-                                                costUsd = costUsd,
-                                                costStatus = costStatus,
-                                                provider = provider,
-                                            )
-                                        } else {
-                                            null
-                                        }
+                                        AccountUsageDetail(
+                                            costUsd = costUsd,
+                                            costStatus = costStatus,
+                                            provider = provider,
+                                            projectId = detail.project_id,
+                                        )
                                     }
 
                                     is NetworkResult.Failure -> {
@@ -9731,8 +9764,10 @@ class ChatViewModel(
                         ) {
                             current
                         } else {
+                            val hasUsageDetail =
+                                detailInfo != null && (detailInfo.costUsd != null || detailInfo.provider != null)
                             val updatedUsage =
-                                if (detailInfo != null) {
+                                if (hasUsageDetail) {
                                     val base = current.sessionUsage ?: UsageSnapshotResponse()
                                     base.copy(
                                         provider = detailInfo.provider ?: base.provider,
@@ -9742,10 +9777,17 @@ class ChatViewModel(
                                 } else {
                                     current.sessionUsage
                                 }
+                            val updatedExplicitProject =
+                                if (detailInfo != null && projectMembershipRevision == capturedProjectRev) {
+                                    detailInfo.projectId
+                                } else {
+                                    current.explicitProjectId
+                                }
                             current.copy(
                                 accountUsage = accountResult ?: current.accountUsage,
                                 accountUsageFetchedAtMs = fetchedAtMs ?: current.accountUsageFetchedAtMs,
                                 sessionUsage = updatedUsage,
+                                explicitProjectId = updatedExplicitProject,
                             )
                         }
                     }

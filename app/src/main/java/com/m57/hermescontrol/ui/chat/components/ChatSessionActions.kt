@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.chat.SuccessSnackbarVisuals
@@ -30,6 +31,7 @@ import com.m57.hermescontrol.ui.sessions.components.DeleteSessionDialog
 import com.m57.hermescontrol.ui.sessions.components.RenameSessionDialog
 import com.m57.hermescontrol.ui.sessions.components.SessionActionItems
 import com.m57.hermescontrol.ui.sessions.components.SessionActionMenu
+import com.m57.hermescontrol.ui.sessions.resolveSessionProject
 
 private val sessionActionsFactory = viewModelFactory { initializer { SessionsViewModel(actionsOnly = true) } }
 
@@ -42,8 +44,10 @@ internal fun ChatSessionActions(
     onDismiss: () -> Unit,
     canCloseSession: Boolean,
     snackbar: SnackbarHostState,
+    projects: List<ProjectInfo> = emptyList(),
     onRenamed: (DataScope, String, String) -> Unit,
     onArchived: (DataScope, String) -> Unit,
+    onProjectChanged: (DataScope, String, String?) -> Unit = { _, _, _ -> },
 ) {
     val actions: SessionsViewModel = viewModel(key = "chatSessionActions", factory = sessionActionsFactory)
     val state by actions.uiState.collectAsStateWithLifecycle()
@@ -51,14 +55,19 @@ internal fun ChatSessionActions(
     var didLoad by remember(owner, sessionId, expanded) { mutableStateOf(false) }
     var attempt by remember(owner, sessionId, expanded) { mutableIntStateOf(0) }
     var dialogTarget by remember(owner, sessionId) { mutableStateOf<SessionInfo?>(null) }
+    var projectSheetTarget by remember(owner, sessionId) { mutableStateOf<SessionInfo?>(null) }
     val isBusy = state.isChangingHistory || state.isRenaming || state.deletingSessionIds.isNotEmpty()
 
     LaunchedEffect(owner, sessionId, expanded, attempt, isBusy) {
         if (owner == null || sessionId == null || !expanded || isBusy) return@LaunchedEffect
         didLoad = false
         target = null
-        target = actions.readActionTarget(sessionId, owner)
+        val loadedSession = actions.readActionTarget(sessionId, owner)
+        target = loadedSession
         didLoad = true
+        if (loadedSession != null) {
+            onProjectChanged(owner, sessionId, loadedSession.project_id)
+        }
     }
     LaunchedEffect(owner, sessionId, canCloseSession) {
         if (!canCloseSession || actions.uiState.value.sessionToDeleteConfirm != sessionId) actions.cancelDeleteSession()
@@ -66,7 +75,14 @@ internal fun ChatSessionActions(
     }
 
     val feedback = state.historyFeedback
-    val message = feedback?.let { stringResource(it.messageRes) }
+    val message =
+        feedback?.let {
+            if (it.messageArg != null) {
+                stringResource(it.messageRes, it.messageArg)
+            } else {
+                stringResource(it.messageRes)
+            }
+        }
     val undoLabel = stringResource(R.string.sessions_undo_action)
     LaunchedEffect(owner, feedback, message, undoLabel) {
         if (owner == null || feedback == null || message == null ||
@@ -75,17 +91,13 @@ internal fun ChatSessionActions(
             return@LaunchedEffect
         }
         val result =
-            if (feedback.canUndo) {
-                snackbar.showSnackbar(
-                    SuccessSnackbarVisuals(
-                        message = message,
-                        actionLabel = undoLabel,
-                        withDismissAction = true,
-                    ),
-                )
-            } else {
-                snackbar.showSnackbar(message)
-            }
+            snackbar.showSnackbar(
+                SuccessSnackbarVisuals(
+                    message = message,
+                    actionLabel = if (feedback.canUndo) undoLabel else null,
+                    withDismissAction = true,
+                ),
+            )
         if (result == SnackbarResult.ActionPerformed) {
             actions.undoHistoryChange(feedback.id)
         } else {
@@ -124,6 +136,11 @@ internal fun ChatSessionActions(
             }
 
             else -> {
+                val namedProject =
+                    remember(loaded, projects) {
+                        resolveSessionProject(loaded, projects)?.takeIf { it.id != null }
+                    }
+                val canChooseProject = projects.isNotEmpty() || namedProject != null
                 SessionActionItems(
                     title = loaded.title.orEmpty(),
                     onDismiss = onDismiss,
@@ -140,11 +157,37 @@ internal fun ChatSessionActions(
                     onTogglePin = { actions.togglePin(loaded, owner) },
                     isArchived = loaded.archived == true,
                     onToggleArchive = { actions.toggleArchive(loaded, owner) { onArchived(owner, sessionId) } },
+                    projectLabel = namedProject?.label,
+                    projectColor = namedProject?.color,
+                    onChooseProject = if (canChooseProject) ({ projectSheetTarget = loaded }) else null,
                     canCloseSession = canCloseSession,
                     canCloseSessionHint = stringResource(R.string.chat_session_actions_turn_busy),
                 )
             }
         }
+    }
+    val projectTarget = projectSheetTarget
+    if (projectTarget != null) {
+        val currentProject =
+            remember(projectTarget, projects) {
+                resolveSessionProject(projectTarget, projects)?.takeIf { it.id != null }
+            }
+        ProjectMembershipSheet(
+            projects = projects,
+            selectedProjectId = currentProject?.id,
+            hasAttachedProject = currentProject != null,
+            onSelectProject = { project ->
+                actions.setSessionProject(sessionId, project, owner) { storedProjectId ->
+                    onProjectChanged(owner, sessionId, storedProjectId)
+                }
+            },
+            onRemoveProject = {
+                actions.setSessionProject(sessionId, null, owner) { storedProjectId ->
+                    onProjectChanged(owner, sessionId, storedProjectId)
+                }
+            },
+            onDismiss = { projectSheetTarget = null },
+        )
     }
     val dialog = dialogTarget ?: return
     if (state.renamingSessionId == sessionId) {

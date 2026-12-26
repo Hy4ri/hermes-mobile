@@ -5,12 +5,15 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SessionListCacheStore
+import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.ProjectMembershipEdit
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionListResponse
 import com.m57.hermescontrol.data.model.SessionMutationSnapshot
 import com.m57.hermescontrol.data.model.SessionRenameRequest
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
+import com.m57.hermescontrol.data.remote.OkHttpProvider
 import io.mockk.*
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -852,5 +855,92 @@ class SessionsHistoryUndoTest {
                 },
             )
         }
+    }
+
+    @Test
+    fun setSessionProjectAssignsWithFenceUpdatesRowAndEmitsFeedback() {
+        coEvery { api.setSessionProject(any(), any()) } returns Response.success(Unit)
+        val vm = viewModel()
+        snapshot(api, revision = 5)
+        val project = ProjectInfo(id = "p_alpha", name = "Alpha")
+        var updatedStoredId: String? = null
+
+        vm.setSessionProject("s", project, owner) { updatedStoredId = it }
+        idle()
+
+        coVerify {
+            api.setSessionProject(
+                "s",
+                match {
+                    it.projectMembership == ProjectMembershipEdit.assigned("p_alpha") &&
+                        it.expectedRevision == 5 &&
+                        it.profile == "profile-a" &&
+                        it.requestId != null
+                },
+            )
+        }
+        assertEquals("p_alpha", updatedStoredId)
+        val savedSession =
+            vm.uiState.value.sessions
+                .first { it.id == "s" }
+        assertEquals("p_alpha", savedSession.project_id)
+        val feedback = vm.uiState.value.historyFeedback
+        assertEquals(R.string.sessions_feedback_project_assigned, feedback?.messageRes)
+        assertEquals("Alpha", feedback?.messageArg)
+        assertFalse(feedback?.canUndo ?: true)
+    }
+
+    @Test
+    fun setSessionProjectDetachSerializesWithoutNullProjectIdAndClearsToEmptyString() {
+        coEvery { api.setSessionProject(any(), any()) } returns Response.success(Unit)
+        rows["s"] = SessionInfo("s", project_id = "p_alpha")
+        val vm = viewModel()
+        snapshot(api, revision = 9)
+        val bodySlot = slot<SessionRenameRequest>()
+
+        vm.setSessionProject("s", null)
+        idle()
+
+        coVerify { api.setSessionProject("s", capture(bodySlot)) }
+        val encoded = OkHttpProvider.json.encodeToString(SessionRenameRequest.serializer(), bodySlot.captured)
+        assertTrue(encoded.contains("\"project_membership\":{\"state\":\"detached\"}"))
+        assertFalse(encoded.contains("\"project_id\""))
+        val detachedSession =
+            vm.uiState.value.sessions
+                .first { it.id == "s" }
+        assertEquals("", detachedSession.project_id)
+        val feedback = vm.uiState.value.historyFeedback
+        assertEquals(R.string.sessions_feedback_project_removed, feedback?.messageRes)
+    }
+
+    @Test
+    fun setSessionProjectFailureKeepsRowAndSurfacesError() {
+        coEvery { api.setSessionProject(any(), any()) } returns
+            Response.error(422, "invalid_project".toResponseBody())
+        rows["s"] = SessionInfo("s", project_id = "p_alpha")
+        val vm = viewModel()
+        snapshot(api, revision = 2)
+
+        vm.setSessionProject("s", ProjectInfo(id = "p_gone", name = "Gone"))
+        idle()
+
+        val keptSession =
+            vm.uiState.value.sessions
+                .first { it.id == "s" }
+        assertEquals("p_alpha", keptSession.project_id)
+        val toast = vm.uiState.value.toastMessage
+        assertTrue(toast?.contains("Project update failed") == true)
+        assertNull(vm.uiState.value.historyFeedback)
+    }
+
+    @Test
+    fun setSessionProjectIgnoresWrongOwnerScope() {
+        val vm = viewModel()
+        val otherOwner = DataScope("server-b", "http://other.test/", "profile-b")
+
+        vm.setSessionProject("s", ProjectInfo(id = "p1", name = "Alpha"), otherOwner) {}
+        idle()
+
+        coVerify(exactly = 0) { api.setSessionProject(any(), any()) }
     }
 }

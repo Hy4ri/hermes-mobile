@@ -305,6 +305,13 @@ interface HermesApiService : KanbanApiService {
         @Body body: SessionRenameRequest,
     ): Response<Unit>
 
+    // Project attach/detach rides the same fenced PATCH /api/sessions/{id} with {project_membership}.
+    @PATCH("api/sessions/{id}")
+    suspend fun setSessionProject(
+        @Path("id", encoded = true) sessionId: String,
+        @Body body: SessionRenameRequest,
+    ): Response<Unit>
+
     @POST("api/sessions/bulk-delete")
     suspend fun bulkDeleteSessions(
         @Body body: BulkDeleteRequest,

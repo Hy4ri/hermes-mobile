@@ -9847,7 +9847,11 @@ class ChatViewModel(
                                 return@async null
                             }
                             try {
-                                wsClient.call(RpcMethods.SESSION_CONTEXT_BREAKDOWN, SessionIdParams(rpcSessionId))
+                                wsClient.call(
+                                    RpcMethods.SESSION_CONTEXT_BREAKDOWN,
+                                    SessionIdParams(rpcSessionId),
+                                    suppressErrorEvent = true,
+                                )
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
@@ -9869,7 +9873,11 @@ class ChatViewModel(
                                 null
                             } else {
                                 try {
-                                    wsClient.call(RpcMethods.SESSION_USAGE, SessionIdParams(rpcSessionId))
+                                    wsClient.call(
+                                        RpcMethods.SESSION_USAGE,
+                                        SessionIdParams(rpcSessionId),
+                                        suppressErrorEvent = true,
+                                    )
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {

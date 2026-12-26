@@ -9987,11 +9987,7 @@ class ChatViewModel(
                                 try {
                                     // Older gateways lack session.usage (-32601); the catch
                                     // nulls it, so keep the toast out of the way too.
-                                    wsClient.call(
-                                        RpcMethods.SESSION_USAGE,
-                                        SessionIdParams(rpcSessionId),
-                                        suppressErrorEvent = true,
-                                    )
+                                    wsClient.call(RpcMethods.SESSION_USAGE, SessionIdParams(rpcSessionId))
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {

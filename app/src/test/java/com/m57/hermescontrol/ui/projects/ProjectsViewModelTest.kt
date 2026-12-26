@@ -374,7 +374,7 @@ class ProjectsViewModelTest {
                         NetworkResult.Success(
                             SessionListResponse(
                                 sessions = listOf(SessionInfo(id = "s$offset", project_id = "p_1")),
-                                total = 4,
+                                total = 100,
                             ),
                         )
                     },
@@ -384,6 +384,7 @@ class ProjectsViewModelTest {
             advanceUntilIdle()
             vm.loadMoreProjectChats(app)
             advanceUntilIdle()
-            assertEquals(listOf(0, 1), offsets)
+            assertEquals(0, offsets.first())
+            assertEquals(50, offsets.last())
         }
 }

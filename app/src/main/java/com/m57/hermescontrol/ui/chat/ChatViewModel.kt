@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.local.SlashUsageStore
 import com.m57.hermescontrol.data.model.AccountUsageResponse
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.BusySendMode
+import com.m57.hermescontrol.data.model.DelegationOutcome
 import com.m57.hermescontrol.data.model.McpServer
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
@@ -439,6 +440,7 @@ data class ChatUiState(
     val allProjects: List<ProjectInfo> = emptyList(),
     /** Id of the named project owning the live session's cwd (`session.info.project`); null = default workspace. */
     val sessionProjectId: String? = null,
+    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** True while `session.workspace.move` is in flight. */
     val isMovingProject: Boolean = false,
     val resumeError: String? = null,

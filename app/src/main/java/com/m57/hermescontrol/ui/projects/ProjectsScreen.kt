@@ -554,10 +554,10 @@ private fun ProjectCard(
                     Text(
                         stringResource(
                             if (project.isArchived) {
-                        R.string.projects_action_restore
-                    } else {
-                        R.string.projects_action_archive
-                    },
+                                R.string.projects_action_restore
+                            } else {
+                                R.string.projects_action_archive
+                            },
                         ),
                     )
                 }

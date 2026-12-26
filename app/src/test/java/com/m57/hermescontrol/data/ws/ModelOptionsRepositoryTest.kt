@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.ws.contract.ModelOptionsParams
 import kotlinx.coroutines.CompletableDeferred
@@ -9,6 +10,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -124,5 +126,36 @@ class ModelOptionsRepositoryTest {
                 )
             assertEquals(fallback, restRepository.load(includeUnconfigured = true))
             assertEquals(true, restIncludeUnconfigured)
+        }
+
+    @Test
+    fun `loadSessionServingFallback passes session_id and explicit_only over RPC without REST`() =
+        runTest {
+            val repository =
+                ModelOptionsRepository(
+                    connected = { true },
+                    request = { params ->
+                        assertEquals(
+                            ModelOptionsParams(sessionId = "sess-42", explicitOnly = true),
+                            params,
+                        )
+                        Json.parseToJsonElement(
+                            """{"providers":[],"serving_fallback":{"provider":"openrouter","model":"backup-1"}}""",
+                        )
+                    },
+                    rest = { _, _, _ -> error("REST must not run") },
+                )
+            assertEquals(
+                PickerFallbackRoute(model = "backup-1", provider = "openrouter"),
+                repository.loadSessionServingFallback("sess-42"),
+            )
+
+            val disconnectedRepository =
+                ModelOptionsRepository(
+                    connected = { false },
+                    request = { error("RPC must not run") },
+                    rest = { _, _, _ -> error("REST must not run") },
+                )
+            assertNull(disconnectedRepository.loadSessionServingFallback("sess-42"))
         }
 }

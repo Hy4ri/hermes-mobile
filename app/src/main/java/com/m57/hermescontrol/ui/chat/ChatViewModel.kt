@@ -18,6 +18,7 @@ import com.m57.hermescontrol.data.model.McpServer
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelProvider
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.data.model.ProjectInfo
@@ -62,6 +63,7 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_CODE
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_MESSAGE
+import com.m57.hermescontrol.data.ws.ModelOptionsRepository
 import com.m57.hermescontrol.data.ws.ProjectsSource
 import com.m57.hermescontrol.data.ws.PromptHistoryRepository
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
@@ -348,6 +350,7 @@ data class ChatUiState(
     val modelPickerProviders: List<ModelProvider> = emptyList(),
     val modelPickerPinned: List<PinnedModel> = emptyList(),
     val modelPickerLoading: Boolean = false,
+    val modelPickerServingFallback: PickerFallbackRoute? = null,
     val modelSwitchConfirmMessage: String? = null,
     // #1588: multi-turn /undo N waits here for confirmation before command.dispatch.
     val undoConfirmCount: Int? = null,
@@ -1266,6 +1269,9 @@ class ChatViewModel(
             onModelSwitchInitiated = { onModelSwitchInitiated() },
             wsRequest = { params -> wsClient.call(RpcMethods.CONFIG_SET, params) },
             wsGetRequest = { params -> wsClient.call(RpcMethods.CONFIG_GET, params) },
+            getSessionServingFallback = { sessionId ->
+                ModelOptionsRepository().loadSessionServingFallback(sessionId)
+            },
         ).apply {
             attachScopeObserver(viewModelScope)
         }

@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.OkHttpProvider
@@ -59,5 +60,29 @@ class ModelOptionsRepository(
         }
         currentCoroutineContext().ensureActive()
         return rest(refresh, includeUnconfigured, pickerUsage)
+    }
+
+    /**
+     * Read the active session's serving fallback route (`model.options` with `session_id`)
+     * without mutating the shared profile-scoped [ModelCatalogStore] (#1164).
+     */
+    suspend fun loadSessionServingFallback(sessionId: String): PickerFallbackRoute? {
+        currentCoroutineContext().ensureActive()
+        if (!connected()) return null
+        return try {
+            val json =
+                request(
+                    ModelOptionsParams(
+                        sessionId = sessionId,
+                        explicitOnly = true,
+                    ),
+                )
+            OkHttpProvider.json.decodeFromJsonElement<ModelOptionsResponse>(json).servingFallback
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 }

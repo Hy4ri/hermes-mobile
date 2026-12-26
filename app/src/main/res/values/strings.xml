@@ -1429,6 +1429,7 @@
     <string name="detail_dialog_tier">Tier</string>
     <string name="detail_dialog_maintainer">Maintainer</string>
     <string name="detail_dialog_repository">Repository</string>
+    <string name="detail_dialog_installed_source">Installed From</string>
     <string name="detail_dialog_commit">Commit SHA</string>
     <string name="detail_dialog_requires_hermes">Requires Hermes</string>
     <string name="detail_dialog_docs">Documentation</string>
@@ -2118,6 +2119,7 @@
     <string name="model_picker_loading">Loading models…</string>
     <string name="model_picker_no_models">No models available.</string>
     <string name="model_picker_search">Search models and providers...</string>
+    <string name="model_picker_serving_fallback">Temporarily serving via fallback: %1$s</string>
     <string name="model_picker_use_default">Use default model</string>
     <string name="model_reset_all_auto">Reset all to auto</string>
     <string name="model_search_placeholder">Search models...</string>

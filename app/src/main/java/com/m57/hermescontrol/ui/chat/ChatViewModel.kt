@@ -59,11 +59,11 @@ import com.m57.hermescontrol.data.ws.EventParser
 import com.m57.hermescontrol.data.ws.GateAdmission
 import com.m57.hermescontrol.data.ws.HermesProjectsSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.ProjectsRepository
+import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_CODE
 import com.m57.hermescontrol.data.ws.MALFORMED_APPROVAL_MESSAGE
-import com.m57.hermescontrol.data.ws.ProjectsRepository
-import com.m57.hermescontrol.data.ws.ProjectsResult
 import com.m57.hermescontrol.data.ws.ProjectsSource
 import com.m57.hermescontrol.data.ws.PromptHistoryRepository
 import com.m57.hermescontrol.data.ws.StreamSegmentGate
@@ -413,6 +413,7 @@ data class ChatUiState(
     /** Subagent delegation indicators (issue #538) — transient UI state. */
     val subagentIndicators: List<SubagentIndicator> = emptyList(),
     /** Settled async delegation task outcomes for the active session (`subagent.list` `outcomes`). */
+    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** Currently inspected subagent ID for live transcript tail (issue #1089). */
     val inspectingSubagentId: String? = null,
     /** Transient live transcript tail state for the inspected subagent (issue #1089). */
@@ -434,11 +435,13 @@ data class ChatUiState(
     val stagedProject: ProjectInfo? = null,
     /** Projects a new chat can start in, from `projects.list`; empty hides the picker. */
     val startableProjects: List<ProjectInfo> = emptyList(),
+    // Resolved name stored with sessionProjectId so the sheet never depends on a
+    // list load to show the attachment (the old footer badge resolved live).
+    val sessionProjectName: String? = null,
     // Every non-archived project, for the move/detach menu (startable filters out folder-less ones).
     val allProjects: List<ProjectInfo> = emptyList(),
     /** Id of the named project owning the live session's cwd (`session.info.project`); null = default workspace. */
     val sessionProjectId: String? = null,
-    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** True while `session.workspace.move` is in flight. */
     val isMovingProject: Boolean = false,
     val resumeError: String? = null,
@@ -1075,8 +1078,7 @@ class ChatViewModel(
         oldModel: String?,
         newModel: String?,
     ) {
-        if (newModel != null &&
-            !newModel.equals(oldModel, ignoreCase = true) &&
+        if (newModel != null && !newModel.equals(oldModel, ignoreCase = true) &&
             newModel.equals(_uiState.value.currentSessionModel, ignoreCase = true) &&
             !modelSwitchDelegate.isSwitchPending()
         ) {
@@ -1135,10 +1137,8 @@ class ChatViewModel(
         contextDetailOwner = owner
 
         fun ownsDetail(): Boolean =
-            contextDetailOwner == owner &&
-                sessionGeneration == owner.generation &&
-                _uiState.value.currentSessionId == sessionId &&
-                AuthManager.currentDataScope() == scope &&
+            contextDetailOwner == owner && sessionGeneration == owner.generation &&
+                _uiState.value.currentSessionId == sessionId && AuthManager.currentDataScope() == scope &&
                 (scope != null || AuthManager.activeProfileId.value == profile)
 
         val job =
@@ -2434,7 +2434,6 @@ class ChatViewModel(
                         repo.persistMessage(effect.message, effect.sessionId)
                     }
                 }
-                is ReducerEffect.SyncCurrentSession -> {}
 
                 is ReducerEffect.CreateNewSession -> {
                     createNewSession()
@@ -2504,14 +2503,12 @@ class ChatViewModel(
                 if (!isAwaitingUserInput(info)) reconcileServerRunState(running)
             }
             if (info.containsKey("cwd")) {
-                // Only trust the push when it carries the project field; a cwd-only
-                // push must not clear an attachment set locally via the menu.
-                if (info.containsKey("project")) {
-                    val projectId = (info["project"] as? Map<*, *>)?.get("id") as? String
-                    _uiState.update { it.copy(sessionProjectId = projectId) }
-                } else {
-                    // A cwd-bearing push without project is authoritative: no attachment.
-                    _uiState.update { it.copy(sessionProjectId = null) }
+                // Adopt only a real id from the push; a null/absent project must not
+                // clear an attachment set locally or via the REST row.
+                val pushProject = info["project"] as? Map<*, *>
+                val pushId = pushProject?.get("id") as? String
+                if (pushId != null) {
+                    _uiState.update { it.copy(sessionProjectId = pushId) }
                 }
             }
             val model = info["model"] as? String
@@ -2728,10 +2725,8 @@ class ChatViewModel(
         messageId: String,
     ): Boolean =
         sendStore.all().any {
-            it.id == messageId &&
-                it.scope == request.receiptScope &&
-                it.sessionId == request.sessionId &&
-                it.attempts == request.receiptAttempt
+            it.id == messageId && it.scope == request.receiptScope &&
+                it.sessionId == request.sessionId && it.attempts == request.receiptAttempt
         }
 
     private fun ownsTrackedResponseReceipt(id: String): Boolean {
@@ -2753,8 +2748,7 @@ class ChatViewModel(
     ) {
         val messageId = outgoingRequestById.remove(requestId) ?: return
         val receipt = sendStore.all().firstOrNull { it.id == messageId } ?: return
-        if (receipt.scope != request.receiptScope ||
-            receipt.sessionId != request.sessionId ||
+        if (receipt.scope != request.receiptScope || receipt.sessionId != request.sessionId ||
             receipt.attempts != request.receiptAttempt
         ) {
             return
@@ -3047,10 +3041,13 @@ class ChatViewModel(
                 // A fresh install never receives a session.info push carrying the
                 // project, so adopt the row's recorded project_id for the open chat.
                 val currentProjectId =
-                    sessionsList
-                        .firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
+                    sessionsList.firstOrNull { (it["id"] as? String) == _uiState.value.currentSessionId }
                         ?.get("project_id") as? String
-                _uiState.update { it.copy(sessionProjectId = currentProjectId) }
+                // The WS projection drops project_id; adopt only when present so a list
+                // refresh never clears an attachment set locally or via the REST row.
+                if (currentProjectId != null) {
+                    _uiState.update { it.copy(sessionProjectId = currentProjectId) }
+                }
                 _uiState.update { state ->
                     val newTitle = sessions.find { s -> s.id == state.currentSessionId }?.title
                     state.copy(
@@ -5644,8 +5641,7 @@ class ChatViewModel(
         if (sessionId == null && !draftSession) return null
         // Connection status is combined into public uiState, not written to _uiState.
         if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            !(state.isSessionReady || draftSession) ||
-            _timelineState.value.isHistorical
+            !(state.isSessionReady || draftSession) || _timelineState.value.isHistorical
         ) {
             return null
         }
@@ -6514,8 +6510,7 @@ class ChatViewModel(
                                             ?.second
                                     }
                                 val persisted =
-                                    if (reanchor != null &&
-                                        capturedMessage.isPermanentlyLocal() &&
+                                    if (reanchor != null && capturedMessage.isPermanentlyLocal() &&
                                         !capturedMessage.isSessionStartMarker()
                                     ) {
                                         capturedMessage.copy(localAnchorOrder = reanchor, localPredecessorId = null)
@@ -7109,12 +7104,8 @@ class ChatViewModel(
         if (response == null ||
             (response.status != null && response.status !in setOf("ok", "compressed", "preview", "noop")) ||
             (
-                response.status == null &&
-                    response.messages == null &&
-                    response.summary == null &&
-                    response.message == null &&
-                    response.compressed == null &&
-                    response.target_session_id == null
+                response.status == null && response.messages == null && response.summary == null &&
+                    response.message == null && response.compressed == null && response.target_session_id == null
             )
         ) {
             throw IllegalStateException("Unrecognized session.compress response; history was not reconciled")
@@ -7576,6 +7567,10 @@ class ChatViewModel(
     }
 
     /**
+     * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
+     * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
+     */
+    /**
      * Attach/detach the open chat from a project via the authority's `sidebar` mutation
      * (`project_membership` assigned/detached). Detaching keeps the chat in History; it only
      * drops the project link. Works for folder-less projects because it never touches cwd.
@@ -7594,24 +7589,25 @@ class ChatViewModel(
                     SessionMutateParams(
                         sessionId = storageId,
                         operation = "sidebar",
-                        payload =
-                            buildJsonObject {
-                                put(
-                                    "project_membership",
-                                    buildJsonObject {
-                                        if (project == null) {
-                                            put("state", "detached")
-                                        } else {
-                                            put("state", "assigned")
-                                            put("project_id", project.id)
-                                        }
-                                    },
-                                )
-                            },
+                        payload = buildJsonObject {
+                            put(
+                                "project_membership",
+                                buildJsonObject {
+                                    if (project == null) {
+                                        put("state", "detached")
+                                    } else {
+                                        put("state", "assigned")
+                                        put("project_id", project.id)
+                                    }
+                                },
+                            )
+                        },
                     ),
                 )
                 if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
-                    _uiState.update { it.copy(sessionProjectId = project?.id, isMovingProject = false) }
+                    _uiState.update {
+                        it.copy(sessionProjectId = project?.id, sessionProjectName = project?.name, isMovingProject = false)
+                    }
                 }
                 coalescedSilentLoadSessions()
             } catch (e: CancellationException) {
@@ -7859,6 +7855,42 @@ class ChatViewModel(
                 SessionListParams,
                 onSent = { id -> trackRequest(id, WsMethods.SESSION_LIST) },
             )
+        }
+    }
+
+    /**
+     * The WS session.list projection drops project_id, so the open chat's attachment is
+     * read from the REST row (which carries it) and stored in sessionProjectId. The Manage
+     * sheet then resolves the name from the Projects list, showing None when absent.
+     */
+    fun adoptProjectForSession(sessionId: String) {
+        viewModelScope.launch(ioDispatcher) {
+            val result =
+                safeApiRead {
+                    // The proxy path 422s above limit=50; History uses 50 too.
+                    ApiClient.hermesApi.getSessions(
+                        limit = 50,
+                        offset = 0,
+                        order = "recent",
+                    )
+                }
+            val success = result as? NetworkResult.Success
+            val row = success?.data?.sessions?.firstOrNull { it.id == sessionId }
+            if (success == null) {
+                return@launch
+            }
+            if (row == null) {
+                return@launch
+            }
+            val projectId = row?.project_id
+            val name =
+                if (projectId != null) {
+                    (projectsRepository.list() as? ProjectsResult.Ok)?.value
+                        ?.firstOrNull { it.id == projectId }?.name
+                } else {
+                    null
+                }
+            _uiState.update { it.copy(sessionProjectId = projectId, sessionProjectName = name) }
         }
     }
 
@@ -8809,11 +8841,8 @@ class ChatViewModel(
         val eligibleStates = setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
         val candidates =
             sendStore.all().filter {
-                it.scope == scope &&
-                    it.sessionId == sessionId &&
-                    it.state in eligibleStates &&
-                    it.userRowId != null &&
-                    it.userRowId in 1L..Int.MAX_VALUE.toLong()
+                it.scope == scope && it.sessionId == sessionId && it.state in eligibleStates &&
+                    it.userRowId != null && it.userRowId in 1L..Int.MAX_VALUE.toLong()
             }
         val rowIds = candidates.mapNotNull { it.userRowId }.distinct().sorted()
         // Rotate a bounded batch so one unavailable old row cannot starve later receipts.
@@ -9105,7 +9134,8 @@ class ChatViewModel(
                 promptSuggestion = null,
                 replyTarget = null,
                 stagedProject = null,
-                sessionProjectId = null,
+                // sessionProjectId/Name stay: they are per-session but re-adopted on
+                // open and set on mutate; nulling here raced the open-time adoption.
                 isMovingProject = false,
             )
         }
@@ -9611,8 +9641,7 @@ class ChatViewModel(
             targetRequestSequence == contextFetchSequence &&
             _uiState.value.currentSessionId == sessionId &&
             contextUsageOwner?.let { owner ->
-                owner.scope == AuthManager.currentDataScope() &&
-                    owner.runtimeId == runtimeSessionId &&
+                owner.scope == AuthManager.currentDataScope() && owner.runtimeId == runtimeSessionId &&
                     (owner.scope != null || owner.profile == AuthManager.activeProfileId.value)
             } == true
 
@@ -9627,8 +9656,7 @@ class ChatViewModel(
             targetSessionGeneration,
             targetModelGeneration,
             targetRequestSequence,
-        ) &&
-            contextUsageOwner?.model == _uiState.value.currentSessionModel
+        ) && contextUsageOwner?.model == _uiState.value.currentSessionModel
 
     internal fun isMatchingModel(
         currentModel: String?,
@@ -9718,8 +9746,7 @@ class ChatViewModel(
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
         val runtimeId = runtimeSessionId ?: return
-        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED ||
-            !state.isSessionReady ||
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !state.isSessionReady ||
             state.isAgentTyping
         ) {
             return

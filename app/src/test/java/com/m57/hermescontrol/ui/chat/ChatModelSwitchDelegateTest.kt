@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelOptionsResponse
 import com.m57.hermescontrol.data.model.ModelProvider
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
@@ -1367,5 +1368,86 @@ class ChatModelSwitchDelegateTest {
             advanceUntilIdle()
             assertEquals(2, reqParams.size)
             assertEquals("medium", uiState.value.reasoningLevel)
+        }
+
+    @Test
+    fun openModelPicker_loadsServingFallback_fencesSessionChange_andAllowsSelectingSameModel() =
+        testScope.runTest {
+            val gate = CompletableDeferred<PickerFallbackRoute?>()
+            var activeSession: String? = "runtime-1"
+            val sent = mutableListOf<ConfigSetParams>()
+            val customDelegate =
+                ChatModelSwitchDelegate(
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    uiState = uiState,
+                    runtimeSessionId = { activeSession },
+                    wsSend = { params, _ -> sent.add(params) },
+                    trackRequest = { _, _ -> },
+                    addAssistantMessage = {},
+                    fetchContextUsage = {},
+                    dataScopeFlow = dataScope,
+                    getModelOptionsCall = {
+                        NetworkResult.Success(
+                            ModelOptionsResponse(
+                                providers =
+                                    listOf(
+                                        ModelProvider(
+                                            slug = "openrouter",
+                                            name = "OpenRouter",
+                                            models = listOf("backup-1"),
+                                        ),
+                                    ),
+                            ),
+                        )
+                    },
+                    getPinnedModels = { emptyList() },
+                    savePinnedModels = {},
+                    getSessionServingFallback = { gate.await() },
+                )
+
+            // Session switches before in-flight fallback resolves: stale response must be dropped.
+            customDelegate.openModelPicker()
+            runCurrent()
+            activeSession = "runtime-2"
+            gate.complete(PickerFallbackRoute(model = "backup-1", provider = "openrouter"))
+            advanceUntilIdle()
+            assertNull(uiState.value.modelPickerServingFallback)
+
+            // Fresh open on runtime-2 resolves fallback and allows explicitly switching to the
+            // currently displayed model while fallback is active, clearing fallback immediately.
+            val liveDelegate =
+                ChatModelSwitchDelegate(
+                    scope = testScope,
+                    ioDispatcher = testDispatcher,
+                    uiState = uiState,
+                    runtimeSessionId = { activeSession },
+                    wsSend = { params, _ -> sent.add(params) },
+                    trackRequest = { _, _ -> },
+                    addAssistantMessage = {},
+                    fetchContextUsage = {},
+                    dataScopeFlow = dataScope,
+                    getModelOptionsCall = {
+                        NetworkResult.Success(ModelOptionsResponse(emptyList()))
+                    },
+                    getPinnedModels = { emptyList() },
+                    savePinnedModels = {},
+                    getSessionServingFallback = {
+                        PickerFallbackRoute(model = "backup-1", provider = "openrouter")
+                    },
+                )
+            uiState.update { it.copy(currentSessionModel = "openrouter/backup-1") }
+            liveDelegate.openModelPicker()
+            advanceUntilIdle()
+            assertEquals(
+                PickerFallbackRoute(model = "backup-1", provider = "openrouter"),
+                uiState.value.modelPickerServingFallback,
+            )
+
+            liveDelegate.sendSlashModel("openrouter", "backup-1")
+            advanceUntilIdle()
+            assertNull(uiState.value.modelPickerServingFallback)
+            assertEquals(1, sent.size)
+            assertEquals("model", sent.single().key)
         }
 }

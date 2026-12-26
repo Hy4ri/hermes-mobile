@@ -5,6 +5,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelInfoResponse
 import com.m57.hermescontrol.data.model.ModelProvider
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.mergedWithCanonical
 import com.m57.hermescontrol.data.model.normalizedReasoningEfforts
@@ -105,6 +106,11 @@ class ChatModelSwitchDelegate(
      * Null when the host does not wire it; reads then stay unknown and never mutate state.
      */
     private val wsGetRequest: (suspend (params: ConfigGetParams) -> JsonElement)? = null,
+    /**
+     * Optional session-scoped `model.options` read used to surface an active provider
+     * fallback (`serving_fallback`) in the in-session picker without touching [ModelCatalogStore].
+     */
+    private val getSessionServingFallback: (suspend (sessionId: String) -> PickerFallbackRoute?)? = null,
 ) {
     private val pendingModelSwitchRequests = ConcurrentHashMap<String, ActiveModelSwitch>()
     private val pendingFastSwitchRequests = ConcurrentHashMap<String, ActiveFastSwitch>()
@@ -120,6 +126,9 @@ class ChatModelSwitchDelegate(
     private var cachedModelOptionsScope: DataScope? = dataScopeFlow.value
     private var modelOptionsJob: Job? = null
     private var modelOptionsJobScope: DataScope? = null
+    private var servingFallbackJob: Job? = null
+    private var servingFallbackSeq: Long = 0L
+    private var servingFallbackSessionId: String? = null
     private var modelInfoCapabilities: ModelCapabilities? = null
     private var modelInfoModel: String? = null
     private var modelInfoScope: DataScope? = null
@@ -162,12 +171,14 @@ class ChatModelSwitchDelegate(
                     modelOptionsJob = null
                     modelOptionsJobScope = null
                 }
+                clearServingFallbackState()
 
                 val shouldReload = newScope != null && uiState.value.showModelPicker
                 uiState.update {
                     it.copy(
                         modelPickerProviders = emptyList(),
                         modelPickerLoading = shouldReload,
+                        modelPickerServingFallback = null,
                         currentModelCapabilities = null,
                         modelPickerCanUseDefault = false,
                         daybreakEnabled = false,
@@ -177,6 +188,7 @@ class ChatModelSwitchDelegate(
 
                 if (shouldReload) {
                     loadModelOptions(refresh = false)
+                    syncServingFallback()
                 }
             }
         }
@@ -199,6 +211,8 @@ class ChatModelSwitchDelegate(
 
     fun openModelPicker() {
         val currentScope = dataScopeFlow.value
+        val currentSessionId = runtimeSessionId()?.takeIf { it.isNotBlank() }
+        val keepExistingFallback = currentSessionId != null && currentSessionId == servingFallbackSessionId
         val hasCached =
             cachedModelOptionsScope == currentScope && cachedModelOptions.isNotEmpty()
         uiState.update {
@@ -208,6 +222,7 @@ class ChatModelSwitchDelegate(
                 modelPickerPinned = getPinnedModels(),
                 modelPickerCanUseDefault = canResetModel(),
                 modelPickerLoading = !hasCached,
+                modelPickerServingFallback = if (keepExistingFallback) it.modelPickerServingFallback else null,
             )
         }
         if (!hasCached) {
@@ -216,10 +231,57 @@ class ChatModelSwitchDelegate(
             // Refresh shared picker state on every open, not just first load.
             syncDaybreak()
         }
+        syncServingFallback()
     }
 
     fun refreshModelOptions() {
         loadModelOptions(refresh = true)
+        if (uiState.value.showModelPicker) {
+            syncServingFallback()
+        }
+    }
+
+    private fun clearServingFallbackState() {
+        servingFallbackSeq++
+        servingFallbackJob?.cancel()
+        servingFallbackJob = null
+        servingFallbackSessionId = null
+    }
+
+    private fun syncServingFallback() {
+        val fetcher = getSessionServingFallback ?: return
+        val sessionId = runtimeSessionId()?.takeIf { it.isNotBlank() }
+        val requestScope = dataScopeFlow.value
+        val seq = ++servingFallbackSeq
+        servingFallbackJob?.cancel()
+        servingFallbackJob = null
+        if (sessionId == null) {
+            servingFallbackSessionId = null
+            uiState.update { it.copy(modelPickerServingFallback = null) }
+            return
+        }
+        servingFallbackJob =
+            scope.launch {
+                val fallback =
+                    try {
+                        withContext(ioDispatcher) { fetcher(sessionId) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                if (
+                    seq != servingFallbackSeq ||
+                    dataScopeFlow.value != requestScope ||
+                    runtimeSessionId() != sessionId
+                ) {
+                    return@launch
+                }
+                val normalized =
+                    fallback?.takeIf { it.model.isNotBlank() || it.provider.isNotBlank() }
+                servingFallbackSessionId = sessionId
+                uiState.update { it.copy(modelPickerServingFallback = normalized) }
+            }
     }
 
     private fun loadModelOptions(refresh: Boolean) {
@@ -316,7 +378,8 @@ class ChatModelSwitchDelegate(
         if (uiState.value.isModelResetPending) resetTransientOperations()
         val targetModelLabel = "$provider/$model"
         val isDifferent = !targetModelLabel.equals(uiState.value.currentSessionModel, ignoreCase = true)
-        if (!isDifferent) {
+        val hasActiveFallback = uiState.value.modelPickerServingFallback != null
+        if (!isDifferent && !hasActiveFallback) {
             uiState.update {
                 it.copy(
                     showModelPicker = false,
@@ -325,6 +388,7 @@ class ChatModelSwitchDelegate(
             }
             return
         }
+        clearServingFallbackState()
         if (optimisticPreviousModel == null) {
             optimisticPreviousModel = uiState.value.currentSessionModel
         }
@@ -333,6 +397,7 @@ class ChatModelSwitchDelegate(
             it.copy(
                 showModelPicker = false,
                 modelPickerLoading = false,
+                modelPickerServingFallback = null,
                 currentSessionModel = targetModelLabel,
                 fullContextTokens = null,
             )
@@ -375,12 +440,14 @@ class ChatModelSwitchDelegate(
         val isReset = spec.equals("reset", ignoreCase = true)
         if (isReset && uiState.value.isModelResetPending && !confirmExpensive) return
         activeModelSwitchConfirmation = null
+        clearServingFallbackState()
         uiState.update {
             it.copy(
                 modelSwitchConfirmMessage = null,
                 isModelResetPending = isReset,
                 showModelPicker = false,
                 modelPickerLoading = false,
+                modelPickerServingFallback = null,
             )
         }
         val previousModel = lastConfirmedModel ?: optimisticPreviousModel ?: uiState.value.currentSessionModel
@@ -717,6 +784,8 @@ class ChatModelSwitchDelegate(
 
     fun reset() {
         resetTransientOperations()
+        clearServingFallbackState()
+        uiState.update { it.copy(modelPickerServingFallback = null) }
         lastConfirmedModel = null
         modelInfoCapabilities = null
         modelInfoModel = null

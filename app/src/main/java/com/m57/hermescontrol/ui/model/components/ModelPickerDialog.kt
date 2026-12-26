@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +46,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.data.model.ModelCapabilities
 import com.m57.hermescontrol.data.model.ModelProvider
+import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.LoadingState
@@ -75,6 +77,7 @@ fun ModelPickerDialog(
     showUseDefaultOption: Boolean = false,
     useDefaultEnabled: Boolean = true,
     onUseDefault: (() -> Unit)? = null,
+    servingFallback: PickerFallbackRoute? = null,
     // Daybreak (issue #420): profile-wide switch, shown only on rows whose
     // `capabilities.daybreak` is true and only when the host wires the toggle.
     daybreakEnabled: Boolean = false,
@@ -119,6 +122,21 @@ fun ModelPickerDialog(
         },
         text = {
             Column {
+                val fallbackRouteLabel =
+                    servingFallback?.let { fallback ->
+                        val provider = fallback.provider.trim()
+                        val model = fallback.model.trim()
+                        when {
+                            provider.isNotEmpty() && model.isNotEmpty() -> "$provider/$model"
+                            model.isNotEmpty() -> model
+                            provider.isNotEmpty() -> provider
+                            else -> null
+                        }
+                    }
+                if (fallbackRouteLabel != null) {
+                    ServingFallbackBanner(routeLabel = fallbackRouteLabel)
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 if (isLoading && providers.isEmpty() && pinnedModels.isEmpty()) {
                     LoadingState(
                         subtitle = stringResource(R.string.model_picker_loading),
@@ -569,6 +587,33 @@ private fun UseDefaultModelRow(
     }
 }
 
+@Composable
+private fun ServingFallbackBanner(routeLabel: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.model_picker_serving_fallback, routeLabel),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+    }
+}
+
 @androidx.compose.ui.tooling.preview.Preview(widthDp = 320, showBackground = true)
 @Composable
 private fun UseDefaultModelRowPreview() {
@@ -577,6 +622,34 @@ private fun UseDefaultModelRowPreview() {
             Column(modifier = Modifier.padding(12.dp)) {
                 UseDefaultModelRow(enabled = true, onClick = {})
                 UseDefaultModelRow(enabled = false, onClick = {})
+            }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "ServingFallbackDark", widthDp = 360, showBackground = true)
+@Composable
+private fun ServingFallbackBannerDarkPreview() {
+    com.m57.hermescontrol.theme.HermesControlTheme(
+        themePreference = com.m57.hermescontrol.theme.ThemePreference.DARK,
+    ) {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp)) {
+                ServingFallbackBanner(routeLabel = "openrouter/anthropic/claude-sonnet-4.5")
+            }
+        }
+    }
+}
+
+@androidx.compose.ui.tooling.preview.Preview(name = "ServingFallbackLight", widthDp = 360, showBackground = true)
+@Composable
+private fun ServingFallbackBannerLightPreview() {
+    com.m57.hermescontrol.theme.HermesControlTheme(
+        themePreference = com.m57.hermescontrol.theme.ThemePreference.LIGHT,
+    ) {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp)) {
+                ServingFallbackBanner(routeLabel = "openrouter/anthropic/claude-sonnet-4.5")
             }
         }
     }

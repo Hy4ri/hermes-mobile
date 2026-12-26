@@ -1,9 +1,19 @@
 package com.m57.hermescontrol.data.model
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+
+@Serializable
+data class PickerFallbackRoute(
+    val model: String,
+    val provider: String,
+)
 
 @Serializable
 data class ModelOptionsResponse(
     val providers: List<ModelProvider>,
+    val model: String = "",
+    val provider: String = "",
+    @SerialName("serving_fallback") val servingFallback: PickerFallbackRoute? = null,
 )
 
 @Serializable

@@ -1661,6 +1661,7 @@ fun ChatScreen(
                 showUseDefaultOption = state.modelPickerCanUseDefault,
                 useDefaultEnabled = !state.isModelResetPending,
                 onUseDefault = { viewModel.resetSessionModel() },
+                servingFallback = state.modelPickerServingFallback,
                 daybreakEnabled = state.daybreakEnabled,
                 daybreakPending = state.daybreakPending,
                 onDaybreakToggle = { viewModel.setDaybreak(it) },

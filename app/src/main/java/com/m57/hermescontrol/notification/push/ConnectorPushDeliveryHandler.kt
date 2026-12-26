@@ -6,11 +6,16 @@ import android.content.Context
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.CookieManager
+import com.m57.hermescontrol.data.remote.HermesApiService
+import com.m57.hermescontrol.data.remote.NativeSessionStore
+import com.m57.hermescontrol.data.remote.ServerEndpoint
 import com.m57.hermescontrol.data.remote.isGatewayAuthCookieName
+import com.m57.hermescontrol.data.remote.isSessionCookieName
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.notification.AndroidNotificationSink
 import com.m57.hermescontrol.notification.ChatNotificationService
@@ -27,8 +32,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
+import okhttp3.Cookie
 import okhttp3.HttpUrl
-import java.net.URI
 
 internal const val CONNECTOR_PUSH_NOTIFICATION_ID = 10_002
 private const val REST_RECONCILE_TIMEOUT_MS = 4_000L
@@ -292,41 +297,107 @@ private suspend fun fetchLatestAssistantMessageId(
     owner: DataScope,
     sessionId: String,
 ): Int? =
+    fetchLatestAssistantMessageId(
+        owner = owner,
+        sessionId = sessionId,
+        currentScope = { AuthManager.currentDataScope() },
+        activeApi = { ApiClient.hermesApi },
+        connectionProfiles = { AuthManager.getConnectionProfiles() },
+        profileToken = { AuthManager.getProfileToken(it) },
+        authGeneration = { AuthManager.authGenerationFlow.value },
+        snapshotCookies = { profileId, url ->
+            if (CookieManager.isInitialized()) {
+                CookieManager.cookieJar
+                    .snapshotForRequest(profileId, url)
+                    .filter { isGatewayAuthCookieName(it.name) }
+            } else {
+                emptyList()
+            }
+        },
+        hasNativeSession = { profileId, baseUrl ->
+            NativeSessionStore.getSession(profileId, baseUrl) != null
+        },
+    )
+
+internal fun isScopeMatchingCurrentConnection(
+    owner: DataScope,
+    currentScope: DataScope?,
+): Boolean =
+    currentScope != null &&
+        currentScope.connectionProfileId == owner.connectionProfileId &&
+        currentScope.baseUrl.trimEnd('/') == owner.baseUrl.trimEnd('/')
+
+internal suspend fun fetchLatestAssistantMessageId(
+    owner: DataScope,
+    sessionId: String,
+    currentScope: () -> DataScope?,
+    activeApi: () -> HermesApiService,
+    connectionProfiles: () -> List<ConnectionProfile>,
+    profileToken: (String) -> String?,
+    authGeneration: () -> Long,
+    snapshotCookies: suspend (String, HttpUrl) -> List<Cookie>,
+    hasNativeSession: (String, HttpUrl) -> Boolean,
+): Int? =
     withTimeoutOrNull(REST_RECONCILE_TIMEOUT_MS) {
         try {
-            val token = AuthManager.getProfileToken(owner.connectionProfileId)?.takeIf { it.isNotBlank() }
-            val cookies =
-                if (CookieManager.isInitialized()) {
-                    val uri = URI(owner.baseUrl)
-                    val httpUrl =
-                        HttpUrl
-                            .Builder()
-                            .scheme(uri.scheme ?: "https")
-                            .host(uri.host ?: return@withTimeoutOrNull null)
-                            .apply { if (uri.port > 0) port(uri.port) }
-                            .build()
-                    CookieManager.cookieJar
-                        .snapshotForRequest(owner.connectionProfileId, httpUrl)
-                        .filter { isGatewayAuthCookieName(it.name) }
-                } else {
-                    emptyList()
-                }
+            val active = currentScope()
             val service =
-                ApiClient.createScopedService(
-                    scope = owner,
-                    token = token,
-                    cookies = cookies,
-                    requestTimeoutMs = REST_RECONCILE_TIMEOUT_MS,
-                    authenticator = Authenticator.NONE,
-                )
+                if (isScopeMatchingCurrentConnection(owner, active)) {
+                    // Reuse the live client for the selected gateway so cookie-mode
+                    // refresh rotation and native session refresh behave identically
+                    // to the WebSocket turn-row lookup (#2134).
+                    activeApi()
+                } else {
+                    val endpoint = ServerEndpoint.parseForBuild(owner.baseUrl)
+                    val cookieUrl = endpoint.resolve("api/sessions")
+                    val cookies = snapshotCookies(owner.connectionProfileId, cookieUrl)
+                    val profile = connectionProfiles().firstOrNull { it.id == owner.connectionProfileId }
+                    val gated =
+                        when (profile?.wsAuthParam) {
+                            "ticket" -> {
+                                true
+                            }
+
+                            "token" -> {
+                                false
+                            }
+
+                            else -> {
+                                hasNativeSession(owner.connectionProfileId, endpoint.baseUrl) ||
+                                    cookies.any { isSessionCookieName(it.name) }
+                            }
+                        }
+                    // Gated dashboards reject any Authorization: Bearer header with 401
+                    // (issue #470 / #2134), and createScopedService only attaches
+                    // nativeLineage when token is null/blank.
+                    val token =
+                        if (gated) {
+                            null
+                        } else {
+                            profileToken(owner.connectionProfileId)?.takeIf { it.isNotBlank() }
+                        }
+                    val scopedOwner = owner.copy(inMemoryAuthGeneration = authGeneration())
+                    ApiClient.createScopedService(
+                        scope = scopedOwner,
+                        token = token,
+                        cookies = cookies,
+                        requestTimeoutMs = REST_RECONCILE_TIMEOUT_MS,
+                        authenticator = Authenticator.NONE,
+                    )
+                }
             val response =
                 service.getSessionMessages(
                     sessionId = sessionId,
                     limit = 10,
+                    offset = 0,
                     order = "latest",
+                    includeCompacted = true,
                     profile = owner.activeProfileId,
                 )
-            if (!response.isSuccessful) return@withTimeoutOrNull null
+            if (!response.isSuccessful) {
+                Log.d(TAG, "Push REST reconcile HTTP ${response.code()} for sessionId=$sessionId")
+                return@withTimeoutOrNull null
+            }
             latestAssistantMessageId(response.body()?.messages)
         } catch (e: CancellationException) {
             throw e

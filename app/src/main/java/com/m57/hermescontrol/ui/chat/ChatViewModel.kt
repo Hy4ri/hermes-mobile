@@ -2509,6 +2509,9 @@ class ChatViewModel(
                 if (info.containsKey("project")) {
                     val projectId = (info["project"] as? Map<*, *>)?.get("id") as? String
                     _uiState.update { it.copy(sessionProjectId = projectId) }
+                } else {
+                    // A cwd-bearing push without project is authoritative: no attachment.
+                    _uiState.update { it.copy(sessionProjectId = null) }
                 }
             }
             val model = info["model"] as? String

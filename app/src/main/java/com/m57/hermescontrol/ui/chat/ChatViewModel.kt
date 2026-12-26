@@ -646,7 +646,7 @@ class ChatViewModel(
     private val voiceLiveRepository: VoiceLiveRepository = VoiceLiveRepository(),
     internal val onCompressionHistoryReplacedForTest: (() -> Unit)? = null,
     private val projectsSource: ProjectsSource = HermesProjectsSource(),
-    private val projectsRepository: ProjectsRepository = ProjectsRepository(),
+    private val projectsRepository: ProjectsRepository? = null,
     private val promptHistoryRepository: PromptHistoryRepository = PromptHistoryRepository(),
     private val attachmentStager: ChatAttachmentStager = HttpChatAttachmentStager(),
 ) : AndroidViewModel(application) {
@@ -7531,7 +7531,7 @@ class ChatViewModel(
         viewModelScope.launch(ioDispatcher) {
             // ProjectsRepository's caller works where the silent one can return null,
             // and an empty list here means the sheet shows None and an empty Add list.
-            val all = (projectsRepository.list() as? ProjectsResult.Ok)?.value ?: return@launch
+            val all = (projectsRepository?.list() as? ProjectsResult.Ok)?.value ?: return@launch
             if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                 _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
             }
@@ -7546,7 +7546,7 @@ class ChatViewModel(
             viewModelScope.launch(ioDispatcher) {
                 // #1562: events landing while this job is active fold into this single refresh.
                 delay(CHANGE_COALESCE_MS)
-                val all = (projectsRepository.list() as? ProjectsResult.Ok)?.value ?: return@launch
+                val all = (projectsRepository?.list() as? ProjectsResult.Ok)?.value ?: return@launch
                 if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                     _uiState.update { it.copy(startableProjects = all.startable(), allProjects = all) }
                 }
@@ -7885,7 +7885,7 @@ class ChatViewModel(
             val projectId = row?.project_id
             val name =
                 if (projectId != null) {
-                    (projectsRepository.list() as? ProjectsResult.Ok)?.value
+                    (projectsRepository?.list() as? ProjectsResult.Ok)?.value
                         ?.firstOrNull { it.id == projectId }?.name
                 } else {
                     null

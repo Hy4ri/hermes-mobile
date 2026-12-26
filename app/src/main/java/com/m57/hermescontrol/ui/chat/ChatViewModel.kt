@@ -413,7 +413,6 @@ data class ChatUiState(
     /** Subagent delegation indicators (issue #538) — transient UI state. */
     val subagentIndicators: List<SubagentIndicator> = emptyList(),
     /** Settled async delegation task outcomes for the active session (`subagent.list` `outcomes`). */
-    val delegationOutcomes: List<DelegationOutcome> = emptyList(),
     /** Currently inspected subagent ID for live transcript tail (issue #1089). */
     val inspectingSubagentId: String? = null,
     /** Transient live transcript tail state for the inspected subagent (issue #1089). */

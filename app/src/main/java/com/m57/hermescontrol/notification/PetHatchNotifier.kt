@@ -1,11 +1,9 @@
 package com.m57.hermescontrol.notification
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
@@ -98,7 +96,7 @@ class AndroidPetHatchNotifier(
         cancelProgress()
         if (isAppInForeground()) return
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
-        ensureChatNotificationChannel(appContext, manager)
+        NotificationChannels.ensureChannel(appContext, manager, NotificationChannels.CHAT)
         val notification =
             NotificationCompat
                 .Builder(appContext, ChatNotificationService.CHAT_CHANNEL_ID)
@@ -125,7 +123,7 @@ class AndroidPetHatchNotifier(
         cancelProgress()
         if (isAppInForeground()) return
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
-        ensureChatNotificationChannel(appContext, manager)
+        NotificationChannels.ensureChannel(appContext, manager, NotificationChannels.CHAT)
         val body = message?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.pet_hatch_notif_failed_body)
         val notification =
             NotificationCompat
@@ -170,19 +168,7 @@ class AndroidPetHatchNotifier(
     }
 
     private fun ensureServiceChannel(manager: NotificationManager) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (manager.getNotificationChannel(ChatNotificationService.SERVICE_CHANNEL_ID) == null) {
-                manager.createNotificationChannel(
-                    NotificationChannel(
-                        ChatNotificationService.SERVICE_CHANNEL_ID,
-                        appContext.getString(R.string.notif_channel_service_name),
-                        NotificationManager.IMPORTANCE_LOW,
-                    ).apply {
-                        setShowBadge(false)
-                    },
-                )
-            }
-        }
+        NotificationChannels.ensureChannel(appContext, manager, NotificationChannels.SERVICE)
     }
 
     companion object {

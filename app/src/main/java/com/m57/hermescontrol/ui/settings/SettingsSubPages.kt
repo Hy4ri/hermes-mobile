@@ -6,6 +6,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -42,6 +44,7 @@ import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AppLockSettingsSection
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.notification.KanbanBoardPresenceCache
 import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import com.m57.hermescontrol.notification.push.ConnectorPushUiStatus
 import com.m57.hermescontrol.profilelock.ProfileLock
@@ -60,6 +63,7 @@ import com.m57.hermescontrol.ui.settings.components.LauncherIconSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.ServerTrustSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
+import com.m57.hermescontrol.ui.settings.components.SettingsSegmentedCard
 import com.m57.hermescontrol.ui.settings.components.TestConnectionButton
 import com.m57.hermescontrol.ui.settings.components.TestResultCard
 import com.m57.hermescontrol.ui.settings.components.VaultEditDialog
@@ -68,6 +72,7 @@ import com.m57.hermescontrol.ui.settings.components.VaultSourcesSection
 import com.m57.hermescontrol.ui.settings.components.VaultUnlockDialog
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
+import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 
 @Composable
 internal fun SettingsConnectionPage(
@@ -370,6 +375,7 @@ internal fun SettingsChatPage(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SettingsNotificationsPage(
     onBack: () -> Unit,
@@ -378,6 +384,7 @@ internal fun SettingsNotificationsPage(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val statusTick by ConnectorPushManager.statusChanges.collectAsStateWithLifecycle()
     val registeredEndpoints by ConnectorPushManager.registeredEndpoints.collectAsStateWithLifecycle()
     val dataScope = AuthManager.currentDataScope()
@@ -388,6 +395,8 @@ internal fun SettingsNotificationsPage(
     val profileName = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
     var connectorStatus by remember { mutableStateOf(ConnectorPushUiStatus()) }
     var relayUrlInput by remember { mutableStateOf("") }
+    val testAlertSentMsg = stringResource(R.string.settings_notifications_test_alert_sent)
+    val testAlertBlockedMsg = stringResource(R.string.settings_notifications_test_alert_blocked)
 
     fun refreshConnector() {
         val currentOwner = AuthManager.currentDataScope() ?: return
@@ -410,9 +419,43 @@ internal fun SettingsNotificationsPage(
         }
     }
 
+    val kanbanNeedsSocket =
+        state.notifyKanbanAlerts && KanbanBoardPresenceCache.hasActiveBoards(dataScope)
+    val usesLiveSocket =
+        state.keepConnectedInBackground ||
+            (state.notifySessionCompletions && !(state.notifySessionPushOnly && pushEndpointRegistered)) ||
+            state.notifyCronCompletions ||
+            kanbanNeedsSocket
+
+    val deliveryTitle =
+        when {
+            pushEndpointRegistered && !connectorStatus.distributorName.isNullOrBlank() -> {
+                stringResource(R.string.settings_notifications_delivery_push, connectorStatus.distributorName.orEmpty())
+            }
+
+            pushEndpointRegistered -> {
+                stringResource(R.string.settings_notifications_delivery_push_generic)
+            }
+
+            usesLiveSocket -> {
+                stringResource(R.string.settings_notifications_delivery_socket)
+            }
+
+            else -> {
+                stringResource(R.string.settings_notifications_delivery_replies_only)
+            }
+        }
+    val deliveryDesc =
+        when {
+            pushEndpointRegistered -> stringResource(R.string.settings_notifications_delivery_push_desc)
+            usesLiveSocket -> stringResource(R.string.settings_notifications_delivery_socket_desc)
+            else -> stringResource(R.string.settings_notifications_delivery_replies_only_desc)
+        }
+
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_notifications)) },
         navigationIcon = NavIcon.Back(onBack),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         drawerGesturesEnabled = false,
     ) {
         Column(
@@ -422,6 +465,49 @@ internal fun SettingsNotificationsPage(
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
         ) {
+            SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_delivery))
+            SettingsSegmentedCard(index = 0, count = 1) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = deliveryTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = deliveryDesc,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(onClick = {
+                            val posted = ConnectorPushManager.sendLocalTestAlert(context)
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (posted) testAlertSentMsg else testAlertBlockedMsg,
+                                )
+                            }
+                        }) {
+                            Text(stringResource(R.string.settings_notifications_test_alert))
+                        }
+                        OutlinedButton(onClick = {
+                            val intent =
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            context.startActivity(intent)
+                        }) {
+                            Text(stringResource(R.string.settings_notifications_channels))
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
             SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_alerts))
             NotificationsSection(
                 notifySessionCompletions = state.notifySessionCompletions,
@@ -478,6 +564,10 @@ internal fun SettingsNotificationsPage(
                     }
                 },
                 onRefresh = ::refreshConnector,
+                onSelectDistributor = { pkg ->
+                    ConnectorPushManager.selectDistributor(context, AuthManager.currentDataScope(), pkg)
+                    refreshConnector()
+                },
             )
         }
     }

@@ -185,19 +185,23 @@ internal fun postCronAlert(
 ): Boolean {
     if (!LiveNotificationPostingBoundary.isChannelEnabled(
             context,
-            ChatNotificationService.CHAT_CHANNEL_ID,
+            NotificationChannels.AUTOMATIONS,
         )
     ) {
         return false
     }
+    NotificationChannels.ensureChannel(context, NotificationChannels.AUTOMATIONS)
     val enrollment = AuthManager.notificationEnrollment(owner) ?: return false
     val openCron =
-        CronGatewayTarget(
-            owner.connectionProfileId,
-            owner.baseUrl,
-            owner.activeProfileId,
-            enrollment,
-        ).notificationIntent(context)
+        NotificationDestination
+            .Cron(
+                NotificationGatewayTarget(
+                    owner.connectionProfileId,
+                    owner.baseUrl,
+                    owner.activeProfileId,
+                    enrollment,
+                ),
+            ).toIntent(context)
     val openIntent =
         PendingIntent.getActivity(context, 0, openCron, PendingIntent.FLAG_IMMUTABLE)
     val body =
@@ -210,7 +214,7 @@ internal fun postCronAlert(
         )
     val notification =
         NotificationCompat
-            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+            .Builder(context, NotificationChannels.AUTOMATIONS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
                 alert.name

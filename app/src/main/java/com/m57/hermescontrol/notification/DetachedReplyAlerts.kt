@@ -224,6 +224,11 @@ private suspend fun watchPendingReply(
                         admissions.claimDetached(key, false)
                         return
                     }
+                    val scopeId = replyNotificationScopeId(key.owner)
+                    val messageText =
+                        context.getString(
+                            if (failure) R.string.chat_reply_failed_title else R.string.notif_new_message,
+                        )
                     val result =
                         NotificationDeliveryCoordinator.process.deliver(
                             context,
@@ -235,7 +240,26 @@ private suspend fun watchPendingReply(
                                 key.sessionId,
                             ),
                             isEligible = ::eligible,
-                        ) { postDetachedReply(context, key, enrollment, failure) }
+                        ) {
+                            val decision =
+                                SessionReplyCoalescer.process.evaluate(
+                                    scopeId = scopeId,
+                                    sessionId = key.sessionId,
+                                    body = messageText,
+                                    transport = ReplyAlertTransport.DETACHED,
+                                )
+                            if (decision == ReplyCoalesceDecision.SUPPRESS) {
+                                false
+                            } else {
+                                postDetachedReply(
+                                    context,
+                                    key,
+                                    enrollment,
+                                    failure,
+                                    silent = decision == ReplyCoalesceDecision.UPDATE_SILENT,
+                                )
+                            }
+                        }
                     if (result == DeliveryResult.POSTED || result == DeliveryResult.ALREADY_OBSERVED) {
                         admissions.claimDetached(key, true)
                         return
@@ -284,6 +308,7 @@ private fun postDetachedReply(
     key: ReplyAdmissionKey,
     enrollment: String,
     failure: Boolean,
+    silent: Boolean = false,
 ): Boolean {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return false
     val owner = key.owner
@@ -297,7 +322,7 @@ private fun postDetachedReply(
             ?.firstOrNull()
             ?.take(80) ?: return false
     val target =
-        DetachedReplyTarget(
+        NotificationDestination.Chat(
             NotificationGatewayTarget(owner.connectionProfileId, owner.baseUrl, owner.activeProfileId, enrollment),
             key.sessionId,
         )
@@ -305,32 +330,37 @@ private fun postDetachedReply(
         PendingIntent.getActivity(
             context,
             0,
-            target.notificationIntent(context),
+            target.toIntent(context),
             PendingIntent.FLAG_IMMUTABLE,
         )
-    val message = if (failure) R.string.chat_reply_failed_title else R.string.notif_new_message
+    val scopeId = replyNotificationScopeId(owner)
+    val messageText = context.getString(if (failure) R.string.chat_reply_failed_title else R.string.notif_new_message)
     val notification =
-        NotificationCompat
-            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(context.getString(message))
-            .setSubText(label)
-            .markNotificationEnrollment(enrollment)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+        NotificationPresenter
+            .baseBuilder(
+                context = context,
+                channelId = NotificationChannels.CHAT,
+                title = messageText,
+                body = messageText,
+                enrollment = enrollment,
+                silent = silent,
+            ).setSubText(label)
             .setContentIntent(contentIntent)
-            .build()
-    return AndroidNotificationSink.post(
-        context,
-        owner.persistentKey("recovered:$enrollment:${replyCompletionSourceKey(key.sessionId, key.admissionId)}"),
-        DETACHED_REPLY_NOTIFICATION_ID,
-        notification,
+            .apply {
+                NotificationPresenter.attachReplyReadDismissalExtras(
+                    builder = this,
+                    scopeId = scopeId,
+                    sessionId = key.sessionId,
+                    body = messageText,
+                )
+            }.build()
+    return NotificationPresenter.postSharedSessionReply(
+        context = context,
+        scopeId = scopeId,
+        sessionId = key.sessionId,
+        notification = notification,
     )
 }
-
-private const val DETACHED_REPLY_NOTIFICATION_ID = 10_001
 
 internal fun ensureChatNotificationChannel(
     context: Context,

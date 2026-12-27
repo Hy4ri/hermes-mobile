@@ -62,9 +62,11 @@ class NotificationReplyReceiverTest {
     private lateinit var mockDao: ChatMessageDao
     private lateinit var receiver: NotificationReplyReceiver
     private lateinit var mockNotification: Notification
+    private lateinit var mockFailedNotification: Notification
 
     // Call counters for suspend function tracking
     private var upsertCallCount = 0
+    private val savedFailedDrafts = mutableListOf<Triple<DataScope, String, String>>()
     private val owner = DataScope("connection", "https://example.test", "default")
     private val scope = owner.persistentKey("reply-notifications:epoch")
     private val tag = "chat-reply:" + scope.length + ":" + scope + ":session-abc"
@@ -74,6 +76,7 @@ class NotificationReplyReceiverTest {
         upsertCallCount = 0
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()
+        ReplyNotificationActions.process.resetForTest()
 
         // Mock Android framework statics (same pattern as HermesWsClientTest)
         mockkStatic(android.util.Log::class)
@@ -108,12 +111,16 @@ class NotificationReplyReceiverTest {
 
         // Mock Notification
         mockNotification = mockk(relaxed = true)
+        mockFailedNotification = mockk(relaxed = true)
 
         // Mock HermesWsClient singleton
         mockkObject(HermesWsClient)
         mockkObject(AuthManager)
+        every { AuthManager.initializationState } returns
+            kotlinx.coroutines.flow.MutableStateFlow(AuthManager.InitializationState.Ready)
         every { AuthManager.currentDataScope() } returns owner
         every { AuthManager.notificationEnrollment(owner) } returns "epoch"
+        every { HermesWsClient.isConnected } returns true
         every { HermesWsClient.connectionGeneration } returns 7
         coEvery { HermesWsClient.callOnSocket(RpcMethods.SESSION_RESUME, any(), owner, 7, any()) } answers {
             SessionResumeResult(sessionId = "runtime-" + arg<SessionResumeParams>(1).sessionId)
@@ -130,13 +137,30 @@ class NotificationReplyReceiverTest {
                 override fun goAsyncCompat(): BroadcastReceiver.PendingResult = mockPendingResult
 
                 override fun buildReplyNotification(context: Context): Notification = mockNotification
+
+                override fun buildReplyFailedNotification(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                ): Notification = mockFailedNotification
+
+                override suspend fun saveFailedReplyDraft(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                    replyText: String,
+                ) {
+                    savedFailedDrafts.add(Triple(owner, sessionId, replyText))
+                }
             }
     }
 
     @After
     fun tearDown() {
+        savedFailedDrafts.clear()
         ActiveSessionHolder.clear()
         ReplyNotificationTracker.resetForTest()
+        ReplyNotificationActions.process.resetForTest()
         HermesDatabase.setForTest(null)
         unmockkAll()
     }
@@ -252,13 +276,12 @@ class NotificationReplyReceiverTest {
         coEvery { mockDao.upsert(any<ChatMessageEntity>()) } throws RuntimeException("DB full")
 
         receiver.onReceive(mockContext, mockIntent)
-        Thread.sleep(500)
 
         // Error should be logged
-        verify { android.util.Log.e("NotificationReply", any<String>(), any()) }
+        verify(timeout = 3_000) { android.util.Log.e("NotificationReply", any<String>(), any()) }
 
         // Pending result must still finish even on Room failure
-        verify { mockPendingResult.finish() }
+        verify(timeout = 3_000) { mockPendingResult.finish() }
     }
 
     @Test
@@ -333,7 +356,13 @@ class NotificationReplyReceiverTest {
         Thread.sleep(500)
 
         assertEquals(0, upsertCallCount)
-        verify(inverse = true) { mockNotificationManager.notify(any<String>(), any<Int>(), any()) }
+        verify(inverse = true) {
+            mockNotificationManager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, mockNotification)
+        }
+        verify {
+            mockNotificationManager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, mockFailedNotification)
+        }
+        assertEquals(listOf(Triple(owner, "session-abc", "Hello")), savedFailedDrafts)
         verify { mockPendingResult.finish() }
     }
 
@@ -393,8 +422,68 @@ class NotificationReplyReceiverTest {
         givenValidReply("session-abc", "Hello")
         every { AuthManager.currentDataScope() } returns owner.copy(connectionProfileId = "different")
         receiver.onReceive(mockContext, mockIntent)
+        verify(timeout = 3_000) { mockPendingResult.finish() }
         coVerify(exactly = 0) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), any(), any(), any()) }
-        verify(exactly = 0) { mockPendingResult.finish() }
+        assertTrue(savedFailedDrafts.isEmpty())
+    }
+
+    @Test
+    fun `disconnected socket reconnects within budget and submits reply`() {
+        val statusFlow =
+            kotlinx.coroutines.flow.MutableStateFlow(com.m57.hermescontrol.data.ws.ConnectionStatus.DISCONNECTED)
+        every { HermesWsClient.isConnected } returns false
+        every { HermesWsClient.connectionStatus } returns statusFlow
+        every { HermesWsClient.connect() } answers {
+            statusFlow.value = com.m57.hermescontrol.data.ws.ConnectionStatus.CONNECTED
+        }
+        givenValidReply("session-abc", "Reconnected reply")
+
+        receiver.onReceive(mockContext, mockIntent)
+
+        verify(timeout = 3_000) { mockPendingResult.finish() }
+        verify(exactly = 1) { HermesWsClient.connect() }
+        coVerify(exactly = 1) { HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), owner, 7, any()) }
+        assertEquals(1, upsertCallCount)
+        assertTrue(savedFailedDrafts.isEmpty())
+    }
+
+    @Test
+    fun `submit failure saves unsent draft and posts failure notification`() {
+        val failedNotification = mockk<Notification>(relaxed = true)
+        val failingReceiver =
+            object : NotificationReplyReceiver() {
+                override fun goAsyncCompat(): BroadcastReceiver.PendingResult = mockPendingResult
+
+                override fun buildReplyNotification(context: Context): Notification = mockNotification
+
+                override fun buildReplyFailedNotification(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                ): Notification = failedNotification
+
+                override suspend fun saveFailedReplyDraft(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                    replyText: String,
+                ) {
+                    savedFailedDrafts.add(Triple(owner, sessionId, replyText))
+                }
+            }
+        coEvery {
+            HermesWsClient.callOnSocket(RpcMethods.PROMPT_SUBMIT, any(), owner, 7, any())
+        } throws RuntimeException("socket closed")
+        givenValidReply("session-abc", "Do not lose this reply")
+
+        failingReceiver.onReceive(mockContext, mockIntent)
+
+        verify(timeout = 3_000) { mockPendingResult.finish() }
+        assertEquals(0, upsertCallCount)
+        assertEquals(listOf(Triple(owner, "session-abc", "Do not lose this reply")), savedFailedDrafts)
+        verify(timeout = 3_000) {
+            mockNotificationManager.notify(tag, ChatNotificationService.PENDING_NOTIFICATION_ID, failedNotification)
+        }
     }
 
     private fun givenValidReply(

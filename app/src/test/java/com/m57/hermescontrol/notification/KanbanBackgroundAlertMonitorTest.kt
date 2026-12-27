@@ -78,7 +78,7 @@ class KanbanBackgroundAlertMonitorTest {
     }
 
     @Test
-    fun `muted startup keeps Room checkpoint current and enabling resumes without restarting`() =
+    fun `muted startup opens zero streams and enabling starts watching from checkpoint`() =
         runBlocking {
             val context = mockk<Context>()
             val repository = mockk<KanbanRepository>()
@@ -90,7 +90,7 @@ class KanbanBackgroundAlertMonitorTest {
             val enrollment = "epoch-1"
             val scopeKey = owner.persistentKey("notifications")
             var checkpoint = NotificationCheckpointEntity(scopeKey, enrollment, kanbanStreamKey("default"), "42", 100L)
-            var enabled = false
+            val enabledFlow = MutableStateFlow(false)
 
             coEvery { dao.getDeliveriesByState(scopeKey, enrollment, NotificationDeliveryState.PENDING) } returns
                 emptyList()
@@ -130,7 +130,7 @@ class KanbanBackgroundAlertMonitorTest {
             every { AuthManager.currentDataScope() } returns owner
             every { AuthManager.dataScopeFlow } returns MutableStateFlow(owner)
             every { AuthManager.notificationEnrollment(owner) } returns enrollment
-            every { AuthManager.isNotifyKanbanAlerts() } answers { enabled }
+            every { AuthManager.isNotifyKanbanAlerts() } answers { enabledFlow.value }
             every { anyConstructed<KanbanEventsClient>().connect(any(), any(), any(), any(), any(), any()) } answers {
                 connections.trySend(thirdArg<Long?>() to arg<(KanbanEventsEnvelope) -> Unit>(3))
             }
@@ -141,7 +141,17 @@ class KanbanBackgroundAlertMonitorTest {
 
             val coordinator = NotificationDeliveryCoordinator({ dao }, AuthManager::notificationEnrollment)
             val monitor =
-                spyk(KanbanBackgroundAlertMonitor(context, repository, { dao }, coordinator), recordPrivateCalls = true)
+                spyk(
+                    KanbanBackgroundAlertMonitor(
+                        context = context,
+                        repository = repository,
+                        daoProvider = { dao },
+                        coordinator = coordinator,
+                        kanbanAlertsEnabledFlow = enabledFlow,
+                        onBoardPresenceChanged = {},
+                    ),
+                    recordPrivateCalls = true,
+                )
             every {
                 monitor["notifyTask"](
                     any<DataScope>(),
@@ -155,28 +165,16 @@ class KanbanBackgroundAlertMonitorTest {
 
             try {
                 monitor.start(scope)
+                // While muted, zero Kanban board streams are opened.
+                kotlinx.coroutines.delay(150)
+                assertTrue(connections.tryReceive().isFailure)
+
+                enabledFlow.value = true
                 val (since, onEvents) = withTimeout(5_000) { connections.receive() }
                 assertEquals(42L, since)
 
-                val mutedEvent = KanbanEvent(43, "t_1234abcd", kind = "completed")
-                onEvents(KanbanEventsEnvelope(events = listOf(mutedEvent)))
-                assertEquals(43L, withTimeout(5_000) { acknowledged.receive() })
-                assertEquals("43", checkpoint.cursor)
-                verify(exactly = 0) {
-                    monitor["notifyTask"](
-                        any<DataScope>(),
-                        any<String>(),
-                        any<String>(),
-                        any<String>(),
-                        any<Long>(),
-                        any<KanbanAlertKind>(),
-                    )
-                }
-
-                enabled = true
                 val liveEvent = KanbanEvent(44, "t_1234abcd", kind = "blocked")
-                onEvents(KanbanEventsEnvelope(events = listOf(mutedEvent, liveEvent)))
-                // The checkpoint is written before delivery; the cursor is acknowledged after both.
+                onEvents(KanbanEventsEnvelope(events = listOf(liveEvent)))
                 assertEquals(44L, withTimeout(5_000) { acknowledged.receive() })
                 assertEquals("44", checkpoint.cursor)
                 verify(exactly = 1) {
@@ -190,6 +188,7 @@ class KanbanBackgroundAlertMonitorTest {
                     )
                 }
             } finally {
+                KanbanBoardPresenceCache.resetForTest()
                 monitor.stop()
                 scope.cancel()
                 unmockkConstructor(KanbanEventsClient::class)
@@ -233,7 +232,15 @@ class KanbanBackgroundAlertMonitorTest {
             every { anyConstructed<KanbanEventsClient>().disconnect() } just Runs
 
             val coordinator = NotificationDeliveryCoordinator({ dao }, AuthManager::notificationEnrollment)
-            val monitor = KanbanBackgroundAlertMonitor(context, repository, { dao }, coordinator)
+            val monitor =
+                KanbanBackgroundAlertMonitor(
+                    context = context,
+                    repository = repository,
+                    daoProvider = { dao },
+                    coordinator = coordinator,
+                    kanbanAlertsEnabledFlow = MutableStateFlow(true),
+                    onBoardPresenceChanged = {},
+                )
 
             try {
                 monitor.start(scope)
@@ -304,7 +311,17 @@ class KanbanBackgroundAlertMonitorTest {
 
             val coordinator = NotificationDeliveryCoordinator({ dao }, AuthManager::notificationEnrollment)
             val monitor =
-                spyk(KanbanBackgroundAlertMonitor(context, repository, { dao }, coordinator), recordPrivateCalls = true)
+                spyk(
+                    KanbanBackgroundAlertMonitor(
+                        context = context,
+                        repository = repository,
+                        daoProvider = { dao },
+                        coordinator = coordinator,
+                        kanbanAlertsEnabledFlow = MutableStateFlow(true),
+                        onBoardPresenceChanged = {},
+                    ),
+                    recordPrivateCalls = true,
+                )
             every {
                 monitor["notifyTask"](
                     any<DataScope>(),

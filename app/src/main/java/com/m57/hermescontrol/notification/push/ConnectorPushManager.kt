@@ -2,19 +2,28 @@ package com.m57.hermescontrol.notification.push
 
 import android.content.Context
 import android.util.Log
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkMonitor
+import com.m57.hermescontrol.notification.AndroidNotificationSink
 import com.m57.hermescontrol.notification.BackgroundConnectionController
 import com.m57.hermescontrol.notification.ChatNotificationService
+import com.m57.hermescontrol.notification.LiveNotificationPostingBoundary
+import com.m57.hermescontrol.notification.NotificationChannels
+import com.m57.hermescontrol.notification.NotificationPresenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
@@ -35,6 +44,7 @@ data class ConnectorPushUiStatus(
     val source: String? = null,
     val distributorInstalled: Boolean = false,
     val distributorName: String? = null,
+    val availableDistributors: List<String> = emptyList(),
     val endpointRegistered: Boolean = false,
     val isBusy: Boolean = false,
     val errorMessage: String? = null,
@@ -53,6 +63,7 @@ object ConnectorPushManager {
     val statusChanges: StateFlow<Long> = _statusChanges.asStateFlow()
 
     private val registeredEndpointsLock = Any()
+    private val relayRetryMutex = Mutex()
 
     // Cached scopeKey -> notificationEnrollment for pairings with an active relay-registered endpoint.
     private val _registeredEndpoints = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -93,8 +104,63 @@ object ConnectorPushManager {
             AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
             val store = ConnectorPushStore.getInstance(appContext) ?: return@launch
             refreshRegisteredEndpoints(store)
+            retryPendingEndpointRegistrations(appContext)
+            NetworkMonitor.networkChanges
+                .filter { it }
+                .collect {
+                    retryPendingEndpointRegistrations(appContext)
+                }
         }
     }
+
+    /**
+     * Retries relay registration for any locally paired scope that already has a
+     * UnifiedPush endpoint URL but previously failed to register it with the relay
+     * (e.g. offline, relay unreachable, or process killed during initial callback).
+     */
+    internal suspend fun retryPendingEndpointRegistrations(
+        context: Context,
+        storeOverride: ConnectorPushStore? = null,
+        client: ConnectorRelayClient = relayClient,
+        currentEnrollment: (DataScope) -> String? = AuthManager::notificationEnrollment,
+    ): Int =
+        relayRetryMutex.withLock {
+            val store = storeOverride ?: ConnectorPushStore.getInstance(context) ?: return@withLock 0
+            val pending =
+                store.all().filter { enrollment ->
+                    !enrollment.relayRegistered &&
+                        !enrollment.unifiedPushEndpoint.isNullOrBlank() &&
+                        currentEnrollment(
+                            DataScope(
+                                connectionProfileId = enrollment.connectionProfileId,
+                                baseUrl = enrollment.baseUrl,
+                                activeProfileId = enrollment.activeProfileId,
+                            ),
+                        ) == enrollment.notificationEnrollment
+                }
+            if (pending.isEmpty()) return@withLock 0
+            val deviceId = store.deviceId()
+            var succeeded = 0
+            for (enrollment in pending) {
+                val endpoint = enrollment.unifiedPushEndpoint ?: continue
+                val ok =
+                    client.registerEndpoint(
+                        relayUrl = enrollment.relayUrl,
+                        installKey = enrollment.installKey,
+                        deviceId = deviceId,
+                        unifiedPushEndpoint = endpoint,
+                    )
+                if (ok) {
+                    store.updateEndpoint(enrollment.unifiedPushInstance, endpoint, true)
+                    succeeded++
+                }
+            }
+            if (succeeded > 0) {
+                refreshRegisteredEndpoints(store)
+                notifyStatusChanged()
+            }
+            succeeded
+        }
 
     private fun refreshRegisteredEndpoints(store: ConnectorPushStore) {
         val changed =
@@ -126,6 +192,55 @@ object ConnectorPushManager {
             null
         }
 
+    fun selectDistributor(
+        context: Context,
+        owner: DataScope?,
+        distributor: String,
+    ) {
+        if (distributor.isBlank()) return
+        try {
+            UnifiedPush.saveDistributor(context, distributor)
+            val store = ConnectorPushStore.getInstance(context)
+            val local = owner?.let { store?.get(it) }
+            if (local != null) {
+                UnifiedPush.register(
+                    context = context,
+                    instance = local.unifiedPushInstance,
+                    messageForDistributor = "Hermes Mobile (${local.activeProfileId})",
+                )
+            }
+            notifyStatusChanged()
+        } catch (e: Exception) {
+            Log.w(TAG, "UnifiedPush distributor switch skipped: " + e.javaClass.simpleName)
+        }
+    }
+
+    /** Posts a local diagnostic notification so users can verify sound/channel settings in 1 tap. */
+    fun sendLocalTestAlert(context: Context): Boolean {
+        NotificationChannels.ensureAll(context)
+        if (!LiveNotificationPostingBoundary.isChannelEnabled(context, NotificationChannels.CHAT)) {
+            return false
+        }
+        val enrollment = AuthManager.currentDataScope()?.let(AuthManager::notificationEnrollment)
+        val notification =
+            NotificationPresenter
+                .baseBuilder(
+                    context = context,
+                    channelId = NotificationChannels.CHAT,
+                    title = context.getString(R.string.settings_notifications_test_alert_title),
+                    body = context.getString(R.string.settings_notifications_test_alert_body),
+                    enrollment = enrollment,
+                ).build()
+        return AndroidNotificationSink.post(
+            context = context,
+            tag = "hermes-test-alert",
+            id = TEST_ALERT_NOTIFICATION_ID,
+            notification = notification,
+        )
+    }
+
+    private const val TEST_ALERT_NOTIFICATION_ID = 10_099
+
     /**
      * Checks `GET /api/plugins/hermes-mobile-app-connector/setup` and `/pair` for [owner]
      * over the existing authenticated dashboard connection.
@@ -137,6 +252,14 @@ object ConnectorPushManager {
         val distributors = availableDistributors(context)
         val distributor = savedDistributor(context) ?: distributors.firstOrNull()
         val store = ConnectorPushStore.getInstance(context)
+        val initialLocal = store?.get(owner)
+        if (initialLocal != null &&
+            !initialLocal.relayRegistered &&
+            !initialLocal.unifiedPushEndpoint.isNullOrBlank() &&
+            AuthManager.notificationEnrollment(owner) == initialLocal.notificationEnrollment
+        ) {
+            retryPendingEndpointRegistrations(context, storeOverride = store)
+        }
         val local = store?.get(owner)
         val localEnrollmentValid =
             local != null && AuthManager.notificationEnrollment(owner) == local.notificationEnrollment
@@ -152,6 +275,7 @@ object ConnectorPushManager {
                     relayUrl = local?.relayUrl,
                     distributorInstalled = distributors.isNotEmpty(),
                     distributorName = distributor,
+                    availableDistributors = distributors,
                     endpointRegistered = localEndpointRegistered,
                 )
             }
@@ -162,6 +286,7 @@ object ConnectorPushManager {
                     relayUrl = local?.relayUrl,
                     distributorInstalled = distributors.isNotEmpty(),
                     distributorName = distributor,
+                    availableDistributors = distributors,
                     endpointRegistered = localEndpointRegistered,
                     errorMessage = "HTTP ${setupResponse.code()}",
                 )
@@ -182,6 +307,7 @@ object ConnectorPushManager {
                 source = pairStatus?.source ?: local?.source,
                 distributorInstalled = distributors.isNotEmpty(),
                 distributorName = distributor,
+                availableDistributors = distributors,
                 endpointRegistered = localEndpointRegistered,
             )
         } catch (e: CancellationException) {
@@ -193,6 +319,7 @@ object ConnectorPushManager {
                 relayUrl = local?.relayUrl,
                 distributorInstalled = distributors.isNotEmpty(),
                 distributorName = distributor,
+                availableDistributors = distributors,
                 endpointRegistered = localEndpointRegistered,
                 errorMessage = e.message ?: e.javaClass.simpleName,
             )

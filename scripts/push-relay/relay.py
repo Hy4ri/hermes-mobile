@@ -17,6 +17,7 @@ import os
 import secrets
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +26,7 @@ from urllib.parse import urlsplit
 
 MAX_BODY_BYTES = 64 * 1024
 FORWARD_TIMEOUT_SECS = 10.0
+FORWARD_RETRY_DELAYS = (0.25, 0.75)
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -133,7 +135,34 @@ def forward_to_unifiedpush(endpoint: str, payload: bytes, timeout: float = FORWA
         return False, 0
 
 
-def make_handler(store: RegistrationStore, forwarder=forward_to_unifiedpush):
+def _is_retryable_forward_failure(code: int) -> bool:
+    return code == 0 or code == 429 or code >= 500
+
+
+def forward_with_retry(
+    forwarder,
+    endpoint: str,
+    payload: bytes,
+    retry_delays: tuple[float, ...] = FORWARD_RETRY_DELAYS,
+    sleep_fn=time.sleep,
+) -> tuple[bool, int]:
+    ok, code = forwarder(endpoint, payload)
+    if ok or not _is_retryable_forward_failure(code):
+        return ok, code
+    for delay in retry_delays:
+        sleep_fn(delay)
+        ok, code = forwarder(endpoint, payload)
+        if ok or not _is_retryable_forward_failure(code):
+            return ok, code
+    return ok, code
+
+
+def make_handler(
+    store: RegistrationStore,
+    forwarder=forward_to_unifiedpush,
+    retry_delays: tuple[float, ...] = FORWARD_RETRY_DELAYS,
+    sleep_fn=time.sleep,
+):
     class RelayHandler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
             sys.stderr.write(f"[push-relay] {self.address_string()} - {fmt % args}\n")
@@ -211,7 +240,13 @@ def make_handler(store: RegistrationStore, forwarder=forward_to_unifiedpush):
                 delivered = 0
                 failed = 0
                 for device_id, endpoint in endpoints:
-                    ok, code = forwarder(endpoint, raw)
+                    ok, code = forward_with_retry(
+                        forwarder,
+                        endpoint,
+                        raw,
+                        retry_delays=retry_delays,
+                        sleep_fn=sleep_fn,
+                    )
                     if ok:
                         delivered += 1
                     else:

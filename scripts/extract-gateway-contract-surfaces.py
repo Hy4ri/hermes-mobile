@@ -73,6 +73,61 @@ def extract_router_prefixes(tree: ast.Module) -> dict[str, str]:
     return prefixes
 
 
+def _extract_route_call(
+    call: ast.Call,
+    router_prefixes: dict[str, str],
+    mount_prefix: str,
+    rel: str,
+    *,
+    is_add_api_route: bool = False,
+) -> list[dict[str, str]]:
+    if not isinstance(call.func, ast.Attribute):
+        return []
+    attr = call.func.attr.lower()
+    if is_add_api_route:
+        if attr != "add_api_route":
+            return []
+    elif attr not in HTTP_DECORATORS and attr != "api_route":
+        return []
+
+    raw_path = const_str(call.args[0]) if call.args else None
+    if raw_path is None:
+        for kw in call.keywords:
+            if kw.arg == "path":
+                raw_path = const_str(kw.value)
+    if raw_path is None:
+        return []
+
+    owner_name = call.func.value.id if isinstance(call.func.value, ast.Name) else ""
+    router_prefix = router_prefixes.get(owner_name, "")
+    full_path = join_prefix(mount_prefix, join_prefix(router_prefix, raw_path))
+    norm = normalize_path(full_path)
+
+    methods: list[str]
+    if is_add_api_route or attr == "api_route":
+        methods = []
+        for kw in call.keywords:
+            if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
+                for elt in kw.value.elts:
+                    s = const_str(elt)
+                    if s:
+                        methods.append(s.upper())
+        if not methods:
+            methods = ["GET"]
+    else:
+        methods = [attr.upper()]
+
+    return [
+        {
+            "method": method,
+            "path": full_path if full_path.startswith("/") else "/" + full_path,
+            "normalized_path": norm,
+            "source": rel,
+        }
+        for method in methods
+    ]
+
+
 def extract_routes_from_file(py_file: Path, root: Path, mount_prefix: str = "") -> list[dict[str, str]]:
     try:
         source = py_file.read_text(encoding="utf-8")
@@ -85,51 +140,14 @@ def extract_routes_from_file(py_file: Path, root: Path, mount_prefix: str = "") 
     routes: list[dict[str, str]] = []
 
     for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        for dec in node.decorator_list:
-            if not isinstance(dec, ast.Call) or not isinstance(dec.func, ast.Attribute):
-                continue
-            attr = dec.func.attr.lower()
-            if attr not in HTTP_DECORATORS and attr != "api_route":
-                continue
-
-            raw_path = const_str(dec.args[0]) if dec.args else None
-            if raw_path is None:
-                for kw in dec.keywords:
-                    if kw.arg == "path":
-                        raw_path = const_str(kw.value)
-            if raw_path is None:
-                continue
-
-            owner_name = dec.func.value.id if isinstance(dec.func.value, ast.Name) else ""
-            router_prefix = router_prefixes.get(owner_name, "")
-            full_path = join_prefix(mount_prefix, join_prefix(router_prefix, raw_path))
-            norm = normalize_path(full_path)
-
-            methods: list[str]
-            if attr == "api_route":
-                methods = []
-                for kw in dec.keywords:
-                    if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple, ast.Set)):
-                        for elt in kw.value.elts:
-                            s = const_str(elt)
-                            if s:
-                                methods.append(s.upper())
-                if not methods:
-                    methods = ["GET"]
-            else:
-                methods = [attr.upper()]
-
-            for method in methods:
-                routes.append(
-                    {
-                        "method": method,
-                        "path": full_path if full_path.startswith("/") else "/" + full_path,
-                        "normalized_path": norm,
-                        "source": rel,
-                    }
-                )
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                if isinstance(dec, ast.Call):
+                    routes.extend(_extract_route_call(dec, router_prefixes, mount_prefix, rel))
+        elif isinstance(node, ast.Call):
+            routes.extend(
+                _extract_route_call(node, router_prefixes, mount_prefix, rel, is_add_api_route=True)
+            )
     return routes
 
 

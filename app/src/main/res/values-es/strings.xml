@@ -284,6 +284,8 @@
     <string name="settings_keep_connected_in_background_desc">Mantenga a Hermes conectado mientras usa otras aplicaciones. Muestra una notificación en curso y puede consumir más batería.</string>
     <string name="settings_notify_session_completions_title">Notificar cuando se completa una sesión</string>
     <string name="settings_notify_session_completions_desc">Alertar cuando finaliza cualquier sesión de Hermes mientras la aplicación está en segundo plano. Mantiene a Hermes conectado en segundo plano (notificación continua, uso adicional de batería) para que las sesiones finalizadas puedan avisarle.</string>
+    <string name="settings_notify_subagent_completions_title">Notificar cuando finalice un subagente</string>
+    <string name="settings_notify_subagent_completions_desc">Avisar cuando termine un subagente delegado. Desactívalo para silenciar las respuestas de subagentes sin dejar de recibir las respuestas del agente principal, preguntas y solicitudes de aprobación.</string>
     <string name="settings_notify_session_push_only_title">Solo UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">Entregar respuestas de sesión mediante UnifiedPush sin mantener abierto un WebSocket en segundo plano. Manténgase conectado en segundo plano y otras funciones seguirán manteniéndolo abierto.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">No hay ningún punto de conexión UnifiedPush registrado para este perfil. La conexión en segundo plano seguirá abierta hasta que se registre el envío push.</string>

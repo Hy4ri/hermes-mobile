@@ -363,6 +363,8 @@
     <string name="settings_keep_connected_in_background_desc">Mantenha o Hermes conectado enquanto usa outros aplicativos. Mostra uma notificação contínua e pode consumir mais bateria.</string>
     <string name="settings_notify_session_completions_title">Notificar quando uma sessão for concluída</string>
     <string name="settings_notify_session_completions_desc">Alerta quando uma sessão não cron é concluída em segundo plano. As respostas perdidas poderão ser recuperadas na reconexão se o gateway oferecer suporte a recebimentos. Nada chega em tempo real após a parada forçada do Android Hermes.</string>
+    <string name="settings_notify_subagent_completions_title">Notificar quando um subagente concluir</string>
+    <string name="settings_notify_subagent_completions_desc">Avisar quando um subagente delegado terminar. Desative para silenciar respostas de subagentes enquanto continua recebendo respostas do agente principal, perguntas e solicitações de aprovação.</string>
     <string name="settings_notify_session_push_only_title">Apenas UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">Entregar respostas de sessão via UnifiedPush sem manter um WebSocket aberto em segundo plano. Permaneça conectado em segundo plano e outros recursos ainda o mantêm aberto.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">Nenhum endpoint UnifiedPush registrado para este perfil. Mantendo a conexão em segundo plano aberta até que o push seja registrado.</string>

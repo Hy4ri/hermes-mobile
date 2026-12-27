@@ -304,11 +304,17 @@ private fun notificationsSummary(state: SettingsUiState): String {
                 scope != null && ConnectorPushManager.hasRegisteredEndpoint(scope)
             }
         }
+    val showSubagentCompletions = state.notifySessionCompletions
     val showPushOnly = state.notifySessionCompletions && (pushEndpointRegistered || state.notifySessionPushOnly)
-    val total = 3 + (if (showPushOnly) 1 else 0) + (if (state.notifyCronCompletions) 1 else 0)
+    val total =
+        3 +
+            (if (showSubagentCompletions) 1 else 0) +
+            (if (showPushOnly) 1 else 0) +
+            (if (state.notifyCronCompletions) 1 else 0)
     val enabled =
         listOf(
             state.notifySessionCompletions,
+            showSubagentCompletions && state.notifySubagentCompletions,
             showPushOnly && state.notifySessionPushOnly,
             state.notifyCronCompletions,
             state.notifyCronCompletions && state.notifyCronAcrossConnections,

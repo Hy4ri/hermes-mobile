@@ -359,6 +359,8 @@
     <string name="settings_keep_connected_in_background_desc">使用其他應用程式時保持 Hermes 連線。顯示正在進行的通知，並且可能消耗更多電力。</string>
     <string name="settings_notify_session_completions_title">會話完成時發出通知</string>
     <string name="settings_notify_session_completions_desc">當非 cron 會話在背景完成時發出警報。如果網關支援回執，則遺失的回應可以在重新連線時恢復。 Android 強制停止 Hermes 後，沒有任何內容即時到達。</string>
+    <string name="settings_notify_subagent_completions_title">子代理完成時通知</string>
+    <string name="settings_notify_subagent_completions_desc">當委派的子代理完成工作時發出提醒。關閉後將靜音子代理回覆，但仍會收到主代理回覆、提問與核准請求。</string>
     <string name="settings_notify_session_push_only_title">僅限 UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">透過 UnifiedPush 傳遞工作階段回覆，不保持背景 WebSocket 連線。「在背景保持連線」與其他功能仍會維持連線。</string>
     <string name="settings_notify_session_push_only_unregistered_desc">此設定檔尚未註冊 UnifiedPush 端點。在註冊推播之前，將保持背景連線開啟。</string>

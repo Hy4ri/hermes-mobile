@@ -462,6 +462,8 @@
     <string name="settings_keep_connected_in_background_desc">Keep Hermes connected while using other apps. Shows an ongoing notification and may use more battery.</string>
     <string name="settings_notify_session_completions_title">Notify when a session completes</string>
     <string name="settings_notify_session_completions_desc">Alert when a non-cron session finishes in the background. Missed replies can recover on reconnect if the gateway supports receipts. Nothing arrives in real time after Android force-stops Hermes.</string>
+    <string name="settings_notify_subagent_completions_title">Notify when a subagent completes</string>
+    <string name="settings_notify_subagent_completions_desc">Alert when a delegated subagent finishes. Turn off to mute subagent replies while still receiving parent replies, questions, and approval requests.</string>
     <string name="settings_notify_session_push_only_title">UnifiedPush only</string>
     <string name="settings_notify_session_push_only_desc">Deliver session replies via UnifiedPush without keeping a background WebSocket open. Stay connected in background and other features still keep it open.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">No registered UnifiedPush endpoint for this profile. Keeping the background connection open until push is registered.</string>

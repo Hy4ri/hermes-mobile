@@ -433,6 +433,8 @@ internal fun SettingsNotificationsPage(
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
                 keepConnectedInBackground = state.keepConnectedInBackground,
+                notifySubagentCompletions = state.notifySubagentCompletions,
+                onNotifySubagentCompletionsChange = viewModel::onNotifySubagentCompletionsChange,
                 notifySessionPushOnly = state.notifySessionPushOnly,
                 onNotifySessionPushOnlyChange = viewModel::onNotifySessionPushOnlyChange,
                 pushEndpointRegistered = pushEndpointRegistered,

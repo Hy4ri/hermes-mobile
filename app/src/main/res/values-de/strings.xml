@@ -323,6 +323,8 @@
     <string name="settings_keep_connected_in_background_desc">Hält Hermes verbunden, während du andere Apps nutzt. Zeigt eine dauerhafte Benachrichtigung und kann mehr Akku verbrauchen.</string>
     <string name="settings_notify_session_completions_title">Benachrichtigen, wenn eine Sitzung endet</string>
     <string name="settings_notify_session_completions_desc">Benachrichtigt, wenn eine Hermes-Sitzung endet, während die App im Hintergrund ist. Hält Hermes im Hintergrund verbunden (dauerhafte Benachrichtigung, zusätzlicher Akkuverbrauch), damit dich beendete Sitzungen erreichen.</string>
+    <string name="settings_notify_subagent_completions_title">Benachrichtigen, wenn ein Subagent endet</string>
+    <string name="settings_notify_subagent_completions_desc">Benachrichtigt, wenn ein delegierter Subagent fertig ist. Deaktivieren, um Subagent-Antworten stummzuschalten, während Antworten des Hauptagenten, Rückfragen und Freigabeanfragen weiterhin ankommen.</string>
     <string name="settings_notify_session_push_only_title">Nur UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">Sitzungsantworten über UnifiedPush zustellen, ohne eine WebSocket-Verbindung im Hintergrund offen zu halten. „Im Hintergrund verbunden bleiben“ und andere Funktionen halten sie weiterhin offen.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">Kein registrierter UnifiedPush-Endpunkt für dieses Profil. Die Hintergrundverbindung bleibt offen, bis Push registriert ist.</string>

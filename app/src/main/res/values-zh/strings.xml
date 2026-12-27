@@ -1673,6 +1673,8 @@
     <string name="account_connectors_remove_confirm_message">确定移除 %1$s 吗？可能需要重新授权。</string>
     <string name="settings_notify_session_completions_title">会话完成时通知</string>
     <string name="settings_notify_session_completions_desc">当应用处于后台且任何 Hermes 会话完成时发出提醒。这会保持 Hermes 在后台连接（持续通知、额外耗电），以便在会话完成时提醒你。</string>
+    <string name="settings_notify_subagent_completions_title">子智能体完成时通知</string>
+    <string name="settings_notify_subagent_completions_desc">当委派的子智能体完成任务时发出提醒。关闭后将静音子智能体回复，同时仍接收主智能体回复、提问和审批请求。</string>
     <string name="settings_notify_session_push_only_title">仅限 UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">通过 UnifiedPush 传递会话回复，不保持后台 WebSocket 连接。“在后台保持连接”和其他功能仍会保持连接。</string>
     <string name="settings_notify_session_push_only_unregistered_desc">此配置文件尚未注册 UnifiedPush 端点。在注册推送之前，将保持后台连接打开。</string>

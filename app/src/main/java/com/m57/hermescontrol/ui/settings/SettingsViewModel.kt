@@ -70,6 +70,7 @@ data class SettingsUiState(
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     val notifySessionCompletions: Boolean = false,
+    val notifySubagentCompletions: Boolean = true,
     val notifySessionPushOnly: Boolean = false,
     val notifyCronCompletions: Boolean = false,
     val notifyCronAcrossConnections: Boolean = false,
@@ -167,6 +168,7 @@ class SettingsViewModel(
         val keepScreenAwake = AuthManager.isKeepScreenAwake()
         val keepConnectedInBackground = AuthManager.isKeepConnectedInBackground()
         val notifySessionCompletions = AuthManager.isNotifySessionCompletions()
+        val notifySubagentCompletions = AuthManager.isNotifySubagentCompletions()
         val notifySessionPushOnly = AuthManager.isNotifySessionPushOnly()
         val notifyCronCompletions = AuthManager.isNotifyCronCompletions()
         val notifyKanbanAlerts = AuthManager.isNotifyKanbanAlerts()
@@ -206,6 +208,7 @@ class SettingsViewModel(
                 keepScreenAwake = keepScreenAwake,
                 keepConnectedInBackground = keepConnectedInBackground,
                 notifySessionCompletions = notifySessionCompletions,
+                notifySubagentCompletions = notifySubagentCompletions,
                 notifySessionPushOnly = notifySessionPushOnly,
                 notifyCronCompletions = notifyCronCompletions,
                 notifyCronAcrossConnections = AuthManager.isNotifyCronAcrossConnections(),
@@ -508,6 +511,11 @@ class SettingsViewModel(
     fun onNotifySessionCompletionsChange(enabled: Boolean) {
         _uiState.update { it.copy(notifySessionCompletions = enabled) }
         AuthManager.setNotifySessionCompletions(enabled)
+    }
+
+    fun onNotifySubagentCompletionsChange(enabled: Boolean) {
+        _uiState.update { it.copy(notifySubagentCompletions = enabled) }
+        AuthManager.setNotifySubagentCompletions(enabled)
     }
 
     fun onNotifySessionPushOnlyChange(enabled: Boolean) {

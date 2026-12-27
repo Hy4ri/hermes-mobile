@@ -236,7 +236,9 @@ fun ComposerToolbar(
         LaunchedEffect(modelLabel) {
             modelScrollState.scrollTo(0)
         }
-        Box(contentAlignment = Alignment.CenterStart) {
+        BoxWithConstraints(contentAlignment = Alignment.CenterStart) {
+            // The level half is measured first: cap it so a long label can't squeeze out the model.
+            val levelMaxWidth = (maxWidth - PillHalfMinWidth).coerceAtLeast(PillHalfMinWidth)
             Row(
                 modifier =
                     Modifier
@@ -277,6 +279,7 @@ fun ComposerToolbar(
                         modifier =
                             Modifier
                                 .fillMaxHeight()
+                                .widthIn(max = levelMaxWidth)
                                 .clickable(enabled = reasoningInteractive) { showReasoningMenu = true }
                                 .padding(start = 6.dp, end = 12.dp)
                                 .testTag("reasoning_chip"),
@@ -302,37 +305,23 @@ fun ComposerToolbar(
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
+                        // Fast mode is already shown by the bolt, so the text is only the level.
                         Text(
                             text =
                                 if (reasoningDisabledForModel) {
-                                    if (fastMode) {
-                                        stringResource(
-                                            R.string.chat_fast_mode_label,
-                                        )
-                                    } else {
-                                        stringResource(R.string.chat_reasoning_none_label)
-                                    }
+                                    stringResource(R.string.chat_reasoning_none_label)
                                 } else {
-                                    val targetEffort = pendingReasoningLevel ?: reasoningLevel
-                                    val wire = if (pendingReasoningLevel != null) null else reasoningWireLevel
-                                    val rLabel =
-                                        buildReasoningLabel(
-                                            level = targetEffort,
-                                            wireLevel = wire,
-                                            defaultLabel = stringResource(R.string.chat_reasoning_default),
-                                        )
-                                    if (fastMode) {
-                                        "${stringResource(
-                                            R.string.chat_fast_mode_label,
-                                        )} · $rLabel"
-                                    } else {
-                                        rLabel
-                                    }
+                                    buildReasoningLabel(
+                                        level = pendingReasoningLevel ?: reasoningLevel,
+                                        wireLevel = if (pendingReasoningLevel != null) null else reasoningWireLevel,
+                                        defaultLabel = stringResource(R.string.chat_reasoning_default),
+                                    )
                                 },
                             style = MaterialTheme.typography.bodyMedium,
                             color = levelColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         // Chevron marks the level half of the pill as a menu trigger
                         Icon(
@@ -789,6 +778,9 @@ fun ComposerToolbar(
 }
 
 private val ControlSize = 48.dp
+
+/** Width each half of the model/reasoning pill keeps when the other one is long. */
+private val PillHalfMinWidth = 72.dp
 
 private enum class ActionGlyph { SEND, STOP, PROGRESS, VOICE }
 

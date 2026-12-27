@@ -56,6 +56,10 @@ class ComposerInteractionTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
+    private companion object {
+        const val LONG_MODEL = "openai/some-long-model-name-preview"
+    }
+
     private var micTaps = 0
     private var sends = 0
     private var modelTaps = 0
@@ -107,6 +111,8 @@ class ComposerInteractionTest {
         showModelProvider: Boolean = false,
         fontScale: Float = 1f,
         initiallyTranscribing: Boolean = false,
+        fastMode: Boolean = false,
+        showLiveCallButton: Boolean = false,
     ) {
         composeTestRule.setContent {
             val input = rememberTextFieldState()
@@ -160,6 +166,8 @@ class ComposerInteractionTest {
                         onImageTap = { photosTaps++ },
                         onFileTap = { fileTaps++ },
                         showModelProvider = showModelProvider,
+                        fastMode = fastMode,
+                        showLiveCallButton = showLiveCallButton,
                     )
                 }
                 if (composerWidth == null) {
@@ -294,6 +302,42 @@ class ComposerInteractionTest {
             assertEquals("reasoning menu must report the picked level", "high", selectedLevel)
             assertEquals("reasoning side must not open the model picker", 0, modelTaps)
         }
+    }
+
+    /** The model text scrolls, so its own bounds include the part hidden behind the level half. */
+    private fun assertVisibleModelWidthIsAtLeast(expected: Dp) {
+        val modelLeft = composeTestRule.onNodeWithTag("model_chip").getUnclippedBoundsInRoot().left
+        val levelLeft = composeTestRule.onNodeWithTag("reasoning_chip").getUnclippedBoundsInRoot().left
+        val visible = levelLeft - modelLeft
+        check(visible >= expected) { "visible model width is $visible, expected at least $expected" }
+    }
+
+    @Test
+    fun fastModeWithDefaultLevel_showsLevelAndKeepsModelReadable() {
+        setComposer(
+            reasoningLevel = null,
+            fastMode = true,
+            composerWidth = 376.dp,
+            showLiveCallButton = true,
+            model = LONG_MODEL,
+        )
+
+        assertVisibleModelWidthIsAtLeast(71.dp)
+        composeTestRule.onNodeWithText("Default").assertIsDisplayed()
+    }
+
+    @Test
+    fun fastModeWithLongLevel_keepsModelReadable() {
+        setComposer(
+            reasoningLevel = "a-very-long-gateway-level",
+            fastMode = true,
+            composerWidth = 376.dp,
+            showLiveCallButton = true,
+            model = LONG_MODEL,
+        )
+
+        assertVisibleModelWidthIsAtLeast(71.dp)
+        composeTestRule.onNodeWithTag("reasoning_chip").assertWidthIsAtLeast(48.dp)
     }
 
     @Test

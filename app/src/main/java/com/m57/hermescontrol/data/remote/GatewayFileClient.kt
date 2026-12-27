@@ -150,7 +150,7 @@ object GatewayFileClient {
         // there the query token IS the auth (auth_middleware compares it to the
         // injected _SESSION_TOKEN).
         val authQuery =
-            if (token.isNotBlank() && !AuthManager.isGatedMode()) {
+            if (token.isNotBlank() && !runCatching { AuthManager.isGatedMode() }.getOrDefault(false)) {
                 "&token=${encodeQuery(token)}"
             } else {
                 ""

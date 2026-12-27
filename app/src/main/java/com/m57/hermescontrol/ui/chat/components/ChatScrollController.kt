@@ -175,6 +175,12 @@ class ChatScrollController(
     /** FAB tap: resume following + clear unread. */
     fun resumeFollowing() = jumpToBottom(animated = true)
 
+    /** Jump smoothly to a specific lazy-list item index (e.g. from Artifacts sheet). */
+    fun scrollToMessage(index: Int) {
+        pauseFollowing()
+        launchScroll { listState.animateScrollToItem(index) }
+    }
+
     /** True when the FAB should be visible (not following bottom + content exists). */
     fun showFab(contentPresent: Boolean): Boolean = !isFollowingBottom && contentPresent
 

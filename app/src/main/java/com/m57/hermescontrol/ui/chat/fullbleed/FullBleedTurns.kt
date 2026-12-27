@@ -194,6 +194,40 @@ internal fun appendStreamingTurn(
 }
 
 /**
+ * One-shot scroll target emitted by sheets (such as Artifacts) to jump to a
+ * specific message row in [FullBleedChatList]. [nonce] ensures repeated jumps
+ * to the same message still trigger.
+ */
+data class JumpToMessageRequest(
+    val messageId: String,
+    val nonce: Long = System.nanoTime(),
+)
+
+/**
+ * Resolves any message id (user, assistant prose, reasoning, tool, system, or
+ * a tool inside a collapsed tool group) to its lazy-list item index.
+ */
+fun anyMessageIdToLazyIndex(
+    turns: List<ChatTurn>,
+    messageId: String,
+    expandedToolGroupIds: Set<String> = emptySet(),
+): Int? {
+    val keys = fullBleedItemKeys(turns, expandedToolGroupIds)
+    val prefixes = listOf("prose-", "user-", "tool-", "reasoning-", "sys-")
+    for (prefix in prefixes) {
+        val index = keys.indexOf("$prefix$messageId")
+        if (index >= 0) return index
+    }
+    val owningGroup =
+        turns
+            .filterIsInstance<ChatTurn.Agent>()
+            .flatMap { it.entries.filterIsInstance<AgentEntry.ToolGroup>() }
+            .firstOrNull { group -> group.entries.any { it.message.id == messageId } }
+            ?: return null
+    return keys.indexOf(owningGroup.key).takeIf { it >= 0 }
+}
+
+/**
  * Map every visible chat message id to its LazyColumn item index in the
  * full-bleed renderer.
  *

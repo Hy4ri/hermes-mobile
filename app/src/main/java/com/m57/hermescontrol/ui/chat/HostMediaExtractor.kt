@@ -36,7 +36,7 @@ internal object HostMediaExtractor {
 
     /** Extract every `MEDIA:<path>` directive from [text] as a normalized item. */
     fun extract(text: String): List<Item> {
-        if (!text.contains("MEDIA:")) return emptyList()
+        if (!text.contains("MEDIA:", ignoreCase = true)) return emptyList()
         val total = strip(text).length
         // Text kept so far, with every directive (valid or not) removed exactly as strip() does.
         val kept = StringBuilder()
@@ -54,7 +54,7 @@ internal object HostMediaExtractor {
 
     /** Remove all `MEDIA:<path>` directives from [text] (leaves other content). */
     fun strip(text: String): String {
-        if (!text.contains("MEDIA:")) return text
+        if (!text.contains("MEDIA:", ignoreCase = true)) return text
         return MEDIA_TAG_RE
             .replace(text) { "" }
             .replace(Regex("""[ \t]+"""), " ")

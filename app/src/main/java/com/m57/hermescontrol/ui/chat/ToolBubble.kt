@@ -141,6 +141,7 @@ internal fun ToolBubble(
     searchQuery: String = "",
     isCurrentMatch: Boolean = false,
     delegationOutcomes: List<DelegationOutcome> = emptyList(),
+    onImageClick: ((ImageViewerModel) -> Unit)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var showRawJson by rememberSaveable { mutableStateOf(false) }
@@ -180,6 +181,7 @@ internal fun ToolBubble(
                 onShowRawJsonChange = { showRawJson = it },
                 searchQuery = searchQuery,
                 isCurrentMatch = isCurrentMatch,
+                onImageClick = onImageClick,
                 onCollapse = {
                     expanded = false
                     showRawJson = false
@@ -287,6 +289,7 @@ private fun ToolExpandedCard(
     onShowRawJsonChange: (Boolean) -> Unit,
     searchQuery: String,
     isCurrentMatch: Boolean,
+    onImageClick: ((ImageViewerModel) -> Unit)?,
     onCollapse: () -> Unit,
 ) {
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -394,7 +397,7 @@ private fun ToolExpandedCard(
                 // Clean structured expanded view
                 Box {
                     SelectionContainer {
-                        ExpandedToolContent(view, contentColor, statusColors)
+                        ExpandedToolContent(view, contentColor, statusColors, onImageClick = onImageClick)
                     }
                     CopyButton(
                         visible = showCopyButton,

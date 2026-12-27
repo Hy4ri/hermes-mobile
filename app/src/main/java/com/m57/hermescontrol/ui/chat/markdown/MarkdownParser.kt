@@ -5,7 +5,10 @@ private val TASK_LINE_RE = Regex("""^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$""")
 private val BULLET_LINE_RE = Regex("""^(\s*)[-*+]\s+(.*)$""")
 private val ORDERED_LINE_RE = Regex("""^(\s*)(\d+)\.\s+(.*)$""")
 private val LIST_ITEM_LINE_RE = Regex("""^(\s*)(?:[-*+]\s+(?:\[([ xX])\]\s+)?|(\d+)\.\s+)(.*)$""")
-private val IMAGE_RE = Regex("""^!\[([^\]]*)\]\(([^)\s]+)\s*\)""")
+private val IMAGE_RE =
+    Regex("""^\s*!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)\s*$""")
+private val INLINE_IMAGE_RE =
+    Regex("""!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
 
 /** Splits `$…$` without treating escaped dollars or inline-code contents as math. */
 fun splitInlineMath(text: String): List<InlineMathSegment> {
@@ -616,22 +619,27 @@ private fun isValidHeading(line: String): Boolean {
     return level < line.length && line[level] == ' '
 }
 
-private fun tryParseImage(line: String): MdBlock.Image? {
-    val m = IMAGE_RE.matchAt(line, 0) ?: return null
-    val uri = m.groupValues[2].trim()
+private fun matchImageSpec(line: String): Pair<String, String>? {
+    val m = IMAGE_RE.matchEntire(line) ?: return null
+    val uri = m.groupValues[2].ifEmpty { m.groupValues[3] }.trim()
     if (uri.isEmpty()) return null
-    return MdBlock.Image(uri = uri, alt = m.groupValues[1].trim())
+    return m.groupValues[1].trim() to uri
+}
+
+private fun isVideoDestination(uri: String): Boolean {
+    val cleanUri = uri.substringBefore('#').substringBefore('?')
+    val ext = cleanUri.substringAfterLast('.', "").lowercase()
+    return ext in listOf("mp4", "webm", "mkv", "mov", "avi", "3gp") || uri.contains("video/", ignoreCase = true)
+}
+
+private fun tryParseImage(line: String): MdBlock.Image? {
+    val (alt, uri) = matchImageSpec(line) ?: return null
+    return MdBlock.Image(uri = uri, alt = alt)
 }
 
 private fun tryParseVideo(line: String): MdBlock.Video? {
-    val m = IMAGE_RE.matchAt(line, 0) ?: return null
-    val uri = m.groupValues[2].trim()
-    if (uri.isEmpty()) return null
-    val ext = uri.substringAfterLast('.', "").lowercase()
-    if (ext in listOf("mp4", "webm", "mkv", "mov", "avi", "3gp") || uri.contains("video/", ignoreCase = true)) {
-        return MdBlock.Video(uri = uri, alt = m.groupValues[1].trim())
-    }
-    return null
+    val (alt, uri) = matchImageSpec(line) ?: return null
+    return if (isVideoDestination(uri)) MdBlock.Video(uri = uri, alt = alt) else null
 }
 
 private fun fallthroughToParagraph(
@@ -652,11 +660,65 @@ private fun fallthroughToParagraph(
         !isTableStart(lines, i) &&
         !isDefListStart(lines, i) &&
         tryParseDisplayMath(lines, i) == null &&
+        tryParseVideo(lines[i]) == null &&
+        tryParseImage(lines[i]) == null &&
         FN_DEF_RE.matchAt(lines[i], 0) == null
     ) {
         para.add(lines[i])
         i++
     }
-    if (para.isNotEmpty()) blocks.add(MdBlock.Paragraph(para.joinToString("\n")))
+    if (para.isNotEmpty()) emitParagraphWithInlineMedia(para.joinToString("\n"), blocks)
     return i
+}
+
+/**
+ * Splits inline `![alt](uri)` tokens out of a paragraph (outside inline code
+ * spans) so artifact images embedded beside prose render instead of showing
+ * raw markdown syntax.
+ */
+private fun emitParagraphWithInlineMedia(
+    text: String,
+    blocks: MutableList<MdBlock>,
+) {
+    if (!text.contains("![")) {
+        blocks.add(MdBlock.Paragraph(text))
+        return
+    }
+    var cursor = 0
+    var i = 0
+    var emittedAny = false
+    while (i < text.length) {
+        if (text[i] == '`' && !text.isEscaped(i)) {
+            val codeEnd = text.indexOf('`', i + 1)
+            i = if (codeEnd == -1) text.length else codeEnd + 1
+            continue
+        }
+        if (text[i] == '!' && i + 1 < text.length && text[i + 1] == '[' && !text.isEscaped(i)) {
+            val match = INLINE_IMAGE_RE.matchAt(text, i)
+            if (match != null) {
+                val uri = match.groupValues[2].ifEmpty { match.groupValues[3] }.trim()
+                if (uri.isNotEmpty()) {
+                    val before = text.substring(cursor, i).trim()
+                    if (before.isNotEmpty()) blocks.add(MdBlock.Paragraph(before))
+                    val alt = match.groupValues[1].trim()
+                    if (isVideoDestination(uri)) {
+                        blocks.add(MdBlock.Video(uri = uri, alt = alt))
+                    } else {
+                        blocks.add(MdBlock.Image(uri = uri, alt = alt))
+                    }
+                    emittedAny = true
+                    i = match.range.last + 1
+                    cursor = i
+                    continue
+                }
+            }
+        }
+        i++
+    }
+    if (!emittedAny) {
+        blocks.add(MdBlock.Paragraph(text))
+        return
+    }
+    val trailing = text.substring(cursor).trim()
+    if (trailing.isNotEmpty()) blocks.add(MdBlock.Paragraph(trailing))
 }

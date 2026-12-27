@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -52,9 +53,11 @@ internal fun ChatOverflowMenuContent(
     isSearchActive: Boolean,
     isHistoricalTimeline: Boolean,
     canManageSession: Boolean,
+    artifactsCount: Int = 0,
     keepScreenAwake: Boolean,
     keepConnectedInBackground: Boolean,
     onOpenConnectionSwitcher: () -> Unit,
+    onOpenArtifacts: () -> Unit = {},
     onOpenMcpToggle: () -> Unit,
     onOpenTimeline: () -> Unit,
     onToggleSearch: () -> Unit,
@@ -106,6 +109,27 @@ internal fun ChatOverflowMenuContent(
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
     }
+
+    DropdownMenuItem(
+        text = {
+            Text(
+                if (artifactsCount > 0) {
+                    stringResource(R.string.chat_artifacts_menu_item_count, artifactsCount)
+                } else {
+                    stringResource(R.string.chat_artifacts_menu_item)
+                },
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Filled.Layers,
+                contentDescription = null,
+            )
+        },
+        enabled = hasCurrentSession || artifactsCount > 0,
+        onClick = onOpenArtifacts,
+        modifier = Modifier.testTag("chat_menu_artifacts"),
+    )
 
     DropdownMenuItem(
         text = { Text(stringResource(R.string.chat_action_timeline)) },
@@ -231,9 +255,11 @@ private fun ChatOverflowMenuPreview() {
                         isSearchActive = false,
                         isHistoricalTimeline = false,
                         canManageSession = true,
+                        artifactsCount = 4,
                         keepScreenAwake = true,
                         keepConnectedInBackground = false,
                         onOpenConnectionSwitcher = {},
+                        onOpenArtifacts = {},
                         onOpenMcpToggle = {},
                         onOpenTimeline = {},
                         onToggleSearch = {},

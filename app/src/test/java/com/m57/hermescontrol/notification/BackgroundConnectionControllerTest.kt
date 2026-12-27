@@ -292,6 +292,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -328,6 +329,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -363,6 +365,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -399,6 +402,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns false
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -436,6 +440,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns false
             every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns true
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { HermesWsClient.pendingReply } returns false
@@ -449,6 +454,85 @@ class BackgroundConnectionControllerTest {
             assertTrue(decision.shouldHoldService)
             assertTrue(decision.shouldHoldPersistentLease)
         } finally {
+            unmockkObject(AuthManager)
+            unmockkObject(ChatNotificationService)
+            unmockkObject(HermesWsClient)
+            unmockkObject(NetworkMonitor)
+        }
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenKanbanAlertsEnabledWithoutActiveBoards_doesNotHoldService() {
+        mockkObject(AuthManager)
+        mockkObject(ChatNotificationService)
+        mockkObject(HermesWsClient)
+        mockkObject(NetworkMonitor)
+        KanbanBoardPresenceCache.resetForTest()
+        try {
+            val scope = DataScope("profile-1", "https://example.com/", "profile-1")
+            every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
+            every { AuthManager.currentDataScope() } returns scope
+            every { AuthManager.isGatedMode() } returns false
+            every { AuthManager.getToken() } returns "some-token"
+            every { AuthManager.isKeepConnectedInBackground() } returns false
+            every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns true
+            every { AuthManager.isAutoReconnect() } returns true
+            every { ChatNotificationService.isAppInForeground() } returns false
+            every { HermesWsClient.pendingReply } returns false
+            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
+            every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
+
+            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            assertFalse(snapshot.notifyCompletionsOptIn)
+
+            val decision = BackgroundConnectionPolicy.evaluate(snapshot)
+            assertFalse(decision.shouldHoldService)
+            assertFalse(decision.shouldHoldPersistentLease)
+        } finally {
+            KanbanBoardPresenceCache.resetForTest()
+            unmockkObject(AuthManager)
+            unmockkObject(ChatNotificationService)
+            unmockkObject(HermesWsClient)
+            unmockkObject(NetworkMonitor)
+        }
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenKanbanAlertsEnabledWithActiveBoards_holdsService() {
+        mockkObject(AuthManager)
+        mockkObject(ChatNotificationService)
+        mockkObject(HermesWsClient)
+        mockkObject(NetworkMonitor)
+        KanbanBoardPresenceCache.resetForTest()
+        try {
+            val scope = DataScope("profile-1", "https://example.com/", "profile-1")
+            KanbanBoardPresenceCache.record(scope, hasActiveBoards = true)
+            every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
+            every { AuthManager.currentDataScope() } returns scope
+            every { AuthManager.isGatedMode() } returns false
+            every { AuthManager.getToken() } returns "some-token"
+            every { AuthManager.isKeepConnectedInBackground() } returns false
+            every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
+            every { AuthManager.isNotifyCronCompletions() } returns false
+            every { AuthManager.isNotifyKanbanAlerts() } returns true
+            every { AuthManager.isAutoReconnect() } returns true
+            every { ChatNotificationService.isAppInForeground() } returns false
+            every { HermesWsClient.pendingReply } returns false
+            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
+            every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
+
+            val snapshot = BackgroundConnectionController.defaultSnapshot()
+            assertTrue(snapshot.notifyCompletionsOptIn)
+
+            val decision = BackgroundConnectionPolicy.evaluate(snapshot)
+            assertTrue(decision.shouldHoldService)
+            assertTrue(decision.shouldHoldPersistentLease)
+        } finally {
+            KanbanBoardPresenceCache.resetForTest()
             unmockkObject(AuthManager)
             unmockkObject(ChatNotificationService)
             unmockkObject(HermesWsClient)
@@ -637,6 +721,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.isNotifySessionCompletions() } returns notifySessionCompletions
             every { AuthManager.isNotifySessionPushOnly() } returns notifySessionPushOnly
             every { AuthManager.isNotifyCronCompletions() } returns notifyCronCompletions
+            every { AuthManager.isNotifyKanbanAlerts() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
             every { ConnectorPushManager.hasRegisteredEndpoint(scope, any()) } returns pushEndpointRegistered

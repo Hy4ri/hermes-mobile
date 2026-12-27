@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.repository
 
+import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.ActiveWorkersResponse
 import com.m57.hermescontrol.data.model.AttachmentListResponse
 import com.m57.hermescontrol.data.model.AttachmentUploadResponse
@@ -220,7 +221,14 @@ class KanbanRepositoryImpl(
 ) : KanbanRepository {
     override suspend fun getBoards(includeArchived: Boolean): NetworkResult<KanbanBoardsResponse> =
         withContext(ioDispatcher) {
-            safeApiRead { apiProvider().getBoards(includeArchived) }
+            val result = safeApiRead { apiProvider().getBoards(includeArchived) }
+            if (!includeArchived && result is NetworkResult.Success) {
+                com.m57.hermescontrol.notification.KanbanBoardPresenceCache.record(
+                    owner = AuthManager.currentDataScope(),
+                    hasActiveBoards = result.data.boards.isNotEmpty(),
+                )
+            }
+            result
         }
 
     override suspend fun getBoard(

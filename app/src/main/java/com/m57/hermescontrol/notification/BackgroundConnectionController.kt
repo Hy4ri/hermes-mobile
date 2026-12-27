@@ -54,6 +54,8 @@ class BackgroundConnectionController(
                     ConnectorPushManager.hasRegisteredEndpoint(scope)
             val sessionAlertsNeedConnection =
                 AuthManager.isNotifySessionCompletions() && !sessionPushOnlyActive
+            val kanbanAlertsNeedConnection =
+                AuthManager.isNotifyKanbanAlerts() && KanbanBoardPresenceCache.hasActiveBoards(scope)
 
             return BackgroundConnectionSnapshot(
                 appInForeground = ChatNotificationService.isAppInForeground(),
@@ -68,7 +70,9 @@ class BackgroundConnectionController(
                 isAutoReconnect = AuthManager.isAutoReconnect(),
                 hasActiveNetwork = NetworkMonitor.isConnected.value,
                 notifyCompletionsOptIn =
-                    sessionAlertsNeedConnection || AuthManager.isNotifyCronCompletions(),
+                    sessionAlertsNeedConnection ||
+                        AuthManager.isNotifyCronCompletions() ||
+                        kanbanAlertsNeedConnection,
             )
         }
     }

@@ -3,45 +3,23 @@ package com.m57.hermescontrol.notification.push
 import android.content.Context
 import android.util.Log
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.data.config.ConnectionProfile
-import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
-import com.m57.hermescontrol.data.model.SessionMessage
-import com.m57.hermescontrol.data.model.SessionMessagesResponse
-import com.m57.hermescontrol.data.remote.CookieManager
-import com.m57.hermescontrol.data.remote.HermesApiService
-import com.m57.hermescontrol.data.remote.NativeSessionStore
-import com.m57.hermescontrol.data.remote.NativeTokens
-import com.m57.hermescontrol.data.remote.SESSION_COOKIE_NAME
-import com.m57.hermescontrol.data.remote.buildFakePersistentCookieJar
-import com.m57.hermescontrol.data.remote.mockSystemServerTrust
-import com.m57.hermescontrol.data.remote.unmockSystemServerTrust
-import com.m57.hermescontrol.notification.DeliveryResult
 import com.m57.hermescontrol.notification.NotificationDeliveryCoordinator
-import com.m57.hermescontrol.notification.NotificationEvent
-import com.m57.hermescontrol.notification.replyCompletionSourceKey
-import com.m57.hermescontrol.notification.replyMessageRowSourceKey
-import com.m57.hermescontrol.profilelock.FakeSharedPreferences
+import com.m57.hermescontrol.notification.ReplyAlertTransport
+import com.m57.hermescontrol.notification.ReplyCoalesceDecision
+import com.m57.hermescontrol.notification.SessionReplyCoalescer
 import io.mockk.coEvery
-import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonPrimitive
-import okhttp3.Cookie
-import okhttp3.HttpUrl
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import retrofit2.Response
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -65,6 +43,7 @@ class ConnectorPushDeliveryHandlerTest {
             every { getString(R.string.notif_new_message) } returns "New reply"
         }
     private val owner = DataScope("gw-1", "https://hermes.lan", "default")
+    private val scopeId = owner.persistentKey("reply-notifications:epoch-1")
     private val installKey = "x".repeat(43)
     private val installId = ConnectorPreviewCrypto.sha256Hex(installKey)
     private val previewKeyBytes = ByteArray(32) { (it + 5).toByte() }
@@ -120,6 +99,8 @@ class ConnectorPushDeliveryHandlerTest {
     private fun encryptedEnvelopeBytes(
         profile: String = "default",
         sessionId: String = "sess-1",
+        sessionKey: String? = null,
+        includePublicSessionId: Boolean = true,
         eventId: String = "ev-1",
         body: String = "Hello from Hermes",
         envelopeKind: String = "reply",
@@ -133,7 +114,8 @@ class ConnectorPushDeliveryHandlerTest {
         val sealedMetaFields =
             buildList {
                 add("\"profile\":\"$profile\"")
-                add("\"session_id\":\"$sessionId\"")
+                if (includePublicSessionId) add("\"session_id\":\"$sessionId\"")
+                if (sessionKey != null) add("\"session_key\":\"$sessionKey\"")
                 add("\"kind\":\"$sealedKind\"")
                 if (sealedSource != null) add("\"source\":\"$sealedSource\"")
                 if (requestId != null) add("\"request_id\":\"$requestId\"")
@@ -141,7 +123,7 @@ class ConnectorPushDeliveryHandlerTest {
             }.joinToString(",")
         val inner =
             "{\"title\":\"Hermes\",\"subtitle\":\"$profile\",\"body\":\"$body\"," +
-                "\"thread_id\":\"$sessionId\",\"hermes\":{$sealedMetaFields},\"issued_at\":1700000000}"
+                "\"thread_id\":\"${if (includePublicSessionId) sessionId else ""}\",\"hermes\":{$sealedMetaFields},\"issued_at\":1700000000}"
         val nonce = ByteArray(12) { 0x07 }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(previewKeyBytes, "AES"), GCMParameterSpec(128, nonce))
@@ -149,7 +131,7 @@ class ConnectorPushDeliveryHandlerTest {
         val data = Base64.getEncoder().encodeToString(nonce + cipher.doFinal(inner.toByteArray(Charsets.UTF_8)))
         val publicMetaFields =
             buildList {
-                add("\"session_id\":\"$sessionId\"")
+                if (includePublicSessionId) add("\"session_id\":\"$sessionId\"")
                 add("\"event_id\":\"$eventId\"")
                 if (isSubagent) add("\"is_subagent\":true")
                 if (publicSource != null) add("\"source\":\"$publicSource\"")
@@ -162,30 +144,20 @@ class ConnectorPushDeliveryHandlerTest {
     }
 
     @Test
-    fun websocketFirstThenPushAlertsExactlyOnce() =
+    fun websocketFirstThenPushIsCoalescedWithoutRestCall() =
         runBlocking {
             val store = makeStore()
-            var wsPosts = 0
+            val coalescer = SessionReplyCoalescer()
             var pushPosts = 0
 
-            val wsResult =
-                coordinator.deliver(
-                    context = context,
-                    event =
-                        NotificationEvent(
-                            owner,
-                            "epoch-1",
-                            replyCompletionSourceKey("sess-1", "adm-1"),
-                            "reply",
-                            "sess-1",
-                        ),
-                    isEligible = { true },
-                    aliasKeys = listOf(replyMessageRowSourceKey("sess-1", 42)),
-                ) {
-                    wsPosts++
-                    true
-                }
-            assertEquals(DeliveryResult.POSTED, wsResult)
+            val wsDecision =
+                coalescer.evaluate(
+                    scopeId = scopeId,
+                    sessionId = "sess-1",
+                    body = "Hello from Hermes",
+                    transport = ReplyAlertTransport.WS_REPLY,
+                )
+            assertEquals(ReplyCoalesceDecision.ALERT, wsDecision)
 
             val handler =
                 ConnectorPushDeliveryHandler(
@@ -195,7 +167,7 @@ class ConnectorPushDeliveryHandlerTest {
                     isConnectionValid = { connectionValid },
                     isReplyAlertsEnabled = { true },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ -> 42 },
+                    coalescer = coalescer,
                     postAlert = { _, _ ->
                         pushPosts++
                         true
@@ -204,14 +176,14 @@ class ConnectorPushDeliveryHandlerTest {
 
             val pushOutcome = handler.handleIncoming(context, "up-inst-1", encryptedEnvelopeBytes())
             assertEquals(ConnectorPushOutcome.DEDUPED, pushOutcome)
-            assertEquals(1, wsPosts + pushPosts)
+            assertEquals(0, pushPosts)
         }
 
     @Test
-    fun pushFirstThenWebsocketAlertsExactlyOnce() =
+    fun pushFirstThenWebsocketSilentlyUpgradesSameTurn() =
         runBlocking {
             val store = makeStore()
-            var wsPosts = 0
+            val coalescer = SessionReplyCoalescer()
             var pushPosts = 0
 
             val handler =
@@ -222,7 +194,7 @@ class ConnectorPushDeliveryHandlerTest {
                     isConnectionValid = { connectionValid },
                     isReplyAlertsEnabled = { true },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ -> 99 },
+                    coalescer = coalescer,
                     postAlert = { _, _ ->
                         pushPosts++
                         true
@@ -231,30 +203,20 @@ class ConnectorPushDeliveryHandlerTest {
 
             val pushOutcome = handler.handleIncoming(context, "up-inst-1", encryptedEnvelopeBytes())
             assertEquals(ConnectorPushOutcome.POSTED, pushOutcome)
+            assertEquals(1, pushPosts)
 
-            val wsResult =
-                coordinator.deliver(
-                    context = context,
-                    event =
-                        NotificationEvent(
-                            owner,
-                            "epoch-1",
-                            replyCompletionSourceKey("sess-1", "adm-2"),
-                            "reply",
-                            "sess-1",
-                        ),
-                    isEligible = { true },
-                    aliasKeys = listOf(replyMessageRowSourceKey("sess-1", 99)),
-                ) {
-                    wsPosts++
-                    true
-                }
-            assertEquals(DeliveryResult.ALREADY_OBSERVED, wsResult)
-            assertEquals(1, wsPosts + pushPosts)
+            val wsDecision =
+                coalescer.evaluate(
+                    scopeId = scopeId,
+                    sessionId = "sess-1",
+                    body = "Hello from Hermes — full reply body",
+                    transport = ReplyAlertTransport.WS_REPLY,
+                )
+            assertEquals(ReplyCoalesceDecision.UPDATE_SILENT, wsDecision)
         }
 
     @Test
-    fun offlinePushFallsBackToEventIdAndDeduplicatesRetry() =
+    fun offlinePushDeduplicatesRetryByEventId() =
         runBlocking {
             val store = makeStore()
             val posted = mutableListOf<ConnectorAlertPayload>()
@@ -266,7 +228,7 @@ class ConnectorPushDeliveryHandlerTest {
                     isConnectionValid = { connectionValid },
                     isReplyAlertsEnabled = { true },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ -> null },
+                    coalescer = SessionReplyCoalescer(),
                     postAlert = { _, alert ->
                         posted.add(alert)
                         true
@@ -278,6 +240,37 @@ class ConnectorPushDeliveryHandlerTest {
             assertEquals(ConnectorPushOutcome.DEDUPED, handler.handleIncoming(context, "up-inst-1", payload))
             assertEquals(1, posted.size)
             assertEquals("Offline reply!", posted.single().body)
+        }
+
+    @Test
+    fun fallsBackToSealedSessionKeyWhenSessionIdAbsent() =
+        runBlocking {
+            val store = makeStore()
+            val posted = mutableListOf<ConnectorAlertPayload>()
+            val handler =
+                ConnectorPushDeliveryHandler(
+                    storeProvider = { store },
+                    coordinator = coordinator,
+                    currentEnrollment = { activeEpoch },
+                    isConnectionValid = { connectionValid },
+                    isReplyAlertsEnabled = { true },
+                    isViewingSessionInForeground = { _, _ -> false },
+                    coalescer = SessionReplyCoalescer(),
+                    postAlert = { _, alert ->
+                        posted.add(alert)
+                        true
+                    },
+                )
+
+            val payload =
+                encryptedEnvelopeBytes(
+                    eventId = "ev-session-key-1",
+                    includePublicSessionId = false,
+                    sessionKey = "sess-key-42",
+                    body = "From session_key",
+                )
+            assertEquals(ConnectorPushOutcome.POSTED, handler.handleIncoming(context, "up-inst-1", payload))
+            assertEquals("sess-key-42", posted.single().sessionId)
         }
 
     @Test
@@ -293,7 +286,7 @@ class ConnectorPushDeliveryHandlerTest {
                     isConnectionValid = { connectionValid },
                     isReplyAlertsEnabled = { true },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ -> null },
+                    coalescer = SessionReplyCoalescer(),
                     postAlert = { _, _ ->
                         posts++
                         true
@@ -316,10 +309,10 @@ class ConnectorPushDeliveryHandlerTest {
         }
 
     @Test
-    fun agentEndSealedKindDeduplicatesWithWebsocketAndRespectsReplyToggle() =
+    fun agentEndSealedKindCoalescesWithWebsocketAndRespectsReplyToggle() =
         runBlocking {
             val store = makeStore()
-            var wsPosts = 0
+            val coalescer = SessionReplyCoalescer()
             var pushPosts = 0
             var replyAlertsEnabled = false
 
@@ -331,7 +324,7 @@ class ConnectorPushDeliveryHandlerTest {
                     isConnectionValid = { connectionValid },
                     isReplyAlertsEnabled = { replyAlertsEnabled },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ -> 77 },
+                    coalescer = coalescer,
                     postAlert = { _, _ ->
                         pushPosts++
                         true
@@ -349,273 +342,16 @@ class ConnectorPushDeliveryHandlerTest {
             assertEquals(ConnectorPushOutcome.SUPPRESSED, handler.handleIncoming(context, "up-inst-1", payload))
             assertEquals(0, pushPosts)
 
-            // Reconciles message row id and dedupes against WS when enabled.
+            // Coalesces against WS when enabled.
             replyAlertsEnabled = true
-            val wsResult =
-                coordinator.deliver(
-                    context = context,
-                    event =
-                        NotificationEvent(
-                            owner,
-                            "epoch-1",
-                            replyCompletionSourceKey("sess-1", "adm-77"),
-                            "reply",
-                            "sess-1",
-                        ),
-                    isEligible = { true },
-                    aliasKeys = listOf(replyMessageRowSourceKey("sess-1", 77)),
-                ) {
-                    wsPosts++
-                    true
-                }
-            assertEquals(DeliveryResult.POSTED, wsResult)
+            coalescer.evaluate(
+                scopeId = scopeId,
+                sessionId = "sess-1",
+                body = "Hello from Hermes",
+                transport = ReplyAlertTransport.WS_REPLY,
+            )
             assertEquals(ConnectorPushOutcome.DEDUPED, handler.handleIncoming(context, "up-inst-1", payload))
-            assertEquals(1, wsPosts + pushPosts)
-        }
-
-    @Test
-    fun reconcileUsesActiveApiWhenPushTargetsSelectedConnection() =
-        runBlocking {
-            val activeService = mockk<HermesApiService>()
-            coEvery {
-                activeService.getSessionMessages(
-                    sessionId = "sess-1",
-                    limit = 10,
-                    offset = 0,
-                    order = "latest",
-                    includeCompacted = true,
-                    profile = "work",
-                )
-            } returns
-                Response.success(
-                    SessionMessagesResponse(
-                        messages =
-                            listOf(
-                                SessionMessage(id = 11, role = "user", content = JsonPrimitive("hi")),
-                                SessionMessage(id = 42, role = "assistant", content = JsonPrimitive("hello")),
-                            ),
-                    ),
-                )
-
-            val pushOwner = DataScope("gw-1", "https://hermes.lan/", "work")
-            val activeScope = DataScope("gw-1", "https://hermes.lan", "default")
-
-            val rowId =
-                fetchLatestAssistantMessageId(
-                    owner = pushOwner,
-                    sessionId = "sess-1",
-                    currentScope = { activeScope },
-                    activeApi = { activeService },
-                    connectionProfiles = { emptyList() },
-                    profileToken = { "ws-ticket-should-not-be-used" },
-                    authGeneration = { 0L },
-                    snapshotCookies = { _, _ -> emptyList() },
-                    hasNativeSession = { _, _ -> false },
-                )
-
-            assertEquals(42, rowId)
-            coVerify(exactly = 1) {
-                activeService.getSessionMessages(
-                    sessionId = "sess-1",
-                    limit = 10,
-                    offset = 0,
-                    order = "latest",
-                    includeCompacted = true,
-                    profile = "work",
-                )
-            }
-        }
-
-    @Test
-    fun reconcileInGatedCookieModeOmitsBearerAndPreservesSubpathForCookies() =
-        runBlocking {
-            mockSystemServerTrust()
-            CookieManager.setJarForTest(buildFakePersistentCookieJar())
-            NativeSessionStore.initialize(FakeSharedPreferences())
-            MockWebServer().use { server ->
-                server.start()
-                try {
-                    val baseUrl = server.url("/hermes").toString().trimEnd('/')
-                    val cookie =
-                        Cookie
-                            .Builder()
-                            .name(SESSION_COOKIE_NAME)
-                            .value("session-cookie-val")
-                            .hostOnlyDomain(server.hostName)
-                            .path("/hermes")
-                            .build()
-                    var capturedCookieUrl: HttpUrl? = null
-                    server.enqueue(
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setHeader("Content-Type", "application/json")
-                            .setBody("""{"messages":[{"id":55,"role":"assistant","content":"ok"}]}"""),
-                    )
-
-                    val pushOwner = DataScope("gw-other", baseUrl, "default")
-                    val rowId =
-                        fetchLatestAssistantMessageId(
-                            owner = pushOwner,
-                            sessionId = "sess-1",
-                            currentScope = { DataScope("gw-selected", "https://other.lan", "default") },
-                            activeApi = { error("Should not use active API for non-selected gateway") },
-                            connectionProfiles = {
-                                listOf(
-                                    ConnectionProfile(
-                                        id = "gw-other",
-                                        name = "Other",
-                                        baseUrl = baseUrl,
-                                        wsAuthParam = "ticket",
-                                    ),
-                                )
-                            },
-                            profileToken = { "stored-ws-ticket" },
-                            authGeneration = { AuthManager.authGenerationFlow.value },
-                            snapshotCookies = { _, url ->
-                                capturedCookieUrl = url
-                                listOf(cookie).filter { it.matches(url) }
-                            },
-                            hasNativeSession = { _, _ -> false },
-                        )
-
-                    assertEquals(55, rowId)
-                    assertEquals("/hermes/api/sessions", capturedCookieUrl?.encodedPath)
-                    val request = server.takeRequest()
-                    assertNull(request.getHeader("Authorization"))
-                    assertEquals("$SESSION_COOKIE_NAME=session-cookie-val", request.getHeader("Cookie"))
-                    assertEquals(
-                        "/hermes/api/sessions/sess-1/messages?limit=10&offset=0&order=latest&include_compacted=true&profile=default",
-                        request.path,
-                    )
-                } finally {
-                    CookieManager.resetForTest()
-                    NativeSessionStore.initialize(FakeSharedPreferences())
-                    unmockSystemServerTrust()
-                }
-            }
-        }
-
-    @Test
-    fun reconcileInGatedNativeSessionModeRefreshesOn401WithCurrentAuthGeneration() =
-        runBlocking {
-            mockSystemServerTrust()
-            CookieManager.setJarForTest(buildFakePersistentCookieJar())
-            NativeSessionStore.initialize(FakeSharedPreferences())
-            MockWebServer().use { server ->
-                server.start()
-                try {
-                    AuthManager.invalidateAuthGeneration()
-                    val currentGen = AuthManager.authGenerationFlow.value
-                    val baseUrl = server.url("/")
-                    NativeSessionStore.install(
-                        "gw-native",
-                        baseUrl,
-                        NativeTokens("expired-access", "refresh-tok", "oidc"),
-                    )
-                    // First messages call 401s -> NativeSessionInterceptor refreshes -> retries with new access token.
-                    server.enqueue(MockResponse().setResponseCode(401))
-                    server.enqueue(
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setHeader("Content-Type", "application/json")
-                            .setBody(
-                                """{"access_token":"fresh-access","refresh_token":"refresh-2","provider":"oidc"}""",
-                            ),
-                    )
-                    server.enqueue(
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setHeader("Content-Type", "application/json")
-                            .setBody("""{"messages":[{"id":84,"role":"assistant","content":"done"}]}"""),
-                    )
-
-                    val pushOwner = DataScope("gw-native", baseUrl.toString().trimEnd('/'), "default")
-                    val rowId =
-                        fetchLatestAssistantMessageId(
-                            owner = pushOwner,
-                            sessionId = "sess-native",
-                            currentScope = { DataScope("gw-selected", "https://other.lan", "default") },
-                            activeApi = { error("Should not use active API for non-selected gateway") },
-                            connectionProfiles = {
-                                listOf(
-                                    ConnectionProfile(
-                                        id = "gw-native",
-                                        name = "Native",
-                                        baseUrl = baseUrl.toString().trimEnd('/'),
-                                        wsAuthParam = "ticket",
-                                    ),
-                                )
-                            },
-                            profileToken = { "stored-ws-ticket" },
-                            authGeneration = { currentGen },
-                            snapshotCookies = { _, _ -> emptyList() },
-                            hasNativeSession = { id, url -> NativeSessionStore.getSession(id, url) != null },
-                        )
-
-                    assertEquals(84, rowId)
-                    val first = server.takeRequest()
-                    assertEquals("Bearer expired-access", first.getHeader("Authorization"))
-                    val refresh = server.takeRequest()
-                    assertEquals("/auth/native/refresh", refresh.path)
-                    val retry = server.takeRequest()
-                    assertEquals("Bearer fresh-access", retry.getHeader("Authorization"))
-                } finally {
-                    CookieManager.resetForTest()
-                    NativeSessionStore.initialize(FakeSharedPreferences())
-                    unmockSystemServerTrust()
-                }
-            }
-        }
-
-    @Test
-    fun reconcileInLoopbackTokenModeSendsBearerToken() =
-        runBlocking {
-            mockSystemServerTrust()
-            CookieManager.setJarForTest(buildFakePersistentCookieJar())
-            NativeSessionStore.initialize(FakeSharedPreferences())
-            MockWebServer().use { server ->
-                server.start()
-                try {
-                    val baseUrl = server.url("/").toString().trimEnd('/')
-                    server.enqueue(
-                        MockResponse()
-                            .setResponseCode(200)
-                            .setHeader("Content-Type", "application/json")
-                            .setBody("""{"messages":[{"id":91,"role":"assistant","content":"ok"}]}"""),
-                    )
-
-                    val pushOwner = DataScope("gw-loopback", baseUrl, "default")
-                    val rowId =
-                        fetchLatestAssistantMessageId(
-                            owner = pushOwner,
-                            sessionId = "sess-tok",
-                            currentScope = { DataScope("gw-selected", "https://other.lan", "default") },
-                            activeApi = { error("Should not use active API for non-selected gateway") },
-                            connectionProfiles = {
-                                listOf(
-                                    ConnectionProfile(
-                                        id = "gw-loopback",
-                                        name = "Loopback",
-                                        baseUrl = baseUrl,
-                                        wsAuthParam = "token",
-                                    ),
-                                )
-                            },
-                            profileToken = { "loopback-bearer-secret" },
-                            authGeneration = { AuthManager.authGenerationFlow.value },
-                            snapshotCookies = { _, _ -> emptyList() },
-                            hasNativeSession = { _, _ -> false },
-                        )
-
-                    assertEquals(91, rowId)
-                    val request = server.takeRequest()
-                    assertEquals("Bearer loopback-bearer-secret", request.getHeader("Authorization"))
-                } finally {
-                    CookieManager.resetForTest()
-                    NativeSessionStore.initialize(FakeSharedPreferences())
-                    unmockSystemServerTrust()
-                }
-            }
+            assertEquals(0, pushPosts)
         }
 
     @Test
@@ -624,7 +360,6 @@ class ConnectorPushDeliveryHandlerTest {
             val store = makeStore()
             var replyAlertsEnabled = true
             var subagentReplyAlertsEnabled = false
-            var reconcileCalls = 0
             val posted = mutableListOf<ConnectorAlertPayload>()
 
             val handler =
@@ -636,17 +371,13 @@ class ConnectorPushDeliveryHandlerTest {
                     isReplyAlertsEnabled = { replyAlertsEnabled },
                     isSubagentReplyAlertsEnabled = { subagentReplyAlertsEnabled },
                     isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ ->
-                        reconcileCalls++
-                        null
-                    },
+                    coalescer = SessionReplyCoalescer(),
                     postAlert = { _, alert ->
                         posted.add(alert)
                         true
                     },
                 )
 
-            // Subagent reply (is_subagent=true) is suppressed before REST reconciliation.
             assertEquals(
                 ConnectorPushOutcome.SUPPRESSED,
                 handler.handleIncoming(
@@ -655,7 +386,6 @@ class ConnectorPushDeliveryHandlerTest {
                     encryptedEnvelopeBytes(eventId = "ev-sub-1", isSubagent = true),
                 ),
             )
-            // Subagent agent_end reply is also suppressed.
             assertEquals(
                 ConnectorPushOutcome.SUPPRESSED,
                 handler.handleIncoming(
@@ -669,7 +399,6 @@ class ConnectorPushDeliveryHandlerTest {
                     ),
                 ),
             )
-            // Subagent identified only by source="subagent" is also suppressed.
             assertEquals(
                 ConnectorPushOutcome.SUPPRESSED,
                 handler.handleIncoming(
@@ -682,7 +411,6 @@ class ConnectorPushDeliveryHandlerTest {
                     ),
                 ),
             )
-            // Content-free subagent reply is also suppressed.
             val contentFreeSubagent =
                 """{"title":"Hermes Agent","body":"New activity.","kind":"reply",""" +
                     """"hermes":{"session_id":"subagent_1","event_id":"ev-sub-cf",""" +
@@ -691,7 +419,6 @@ class ConnectorPushDeliveryHandlerTest {
                 ConnectorPushOutcome.SUPPRESSED,
                 handler.handleIncoming(context, "up-inst-1", contentFreeSubagent.toByteArray(Charsets.UTF_8)),
             )
-            assertEquals(0, reconcileCalls)
             assertEquals(0, posted.size)
 
             // Parent reply still alerts when subagent completions are muted.
@@ -703,7 +430,6 @@ class ConnectorPushDeliveryHandlerTest {
                     encryptedEnvelopeBytes(eventId = "ev-parent-1", isSubagent = false, body = "Main done"),
                 ),
             )
-            assertEquals(1, reconcileCalls)
 
             // Subagent approval and clarify requests still alert when subagent completions are muted.
             assertEquals(
@@ -765,41 +491,5 @@ class ConnectorPushDeliveryHandlerTest {
                 listOf("Main done", "Approve command?", "Need clarification", "Subagent done"),
                 posted.map { it.body },
             )
-        }
-
-    @Test
-    fun subagentReplySuppressedIfToggleTurnsOffDuringRestReconcile() =
-        runBlocking {
-            val store = makeStore()
-            var subagentReplyAlertsEnabled = true
-            var posts = 0
-
-            val handler =
-                ConnectorPushDeliveryHandler(
-                    storeProvider = { store },
-                    coordinator = coordinator,
-                    currentEnrollment = { activeEpoch },
-                    isConnectionValid = { connectionValid },
-                    isReplyAlertsEnabled = { true },
-                    isSubagentReplyAlertsEnabled = { subagentReplyAlertsEnabled },
-                    isViewingSessionInForeground = { _, _ -> false },
-                    resolveLatestAssistantMessageId = { _, _ ->
-                        subagentReplyAlertsEnabled = false
-                        55
-                    },
-                    postAlert = { _, _ ->
-                        posts++
-                        true
-                    },
-                )
-
-            val outcome =
-                handler.handleIncoming(
-                    context,
-                    "up-inst-1",
-                    encryptedEnvelopeBytes(eventId = "ev-sub-race", isSubagent = true),
-                )
-            assertEquals(ConnectorPushOutcome.SUPPRESSED, outcome)
-            assertEquals(0, posts)
         }
 }

@@ -73,7 +73,7 @@ object ReplyNotificationTracker {
         val scope: String,
         val session: String,
     ) {
-        val tag: String get() = "chat-reply:${scope.length}:$scope:$session"
+        val tag: String get() = sharedSessionReplyTag(scope, session)
     }
 
     private val generationCounter = AtomicLong(System.currentTimeMillis())
@@ -255,6 +255,7 @@ object ReplyNotificationTracker {
             manager.cancel(key.tag, ChatNotificationService.PENDING_NOTIFICATION_ID)
         }
         targets.remove(key)
+        SessionReplyCoalescer.process.clear(target.scopeId, target.sessionId)
         return true
     }
 

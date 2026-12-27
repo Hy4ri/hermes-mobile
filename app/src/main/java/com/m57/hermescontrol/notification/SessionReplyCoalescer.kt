@@ -1,0 +1,156 @@
+package com.m57.hermescontrol.notification
+
+import androidx.annotation.VisibleForTesting
+
+/**
+ * Shared deterministic notification tag for all reply notifications targeting
+ * the same `(scopeId, sessionId)` across WebSocket, UnifiedPush, and Detached
+ * receipt recovery. Matches [ReplyNotificationTracker]'s tag format so all
+ * transports occupy one Android shade slot instead of stacking duplicates.
+ */
+internal fun sharedSessionReplyTag(
+    scopeId: String,
+    sessionId: String,
+): String = "chat-reply:${scopeId.length}:$scopeId:$sessionId"
+
+internal enum class ReplyAlertTransport(
+    val richness: Int,
+) {
+    /** Generic fallback ("New message") from background receipt polling. */
+    DETACHED(1),
+
+    /** Encrypted UnifiedPush preview (title + body, no inline reply). */
+    PUSH(2),
+
+    /** Live WebSocket foreign-session completion (title + body, no inline reply). */
+    WS_FOREIGN(2),
+
+    /** Live WebSocket reply with inline RemoteInput reply and read tracking. */
+    WS_REPLY(3),
+}
+
+internal enum class ReplyCoalesceDecision {
+    /** Distinct or first-seen reply: post normally with sound/alerting. */
+    ALERT,
+
+    /** Same reply from a richer transport within the coalesce window: update silently. */
+    UPDATE_SILENT,
+
+    /** Same reply already posted by an equal-or-richer transport: suppress. */
+    SUPPRESS,
+}
+
+/**
+ * Bounded in-memory cross-transport coalescer for session reply notifications.
+ *
+ * Same-transport deduplication is owned by the durable Room ledger (`eventId` /
+ * `admissionId`). This coalescer prevents double-alerting or card stacking when
+ * two *different* transports (for example WebSocket + UnifiedPush) deliver the
+ * same reply within [windowMs], without blocking on live REST reads or falsely
+ * dropping rapid back-to-back turns with different text.
+ */
+internal class SessionReplyCoalescer(
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val windowMs: Long = DEFAULT_WINDOW_MS,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
+) {
+    private data class Key(
+        val scopeId: String,
+        val sessionId: String,
+    )
+
+    private data class Entry(
+        val normalizedBody: String,
+        val transport: ReplyAlertTransport,
+        val postedAtMs: Long,
+    )
+
+    private val entries = LinkedHashMap<Key, Entry>()
+
+    @Synchronized
+    fun evaluate(
+        scopeId: String,
+        sessionId: String,
+        body: String,
+        transport: ReplyAlertTransport,
+        genericPlaceholders: Set<String> = DEFAULT_GENERIC_PLACEHOLDERS,
+    ): ReplyCoalesceDecision {
+        if (scopeId.isBlank() || sessionId.isBlank()) return ReplyCoalesceDecision.ALERT
+        val now = nowMs()
+        pruneLocked(now)
+        val key = Key(scopeId, sessionId)
+        val normalized = normalizeBody(body, genericPlaceholders)
+        val existing = entries[key]
+        if (existing != null && existing.transport != transport && bodiesMatch(existing.normalizedBody, normalized)) {
+            if (transport.richness > existing.transport.richness) {
+                entries[key] =
+                    Entry(
+                        normalizedBody = normalized.ifEmpty { existing.normalizedBody },
+                        transport = transport,
+                        postedAtMs = now,
+                    )
+                return ReplyCoalesceDecision.UPDATE_SILENT
+            }
+            return ReplyCoalesceDecision.SUPPRESS
+        }
+        entries.remove(key)
+        entries[key] = Entry(normalizedBody = normalized, transport = transport, postedAtMs = now)
+        while (entries.size > maxEntries) {
+            entries.remove(entries.keys.first())
+        }
+        return ReplyCoalesceDecision.ALERT
+    }
+
+    @Synchronized
+    fun clear(
+        scopeId: String,
+        sessionId: String,
+    ) {
+        entries.remove(Key(scopeId, sessionId))
+    }
+
+    @VisibleForTesting
+    @Synchronized
+    fun resetForTest() {
+        entries.clear()
+    }
+
+    private fun pruneLocked(now: Long) {
+        val iterator = entries.entries.iterator()
+        while (iterator.hasNext()) {
+            if (now - iterator.next().value.postedAtMs > windowMs) {
+                iterator.remove()
+            }
+        }
+    }
+
+    private fun normalizeBody(
+        raw: String,
+        genericPlaceholders: Set<String>,
+    ): String {
+        val collapsed = raw.trim().replace(WHITESPACE_REGEX, " ").lowercase()
+        if (collapsed.isEmpty() || collapsed in genericPlaceholders) return ""
+        return collapsed.take(COMPARE_PREFIX_LEN)
+    }
+
+    private fun bodiesMatch(
+        first: String,
+        second: String,
+    ): Boolean {
+        if (first.isEmpty() || second.isEmpty()) return true
+        if (first == second) return true
+        val shorter = minOf(first.length, second.length)
+        return shorter >= MIN_PREFIX_MATCH_LEN && (first.startsWith(second) || second.startsWith(first))
+    }
+
+    companion object {
+        private const val DEFAULT_WINDOW_MS = 30_000L
+        private const val DEFAULT_MAX_ENTRIES = 64
+        private const val COMPARE_PREFIX_LEN = 80
+        private const val MIN_PREFIX_MATCH_LEN = 16
+        private val WHITESPACE_REGEX = Regex("\\s+")
+        private val DEFAULT_GENERIC_PLACEHOLDERS = setOf("new message", "new reply")
+
+        val process = SessionReplyCoalescer()
+    }
+}

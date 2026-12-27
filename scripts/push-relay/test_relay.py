@@ -22,13 +22,20 @@ class RelayBridgeTest(unittest.TestCase):
         self.state_path = Path(self.tmp.name) / "registrations.json"
         self.store = RegistrationStore(self.state_path)
         self.forwarded: list[tuple[str, bytes]] = []
+        self.forward_responses: list[tuple[bool, int]] = []
         self.forward_response = (True, 200)
+        self.sleeps: list[float] = []
 
         def fake_forwarder(endpoint: str, payload: bytes) -> tuple[bool, int]:
             self.forwarded.append((endpoint, payload))
+            if self.forward_responses:
+                return self.forward_responses.pop(0)
             return self.forward_response
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.store, fake_forwarder))
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            make_handler(self.store, fake_forwarder, sleep_fn=self.sleeps.append),
+        )
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -94,6 +101,35 @@ class RelayBridgeTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self._request("POST", "/register", {"device_id": "dev-1", "endpoint": "http://ntfy.example.com/x"})
         self.assertEqual(ctx.exception.code, 400)
+
+    def test_retries_transient_5xx_and_network_errors_with_backoff(self) -> None:
+        self._request(
+            "POST",
+            "/register",
+            {"device_id": "dev-1", "endpoint": "https://ntfy.example.com/up-retry?up=1"},
+        )
+        self.forward_responses = [(False, 503), (False, 0), (True, 200)]
+        envelope = {"title": "Hermes", "body": "Retry me", "kind": "reply", "hermes": {"event_id": "ev-retry"}}
+        status, res = self._request("POST", "/notify", envelope)
+        self.assertEqual(status, 200)
+        self.assertEqual(res, {"status": "ok", "delivered": 1, "failed": 0})
+        self.assertEqual(len(self.forwarded), 3)
+        self.assertEqual(len(self.sleeps), 2)
+
+    def test_does_not_retry_410_and_unregisters_stale_endpoint(self) -> None:
+        self._request(
+            "POST",
+            "/register",
+            {"device_id": "dev-gone", "endpoint": "https://ntfy.example.com/up-gone?up=1"},
+        )
+        self.forward_responses = [(False, 410)]
+        envelope = {"title": "Hermes", "body": "Gone", "kind": "reply", "hermes": {"event_id": "ev-gone"}}
+        status, res = self._request("POST", "/notify", envelope)
+        self.assertEqual(status, 200)
+        self.assertEqual(res, {"status": "failed", "delivered": 0, "failed": 1})
+        self.assertEqual(len(self.forwarded), 1)
+        self.assertEqual(self.sleeps, [])
+        self.assertEqual(self.store.endpoints_for(install_id_for_key(TEST_INSTALL_KEY)), [])
 
 
 if __name__ == "__main__":

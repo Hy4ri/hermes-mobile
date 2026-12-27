@@ -30,8 +30,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 internal const val MAX_MONITORED_BOARDS = 12
 private const val KANBAN_PENDING_TTL_MS = 24 * 60 * 60 * 1000L
@@ -80,6 +85,34 @@ internal fun selectKanbanAlertBoards(ids: List<String>): List<String> =
         .distinct()
         .take(MAX_MONITORED_BOARDS)
 
+/**
+ * Per-scope cache of whether the gateway has at least one active (non-archived) Kanban board.
+ *
+ * Lets `notifyKanbanAlerts = true` (default ON) keep the background connection alive only when
+ * active boards actually exist, with zero FGS demand and zero streams when no boards exist or
+ * when Kanban alerts are turned off.
+ */
+internal object KanbanBoardPresenceCache {
+    private val presence = ConcurrentHashMap<String, Boolean>()
+
+    fun record(
+        owner: DataScope?,
+        hasActiveBoards: Boolean,
+    ) {
+        if (owner == null) return
+        presence[owner.persistentKey("kanban-presence")] = hasActiveBoards
+    }
+
+    fun hasActiveBoards(owner: DataScope?): Boolean {
+        if (owner == null) return false
+        return presence[owner.persistentKey("kanban-presence")] == true
+    }
+
+    fun resetForTest() {
+        presence.clear()
+    }
+}
+
 /** Board discovery uses the Kanban screen's authenticated REST client (token and cookie modes). */
 internal suspend fun loadKanbanAlertBoards(repository: KanbanRepository): List<String> =
     when (val result = repository.getBoards(includeArchived = false)) {
@@ -105,33 +138,48 @@ internal class KanbanBackgroundAlertMonitor(
         HermesDatabase.get(it).notificationDeliveryDao()
     },
     private val coordinator: NotificationDeliveryCoordinator = NotificationDeliveryCoordinator.process,
+    private val kanbanAlertsEnabledFlow: Flow<Boolean> =
+        AuthManager.serverStore.stateFlow
+            .map { it.notifyKanbanAlerts }
+            .distinctUntilChanged(),
+    private val onBoardPresenceChanged: () -> Unit = { BackgroundConnectionController.default.reconcileState() },
 ) {
     private var monitorJob: Job? = null
 
     fun start(scope: CoroutineScope) {
         stop()
-        // Keep consuming while muted so enabling works immediately and cannot replay old alerts (#1657).
+        // Open zero streams when muted or when no active boards exist.
         monitorJob =
             scope.launch(Dispatchers.IO) {
-                AuthManager.dataScopeFlow.collectLatest { owner ->
-                    owner ?: return@collectLatest
-                    try {
-                        val enrollment = AuthManager.notificationEnrollment(owner) ?: return@collectLatest
-                        val dao = daoProvider(context)
-                        val scopeKey = owner.persistentKey("notifications")
-                        emitPendingDeliveries(dao, owner, scopeKey, enrollment)
-                        val boards = loadKanbanAlertBoards(repository)
-                        coroutineScope {
-                            for (board in boards) {
-                                launch { watchBoard(dao, owner, scopeKey, enrollment, board) }
+                combine(
+                    AuthManager.dataScopeFlow,
+                    kanbanAlertsEnabledFlow.distinctUntilChanged(),
+                ) { owner, enabled -> owner to enabled }
+                    .distinctUntilChanged()
+                    .collectLatest { (owner, enabled) ->
+                        if (owner == null || !enabled) return@collectLatest
+                        try {
+                            val enrollment = AuthManager.notificationEnrollment(owner) ?: return@collectLatest
+                            val dao = daoProvider(context)
+                            val scopeKey = owner.persistentKey("notifications")
+                            emitPendingDeliveries(dao, owner, scopeKey, enrollment)
+                            val boards = loadKanbanAlertBoards(repository)
+                            KanbanBoardPresenceCache.record(owner, boards.isNotEmpty())
+                            if (boards.isEmpty()) {
+                                onBoardPresenceChanged()
+                                return@collectLatest
                             }
+                            coroutineScope {
+                                for (board in boards) {
+                                    launch { watchBoard(dao, owner, scopeKey, enrollment, board) }
+                                }
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Kanban background alerts unavailable: " + e.javaClass.simpleName)
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Kanban background alerts unavailable: " + e.javaClass.simpleName)
                     }
-                }
             }
     }
 
@@ -370,30 +418,25 @@ internal class KanbanBackgroundAlertMonitor(
         val cardScope = "$scopeKey:$epoch"
         if (!LiveNotificationPostingBoundary.isChannelEnabled(
                 context,
-                ChatNotificationService.CHAT_CHANNEL_ID,
+                NotificationChannels.KANBAN,
             )
         ) {
             return false
         }
+        NotificationChannels.ensureChannel(context, NotificationChannels.KANBAN)
         val intent =
-            Intent(context, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_OPEN_KANBAN_TASK_FROM_NOTIFICATION
-                data =
-                    Uri
-                        .Builder()
-                        .scheme("hermes")
-                        .authority("kanban")
-                        .appendPath(cardScope)
-                        .appendPath(board)
-                        .appendPath(taskId)
-                        .appendPath(eventId.toString())
-                        .build()
-                setPackage(context.packageName)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID, replyNotificationScopeId(owner))
-                putExtra(MainActivity.EXTRA_KANBAN_BOARD, board)
-                putExtra(MainActivity.EXTRA_KANBAN_TASK, taskId)
-            }
+            NotificationDestination
+                .Kanban(
+                    gateway =
+                        NotificationGatewayTarget(
+                            profileId = owner.connectionProfileId,
+                            baseUrl = owner.baseUrl,
+                            activeProfileId = owner.activeProfileId,
+                            enrollment = epoch,
+                        ),
+                    board = board,
+                    taskId = taskId,
+                ).toIntent(context)
         val tag = kanbanNotificationTag(cardScope, board, taskId, eventId)
         val pendingIntent =
             PendingIntent.getActivity(
@@ -412,7 +455,7 @@ internal class KanbanBackgroundAlertMonitor(
         val text = "$taskId · $label · $board"
         val notification =
             NotificationCompat
-                .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+                .Builder(context, NotificationChannels.KANBAN)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(context.getString(R.string.kanban_alert_title))
                 .setContentText(text)

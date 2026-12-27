@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ internal fun ConnectorPushSection(
     onPair: () -> Unit,
     onUnpair: () -> Unit,
     onRefresh: () -> Unit,
+    onSelectDistributor: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsSegmentedCard(
@@ -119,6 +121,27 @@ internal fun ConnectorPushSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                if (status.availableDistributors.size > 1) {
+                    Text(
+                        text = stringResource(R.string.settings_connector_push_distributor_picker),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        status.availableDistributors.forEach { pkg ->
+                            FilterChip(
+                                selected = pkg == status.distributorName,
+                                onClick = { onSelectDistributor(pkg) },
+                                enabled = !status.isBusy,
+                                label = { Text(pkg) },
+                            )
+                        }
+                    }
+                }
 
                 OutlinedTextField(
                     value = relayUrlInput,

@@ -89,7 +89,7 @@ internal object RequestNotifications {
         enrollment: String,
     ) {
         if (outcome == ApprovalActionOutcome.STALE ||
-            !LiveNotificationPostingBoundary.isChannelEnabled(context, ChatNotificationService.CHAT_CHANNEL_ID)
+            !LiveNotificationPostingBoundary.isChannelEnabled(context, NotificationChannels.APPROVALS)
         ) {
             cancel(context, key)
             return
@@ -139,9 +139,10 @@ internal object RequestNotifications {
         sessionId: String?,
         body: String,
         title: String? = null,
-    ): NotificationCompat.Builder =
-        NotificationCompat
-            .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
+    ): NotificationCompat.Builder {
+        NotificationChannels.ensureChannel(context, NotificationChannels.APPROVALS)
+        return NotificationCompat
+            .Builder(context, NotificationChannels.APPROVALS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title ?: AgentDisplayName.current.value)
             .setContentText(body)
@@ -151,6 +152,7 @@ internal object RequestNotifications {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(contentIntent(context, key, scopeId, sessionId))
+    }
 
     /**
      * Actions need a device-unlock gate (API 31+) and no app lock. Below 31 the

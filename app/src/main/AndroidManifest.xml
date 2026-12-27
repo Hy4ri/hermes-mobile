@@ -94,7 +94,7 @@
         </activity-alias>
 
         <activity
-            android:name=".notification.CronGatewayNotificationActivity"
+            android:name=".notification.NotificationRouterActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"

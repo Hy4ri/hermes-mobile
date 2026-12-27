@@ -347,10 +347,8 @@ fun MainNavigation(sessionId: String? = null) {
 
     val pendingCronNotification = NavigationController.pendingCronNotification
     LaunchedEffect(pendingCronNotification, hasToken) {
-        if (pendingCronNotification != null && hasToken) {
-            if (pendingCronNotification.target?.applySelection() != false) {
-                NavigationController.navigateTo(CronJobsScreen)
-            }
+        if (pendingCronNotification && hasToken) {
+            NavigationController.navigateTo(CronJobsScreen)
             NavigationController.consumeCronNotification()
         }
     }
@@ -360,17 +358,6 @@ fun MainNavigation(sessionId: String? = null) {
         if (pendingPetCreateNotification && hasToken) {
             NavigationController.navigateTo(PetCreateScreen)
             NavigationController.consumePetCreateNotification()
-        }
-    }
-
-    val pendingDetachedReply = NavigationController.pendingDetachedReply
-    LaunchedEffect(pendingDetachedReply, hasToken) {
-        if (pendingDetachedReply != null && hasToken) {
-            val owner = pendingDetachedReply.applySelection()
-            if (owner != null) {
-                NavigationController.openChatSessionFromShortcut(pendingDetachedReply.sessionId, owner)
-            }
-            NavigationController.consumeDetachedReplyNotification(pendingDetachedReply)
         }
     }
 

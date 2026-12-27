@@ -4,6 +4,7 @@ import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -46,6 +47,13 @@ class BackgroundConnectionController(
 
             val status = HermesWsClient.connectionStatus.value
             val isEligible = AuthManager.isGatedMode() || !AuthManager.getToken().isNullOrBlank()
+            val scope = AuthManager.currentDataScope()
+            val sessionPushOnlyActive =
+                AuthManager.isNotifySessionPushOnly() &&
+                    scope != null &&
+                    ConnectorPushManager.hasRegisteredEndpoint(scope)
+            val sessionAlertsNeedConnection =
+                AuthManager.isNotifySessionCompletions() && !sessionPushOnlyActive
 
             return BackgroundConnectionSnapshot(
                 appInForeground = ChatNotificationService.isAppInForeground(),
@@ -53,14 +61,14 @@ class BackgroundConnectionController(
                 keepConnectedOptIn = AuthManager.isKeepConnectedInBackground(),
                 pendingReply =
                     HermesWsClient.pendingReply ||
-                        DetachedReplyAdmissions.process.hasPending(AuthManager.currentDataScope()) ||
+                        DetachedReplyAdmissions.process.hasPending(scope) ||
                         hasActivePetHatchLease(),
                 isEligibleForConnection = isEligible,
                 status = status,
                 isAutoReconnect = AuthManager.isAutoReconnect(),
                 hasActiveNetwork = NetworkMonitor.isConnected.value,
                 notifyCompletionsOptIn =
-                    AuthManager.isNotifySessionCompletions() || AuthManager.isNotifyCronCompletions(),
+                    sessionAlertsNeedConnection || AuthManager.isNotifyCronCompletions(),
             )
         }
     }

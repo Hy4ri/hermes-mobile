@@ -261,6 +261,9 @@
     <string name="settings_keep_connected_in_background_desc">Mantieni Hermes connesso durante l\'uso di altre app. Mostra una notifica permanente e potrebbe consumare più batteria.</string>
     <string name="settings_notify_session_completions_title">Notifica al completamento della sessione</string>
     <string name="settings_notify_session_completions_desc">Avvisa quando qualsiasi sessione di Hermes termina mentre l\'app è in background. Mantiene Hermes connesso in background (notifica permanente, consumo di batteria aggiuntivo) in modo che le sessioni completate possano avvisarti.</string>
+    <string name="settings_notify_session_push_only_title">Solo UnifiedPush</string>
+    <string name="settings_notify_session_push_only_desc">Invia le risposte delle sessioni tramite UnifiedPush senza mantenere aperto un WebSocket in background. Rimani connesso in background e altre funzioni lo mantengono comunque aperto.</string>
+    <string name="settings_notify_session_push_only_unregistered_desc">Nessun endpoint UnifiedPush registrato per questo profilo. La connessione in background rimane aperta finché il push non viene registrato.</string>
     <string name="settings_sec_behavior">Comportamento</string>
     <string name="settings_item_auto_reconnect">Riconnessione automatica</string>
     <string name="settings_desc_auto_reconnect">Riconnettiti automaticamente in caso di disconnessione</string>

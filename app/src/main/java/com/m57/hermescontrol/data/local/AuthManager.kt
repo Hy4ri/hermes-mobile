@@ -1123,6 +1123,12 @@ object AuthManager {
 
     fun isNotifySessionCompletions(): Boolean = serverStore.getLatestState().notifySessionCompletions
 
+    fun isNotifySessionPushOnly(): Boolean = serverStore.getLatestState().notifySessionPushOnly
+
+    fun setNotifySessionPushOnly(enabled: Boolean) {
+        serverStore.update { it.copy(notifySessionPushOnly = enabled) }
+    }
+
     fun isNotifyKanbanAlerts(): Boolean = serverStore.getLatestState().notifyKanbanAlerts
 
     fun setNotifyKanbanAlerts(enabled: Boolean) {

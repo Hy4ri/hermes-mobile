@@ -359,6 +359,9 @@
     <string name="settings_keep_connected_in_background_desc">Tetap terhubung Hermes saat menggunakan aplikasi lain. Menampilkan notifikasi yang sedang berlangsung dan mungkin menggunakan lebih banyak baterai.</string>
     <string name="settings_notify_session_completions_title">Beritahu saat sesi selesai</string>
     <string name="settings_notify_session_completions_desc">Peringatan ketika sesi non-cron selesai di latar belakang. Balasan yang terlewat dapat dipulihkan saat menyambung kembali jika gateway mendukung tanda terima. Tidak ada yang muncul secara real-time setelah Android menghentikan paksa Hermes.</string>
+    <string name="settings_notify_session_push_only_title">Hanya UnifiedPush</string>
+    <string name="settings_notify_session_push_only_desc">Kirim balasan sesi melalui UnifiedPush tanpa membiarkan WebSocket latar belakang tetap terbuka. Tetap terhubung di latar belakang dan fitur lainnya tetap membuatnya terbuka.</string>
+    <string name="settings_notify_session_push_only_unregistered_desc">Tidak ada endpoint UnifiedPush terdaftar untuk profil ini. Koneksi latar belakang tetap dibuka hingga push terdaftar.</string>
     <string name="settings_notify_cron_completions_title">Memberi tahu ketika tugas cron selesai</string>
     <string name="settings_notify_cron_completions_desc">Peringatan  untuk pengamatan terbaru dari setiap pekerjaan. Proses antar pemeriksaan mungkin terlewatkan. Menjaga Hermes tetap terhubung di latar belakang.</string>
     <string name="settings_notify_cron_across_connections_title">Sertakan gateway lainnya</string>

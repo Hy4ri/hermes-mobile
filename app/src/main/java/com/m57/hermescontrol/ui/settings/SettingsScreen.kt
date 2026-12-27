@@ -33,9 +33,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.applock.LocalAppLockController
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.wrapped.Wrapped2026Notice
+import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockCard
 import com.m57.hermescontrol.theme.ThemePreference
@@ -290,10 +293,23 @@ private fun chatSummary(state: SettingsUiState): String {
 
 @Composable
 private fun notificationsSummary(state: SettingsUiState): String {
-    val total = if (state.notifyCronCompletions) 4 else 3
+    val preview = LocalInspectionMode.current
+    val registeredEndpoints by ConnectorPushManager.registeredEndpoints.collectAsStateWithLifecycle()
+    val pushEndpointRegistered =
+        if (preview) {
+            false
+        } else {
+            val scope = AuthManager.currentDataScope()
+            remember(scope, registeredEndpoints) {
+                scope != null && ConnectorPushManager.hasRegisteredEndpoint(scope)
+            }
+        }
+    val showPushOnly = state.notifySessionCompletions && (pushEndpointRegistered || state.notifySessionPushOnly)
+    val total = 3 + (if (showPushOnly) 1 else 0) + (if (state.notifyCronCompletions) 1 else 0)
     val enabled =
         listOf(
             state.notifySessionCompletions,
+            showPushOnly && state.notifySessionPushOnly,
             state.notifyCronCompletions,
             state.notifyCronCompletions && state.notifyCronAcrossConnections,
             state.notifyKanbanAlerts,

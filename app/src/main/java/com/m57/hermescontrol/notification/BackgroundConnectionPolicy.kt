@@ -15,8 +15,9 @@ data class BackgroundConnectionSnapshot(
     val isAutoReconnect: Boolean = true,
     val hasActiveNetwork: Boolean = true,
     /**
-     * User opted into "notify when a session completes" — completions arrive
-     * only over a live connection, so this implies the keep-connected lease.
+     * User opted into background completion alerts that require a live
+     * connection (cron completions, or session completions when UnifiedPush-only
+     * mode is not active for the current scope).
      */
     val notifyCompletionsOptIn: Boolean = false,
 ) {

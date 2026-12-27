@@ -70,6 +70,7 @@ data class SettingsUiState(
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     val notifySessionCompletions: Boolean = false,
+    val notifySessionPushOnly: Boolean = false,
     val notifyCronCompletions: Boolean = false,
     val notifyCronAcrossConnections: Boolean = false,
     val notifyKanbanAlerts: Boolean = true,
@@ -166,6 +167,7 @@ class SettingsViewModel(
         val keepScreenAwake = AuthManager.isKeepScreenAwake()
         val keepConnectedInBackground = AuthManager.isKeepConnectedInBackground()
         val notifySessionCompletions = AuthManager.isNotifySessionCompletions()
+        val notifySessionPushOnly = AuthManager.isNotifySessionPushOnly()
         val notifyCronCompletions = AuthManager.isNotifyCronCompletions()
         val notifyKanbanAlerts = AuthManager.isNotifyKanbanAlerts()
         val profiles = AuthManager.getConnectionProfiles()
@@ -204,6 +206,7 @@ class SettingsViewModel(
                 keepScreenAwake = keepScreenAwake,
                 keepConnectedInBackground = keepConnectedInBackground,
                 notifySessionCompletions = notifySessionCompletions,
+                notifySessionPushOnly = notifySessionPushOnly,
                 notifyCronCompletions = notifyCronCompletions,
                 notifyCronAcrossConnections = AuthManager.isNotifyCronAcrossConnections(),
                 notifyKanbanAlerts = notifyKanbanAlerts,
@@ -505,6 +508,11 @@ class SettingsViewModel(
     fun onNotifySessionCompletionsChange(enabled: Boolean) {
         _uiState.update { it.copy(notifySessionCompletions = enabled) }
         AuthManager.setNotifySessionCompletions(enabled)
+    }
+
+    fun onNotifySessionPushOnlyChange(enabled: Boolean) {
+        _uiState.update { it.copy(notifySessionPushOnly = enabled) }
+        AuthManager.setNotifySessionPushOnly(enabled)
     }
 
     fun onNotifyCronAcrossConnectionsChange(enabled: Boolean) {

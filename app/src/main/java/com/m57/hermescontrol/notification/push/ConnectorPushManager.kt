@@ -5,10 +5,16 @@ import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.notification.BackgroundConnectionController
+import com.m57.hermescontrol.notification.ChatNotificationService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.unifiedpush.android.connector.FailedReason
 import org.unifiedpush.android.connector.UnifiedPush
 import java.util.UUID
@@ -46,8 +52,64 @@ object ConnectorPushManager {
     private val _statusChanges = MutableStateFlow(0L)
     val statusChanges: StateFlow<Long> = _statusChanges.asStateFlow()
 
+    private val registeredEndpointsLock = Any()
+
+    // Cached scopeKey -> notificationEnrollment for pairings with an active relay-registered endpoint.
+    private val _registeredEndpoints = MutableStateFlow<Map<String, String>>(emptyMap())
+    val registeredEndpoints: StateFlow<Map<String, String>> = _registeredEndpoints.asStateFlow()
+
     private fun notifyStatusChanged() {
         _statusChanges.value = System.currentTimeMillis()
+    }
+
+    internal fun isRegisteredEnrollment(enrollment: ConnectorPushEnrollment): Boolean =
+        enrollment.relayRegistered && !enrollment.unifiedPushEndpoint.isNullOrBlank()
+
+    internal fun registeredEndpointEpochs(enrollments: List<ConnectorPushEnrollment>): Map<String, String> =
+        enrollments
+            .filter(::isRegisteredEnrollment)
+            .associate { it.scopeKey to it.notificationEnrollment }
+
+    internal fun hasRegisteredEndpoint(
+        owner: DataScope,
+        registeredEpochs: Map<String, String>,
+        currentEnrollment: (DataScope) -> String?,
+    ): Boolean {
+        val expectedEpoch = registeredEpochs[ConnectorPushStore.scopeKey(owner)] ?: return false
+        return currentEnrollment(owner) == expectedEpoch
+    }
+
+    fun hasRegisteredEndpoint(
+        owner: DataScope,
+        currentEnrollment: (DataScope) -> String? = AuthManager::notificationEnrollment,
+    ): Boolean = hasRegisteredEndpoint(owner, _registeredEndpoints.value, currentEnrollment)
+
+    fun warmRegisteredEndpoints(
+        context: Context,
+        scope: CoroutineScope,
+    ) {
+        val appContext = context.applicationContext
+        scope.launch(Dispatchers.IO) {
+            AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+            val store = ConnectorPushStore.getInstance(appContext) ?: return@launch
+            refreshRegisteredEndpoints(store)
+        }
+    }
+
+    private fun refreshRegisteredEndpoints(store: ConnectorPushStore) {
+        val changed =
+            synchronized(registeredEndpointsLock) {
+                val next = registeredEndpointEpochs(store.all())
+                val updated = _registeredEndpoints.value != next
+                _registeredEndpoints.value = next
+                updated
+            }
+        if (changed &&
+            AuthManager.initializationState.value == AuthManager.InitializationState.Ready &&
+            !ChatNotificationService.isAppInForeground()
+        ) {
+            BackgroundConnectionController.default.reconcileState()
+        }
     }
 
     fun availableDistributors(context: Context): List<String> =
@@ -78,7 +140,7 @@ object ConnectorPushManager {
         val local = store?.get(owner)
         val localEnrollmentValid =
             local != null && AuthManager.notificationEnrollment(owner) == local.notificationEnrollment
-        val localEndpointRegistered = localEnrollmentValid && local.relayRegistered
+        val localEndpointRegistered = localEnrollmentValid && isRegisteredEnrollment(local)
 
         return try {
             val api = ApiClient.hermesApi
@@ -222,6 +284,7 @@ object ConnectorPushManager {
             } else {
                 enrollment
             }
+        refreshRegisteredEndpoints(store)
 
         registerUnifiedPushIfAvailable(context, upInstance, owner.activeProfileId)
         notifyStatusChanged()
@@ -239,6 +302,7 @@ object ConnectorPushManager {
         val store = ConnectorPushStore.getInstance(context)
         val removed = store?.remove(owner)
         if (removed != null) {
+            refreshRegisteredEndpoints(store)
             try {
                 UnifiedPush.unregister(context, removed.unifiedPushInstance)
             } catch (_: Exception) {
@@ -278,6 +342,7 @@ object ConnectorPushManager {
         val store = ConnectorPushStore.getInstance(context) ?: return
         val retired = store.removeByNotificationEnrollment(epoch)
         if (retired.isEmpty()) return
+        refreshRegisteredEndpoints(store)
         val deviceId = store.deviceId()
         for (item in retired) {
             try {
@@ -311,6 +376,7 @@ object ConnectorPushManager {
                 unifiedPushEndpoint = endpointUrl,
             )
         store.updateEndpoint(instance, endpointUrl, ok)
+        refreshRegisteredEndpoints(store)
         notifyStatusChanged()
     }
 
@@ -320,6 +386,7 @@ object ConnectorPushManager {
     ) {
         val store = ConnectorPushStore.getInstance(context) ?: return
         store.updateEndpoint(instance, null, false)
+        refreshRegisteredEndpoints(store)
         notifyStatusChanged()
     }
 

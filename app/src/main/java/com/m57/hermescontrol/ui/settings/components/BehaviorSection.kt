@@ -102,12 +102,19 @@ internal fun NotificationsSection(
     notifyKanbanAlerts: Boolean,
     onNotifyKanbanAlertsChange: (Boolean) -> Unit,
     keepConnectedInBackground: Boolean = false,
+    notifySessionPushOnly: Boolean = false,
+    onNotifySessionPushOnlyChange: (Boolean) -> Unit = {},
+    pushEndpointRegistered: Boolean = false,
 ) {
     val context = LocalContext.current
     val sessionCompletionsLabel = stringResource(R.string.settings_notify_session_completions_title)
+    val sessionPushOnlyLabel = stringResource(R.string.settings_notify_session_push_only_title)
     val cronCompletionsLabel = stringResource(R.string.settings_notify_cron_completions_title)
     val acrossConnectionsLabel = stringResource(R.string.settings_notify_cron_across_connections_title)
     val kanbanAlertsLabel = stringResource(R.string.settings_notify_kanban_alerts_title)
+    val showSessionPushOnly = notifySessionCompletions && (pushEndpointRegistered || notifySessionPushOnly)
+    val sessionPushOnlyActive = notifySessionCompletions && notifySessionPushOnly && pushEndpointRegistered
+    val sessionNeedsConnection = notifySessionCompletions && !sessionPushOnlyActive
     var pendingNotificationEnable by remember { mutableStateOf<(() -> Unit)?>(null) }
     val preview = LocalInspectionMode.current
     var androidState by remember(context, preview) { mutableStateOf(if (preview) null else androidAlertState(context)) }
@@ -123,11 +130,11 @@ internal fun NotificationsSection(
         }
     val statusText =
         androidState ?: when {
-            notifyKanbanAlerts && !keepConnectedInBackground && !notifySessionCompletions && !notifyCronCompletions -> {
+            notifyKanbanAlerts && !keepConnectedInBackground && !sessionNeedsConnection && !notifyCronCompletions -> {
                 R.string.settings_notification_kanban_needs_connection
             }
 
-            (notifySessionCompletions || notifyCronCompletions || notifyKanbanAlerts) && !connected -> {
+            (sessionNeedsConnection || notifyCronCompletions || notifyKanbanAlerts) && !connected -> {
                 R.string.settings_notification_gateway_disconnected
             }
 
@@ -164,7 +171,7 @@ internal fun NotificationsSection(
         }
     }
 
-    val totalItems = if (notifyCronCompletions) 4 else 3
+    val totalItems = 3 + (if (showSessionPushOnly) 1 else 0) + (if (notifyCronCompletions) 1 else 0)
     var nextIndex = 0
 
     Column(
@@ -199,6 +206,24 @@ internal fun NotificationsSection(
             count = totalItems,
             switchContentDescription = sessionCompletionsLabel,
         )
+        if (showSessionPushOnly) {
+            SettingsSegmentedSwitchItem(
+                title = sessionPushOnlyLabel,
+                subtitle =
+                    stringResource(
+                        if (pushEndpointRegistered) {
+                            R.string.settings_notify_session_push_only_desc
+                        } else {
+                            R.string.settings_notify_session_push_only_unregistered_desc
+                        },
+                    ),
+                checked = notifySessionPushOnly,
+                onCheckedChange = onNotifySessionPushOnlyChange,
+                index = nextIndex++,
+                count = totalItems,
+                switchContentDescription = sessionPushOnlyLabel,
+            )
+        }
         SettingsSegmentedSwitchItem(
             title = cronCompletionsLabel,
             subtitle = stringResource(R.string.settings_notify_cron_completions_desc),

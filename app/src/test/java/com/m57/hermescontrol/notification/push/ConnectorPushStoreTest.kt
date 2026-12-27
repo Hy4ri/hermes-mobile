@@ -2,6 +2,7 @@ package com.m57.hermescontrol.notification.push
 
 import com.m57.hermescontrol.data.local.DataScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -84,5 +85,39 @@ class ConnectorPushStoreTest {
         val updated = store.updateEndpoint("inst-3", "https://ntfy.example/up3", true)
         assertTrue(updated?.relayRegistered == true)
         assertEquals("https://ntfy.example/up3", store.get(gw2Default)?.unifiedPushEndpoint)
+    }
+
+    @Test
+    fun registeredEndpointEpochsRequiresRelayRegistrationEndpointAndCurrentEpoch() {
+        val registered = DataScope("gw-1", "https://hermes1.lan", "default")
+        val noEndpoint = DataScope("gw-1", "https://hermes1.lan", "work")
+        val notRelayRegistered = DataScope("gw-2", "https://hermes2.lan", "default")
+        val unpaired = DataScope("gw-3", "https://hermes3.lan", "default")
+
+        val epochs =
+            ConnectorPushManager.registeredEndpointEpochs(
+                listOf(
+                    enrollment(registered, "epoch-1", "inst-1", "id-1").copy(
+                        unifiedPushEndpoint = "https://ntfy.example/up1",
+                        relayRegistered = true,
+                    ),
+                    enrollment(noEndpoint, "epoch-2", "inst-2", "id-2").copy(
+                        unifiedPushEndpoint = null,
+                        relayRegistered = true,
+                    ),
+                    enrollment(notRelayRegistered, "epoch-3", "inst-3", "id-3").copy(
+                        unifiedPushEndpoint = "https://ntfy.example/up3",
+                        relayRegistered = false,
+                    ),
+                ),
+            )
+
+        assertEquals(mapOf(ConnectorPushStore.scopeKey(registered) to "epoch-1"), epochs)
+        assertTrue(ConnectorPushManager.hasRegisteredEndpoint(registered, epochs) { "epoch-1" })
+        assertFalse(ConnectorPushManager.hasRegisteredEndpoint(registered, epochs) { "epoch-rotated" })
+        assertFalse(ConnectorPushManager.hasRegisteredEndpoint(registered, epochs) { null })
+        assertFalse(ConnectorPushManager.hasRegisteredEndpoint(noEndpoint, epochs) { "epoch-2" })
+        assertFalse(ConnectorPushManager.hasRegisteredEndpoint(notRelayRegistered, epochs) { "epoch-3" })
+        assertFalse(ConnectorPushManager.hasRegisteredEndpoint(unpaired, epochs) { "epoch-4" })
     }
 }

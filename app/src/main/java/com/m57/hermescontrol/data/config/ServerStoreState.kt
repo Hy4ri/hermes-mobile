@@ -52,8 +52,13 @@ data class ServerStoreState(
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     // Notify when a non-cron session finishes while the app is backgrounded.
-    // Needs a live background connection, so it implies the keep-connected lease.
+    // Needs a live background connection unless UnifiedPush-only mode is active
+    // on a profile with a registered push endpoint.
     val notifySessionCompletions: Boolean = false,
+    // When enabled alongside notifySessionCompletions, suppress the background
+    // WebSocket lease whenever the active scope has a registered UnifiedPush
+    // endpoint so replies arrive via push without holding an idle socket open.
+    val notifySessionPushOnly: Boolean = false,
     // Notify when a scheduled cron job finishes while the app is backgrounded.
     // Independent opt-in (default off) so frequent sentinel jobs do not spam
     // session-completion alerts. Also implies the keep-connected lease.

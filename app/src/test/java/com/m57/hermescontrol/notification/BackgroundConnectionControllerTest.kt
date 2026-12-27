@@ -2,9 +2,11 @@ package com.m57.hermescontrol.notification
 
 import android.util.Log
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.remote.NetworkMonitor
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
@@ -288,6 +290,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns null
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
@@ -323,6 +326,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns null
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
@@ -357,6 +361,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns "some-token"
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
@@ -392,6 +397,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns "some-token"
             every { AuthManager.isKeepConnectedInBackground() } returns true
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns false
             every { AuthManager.isAutoReconnect() } returns false
             every { ChatNotificationService.isAppInForeground() } returns false
@@ -428,6 +434,7 @@ class BackgroundConnectionControllerTest {
             every { AuthManager.getToken() } returns "some-token"
             every { AuthManager.isKeepConnectedInBackground() } returns false
             every { AuthManager.isNotifySessionCompletions() } returns false
+            every { AuthManager.isNotifySessionPushOnly() } returns false
             every { AuthManager.isNotifyCronCompletions() } returns true
             every { AuthManager.isAutoReconnect() } returns true
             every { ChatNotificationService.isAppInForeground() } returns false
@@ -534,5 +541,115 @@ class BackgroundConnectionControllerTest {
         assertEquals(1, releaseCount)
         assertFalse(BackgroundConnectionController.hasActivePetHatchLease())
         assertFalse(serviceStopped)
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenSessionPushOnlyWithRegisteredEndpoint_releasesBackgroundLease() {
+        val decision =
+            evaluateDefaultSnapshot(
+                notifySessionCompletions = true,
+                notifySessionPushOnly = true,
+                pushEndpointRegistered = true,
+            )
+
+        assertFalse(decision.shouldHoldService)
+        assertFalse(decision.shouldHoldPersistentLease)
+        assertEquals(BackgroundNotificationState.None, decision.notificationState)
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenSessionPushOnlyWithoutRegisteredEndpoint_keepsBackgroundLease() {
+        val decision =
+            evaluateDefaultSnapshot(
+                notifySessionCompletions = true,
+                notifySessionPushOnly = true,
+                pushEndpointRegistered = false,
+            )
+
+        assertTrue(decision.shouldHoldService)
+        assertTrue(decision.shouldHoldPersistentLease)
+        assertEquals(BackgroundNotificationState.ConnectedInBackground, decision.notificationState)
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenSessionPushOnlyWithKeepConnected_keepsPersistentLease() {
+        val decision =
+            evaluateDefaultSnapshot(
+                notifySessionCompletions = true,
+                notifySessionPushOnly = true,
+                pushEndpointRegistered = true,
+                keepConnected = true,
+            )
+
+        assertTrue(decision.shouldHoldService)
+        assertTrue(decision.shouldHoldPersistentLease)
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenSessionPushOnlyWithCronAlerts_keepsPersistentLease() {
+        val decision =
+            evaluateDefaultSnapshot(
+                notifySessionCompletions = true,
+                notifySessionPushOnly = true,
+                pushEndpointRegistered = true,
+                notifyCronCompletions = true,
+            )
+
+        assertTrue(decision.shouldHoldService)
+        assertTrue(decision.shouldHoldPersistentLease)
+    }
+
+    @Test
+    fun testDefaultSnapshot_whenSessionPushOnlyWithPendingReply_holdsServiceWithoutPersistentLease() {
+        val decision =
+            evaluateDefaultSnapshot(
+                notifySessionCompletions = true,
+                notifySessionPushOnly = true,
+                pushEndpointRegistered = true,
+                pendingReply = true,
+            )
+
+        assertTrue(decision.shouldHoldService)
+        assertFalse(decision.shouldHoldPersistentLease)
+        assertEquals(BackgroundNotificationState.WaitingForReplies, decision.notificationState)
+    }
+
+    private fun evaluateDefaultSnapshot(
+        notifySessionCompletions: Boolean,
+        notifySessionPushOnly: Boolean,
+        pushEndpointRegistered: Boolean,
+        keepConnected: Boolean = false,
+        notifyCronCompletions: Boolean = false,
+        pendingReply: Boolean = false,
+    ): BackgroundConnectionDecision {
+        val scope = DataScope("gw-1", "https://hermes.lan", "default")
+        mockkObject(AuthManager)
+        mockkObject(ChatNotificationService)
+        mockkObject(ConnectorPushManager)
+        mockkObject(HermesWsClient)
+        mockkObject(NetworkMonitor)
+        return try {
+            every { AuthManager.initializationState } returns MutableStateFlow(AuthManager.InitializationState.Ready)
+            every { AuthManager.isGatedMode() } returns false
+            every { AuthManager.getToken() } returns "some-token"
+            every { AuthManager.currentDataScope() } returns scope
+            every { AuthManager.isKeepConnectedInBackground() } returns keepConnected
+            every { AuthManager.isNotifySessionCompletions() } returns notifySessionCompletions
+            every { AuthManager.isNotifySessionPushOnly() } returns notifySessionPushOnly
+            every { AuthManager.isNotifyCronCompletions() } returns notifyCronCompletions
+            every { AuthManager.isAutoReconnect() } returns true
+            every { ChatNotificationService.isAppInForeground() } returns false
+            every { ConnectorPushManager.hasRegisteredEndpoint(scope, any()) } returns pushEndpointRegistered
+            every { HermesWsClient.pendingReply } returns pendingReply
+            every { HermesWsClient.connectionStatus } returns MutableStateFlow(ConnectionStatus.CONNECTED)
+            every { NetworkMonitor.isConnected } returns MutableStateFlow(true)
+            BackgroundConnectionPolicy.evaluate(BackgroundConnectionController.defaultSnapshot())
+        } finally {
+            unmockkObject(AuthManager)
+            unmockkObject(ChatNotificationService)
+            unmockkObject(ConnectorPushManager)
+            unmockkObject(HermesWsClient)
+            unmockkObject(NetworkMonitor)
+        }
     }
 }

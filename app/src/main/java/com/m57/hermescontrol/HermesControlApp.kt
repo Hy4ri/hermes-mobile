@@ -24,6 +24,7 @@ import com.m57.hermescontrol.data.session.SessionAttentionTracker
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
 import com.m57.hermescontrol.notification.TurnCorrelationTracker
+import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import com.m57.hermescontrol.notification.startCronBackgroundAlerts
 import com.m57.hermescontrol.notification.startDetachedReplyAlerts
 import com.m57.hermescontrol.profilelock.ProfileLock
@@ -68,6 +69,7 @@ class HermesControlApp :
         // each mobile prompt, consumed by the matching completion).
         TurnCorrelationTracker.attach(this)
         NotificationEnrollmentCleanup.start(this, appScope)
+        ConnectorPushManager.warmRegisteredEndpoints(this, appScope)
         startDetachedReplyAlerts(this, appScope)
         startCronBackgroundAlerts(this, appScope)
     }

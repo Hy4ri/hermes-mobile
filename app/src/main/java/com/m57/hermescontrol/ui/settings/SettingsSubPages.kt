@@ -379,7 +379,12 @@ internal fun SettingsNotificationsPage(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val statusTick by ConnectorPushManager.statusChanges.collectAsStateWithLifecycle()
+    val registeredEndpoints by ConnectorPushManager.registeredEndpoints.collectAsStateWithLifecycle()
     val dataScope = AuthManager.currentDataScope()
+    val pushEndpointRegistered =
+        remember(dataScope, registeredEndpoints) {
+            dataScope != null && ConnectorPushManager.hasRegisteredEndpoint(dataScope)
+        }
     val profileName = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
     var connectorStatus by remember { mutableStateOf(ConnectorPushUiStatus()) }
     var relayUrlInput by remember { mutableStateOf("") }
@@ -428,6 +433,9 @@ internal fun SettingsNotificationsPage(
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
                 keepConnectedInBackground = state.keepConnectedInBackground,
+                notifySessionPushOnly = state.notifySessionPushOnly,
+                onNotifySessionPushOnlyChange = viewModel::onNotifySessionPushOnlyChange,
+                pushEndpointRegistered = pushEndpointRegistered,
             )
 
             Spacer(modifier = Modifier.height(16.dp))

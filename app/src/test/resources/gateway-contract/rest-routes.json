@@ -1237,6 +1237,24 @@
       "source": "hermes_cli/web_routers/ops.py"
     },
     {
+      "method": "GET",
+      "path": "/api/memory/pending",
+      "normalized_path": "/api/memory/pending",
+      "source": "hermes_cli/web_routers/memory_pending.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/pending/{pending_id}/approve",
+      "normalized_path": "/api/memory/pending/{}/approve",
+      "source": "hermes_cli/web_routers/memory_pending.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/memory/pending/{pending_id}/discard",
+      "normalized_path": "/api/memory/pending/{}/discard",
+      "source": "hermes_cli/web_routers/memory_pending.py"
+    },
+    {
       "method": "PUT",
       "path": "/api/memory/provider",
       "normalized_path": "/api/memory/provider",
@@ -2282,6 +2300,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/skills/hub/confirm",
+      "normalized_path": "/api/skills/hub/confirm",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/skills/hub/install",
       "normalized_path": "/api/skills/hub/install",
       "source": "hermes_cli/web_routers/skills.py"
@@ -2296,6 +2320,12 @@
       "method": "GET",
       "path": "/api/skills/hub/preview",
       "normalized_path": "/api/skills/hub/preview",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/hub/review",
+      "normalized_path": "/api/skills/hub/review",
       "source": "hermes_cli/web_routers/skills.py"
     },
     {

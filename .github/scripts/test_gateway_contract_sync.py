@@ -177,6 +177,52 @@ class GatewayContractSyncTest(unittest.TestCase):
         body = workflow_block("body", r"\Z")
         self.assertEqual(module.validate(body, title="chore: update gateway contract snapshot", base="main"), [])
 
+    def test_extracts_imperative_add_api_route_calls(self):
+        spec = importlib.util.spec_from_file_location(
+            "extract_surfaces", ROOT / "scripts/extract-gateway-contract-surfaces.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        source = textwrap.dedent("""\
+            from fastapi import APIRouter
+            router = APIRouter()
+            prefixed = APIRouter(prefix="/api/chat")
+
+            async def upload_chat_image(): pass
+            async def upload_chat_media(): pass
+            async def read_item(): pass
+            async def dynamic(): pass
+
+            router.add_api_route(
+                "/api/chat/image-upload",
+                upload_chat_image,
+                methods=["POST"],
+                route_class_override=object(),
+            )
+            prefixed.add_api_route(
+                path="/media-upload",
+                endpoint=upload_chat_media,
+                methods=["POST", "PUT"],
+            )
+            router.add_api_route("/api/default-get", read_item)
+            name = "x"
+            router.add_api_route(f"/api/plugins/{name}", dynamic, methods=["GET"])
+        """)
+        py_file = self.repo / "files.py"
+        py_file.write_text(source, encoding="utf-8")
+        routes = module.extract_routes_from_file(py_file, self.repo)
+        got = [(r["method"], r["normalized_path"]) for r in routes]
+        self.assertEqual(
+            got,
+            [
+                ("POST", "/api/chat/image-upload"),
+                ("POST", "/api/chat/media-upload"),
+                ("PUT", "/api/chat/media-upload"),
+                ("GET", "/api/default-get"),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -363,6 +363,9 @@
     <string name="settings_keep_connected_in_background_desc">Gardez Hermes connecté lorsque vous utilisez d\'autres applications. Affiche une notification en cours et peut utiliser plus de batterie.</string>
     <string name="settings_notify_session_completions_title">Notifier lorsqu\'une session est terminée</string>
     <string name="settings_notify_session_completions_desc">Alerte lorsqu\'une session non-cron se termine en arrière-plan. Les réponses manquées peuvent être récupérées lors de la reconnexion si la passerelle prend en charge les reçus. Rien n\'arrive en temps réel après l\'arrêt forcé d\'Android Hermes.</string>
+    <string name="settings_notify_session_push_only_title">UnifiedPush uniquement</string>
+    <string name="settings_notify_session_push_only_desc">Recevoir les réponses de session via UnifiedPush sans garder un WebSocket ouvert en arrière-plan. Restez connecté en arrière-plan et d\'autres fonctionnalités le maintiennent ouvert.</string>
+    <string name="settings_notify_session_push_only_unregistered_desc">Aucun point de terminaison UnifiedPush enregistré pour ce profil. La connexion en arrière-plan reste ouverte jusqu\'à l\'enregistrement du push.</string>
     <string name="settings_notify_cron_completions_title">Notifier lorsqu\'une tâche cron est terminée</string>
     <string name="settings_notify_cron_completions_desc">Alerte pour la dernière exécution observée de chaque tâche. Les passages entre les contrôles peuvent être manqués. Maintient Hermes connecté en arrière-plan.</string>
     <string name="settings_notify_cron_across_connections_title">Inclure d\'autres passerelles</string>

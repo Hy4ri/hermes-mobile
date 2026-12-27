@@ -301,6 +301,9 @@
     <string name="settings_keep_connected_in_background_desc">他のアプリを使用している間もHermesへの接続を維持します。常時通知が表示され、バッテリー消費が増える場合があります。</string>
     <string name="settings_notify_session_completions_title">セッション完了時に通知</string>
     <string name="settings_notify_session_completions_desc">cron ジョブ以外のセッションがバックグラウンドで完了すると通知します。ゲートウェイが受領確認に対応している場合は、再接続時に未受信の応答を取得できることがあります。Android が Hermes を強制停止した後は、リアルタイムで通知や応答を受信できません。</string>
+    <string name="settings_notify_session_push_only_title">UnifiedPush のみ</string>
+    <string name="settings_notify_session_push_only_desc">バックグラウンドの WebSocket を開いたままにせず、UnifiedPush 経由でセッションの応答を配信します。「バックグラウンドでも接続を維持」やその他の機能は引き続き接続を維持します。</string>
+    <string name="settings_notify_session_push_only_unregistered_desc">このプロファイルには登録済みの UnifiedPush エンドポイントがありません。プッシュが登録されるまでバックグラウンド接続を開いたままにします。</string>
     <string name="settings_sec_behavior">動作</string>
     <string name="settings_item_auto_reconnect">自動再接続</string>
     <string name="settings_desc_auto_reconnect">切断時に自動的に再接続します</string>

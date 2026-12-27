@@ -1663,6 +1663,8 @@
     <string name="account_connectors_policy_locked">قيود سياسة للقراءة فقط</string>
     <string name="settings_notify_session_completions_title">إشعار عند اكتمال الجلسة</string>
     <string name="settings_notify_session_completions_desc">تنبيه عند انتهاء أي جلسة Hermes أثناء وجود التطبيق في الخلفية. يُبقي Hermes متصلاً في الخلفية (إشعار مستمر، استهلاك إضافي للبطارية) لتتمكن الجلسات المكتملة من تنبيهك.</string>
+    <string name="settings_notify_subagent_completions_title">إشعار عند اكتمال الوكيل الفرعي</string>
+    <string name="settings_notify_subagent_completions_desc">تنبيه عند انتهاء وكيل فرعي مفوّض. أوقفه لكتم ردود الوكلاء الفرعيين مع الاستمرار في تلقي ردود الجلسة الرئيسية والأسئلة وطلبات الموافقة.</string>
     <string name="settings_notify_session_push_only_title">UnifiedPush فقط</string>
     <string name="settings_notify_session_push_only_desc">تسليم ردود الجلسات عبر UnifiedPush دون إبقاء اتصال WebSocket مفتوحاً في الخلفية. يظل البقاء متصلاً في الخلفية والميزات الأخرى تُبقيه مفتوحاً.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">لا توجد نقطة نهاية UnifiedPush مسجلة لهذا الملف الشخصي. سيستمر إبقاء اتصال الخلفية مفتوحاً حتى يتم تسجيل الدفع.</string>

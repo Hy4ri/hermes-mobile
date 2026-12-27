@@ -387,6 +387,8 @@
     <string name="settings_keep_connected_in_background_desc">Держать Hermes подключённым во время работы с другими приложениями. Показывает постоянное уведомление и может расходовать больше батареи.</string>
     <string name="settings_notify_session_completions_title">Уведомлять о завершении сессии</string>
     <string name="settings_notify_session_completions_desc">Оповещать, когда любая сессия Hermes завершается, пока приложение в фоне. Для этого Hermes остаётся подключённым в фоне (постоянное уведомление, дополнительный расход батареи), чтобы вы получали оповещения о завершённых сессиях.</string>
+    <string name="settings_notify_subagent_completions_title">Уведомлять о завершении субагента</string>
+    <string name="settings_notify_subagent_completions_desc">Оповещать, когда делегированный субагент завершает работу. Отключите, чтобы заглушить ответы субагентов, сохранив ответы основного агента, вопросы и запросы на подтверждение.</string>
     <string name="settings_notify_session_push_only_title">Только UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">Доставлять ответы сессий через UnifiedPush, не удерживая фоновый WebSocket открытым. «Оставаться на связи в фоне» и другие функции по-прежнему будут его удерживать.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">Для этого профиля нет зарегистрированной конечной точки UnifiedPush. Фоновое подключение останется открытым, пока push не будет зарегистрирован.</string>

@@ -371,6 +371,8 @@
     <string name="settings_keep_connected_in_background_desc">Palaikykite Hermes ryšį naudodami kitas programas. Bus rodomas nuolatinis pranešimas ir gali būti naudojama daugiau akumuliatoriaus energijos.</string>
     <string name="settings_notify_session_completions_title">Pranešti, kai seansas baigiamas</string>
     <string name="settings_notify_session_completions_desc">Pranešti, kai fone baigiamas ne cron seansas arba kai šiame telefone pradėtas atsakymas užbaigiamas šliuze, iš kurio persijungėte. Hermes ryšys palaikomas fone (nuolatinis pranešimas, papildomas akumuliatoriaus naudojimas).</string>
+    <string name="settings_notify_subagent_completions_title">Pranešti, kai baigia darbą subagentas</string>
+    <string name="settings_notify_subagent_completions_desc">Įspėti, kai deleguotas subagentas baigia užduotį. Išjungus nutildomi subagentų atsakymai, bet vis tiek gaunami pagrindinio agento atsakymai, klausimai ir patvirtinimo užklausos.</string>
     <string name="settings_notify_session_push_only_title">Tik UnifiedPush</string>
     <string name="settings_notify_session_push_only_desc">Pristatyti sesijos atsakymus per UnifiedPush nelaikant fone atviro WebSocket ryšio. „Palaikyti ryšį fone“ ir kitos funkcijos jį vis tiek palaikys atvirą.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">Šiam profiliui nėra registruoto UnifiedPush galinio taško. Fono ryšys liks atviras, kol bus užregistruoti pranešimai.</string>

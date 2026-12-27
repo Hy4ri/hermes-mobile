@@ -1324,6 +1324,8 @@
     <string name="account_connectors_policy_locked">읽기 전용 정책 제한</string>
     <string name="settings_notify_session_completions_title">세션 완료 시 알림</string>
     <string name="settings_notify_session_completions_desc">앱이 백그라운드에 있을 때 헤르메스 세션이 완료되면 알림을 받습니다. 완료된 세션 알림을 위해 백그라운드 연결을 유지합니다 (지속적인 알림 표시, 배터리 추가 소모).</string>
+    <string name="settings_notify_subagent_completions_title">서브에이전트 완료 시 알림</string>
+    <string name="settings_notify_subagent_completions_desc">위임된 서브에이전트가 완료되면 알립니다. 끄면 서브에이전트 응답 알림만 음소거하며, 상위 에이전트 응답과 질문 및 승인 요청은 계속 받습니다.</string>
     <string name="settings_notify_session_push_only_title">UnifiedPush 전용</string>
     <string name="settings_notify_session_push_only_desc">백그라운드 WebSocket을 열어 두지 않고 UnifiedPush로 세션 응답을 전달합니다. 백그라운드에서 연결 유지 및 다른 기능은 계속 연결을 유지합니다.</string>
     <string name="settings_notify_session_push_only_unregistered_desc">이 프로필에 등록된 UnifiedPush 엔드포인트가 없습니다. 푸시가 등록될 때까지 백그라운드 연결을 열어 둡니다.</string>

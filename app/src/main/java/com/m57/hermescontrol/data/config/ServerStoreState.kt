@@ -55,6 +55,10 @@ data class ServerStoreState(
     // Needs a live background connection unless UnifiedPush-only mode is active
     // on a profile with a registered push endpoint.
     val notifySessionCompletions: Boolean = false,
+    // Notify when a delegated subagent session completes while session completion
+    // alerts are enabled. Default on to preserve existing behavior; turning it off
+    // mutes subagent replies while keeping parent replies, questions, and approvals.
+    val notifySubagentCompletions: Boolean = true,
     // When enabled alongside notifySessionCompletions, suppress the background
     // WebSocket lease whenever the active scope has a registered UnifiedPush
     // endpoint so replies arrive via push without holding an idle socket open.

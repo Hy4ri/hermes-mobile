@@ -16,10 +16,10 @@ import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 
-@Preview(name = "Light", widthDp = 360, heightDp = 1100)
-@Preview(name = "Dark", widthDp = 360, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "Narrow large text", widthDp = 320, heightDp = 2250, fontScale = 1.5f)
-@Preview(name = "Narrow Arabic large text", widthDp = 320, heightDp = 2250, fontScale = 1.5f, locale = "ar")
+@Preview(name = "Light", widthDp = 360, heightDp = 1240)
+@Preview(name = "Dark", widthDp = 360, heightDp = 1240, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Narrow large text", widthDp = 320, heightDp = 2500, fontScale = 1.5f)
+@Preview(name = "Narrow Arabic large text", widthDp = 320, heightDp = 2500, fontScale = 1.5f, locale = "ar")
 @Composable
 private fun BehaviorSectionPreview() {
     HermesControlTheme {
@@ -52,6 +52,8 @@ private fun BehaviorSectionPreview() {
                         onNotifyCronAcrossConnectionsChange = {},
                         notifyKanbanAlerts = true,
                         onNotifyKanbanAlertsChange = {},
+                        notifySubagentCompletions = true,
+                        onNotifySubagentCompletionsChange = {},
                         notifySessionPushOnly = true,
                         onNotifySessionPushOnlyChange = {},
                         pushEndpointRegistered = true,
@@ -62,7 +64,7 @@ private fun BehaviorSectionPreview() {
     }
 }
 
-@Preview(name = "Push only unregistered", widthDp = 360, heightDp = 640)
+@Preview(name = "Push only unregistered", widthDp = 360, heightDp = 760)
 @Composable
 private fun NotificationsPushOnlyUnregisteredPreview() {
     HermesControlTheme {
@@ -80,6 +82,8 @@ private fun NotificationsPushOnlyUnregisteredPreview() {
                     onNotifyCronAcrossConnectionsChange = {},
                     notifyKanbanAlerts = true,
                     onNotifyKanbanAlertsChange = {},
+                    notifySubagentCompletions = false,
+                    onNotifySubagentCompletionsChange = {},
                     notifySessionPushOnly = true,
                     onNotifySessionPushOnlyChange = {},
                     pushEndpointRegistered = false,

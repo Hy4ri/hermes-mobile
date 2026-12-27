@@ -124,20 +124,40 @@ class ConnectorPushDeliveryHandlerTest {
         body: String = "Hello from Hermes",
         envelopeKind: String = "reply",
         sealedKind: String = "reply",
+        isSubagent: Boolean = false,
+        publicSource: String? = null,
+        sealedSource: String? = null,
+        requestId: String? = null,
+        questionId: String? = null,
     ): ByteArray {
+        val sealedMetaFields =
+            buildList {
+                add("\"profile\":\"$profile\"")
+                add("\"session_id\":\"$sessionId\"")
+                add("\"kind\":\"$sealedKind\"")
+                if (sealedSource != null) add("\"source\":\"$sealedSource\"")
+                if (requestId != null) add("\"request_id\":\"$requestId\"")
+                if (questionId != null) add("\"question_id\":\"$questionId\"")
+            }.joinToString(",")
         val inner =
             "{\"title\":\"Hermes\",\"subtitle\":\"$profile\",\"body\":\"$body\"," +
-                "\"thread_id\":\"$sessionId\",\"hermes\":{\"profile\":\"$profile\"," +
-                "\"session_id\":\"$sessionId\",\"kind\":\"$sealedKind\"},\"issued_at\":1700000000}"
+                "\"thread_id\":\"$sessionId\",\"hermes\":{$sealedMetaFields},\"issued_at\":1700000000}"
         val nonce = ByteArray(12) { 0x07 }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(previewKeyBytes, "AES"), GCMParameterSpec(128, nonce))
         cipher.updateAAD("hermes-preview-v1:$installId".toByteArray(Charsets.UTF_8))
         val data = Base64.getEncoder().encodeToString(nonce + cipher.doFinal(inner.toByteArray(Charsets.UTF_8)))
+        val publicMetaFields =
+            buildList {
+                add("\"session_id\":\"$sessionId\"")
+                add("\"event_id\":\"$eventId\"")
+                if (isSubagent) add("\"is_subagent\":true")
+                if (publicSource != null) add("\"source\":\"$publicSource\"")
+                add("\"sealed\":{\"v\":1,\"data\":\"$data\"}")
+            }.joinToString(",")
         val envelopeJson =
             "{\"title\":\"Hermes Agent\",\"body\":\"New activity.\",\"kind\":\"$envelopeKind\"," +
-                "\"hermes\":{\"session_id\":\"$sessionId\",\"event_id\":\"$eventId\"," +
-                "\"sealed\":{\"v\":1,\"data\":\"$data\"}}}"
+                "\"hermes\":{$publicMetaFields}}"
         return envelopeJson.toByteArray(Charsets.UTF_8)
     }
 
@@ -596,5 +616,190 @@ class ConnectorPushDeliveryHandlerTest {
                     unmockSystemServerTrust()
                 }
             }
+        }
+
+    @Test
+    fun subagentReplyRespectsSubagentToggleWhilePreservingParentRepliesAndRequests() =
+        runBlocking {
+            val store = makeStore()
+            var replyAlertsEnabled = true
+            var subagentReplyAlertsEnabled = false
+            var reconcileCalls = 0
+            val posted = mutableListOf<ConnectorAlertPayload>()
+
+            val handler =
+                ConnectorPushDeliveryHandler(
+                    storeProvider = { store },
+                    coordinator = coordinator,
+                    currentEnrollment = { activeEpoch },
+                    isConnectionValid = { connectionValid },
+                    isReplyAlertsEnabled = { replyAlertsEnabled },
+                    isSubagentReplyAlertsEnabled = { subagentReplyAlertsEnabled },
+                    isViewingSessionInForeground = { _, _ -> false },
+                    resolveLatestAssistantMessageId = { _, _ ->
+                        reconcileCalls++
+                        null
+                    },
+                    postAlert = { _, alert ->
+                        posted.add(alert)
+                        true
+                    },
+                )
+
+            // Subagent reply (is_subagent=true) is suppressed before REST reconciliation.
+            assertEquals(
+                ConnectorPushOutcome.SUPPRESSED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(eventId = "ev-sub-1", isSubagent = true),
+                ),
+            )
+            // Subagent agent_end reply is also suppressed.
+            assertEquals(
+                ConnectorPushOutcome.SUPPRESSED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(
+                        eventId = "ev-sub-agent-end",
+                        envelopeKind = "reply",
+                        sealedKind = "agent_end",
+                        isSubagent = true,
+                    ),
+                ),
+            )
+            // Subagent identified only by source="subagent" is also suppressed.
+            assertEquals(
+                ConnectorPushOutcome.SUPPRESSED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(
+                        eventId = "ev-sub-source",
+                        isSubagent = false,
+                        sealedSource = "subagent",
+                    ),
+                ),
+            )
+            // Content-free subagent reply is also suppressed.
+            val contentFreeSubagent =
+                """{"title":"Hermes Agent","body":"New activity.","kind":"reply",""" +
+                    """"hermes":{"session_id":"subagent_1","event_id":"ev-sub-cf",""" +
+                    """"is_subagent":true,"private_preview_unavailable":true}}"""
+            assertEquals(
+                ConnectorPushOutcome.SUPPRESSED,
+                handler.handleIncoming(context, "up-inst-1", contentFreeSubagent.toByteArray(Charsets.UTF_8)),
+            )
+            assertEquals(0, reconcileCalls)
+            assertEquals(0, posted.size)
+
+            // Parent reply still alerts when subagent completions are muted.
+            assertEquals(
+                ConnectorPushOutcome.POSTED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(eventId = "ev-parent-1", isSubagent = false, body = "Main done"),
+                ),
+            )
+            assertEquals(1, reconcileCalls)
+
+            // Subagent approval and clarify requests still alert when subagent completions are muted.
+            assertEquals(
+                ConnectorPushOutcome.POSTED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(
+                        eventId = "ev-sub-approval",
+                        envelopeKind = "approval",
+                        sealedKind = "approval",
+                        isSubagent = true,
+                        publicSource = "subagent",
+                        requestId = "req-1",
+                        body = "Approve command?",
+                    ),
+                ),
+            )
+            assertEquals(
+                ConnectorPushOutcome.POSTED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(
+                        eventId = "ev-sub-clarify",
+                        envelopeKind = "clarify",
+                        sealedKind = "clarify",
+                        isSubagent = true,
+                        publicSource = "subagent",
+                        questionId = "q-1",
+                        body = "Need clarification",
+                    ),
+                ),
+            )
+
+            // Master reply toggle off still suppresses subagent replies even when subagent toggle is on.
+            replyAlertsEnabled = false
+            subagentReplyAlertsEnabled = true
+            assertEquals(
+                ConnectorPushOutcome.SUPPRESSED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(eventId = "ev-sub-master-off", isSubagent = true),
+                ),
+            )
+
+            // Both toggles on: subagent reply alerts normally.
+            replyAlertsEnabled = true
+            assertEquals(
+                ConnectorPushOutcome.POSTED,
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(eventId = "ev-sub-allowed", isSubagent = true, body = "Subagent done"),
+                ),
+            )
+            assertEquals(
+                listOf("Main done", "Approve command?", "Need clarification", "Subagent done"),
+                posted.map { it.body },
+            )
+        }
+
+    @Test
+    fun subagentReplySuppressedIfToggleTurnsOffDuringRestReconcile() =
+        runBlocking {
+            val store = makeStore()
+            var subagentReplyAlertsEnabled = true
+            var posts = 0
+
+            val handler =
+                ConnectorPushDeliveryHandler(
+                    storeProvider = { store },
+                    coordinator = coordinator,
+                    currentEnrollment = { activeEpoch },
+                    isConnectionValid = { connectionValid },
+                    isReplyAlertsEnabled = { true },
+                    isSubagentReplyAlertsEnabled = { subagentReplyAlertsEnabled },
+                    isViewingSessionInForeground = { _, _ -> false },
+                    resolveLatestAssistantMessageId = { _, _ ->
+                        subagentReplyAlertsEnabled = false
+                        55
+                    },
+                    postAlert = { _, _ ->
+                        posts++
+                        true
+                    },
+                )
+
+            val outcome =
+                handler.handleIncoming(
+                    context,
+                    "up-inst-1",
+                    encryptedEnvelopeBytes(eventId = "ev-sub-race", isSubagent = true),
+                )
+            assertEquals(ConnectorPushOutcome.SUPPRESSED, outcome)
+            assertEquals(0, posts)
         }
 }

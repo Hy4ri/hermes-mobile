@@ -148,6 +148,27 @@ class ChatNotificationServiceActiveListTest {
         assertNull(legacy?.source)
         assertFalse(legacy?.isCron == true)
     }
+
+    @Test
+    fun `parseActiveSessionLookup flags subagent source separately from cron and regular sessions`() {
+        val raw =
+            """
+            {"sessions":[
+                {"id":"rt-sub","session_key":"stored-sub","title":"Delegate","source":"subagent","status":"idle"},
+                {"id":"rt-sub-case","session_key":"stored-sub-2","source":" SUBAGENT ","status":"idle"},
+                {"id":"rt-cron","session_key":"stored-cron","source":"cron","status":"idle"},
+                {"id":"rt-web","session_key":"stored-web","source":"web","status":"idle"}
+            ]}
+            """.trimIndent()
+
+        val sub = parseActiveSessionLookup(raw, "rt-sub")
+        assertTrue(sub?.isSubagent == true)
+        assertFalse(sub?.isCron == true)
+
+        assertTrue(parseActiveSessionLookup(raw, "rt-sub-case")?.isSubagent == true)
+        assertFalse(parseActiveSessionLookup(raw, "rt-cron")?.isSubagent == true)
+        assertFalse(parseActiveSessionLookup(raw, "rt-web")?.isSubagent == true)
+    }
 }
 
 class MessageCompleteRouteTest {

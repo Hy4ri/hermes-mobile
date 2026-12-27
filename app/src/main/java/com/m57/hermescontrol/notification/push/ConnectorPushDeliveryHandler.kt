@@ -83,6 +83,7 @@ internal class ConnectorPushDeliveryHandler(
     private val currentEnrollment: (DataScope) -> String? = AuthManager::notificationEnrollment,
     private val isConnectionValid: (ConnectorPushEnrollment) -> Boolean = ::defaultConnectionValid,
     private val isReplyAlertsEnabled: () -> Boolean = AuthManager::isNotifySessionCompletions,
+    private val isSubagentReplyAlertsEnabled: () -> Boolean = AuthManager::isNotifySubagentCompletions,
     private val isViewingSessionInForeground: (DataScope, String?) -> Boolean = ::defaultViewingForeground,
     private val resolveLatestAssistantMessageId: suspend (DataScope, String) -> Int? = ::fetchLatestAssistantMessageId,
     private val postAlert: (Context, ConnectorAlertPayload) -> Boolean = ::postConnectorPushNotification,
@@ -149,7 +150,17 @@ internal class ConnectorPushDeliveryHandler(
         val rawKind = decrypted?.hermes?.kind?.takeIf { it.isNotBlank() } ?: envelope.kind
         val isReply = envelope.kind == "reply" || rawKind == "reply" || rawKind == "agent_end"
         val kind = if (isReply) "reply" else rawKind
-        if (isReply && !isReplyAlertsEnabled()) {
+        val isSubagent =
+            envelope.hermes.isSubagent ||
+                envelope.hermes.source
+                    ?.trim()
+                    .equals("subagent", ignoreCase = true) ||
+                decrypted
+                    ?.hermes
+                    ?.source
+                    ?.trim()
+                    .equals("subagent", ignoreCase = true)
+        if (!isAlertAllowedForReply(isReply = isReply, isSubagent = isSubagent)) {
             return ConnectorPushOutcome.SUPPRESSED
         }
 
@@ -234,7 +245,7 @@ internal class ConnectorPushDeliveryHandler(
                     ),
                 isEligible = {
                     isEnrollmentCurrent(owner, enrollment) &&
-                        (kind != "reply" || isReplyAlertsEnabled()) &&
+                        isAlertAllowedForReply(isReply = isReply, isSubagent = isSubagent) &&
                         !isViewingSessionInForeground(owner, sessionId)
                 },
                 aliasKeys = aliasKeys,
@@ -254,6 +265,16 @@ internal class ConnectorPushDeliveryHandler(
                 "serverMessageId=$serverMessageId primarySourceKey=$primarySourceKey aliasKeys=$aliasKeys",
         )
         return outcome
+    }
+
+    private fun isAlertAllowedForReply(
+        isReply: Boolean,
+        isSubagent: Boolean,
+    ): Boolean {
+        if (!isReply) return true
+        if (!isReplyAlertsEnabled()) return false
+        if (isSubagent && !isSubagentReplyAlertsEnabled()) return false
+        return true
     }
 
     private fun isEnrollmentCurrent(

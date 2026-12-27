@@ -59,6 +59,9 @@ internal data class CompletedSessionRef(
 ) {
     val isCron: Boolean
         get() = source?.trim().equals("cron", ignoreCase = true)
+
+    val isSubagent: Boolean
+        get() = source?.trim().equals("subagent", ignoreCase = true)
 }
 
 private const val TAG = "ChatNotificationService"
@@ -448,7 +451,11 @@ class ChatNotificationService : Service() {
                                                         null
                                                     }
                                                 if (!isCurrent()) return@launch
-                                                if (ref != null && !ref.isCron && isCurrent()) {
+                                                val allowSessionAlert =
+                                                    ref != null &&
+                                                        !ref.isCron &&
+                                                        (!ref.isSubagent || AuthManager.isNotifySubagentCompletions())
+                                                if (allowSessionAlert && isCurrent()) {
                                                     // A failed turn must not read as success.
                                                     val failure =
                                                         replyFailureFromPayload(
@@ -469,6 +476,13 @@ class ChatNotificationService : Service() {
                                                     val dedupeRowId = resolveLatestAssistantRow(ref.storedId)
                                                     if (!isCurrent()) return@launch
                                                     val enrollment = AuthManager.notificationEnrollment(eventOwner)
+                                                    val sessionEligible = {
+                                                        isCurrent() &&
+                                                            (
+                                                                !ref.isSubagent ||
+                                                                    AuthManager.isNotifySubagentCompletions()
+                                                            )
+                                                    }
                                                     if (enrollment != null && dedupeRowId != null) {
                                                         NotificationDeliveryCoordinator.process.deliver(
                                                             this@ChatNotificationService,
@@ -479,13 +493,13 @@ class ChatNotificationService : Service() {
                                                                 "reply",
                                                                 ref.storedId,
                                                             ),
-                                                            isEligible = ::isCurrent,
+                                                            isEligible = sessionEligible,
                                                             post = {
                                                                 showSessionCompleteNotification(
                                                                     ref,
                                                                     body,
                                                                     eventOwner,
-                                                                    ::isCurrent,
+                                                                    sessionEligible,
                                                                 )
                                                                 true
                                                             },
@@ -495,13 +509,18 @@ class ChatNotificationService : Service() {
                                                             ref,
                                                             body,
                                                             eventOwner,
-                                                            ::isCurrent,
+                                                            sessionEligible,
                                                         )
                                                     }
                                                 } else if (ref?.isCron == true) {
                                                     Log.d(
                                                         TAG,
                                                         "Session-complete notification skipped: cron session ${ref.storedId}",
+                                                    )
+                                                } else if (ref?.isSubagent == true) {
+                                                    Log.d(
+                                                        TAG,
+                                                        "Session-complete notification skipped: subagent session ${ref.storedId}",
                                                     )
                                                 } else {
                                                     Log.w(

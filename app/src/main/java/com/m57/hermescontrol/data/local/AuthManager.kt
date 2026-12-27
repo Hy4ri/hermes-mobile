@@ -1123,6 +1123,12 @@ object AuthManager {
 
     fun isNotifySessionCompletions(): Boolean = serverStore.getLatestState().notifySessionCompletions
 
+    fun isNotifySubagentCompletions(): Boolean = serverStore.getLatestState().notifySubagentCompletions
+
+    fun setNotifySubagentCompletions(enabled: Boolean) {
+        serverStore.update { it.copy(notifySubagentCompletions = enabled) }
+    }
+
     fun isNotifySessionPushOnly(): Boolean = serverStore.getLatestState().notifySessionPushOnly
 
     fun setNotifySessionPushOnly(enabled: Boolean) {

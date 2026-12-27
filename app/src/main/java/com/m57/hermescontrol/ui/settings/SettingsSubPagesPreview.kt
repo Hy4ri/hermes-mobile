@@ -412,6 +412,8 @@ private fun SettingsNotificationsSubPagePreview() {
                     onNotifyCronAcrossConnectionsChange = {},
                     notifyKanbanAlerts = true,
                     onNotifyKanbanAlertsChange = {},
+                    notifySubagentCompletions = true,
+                    onNotifySubagentCompletionsChange = {},
                 )
             }
         }

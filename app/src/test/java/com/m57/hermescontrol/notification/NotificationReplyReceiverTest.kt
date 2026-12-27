@@ -403,7 +403,22 @@ class NotificationReplyReceiverTest {
 
                 override fun buildReplyNotification(context: Context): Notification = mockNotification
 
-                override val persistenceTimeoutMs: Long = 50L
+                override fun buildReplyFailedNotification(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                ): Notification = mockFailedNotification
+
+                override suspend fun saveFailedReplyDraft(
+                    context: Context,
+                    owner: DataScope,
+                    sessionId: String,
+                    replyText: String,
+                ) {
+                    savedFailedDrafts += Triple(owner, sessionId, replyText)
+                }
+
+                override val persistenceTimeoutMs: Long = 150L
             }
 
         shortTimeoutReceiver.onReceive(mockContext, mockIntent)

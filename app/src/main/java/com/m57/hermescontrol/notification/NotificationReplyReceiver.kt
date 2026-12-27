@@ -46,6 +46,9 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
         /** Bounded reconnect budget when the background socket closed after FGS retirement. */
         private const val RECONNECT_TIMEOUT_MS = 3_500L
 
+        /** Bounded draft-save budget on reply failure so pendingResult.finish() always runs. */
+        private const val DRAFT_SAVE_TIMEOUT_MS = 2_000L
+
         /**
          * Turn-boundary read budget inside the reply deadline. Deliberately tight:
          * the probe sits on the reply path, so a slow or unreachable gateway must
@@ -329,7 +332,9 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             AuthManager.currentDataScope() == owner &&
             !AppLockStore.blocksNotificationReplies(context)
         ) {
-            saveFailedReplyDraft(appContext, owner, sessionId, replyText)
+            withTimeoutOrNull(DRAFT_SAVE_TIMEOUT_MS) {
+                saveFailedReplyDraft(appContext, owner, sessionId, replyText)
+            }
             runCatching {
                 val failedNotification = buildReplyFailedNotification(context, owner, sessionId)
                 ReplyNotificationTracker.postActionNotification(

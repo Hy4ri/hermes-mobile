@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +43,7 @@ internal fun ExpandedToolContent(
     view: ToolView,
     contentColor: Color,
     statusColors: HermesStatusColors,
+    onImageClick: ((ImageViewerModel) -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val isTerminal =
@@ -126,15 +129,31 @@ internal fun ExpandedToolContent(
                 // #459: host paths from tool.complete resolve to the same
                 // authenticated gateway media URL that `MEDIA:` uses.
                 val url = remember(rawUrl) { MarkdownMediaResolver.resolveImageUrl(rawUrl) }
+                val imageModifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .let { base ->
+                            if (onImageClick != null) {
+                                base.clickable(role = Role.Image) {
+                                    onImageClick(
+                                        ImageViewerModel(
+                                            model = url,
+                                            name = mediaNameFromPath(rawUrl).ifBlank { view.title },
+                                            mimeType = mediaMimeForPath(rawUrl),
+                                        ),
+                                    )
+                                }
+                            } else {
+                                base
+                            }
+                        }
                 AsyncImage(
                     model = url,
                     contentDescription = view.title,
                     contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 200.dp)
-                            .clip(RoundedCornerShape(8.dp)),
+                    modifier = imageModifier,
                 )
             }
 

@@ -70,4 +70,32 @@ class ToolBubbleParsingTest {
         assertNotNull(view)
         assertNull(view!!.imageUrl)
     }
+
+    @Test
+    fun `image_generate host path and screenshot_path resolve as tool image previews`() {
+        val genView =
+            parseToolOutput(
+                """{"args":{"prompt":"nebula"},"result":{"image":"/tmp/nebula.png"}}""",
+                "image_generate",
+                false,
+            )
+        assertEquals("/tmp/nebula.png", genView?.imageUrl)
+
+        val shotView =
+            parseToolOutput(
+                """{"result":{"screenshot_path":"/tmp/screen.png"}}""",
+                "browser_screenshot",
+                false,
+            )
+        assertEquals("/tmp/screen.png", shotView?.imageUrl)
+
+        // Generic read_file path must NOT promote to an image preview.
+        val readView =
+            parseToolOutput(
+                """{"args":{"path":"/tmp/photo.png"},"result":{"path":"/tmp/photo.png","content":"bytes"}}""",
+                "read_file",
+                false,
+            )
+        assertNull(readView?.imageUrl)
+    }
 }

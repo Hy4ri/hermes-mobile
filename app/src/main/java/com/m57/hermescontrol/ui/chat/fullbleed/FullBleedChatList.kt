@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.chat.fullbleed
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,14 +43,18 @@ import com.m57.hermescontrol.ui.chat.PluginCardBubble
 import com.m57.hermescontrol.ui.chat.SearchTarget
 import com.m57.hermescontrol.ui.chat.ToolCallDivider
 import com.m57.hermescontrol.ui.chat.UserBubble
+import com.m57.hermescontrol.ui.chat.artifacts.SessionArtifactExtractor
+import com.m57.hermescontrol.ui.chat.artifacts.TurnToolImage
 import com.m57.hermescontrol.ui.chat.components.ChatHistoryPrefetch
 import com.m57.hermescontrol.ui.chat.components.ChatScrollController
 import com.m57.hermescontrol.ui.chat.components.ClarifyBubble
+import com.m57.hermescontrol.ui.chat.components.GifImageThumbnail
 import com.m57.hermescontrol.ui.chat.components.MessageReactionChips
 import com.m57.hermescontrol.ui.chat.components.ReasoningCard
 import com.m57.hermescontrol.ui.chat.components.VaultCodeCard
 import com.m57.hermescontrol.ui.chat.components.VaultSaveLoginCard
 import com.m57.hermescontrol.ui.chat.components.VaultUnlockCard
+import com.m57.hermescontrol.ui.chat.markdown.MarkdownMediaResolver
 import com.m57.hermescontrol.ui.chat.toolCallMilestones
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
@@ -104,6 +109,8 @@ fun FullBleedChatList(
     replyErrorContent: (@Composable () -> Unit)? = null,
     /** Live chat text scale (pinch-to-zoom overrides the persisted value). */
     chatFontScale: Float = LocalChatFontScale.current,
+    jumpToMessageRequest: JumpToMessageRequest? = null,
+    onJumpToMessageHandled: () -> Unit = {},
 ) {
     val messages = transcript.messages
     val streamingState = transcript.streamingState
@@ -183,6 +190,34 @@ fun FullBleedChatList(
                     turns,
                     activeExpandedToolMembers + searchExpandedToolMembers,
                 )
+            }
+        val unrenderedToolImagesByMessageId =
+            remember(turns) {
+                buildMap<String, List<TurnToolImage>> {
+                    turns.filterIsInstance<ChatTurn.Agent>().forEach { agentTurn ->
+                        val turnTools =
+                            agentTurn.entries.flatMap { entry ->
+                                when (entry) {
+                                    is AgentEntry.ToolRow -> listOf(entry.message)
+                                    is AgentEntry.ToolGroup -> entry.entries.map { it.message }
+                                    else -> emptyList()
+                                }
+                            }
+                        if (turnTools.isEmpty()) return@forEach
+                        val turnProses =
+                            agentTurn.entries
+                                .filterIsInstance<AgentEntry.Prose>()
+                                .map { it.message }
+                        val unrendered =
+                            SessionArtifactExtractor.extractUnrenderedTurnToolImages(
+                                toolMessages = turnTools,
+                                proseMessages = turnProses,
+                            )
+                        unrendered.groupBy { it.sourceMessageId }.forEach { (msgId, imgs) ->
+                            put(msgId, imgs)
+                        }
+                    }
+                }
             }
         val previousGroupMembers = remember(listState, pagingSessionId) { mutableStateOf(emptyMap<String, String>()) }
         val agentStatus = deriveAgentStatus(isAgentTyping, streamingState, renderedMessages)
@@ -327,6 +362,15 @@ fun FullBleedChatList(
             listState = listState,
             scrollController = scrollController,
         )
+
+        LaunchedEffect(jumpToMessageRequest, turns, expandedToolGroupIds) {
+            val req = jumpToMessageRequest ?: return@LaunchedEffect
+            val lazyIndex = anyMessageIdToLazyIndex(turns, req.messageId, expandedToolGroupIds)
+            if (lazyIndex != null) {
+                scrollController.scrollToMessage(lazyIndex)
+            }
+            onJumpToMessageHandled()
+        }
 
         val currentDensity = LocalDensity.current
         val chatDensity =
@@ -566,20 +610,29 @@ fun FullBleedChatList(
                                                 toolMilestones,
                                                 maxToolCallsPerTurn,
                                                 transcript.delegationOutcomes,
+                                                unrenderedToolImagesByMessageId[entry.message.id].orEmpty(),
+                                                actions.onImageClick,
                                             )
                                         }
 
                                         is AgentEntry.ToolGroup -> {
                                             if (entry.entries.size == 1) {
+                                                val single = entry.entries.single().message
                                                 toolRow(
-                                                    entry.entries.single().message,
+                                                    single,
                                                     searchState,
                                                     toolMilestones,
                                                     maxToolCallsPerTurn,
                                                     transcript.delegationOutcomes,
+                                                    unrenderedToolImagesByMessageId[single.id].orEmpty(),
+                                                    actions.onImageClick,
                                                 )
                                             } else {
                                                 val expanded = entry.id in expandedToolGroupIds
+                                                val groupImages =
+                                                    entry.entries.flatMap { row ->
+                                                        unrenderedToolImagesByMessageId[row.message.id].orEmpty()
+                                                    }
                                                 item(key = entry.key, contentType = "tool_group") {
                                                     Column {
                                                         FullBleedToolGroupHeader(
@@ -595,6 +648,12 @@ fun FullBleedChatList(
                                                                     }
                                                             },
                                                         )
+                                                        if (!expanded && groupImages.isNotEmpty()) {
+                                                            TurnToolArtifactImages(
+                                                                images = groupImages,
+                                                                onImageClick = actions.onImageClick,
+                                                            )
+                                                        }
                                                         if (!expanded) {
                                                             entry.entries.forEach { row ->
                                                                 toolMilestones[row.message.id]?.let { count ->
@@ -612,6 +671,8 @@ fun FullBleedChatList(
                                                             toolMilestones,
                                                             maxToolCallsPerTurn,
                                                             transcript.delegationOutcomes,
+                                                            unrenderedToolImagesByMessageId[row.message.id].orEmpty(),
+                                                            actions.onImageClick,
                                                         )
                                                     }
                                                 }
@@ -674,6 +735,8 @@ private fun LazyListScope.toolRow(
     milestones: Map<String, Int>,
     maxToolCallsPerTurn: Int?,
     delegationOutcomes: List<DelegationOutcome>,
+    unrenderedImages: List<TurnToolImage>,
+    onImageClick: (ImageViewerModel) -> Unit,
 ) {
     item(key = "tool-${message.id}", contentType = FullBleedContentType.TOOL) {
         Column(modifier = Modifier.padding(bottom = LocalSpacing.current.sm)) {
@@ -691,8 +754,50 @@ private fun LazyListScope.toolRow(
                     searchState.isActive && searchState.currentMatchId == message.id &&
                         searchState.matchTargets.getOrNull(searchState.currentIndex) == SearchTarget.TOOL,
                 delegationOutcomes = delegationOutcomes,
+                onImageClick = onImageClick,
             )
+            if (unrenderedImages.isNotEmpty()) {
+                TurnToolArtifactImages(
+                    images = unrenderedImages,
+                    onImageClick = onImageClick,
+                )
+            }
             milestones[message.id]?.let { ToolCallDivider(it, maxToolCallsPerTurn) }
+        }
+    }
+}
+
+@Composable
+private fun TurnToolArtifactImages(
+    images: List<TurnToolImage>,
+    onImageClick: (ImageViewerModel) -> Unit,
+) {
+    val spacing = LocalSpacing.current
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg, vertical = spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+    ) {
+        images.forEach { image ->
+            val resolvedUri = remember(image.rawLocation) { MarkdownMediaResolver.resolveImageUrl(image.rawLocation) }
+            val isGif = image.mimeType.equals("image/gif", ignoreCase = true)
+            GifImageThumbnail(
+                model = resolvedUri,
+                contentDescription = image.name,
+                isGif = isGif,
+                frameKey = "tool-artifact:${image.sourceMessageId}:${image.canonicalKey}",
+                onClick = {
+                    onImageClick(
+                        ImageViewerModel(
+                            model = resolvedUri,
+                            name = image.name,
+                            mimeType = image.mimeType,
+                        ),
+                    )
+                },
+            )
         }
     }
 }

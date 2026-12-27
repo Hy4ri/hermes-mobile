@@ -124,6 +124,9 @@ import com.m57.hermescontrol.theme.chatFontScaleForIndex
 import com.m57.hermescontrol.theme.chatFontScaleIndex
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
+import com.m57.hermescontrol.ui.chat.artifacts.ChatArtifactsButton
+import com.m57.hermescontrol.ui.chat.artifacts.ChatArtifactsSheet
+import com.m57.hermescontrol.ui.chat.artifacts.SessionArtifactExtractor
 import com.m57.hermescontrol.ui.chat.components.ChatActivityBellButton
 import com.m57.hermescontrol.ui.chat.components.ChatActivitySheet
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
@@ -180,6 +183,7 @@ import com.m57.hermescontrol.ui.chat.components.shouldShowLiveCallButton
 import com.m57.hermescontrol.ui.chat.components.shouldShowProgressChip
 import com.m57.hermescontrol.ui.chat.components.tailContentKey
 import com.m57.hermescontrol.ui.chat.fullbleed.FullBleedChatList
+import com.m57.hermescontrol.ui.chat.fullbleed.JumpToMessageRequest
 import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptActions
 import com.m57.hermescontrol.ui.common.ActionProgressDialog
 import com.m57.hermescontrol.ui.common.AutoScrollingTitleText
@@ -582,6 +586,12 @@ fun ChatScreen(
     }
     var viewingImage by rememberSaveable { mutableStateOf<ImageViewerModel?>(null) }
     var viewingArtifact by remember { mutableStateOf<ArtifactModel?>(null) }
+    var showArtifactsSheet by remember { mutableStateOf(false) }
+    var jumpToMessageRequest by remember { mutableStateOf<JumpToMessageRequest?>(null) }
+    val sessionArtifacts =
+        remember(transcriptState.messages, settingsState.baseUrl, settingsState.selectedProfileId) {
+            SessionArtifactExtractor.extract(transcriptState.messages)
+        }
     val snackbarHostState = remember { SnackbarHostState() }
     val imagePaste =
         rememberChatImagePaste(viewModel) { message ->
@@ -589,6 +599,32 @@ fun ChatScreen(
         }
     val launchExternalActivity: (() -> Unit) -> Unit = { launch ->
         launchExternalActivityWithLease(context, launch)
+    }
+    val onSaveAttachment: (com.m57.hermescontrol.data.model.Attachment) -> Unit = { attachment ->
+        if (canStartAttachmentSave(pendingSavePath, state.savingAttachmentPath)) {
+            pendingSavePath = viewModel.gatewayPathFor(attachment)
+            pendingSaveName = attachment.name
+            pendingSaveMimeType = attachment.mimeType
+            launchExternalActivity {
+                saveAttachmentLauncher.launch(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type =
+                            attachment.mimeType
+                                .substringBefore(';')
+                                .trim()
+                                .takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                        putExtra(
+                            Intent.EXTRA_TITLE,
+                            attachment.name
+                                .substringAfterLast('/')
+                                .substringAfterLast('\\')
+                                .ifBlank { "download" },
+                        )
+                    },
+                )
+            }
+        }
     }
 
     val invalidResponseError = stringResource(R.string.session_integrations_err_invalid_response)
@@ -892,6 +928,15 @@ fun ChatScreen(
             }
         },
         actions = {
+            ChatArtifactsButton(
+                count = sessionArtifacts.size,
+                onClick = {
+                    focusManager.clearFocus(force = true)
+                    softwareKeyboard?.hide()
+                    showArtifactsSheet = true
+                },
+            )
+
             val activityBadgeItems =
                 remember(activityState.items, state.currentSessionId) {
                     activityState.badgeItemsExcluding(state.currentSessionId)
@@ -944,11 +989,18 @@ fun ChatScreen(
                         isSearchActive = searchState.isActive,
                         isHistoricalTimeline = timelineState.isHistorical,
                         canManageSession = savedSessionId != null,
+                        artifactsCount = sessionArtifacts.size,
                         keepScreenAwake = settingsState.keepScreenAwake,
                         keepConnectedInBackground = settingsState.keepConnectedInBackground,
                         onOpenConnectionSwitcher = {
                             showSessionMenu = false
                             showConnectionSwitcher = true
+                        },
+                        onOpenArtifacts = {
+                            showSessionMenu = false
+                            focusManager.clearFocus(force = true)
+                            softwareKeyboard?.hide()
+                            showArtifactsSheet = true
                         },
                         onOpenMcpToggle = {
                             showSessionMenu = false
@@ -1146,33 +1198,6 @@ fun ChatScreen(
                             onIndexChange = { onChatFontIndexChange.value(it) },
                         ),
             ) {
-                val onSaveAttachment: (com.m57.hermescontrol.data.model.Attachment) -> Unit = { attachment ->
-                    if (canStartAttachmentSave(pendingSavePath, state.savingAttachmentPath)) {
-                        pendingSavePath = viewModel.gatewayPathFor(attachment)
-                        pendingSaveName = attachment.name
-                        pendingSaveMimeType = attachment.mimeType
-                        launchExternalActivity {
-                            saveAttachmentLauncher.launch(
-                                Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                                    addCategory(Intent.CATEGORY_OPENABLE)
-                                    type =
-                                        attachment.mimeType
-                                            .substringBefore(';')
-                                            .trim()
-                                            .takeIf { it.isNotBlank() } ?: "application/octet-stream"
-                                    putExtra(
-                                        Intent.EXTRA_TITLE,
-                                        attachment.name
-                                            .substringAfterLast('/')
-                                            .substringAfterLast('\\')
-                                            .ifBlank { "download" },
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-
                 // Full-bleed chat renderer (issue #866) — the single chat
                 // surface since the bubble renderer was removed.
                 FullBleedChatList(
@@ -1224,6 +1249,8 @@ fun ChatScreen(
                     // Pinch-to-zoom text scale: live value while pinching,
                     // persisted value otherwise.
                     chatFontScale = chatFontScale,
+                    jumpToMessageRequest = jumpToMessageRequest,
+                    onJumpToMessageHandled = { jumpToMessageRequest = null },
                     replyErrorContent =
                         state.replyFailure?.takeUnless { timelineState.isHistorical }?.let { failure ->
                             {
@@ -1791,6 +1818,49 @@ fun ChatScreen(
             ArtifactPreviewDialog(
                 artifact = artifact,
                 onDismissRequest = { viewingArtifact = null },
+            )
+        }
+
+        if (showArtifactsSheet) {
+            @Suppress("DEPRECATION")
+            val artifactsClipboard = LocalClipboardManager.current
+            val copiedToast = stringResource(R.string.chat_artifacts_copied_toast)
+            val openLinkFailedToast = stringResource(R.string.chat_artifacts_open_link_failed)
+            ChatArtifactsSheet(
+                artifacts = sessionArtifacts,
+                savingAttachmentPath = pendingSavePath ?: transcriptState.savingAttachmentPath,
+                openingAttachmentPath = transcriptState.openingAttachmentPath,
+                onDismiss = { showArtifactsSheet = false },
+                onOpenImage = { viewingImage = it },
+                onOpenPreview = { viewingArtifact = it },
+                onOpenFile = viewModel::openAttachment,
+                onSaveAttachment = onSaveAttachment,
+                onOpenUrl = { url ->
+                    if (url.startsWith("http://", ignoreCase = true) ||
+                        url.startsWith("https://", ignoreCase = true)
+                    ) {
+                        try {
+                            launchExternalActivity {
+                                val intent =
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                context.startActivity(intent)
+                            }
+                        } catch (_: Exception) {
+                            scrollScope.launch { snackbarHostState.showSnackbar(openLinkFailedToast) }
+                        }
+                    }
+                },
+                onCopyText = { text ->
+                    artifactsClipboard.setText(AnnotatedString(text))
+                    scrollScope.launch {
+                        snackbarHostState.showSnackbar(SuccessSnackbarVisuals(copiedToast))
+                    }
+                },
+                onJumpToMessage = { messageId ->
+                    jumpToMessageRequest = JumpToMessageRequest(messageId = messageId)
+                },
             )
         }
 

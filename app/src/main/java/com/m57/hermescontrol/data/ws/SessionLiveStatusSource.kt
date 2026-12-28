@@ -1,13 +1,17 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveSessionsResponse
+import com.m57.hermescontrol.data.model.KanbanBoardResponse
+import com.m57.hermescontrol.data.model.KanbanBoardsResponse
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
@@ -231,12 +235,26 @@ class HermesSessionLiveStatusSource(
  * `GET /boards`, which records it, so a gateway without Kanban costs one probe, not a failing board read per poll.
  * Returns no columns when there is no board, and null when presence is still unknown or the read fails.
  */
-private suspend fun readCurrentBoard(): List<KanbanColumn>? {
-    val scope = AuthManager.currentDataScope() ?: return null
+internal suspend fun readCurrentBoard(
+    scope: DataScope? = AuthManager.currentDataScope(),
+    probeBoards: suspend () -> NetworkResult<KanbanBoardsResponse> = {
+        safeApiRead { ApiClient.kanbanApi.getBoards() }
+    },
+    readBoard: suspend () -> NetworkResult<KanbanBoardResponse> = { safeApiRead { ApiClient.kanbanApi.getBoard() } },
+): List<KanbanColumn>? {
+    if (scope == null) return null
     if (KanbanBoardPresenceCache.knownFor(scope) == null) {
-        // Only a real answer is recorded; a failed probe is retried on the next refresh.
-        (safeApiRead { ApiClient.kanbanApi.getBoards() } as? NetworkResult.Success)?.let { result ->
-            KanbanBoardPresenceCache.record(scope, result.data.boards.isNotEmpty())
+        // Only an answer is recorded: a 404 means no Kanban plugin, other failures are retried on the next refresh.
+        when (val probe = probeBoards()) {
+            is NetworkResult.Success -> {
+                KanbanBoardPresenceCache.record(scope, probe.data.boards.isNotEmpty())
+            }
+
+            is NetworkResult.Failure -> {
+                if ((probe.error as? NetworkError.Http)?.code == HTTP_NOT_FOUND) {
+                    KanbanBoardPresenceCache.record(scope, false)
+                }
+            }
         }
     }
     when (KanbanBoardPresenceCache.knownFor(scope)) {
@@ -244,5 +262,7 @@ private suspend fun readCurrentBoard(): List<KanbanColumn>? {
         false -> return emptyList()
         true -> Unit
     }
-    return (safeApiRead { ApiClient.kanbanApi.getBoard() } as? NetworkResult.Success)?.data?.columns
+    return (readBoard() as? NetworkResult.Success)?.data?.columns
 }
+
+private const val HTTP_NOT_FOUND = 404

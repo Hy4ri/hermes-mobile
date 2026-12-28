@@ -37,6 +37,7 @@ Fixes #
 - [ ] PR is focused on one feature or one fix (no unrelated changes)
 - [ ] Branch rebased onto `main` (`git rebase origin/main`)
 - [ ] `./gradlew ktlintCheck` passes (ran `ktlintFormat` first)
+- [ ] `./gradlew :app:detekt` passes (no new findings outside `config/detekt/baseline.xml`)
 - [ ] `./gradlew testDebugUnitTest` green (or CI unit-tests job)
 - [ ] `checkColorLiterals` passes (no hardcoded Color outside theme/)
 - [ ] No unused imports, unused parameters, or dead code

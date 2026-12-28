@@ -1,0 +1,46 @@
+# Tuned Detekt 2.x config (layered over default config via buildUponDefaultConfig = true).
+# Formatting/line-length is enforced by ktlint 1.8.0 in android.yml; avoid duplicate rules here.
+# Run `./gradlew detekt` locally; existing debt lives in config/detekt/baseline.xml so CI only fails on new findings.
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+complexity:
+  CyclomaticComplexMethod:
+    active: true
+    allowedComplexity: 20
+  LongMethod:
+    active: true
+    allowedLines: 120
+    ignoreAnnotated: ['Composable']
+  LongParameterList:
+    active: true
+    ignoreDataClasses: true
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    active: false
+
+naming:
+  # JSON/API DTOs mirror snake_case wire field names.
+  ConstructorParameterNaming:
+    active: false
+  FunctionNaming:
+    active: true
+    ignoreAnnotated: ['Composable']
+  MatchingDeclarationName:
+    active: false
+
+style:
+  # Compose dp/sp/alpha/color math produces intentional literals; colors are guarded by checkColorLiterals.
+  MagicNumber:
+    active: false
+  # Enforced by ktlint.
+  MaxLineLength:
+    active: false
+  ReturnCount:
+    active: true
+    max: 4
+    excludeGuardClauses: true
+  StringShouldBeRawString:
+    active: false

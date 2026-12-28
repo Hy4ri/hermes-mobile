@@ -1,0 +1,714 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:AccountConnectorsViewModel.kt:AccountConnectorsViewModel$_state.value.scope == null || _state.value.busy || _state.value.loading || _state.value.unavailable || !isCurrent(generation)</ID>
+    <ID>ComplexCondition:AccountConnectorsViewModel.kt:AccountConnectorsViewModel$isCurrent(generation) &amp;&amp; snapshot.accountOwned &amp;&amp; snapshot.opId == operation.state.value.operation ?.opId &amp;&amp; operation.acceptUpdate(snapshot)</ID>
+    <ID>ComplexCondition:ActionProgressController.kt:sameRun &amp;&amp; running == false &amp;&amp; (exit_code != null || cancelled == true)</ID>
+    <ID>ComplexCondition:AndroidCaStore.kt:AndroidCaStore$source(reference.alias) != reference.source || certificate == null || certificate.basicConstraints &lt; 0 || fingerprint(certificate) != reference.sha256</ID>
+    <ID>ComplexCondition:AppUpdateChecker.kt:AppUpdateChecker$page != null &amp;&amp; (page.etag != null || page.lastModified != null || page.nextUrl != null)</ID>
+    <ID>ComplexCondition:ApprovalActionReceiver.kt:ApprovalActionReceiver$AuthManager.currentDataScope() == owner &amp;&amp; AuthManager.notificationEnrollment( owner, ) == enrollment &amp;&amp; outcome != ApprovalActionOutcome.SCOPE_CHANGED &amp;&amp; !ChatNotificationService.isAppInForeground()</ID>
+    <ID>ComplexCondition:ApprovalMetadata.kt:host != null &amp;&amp; availability != null &amp;&amp; mountsScope != null &amp;&amp; mountsSource != null &amp;&amp; netPolicy != null &amp;&amp; netSource != null</ID>
+    <ID>ComplexCondition:AuthLoginViewModel.kt:AuthLoginViewModel$addGateway &amp;&amp; _uiState.value.let { it.preparing || it.probing || it.isLoading || it.lanPermissionNeeded }</ID>
+    <ID>ComplexCondition:BillingScreen.kt:usage != null &amp;&amp; usage.available == true &amp;&amp; (usage.plan_bar != null || usage.topup_bar != null)</ID>
+    <ID>ComplexCondition:ChatClarifyDelegate.kt:ChatClarifyDelegate$clarify != null &amp;&amp; serverRequestId != null &amp;&amp; wsClient.canonicalClarifyBatch &amp;&amp; isBatch</ID>
+    <ID>ComplexCondition:ChatClarifyDelegate.kt:ChatClarifyDelegate$current.currentSessionId == sessionId &amp;&amp; currentDataScope() == initialScope &amp;&amp; (current.clarifyRequest == null || current.clarifyRequest.requestIds.any { it in requestIds })</ID>
+    <ID>ComplexCondition:ChatConnectionOperationDelegate.kt:ChatConnectionOperationDelegate$(!accountOwned &amp;&amp; sessionId.isNullOrBlank()) || _state.value.pendingAction != null || current.opId != action.opId || current.seq != action.observedSeq</ID>
+    <ID>ComplexCondition:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$event != null &amp;&amp; isForeground &amp;&amp; _uiState.value.isVisible &amp;&amp; event.generation == sessionGeneration &amp;&amp; event.sessionId == currentSid</ID>
+    <ID>ComplexCondition:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$isForeground &amp;&amp; _uiState.value.isVisible &amp;&amp; pending.generation == sessionGeneration &amp;&amp; pending.sessionId == currentSid</ID>
+    <ID>ComplexCondition:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$isForeground &amp;&amp; current.isVisible &amp;&amp; event.generation == sessionGeneration &amp;&amp; event.sessionId == currentSid</ID>
+    <ID>ComplexCondition:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$requestId != refreshRequestId || generation != sessionGeneration || currentSession != activeSid || !_uiState.value.isVisible</ID>
+    <ID>ComplexCondition:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate$pending != null &amp;&amp; (!ownsRequest(pending) || map == null || (key != null &amp;&amp; key != "model"))</ID>
+    <ID>ComplexCondition:ChatReloginController.kt:ChatReloginController$!current.visible || current.busy || current.unreachable || !current.usesPassword</ID>
+    <ID>ComplexCondition:ChatScreen.kt:state.isConnected &amp;&amp; state.isSessionReady &amp;&amp; !state.isAgentTyping &amp;&amp; !timelineState.isHistorical</ID>
+    <ID>ComplexCondition:ChatServerMessageMapper.kt:reasoningSources[index] != null || displayContent.isBlank() || row.role?.lowercase() in listOf("user", "system", "tool") || liveByExactId[restIdAt(index)]?.completionId != null || index in wsCompletionIdByRestIndex</ID>
+    <ID>ComplexCondition:ChatSessionActions.kt:owner == null || feedback == null || message == null || AuthManager.currentDataScope() != owner</ID>
+    <ID>ComplexCondition:ChatSessionActions.kt:owner == null || sessionId == null || !expanded || isBusy</ID>
+    <ID>ComplexCondition:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$item.status == "completed" || item.status == "failed" || item.status == "cancelled" || item.status == "stopped"</ID>
+    <ID>ComplexCondition:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$prev == null || prev.text != content || prev.isLoading || prev.error != null</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:TranscriptComparison$a.role == MessageRole.ASSISTANT &amp;&amp; (a.completionId != null || b.completionId != null) &amp;&amp; a.completionId == b.completionId &amp;&amp; ta.isNotBlank() &amp;&amp; tb.isNotBlank() &amp;&amp; ChatVerifierFooter.matchesBase(ta, tb)</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:TranscriptComparison$a.role == MessageRole.ASSISTANT &amp;&amp; a.content.isBlank() &amp;&amp; b.content.isBlank() &amp;&amp; (a.reasoningText.isNotBlank() || b.reasoningText.isNotBlank())</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:message.localAnchorOrder != null &amp;&amp; ( match.localAnchorOrder == null || (match.localPredecessorId != null &amp;&amp; message.localPredecessorId == null) )</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:message.localOrder != null &amp;&amp; message.isPermanentlyLocal() &amp;&amp; message.localAnchorOrder == null &amp;&amp; message.localPredecessorId == null</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:message.role == MessageRole.ASSISTANT &amp;&amp; match != null &amp;&amp; ChatVerifierFooter.split(match.content) != null &amp;&amp; ChatVerifierFooter.matchesBase(match.content, message.content)</ID>
+    <ID>ComplexCondition:ChatTranscriptMerge.kt:previous?.role == MessageRole.ASSISTANT &amp;&amp; previous.content.isBlank() &amp;&amp; previous.canonicalRestId != null &amp;&amp; previous.reasoningText.isNotBlank() &amp;&amp; message.role == MessageRole.ASSISTANT &amp;&amp; message.content.isNotBlank() &amp;&amp; message.canonicalRestId != null &amp;&amp; message.reasoningText == previous.reasoningText</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$!fromCache &amp;&amp; (hydrationJob?.isActive == true || isSyncingMessages || !serverHasOlder)</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$!mintNow &amp;&amp; currentDraft != null &amp;&amp; currentDraft.settings.isDefault &amp;&amp; state.stagedProject == null &amp;&amp; cwd == null &amp;&amp; state.messages.isEmpty() &amp;&amp; state.pendingAttachments.isEmpty() &amp;&amp; state.pendingSharedText == null &amp;&amp; state.errorMessage == null &amp;&amp; state.resumeError == null</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$!state.hasConversation &amp;&amp; (state.isSessionReady || draftSession) &amp;&amp; !_timelineState.value.isHistorical</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$!state.isOpen || state.isLoading || !state.hasMore || state.nextCursor == null</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$(initialHydration || meterEmpty) &amp;&amp; newModelLabel != null &amp;&amp; contextUsageJob?.isActive != true</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$(response.session_id != null &amp;&amp; response.session_id != sessionId) || (response.profile != null &amp;&amp; response.profile != profile) || (response.pagination.row_id != null &amp;&amp; response.pagination.row_id.toLong() != rowId) || response.messages.size != 1 || response.messages.none { it.id?.toLong() == rowId &amp;&amp; it.role == "user" }</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$_uiState.value.promptSuggestionsEnabled &amp;&amp; isCurrentSession(event.sessionId) &amp;&amp; !mainTurnBusy &amp;&amp; lastCompletedMainTurnId != null &amp;&amp; event.turnId == lastCompletedMainTurnId &amp;&amp; event.text.isNotBlank()</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$effectiveEvent is WsEvent.MessageToken || effectiveEvent is WsEvent.MessageComplete || effectiveEvent is WsEvent.ToolStart || effectiveEvent is WsEvent.ToolComplete || effectiveEvent is WsEvent.ToolProgress</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$isSyncingMessages || hydrationJob?.isActive == true || state.isLoading || state.isLoadingOlder || state.isAgentTyping || _streamingState.value.streamingMessage != null</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$level != null &amp;&amp; (caps.reasoningSupport == false || (level == "none" &amp;&amp; caps.can_disable_reasoning == false))</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$mainTurnBusy || replyPaused || !_uiState.value.isSessionReady || wsClient.connectionStatus.value != ConnectionStatus.CONNECTED</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$newModel != null &amp;&amp; !newModel.equals(oldModel, ignoreCase = true) &amp;&amp; newModel.equals(_uiState.value.currentSessionModel, ignoreCase = true) &amp;&amp; !modelSwitchDelegate.isSwitchPending()</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$pendingNewConversationSend != null || row.scope != sendScope() || row.sessionId != _uiState.value.currentSessionId || row.state != PendingSendState.REJECTED || row.refusalReason != SESSION_NOT_OWNED || wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !_uiState.value.isSessionReady || mainTurnBusy || queueDrainJob?.isActive == true || sendStore.all().any { it.scope == row.scope &amp;&amp; it.sessionId == row.sessionId &amp;&amp; it.state == PendingSendState.SENDING } || synchronized(pendingSendReservationLock) { pendingSendReservations.isNotEmpty() }</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$requestSequence != accountUsageRequestSequence.get() || current.currentSessionId != sessionId || runtimeSessionId != runtimeId || sessionGeneration != capturedGeneration || runCatching { AuthManager.currentDataScope() }.getOrNull() != scope</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$response == null || (response.status != null &amp;&amp; response.status !in setOf("ok", "compressed", "preview", "noop")) || ( response.status == null &amp;&amp; response.messages == null &amp;&amp; response.summary == null &amp;&amp; response.message == null &amp;&amp; response.compressed == null &amp;&amp; response.target_session_id == null )</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$row.scope != sendScope() || row.sessionId != _uiState.value.currentSessionId || row.state == PendingSendState.SENDING || row.state == PendingSendState.UNKNOWN || synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == id } }</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$row.scope != sendScope() || row.sessionId != _uiState.value.currentSessionId || runtimeSessionId == null || !_uiState.value.isSessionReady || wsClient.connectionStatus.value != ConnectionStatus.CONNECTED</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$snapshot.scope != sendScope() || snapshot.sessionId != _uiState.value.currentSessionId || !isCurrentSessionRequest(snapshot.sessionId, generation) || synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.pending.id == snapshot.id } }</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$snapshot.state != PendingSendState.UNKNOWN || snapshot.userOrderingReleased || snapshot.scope != sendScope() || snapshot.sessionId != state.currentSessionId || !isCurrentSessionRequest(snapshot.sessionId, generation) || runtimeSessionId == null || !state.isSessionReady || wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || mainTurnBusy || queueDrainJob?.isActive == true || queuedStagingIds.contains(id) || sendStore.all().any { it.scope == snapshot.scope &amp;&amp; it.sessionId == snapshot.sessionId &amp;&amp; it.state == PendingSendState.SENDING } || synchronized(pendingSendReservationLock) { pendingSendReservations.any { it.scope == snapshot.scope &amp;&amp; it.storageSessionId == snapshot.sessionId } }</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$status == "queued" || (!mainTurnBusy &amp;&amp; (receipt == null || lastMainCompletionAt &lt; receipt.createdAt))</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$status == ConnectionStatus.DISCONNECTED || status == ConnectionStatus.RECONNECTING || status == ConnectionStatus.NO_NETWORK || status == ConnectionStatus.AUTH_EXPIRED</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$storageSessionId != null &amp;&amp; agentSessionId != null &amp;&amp; (attachments.isNotEmpty() || hasPendingSendReservation(scope, storageSessionId))</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$storageSessionId != null &amp;&amp; agentSessionId != null &amp;&amp; busy &amp;&amp; mode == BusySendMode.QUEUE</ID>
+    <ID>ComplexCondition:ChatViewModel.kt:ChatViewModel$wsClient.connectionStatus.value != ConnectionStatus.CONNECTED || !(state.isSessionReady || draftSession) || _timelineState.value.isHistorical</ID>
+    <ID>ComplexCondition:ChatVoiceLiveDelegate.kt:ChatVoiceLiveDelegate$last != null &amp;&amp; last.speaker == fragment.speaker &amp;&amp; !last.isProvisional &amp;&amp; (fragment.item == null || last.itemId == fragment.item)</ID>
+    <ID>ComplexCondition:ChatWsEventReducer.kt:ChatWsEventReducer$!isThinkingEvent &amp;&amp; !isToolEvent &amp;&amp; !text.isNullOrBlank() &amp;&amp; newLogs.lastOrNull()?.text != text</ID>
+    <ID>ComplexCondition:ChatWsEventReducer.kt:ChatWsEventReducer$last != null &amp;&amp; last.toolName == toolName &amp;&amp; last.preview == null &amp;&amp; toolPreview != null</ID>
+    <ID>ComplexCondition:ChatWsEventReducer.kt:ChatWsEventReducer$resolvedDelegationId != null &amp;&amp; resolvedTaskIndex != null &amp;&amp; resolvedTaskIndex &gt;= 0 &amp;&amp; terminalOutcomeStatus != null</ID>
+    <ID>ComplexCondition:ClientCertificates.kt:ClientCertificates$host.isFinishing || host.isDestroyed || lifecycle?.currentState != Lifecycle.State.RESUMED || !chooserBusy.compareAndSet(false, true)</ID>
+    <ID>ComplexCondition:ComputerUseRenderer.kt:ComputerUseRenderer$action.isNotEmpty() &amp;&amp; multimodalText.isEmpty() &amp;&amp; ToolJson .firstString( result, listOf("text_summary"), ).isEmpty() &amp;&amp; textSummary.isEmpty()</ID>
+    <ID>ComplexCondition:ConnectionOperationParser.kt:ConnectionOperationParser$opId.isBlank() || seq &lt; 0L || !deadlineAt.isFinite() || deadlineAt &lt;= 0.0 || targets.isEmpty()</ID>
+    <ID>ComplexCondition:ConnectorParser.kt:ConnectorParser$(trimmed.startsWith("{") &amp;&amp; trimmed.endsWith("}")) || (trimmed.startsWith("[") &amp;&amp; trimmed.endsWith("]"))</ID>
+    <ID>ComplexCondition:ConnectorPushManager.kt:ConnectorPushManager$initialLocal != null &amp;&amp; !initialLocal.relayRegistered &amp;&amp; !initialLocal.unifiedPushEndpoint.isNullOrBlank() &amp;&amp; AuthManager.notificationEnrollment(owner) == initialLocal.notificationEnrollment</ID>
+    <ID>ComplexCondition:CronExpressionFormatter.kt:CronExpressionFormatter$doms.size == 1 &amp;&amp; months.size == 1 &amp;&amp; hoursList.size == 1 &amp;&amp; minutesList.size == 1</ID>
+    <ID>ComplexCondition:CronExpressionFormatter.kt:CronExpressionFormatter$minutePart == "0" &amp;&amp; hourPart == "0" &amp;&amp; domPart == "*" &amp;&amp; monthPart == "*" &amp;&amp; dowPart == "*"</ID>
+    <ID>ComplexCondition:CronExpressionFormatter.kt:CronExpressionFormatter$minutePart == "0" &amp;&amp; hourPart.startsWith("*/") &amp;&amp; domPart == "*" &amp;&amp; monthPart == "*" &amp;&amp; dowPart == "*"</ID>
+    <ID>ComplexCondition:CronExpressionFormatter.kt:CronExpressionFormatter$minutePart.startsWith("*/") &amp;&amp; hourPart == "*" &amp;&amp; domPart == "*" &amp;&amp; monthPart == "*" &amp;&amp; dowPart == "*"</ID>
+    <ID>ComplexCondition:DelegationOutcomes.kt:status.isEmpty() || status == "running" || status == "queued" || status == "dispatched"</ID>
+    <ID>ComplexCondition:DetachedReplyAdmissions.kt:DetachedReplyAdmissions$request.owner != owner || request.sessionId != sessionId || admissionId.isNullOrBlank() || status !in setOf("queued", "started")</ID>
+    <ID>ComplexCondition:EventParser.kt:EventParser$eventType == "message.token" || eventType == "message.delta" || eventType == "thinking.delta" || eventType == "reasoning.delta"</ID>
+    <ID>ComplexCondition:EventParser.kt:EventParser$response.method == null &amp;&amp; id != null &amp;&amp; (response.result != null || response.error != null)</ID>
+    <ID>ComplexCondition:EventParser.kt:EventParser$text.isNullOrBlank() || level.isNullOrBlank() || kind.isNullOrBlank() || !validTtl</ID>
+    <ID>ComplexCondition:FreeTierModels.kt:FreeTierNotice.Companion$scheme == "https" &amp;&amp; host == PORTAL_HOST &amp;&amp; (port == -1 || port == 443) &amp;&amp; uri.userInfo == null</ID>
+    <ID>ComplexCondition:FreeTierNoticeCard.kt:(primaryUrl != null &amp;&amp; primaryLabel != null) || (secondaryUrl != null &amp;&amp; secondaryLabel != null)</ID>
+    <ID>ComplexCondition:GeminiLiveTransport.kt:GeminiLiveTransport$!response.ok || response.token.isNullOrBlank() || response.wsUrl.isNullOrBlank() || response.model.isNullOrBlank()</ID>
+    <ID>ComplexCondition:HermesScaffoldPaddingContractTest.kt:HermesScaffoldPaddingContractTest.Companion$(!inString &amp;&amp; c == '\'') || (inString &amp;&amp; c == '"')</ID>
+    <ID>ComplexCondition:HermesWsClient.kt:HermesWsClient$event is WsEvent.MessageComplete &amp;&amp; !event.paused &amp;&amp; event.admissionId != null &amp;&amp; event.sessionId != null</ID>
+    <ID>ComplexCondition:HostedRoomsController.kt:HostedRoomsController$owner == null || old == null || old.scopeKey != owner.scopeKey || old.profile != owner.profile</ID>
+    <ID>ComplexCondition:HostedRoomsViewModel.kt:HostedRoomsViewModel$retry &amp;&amp; pending != null &amp;&amp; pending.expectedRevision == expectedRevision &amp;&amp; pending.members == members</ID>
+    <ID>ComplexCondition:HostedRoomsViewModel.kt:HostedRoomsViewModel$retry &amp;&amp; pending != null &amp;&amp; pending.purpose == purpose &amp;&amp; pending.notes == notes &amp;&amp; pending.routing == routing &amp;&amp; pending.leadMemberId == leadMemberId</ID>
+    <ID>ComplexCondition:ImageUploadPreparer.kt:!supported || bounds.outWidth &lt;= 0 || bounds.outHeight &lt;= 0 || (mime == "image/png" &amp;&amp; source.isAnimatedPng()) || ( bounds.outWidth &lt;= PHOTO_LONG_EDGE &amp;&amp; bounds.outHeight &lt;= PHOTO_LONG_EDGE &amp;&amp; mime != "image/heic" &amp;&amp; mime != "image/heif" )</ID>
+    <ID>ComplexCondition:KanbanTaskViewModel.kt:KanbanTaskViewModel$result.data.ok &amp;&amp; result.data.taskId == taskId &amp;&amp; activeTaskId == taskId &amp;&amp; activeBoard == board</ID>
+    <ID>ComplexCondition:KanbanViewModel.kt:KanbanViewModel$cursor == null || eventsBoard != board.id || eventsEndpoint != endpoint || eventsLoadGen != owner.loadGen</ID>
+    <ID>ComplexCondition:KanbanViewModel.kt:KanbanViewModel$eventsBoard == board.id &amp;&amp; eventsEndpoint == endpoint &amp;&amp; eventsLoadGen == owner.loadGen &amp;&amp; _uiState.value.isLive</ID>
+    <ID>ComplexCondition:MarkdownInlineStyler.kt:MarkdownInlineStyler$dir == Character.DIRECTIONALITY_LEFT_TO_RIGHT || dir == Character.DIRECTIONALITY_EUROPEAN_NUMBER || dir == Character.DIRECTIONALITY_EUROPEAN_NUMBER_SEPARATOR || dir == Character.DIRECTIONALITY_EUROPEAN_NUMBER_TERMINATOR || ( dir == Character.DIRECTIONALITY_WHITESPACE &amp;&amp; end + 1 &lt; src.length &amp;&amp; Character.getDirectionality(src.codePointAt(end + 1)) == Character.DIRECTIONALITY_LEFT_TO_RIGHT )</ID>
+    <ID>ComplexCondition:MarkdownMediaResolver.kt:MarkdownMediaResolver$cleaned.startsWith("http://", ignoreCase = true) || cleaned.startsWith("https://", ignoreCase = true) || cleaned.startsWith("data:image/", ignoreCase = true) || cleaned.startsWith("content://", ignoreCase = true)</ID>
+    <ID>ComplexCondition:MarkdownMediaResolver.kt:MarkdownMediaResolver$path.length &gt;= 3 &amp;&amp; path[0] == '/' &amp;&amp; path[1].isLetter() &amp;&amp; path[2] == ':'</ID>
+    <ID>ComplexCondition:MarkdownParser.kt:i &lt; lines.size &amp;&amp; lines[i].isNotBlank() &amp;&amp; parseCodeFenceStart(lines[i]) == null &amp;&amp; !isValidHeading(lines[i]) &amp;&amp; !lines[i].startsWith("&gt;") &amp;&amp; !LIST_ITEM_LINE_RE.matches(lines[i]) &amp;&amp; !isHorizontalRule(lines[i]) &amp;&amp; !isTableStart(lines, i) &amp;&amp; !isDefListStart(lines, i) &amp;&amp; tryParseDisplayMath(lines, i) == null &amp;&amp; tryParseVideo(lines[i]) == null &amp;&amp; tryParseImage(lines[i]) == null &amp;&amp; FN_DEF_RE.matchAt(lines[i], 0) == null</ID>
+    <ID>ComplexCondition:MarkdownParser.kt:items.isNotEmpty() &amp;&amp; lookahead &lt; lines.size &amp;&amp; computeIndent(lines[lookahead].takeWhile { it == ' ' || it == '\t' }) &gt;= 2</ID>
+    <ID>ComplexCondition:MarkdownParser.kt:l.isBlank() || l.startsWith("#") || l.startsWith("&gt;") || parseCodeFenceStart(l) != null</ID>
+    <ID>ComplexCondition:MarkdownParser.kt:text[i] == '!' &amp;&amp; i + 1 &lt; text.length &amp;&amp; text[i + 1] == '[' &amp;&amp; !text.isEscaped(i)</ID>
+    <ID>ComplexCondition:NativeSessionInterceptor.kt:NativeSessionInterceptor$response.code != 401 || request.body?.isOneShot() == true || !isCurrent() || chain.call().isCanceled()</ID>
+    <ID>ComplexCondition:NotificationReplyReceiver.kt:NotificationReplyReceiver$!submitted &amp;&amp; owner != null &amp;&amp; !sessionId.isNullOrBlank() &amp;&amp; AuthManager.currentDataScope() == owner &amp;&amp; !AppLockStore.blocksNotificationReplies(context)</ID>
+    <ID>ComplexCondition:PeerUserPrompt.kt:PeerUserPrompt$(first == '"' &amp;&amp; last == '"') || (first == '\'' &amp;&amp; last == '\'') || (first == '`' &amp;&amp; last == '`')</ID>
+    <ID>ComplexCondition:PeerUserPrompt.kt:PeerUserPrompt$leadingSpaces &lt;= 3 &amp;&amp; trimmedStart.length &gt;= fenceLen &amp;&amp; trimmedStart.takeWhile { it == fenceChar }.length &gt;= fenceLen &amp;&amp; trimmedStart.dropWhile { it == fenceChar }.isBlank()</ID>
+    <ID>ComplexCondition:PeerUserPrompt.kt:PeerUserPrompt$msg.role == MessageRole.USER &amp;&amp; (msg.id == normalizedSub || msg.id == expectedPeerId || msg.submissionId == normalizedSub)</ID>
+    <ID>ComplexCondition:PeerUserPrompt.kt:PeerUserPrompt$normalizedSub != null &amp;&amp; msg.serverRowId == null &amp;&amp; bubbleSubmissionId != null &amp;&amp; bubbleSubmissionId != normalizedSub</ID>
+    <ID>ComplexCondition:PetRepository.kt:PetRepository$activeScope == scope &amp;&amp; current.bitmap != null &amp;&amp; (slug == null || current.slug == slug)</ID>
+    <ID>ComplexCondition:PetRepository.kt:PetRepository$cached != null &amp;&amp; cached.meta.slug == meta.slug &amp;&amp; rev != null &amp;&amp; cached.meta.spritesheetRevision == rev</ID>
+    <ID>ComplexCondition:PetRepository.kt:PetRepository$sameScope &amp;&amp; current.enabled &amp;&amp; current.bitmap != null &amp;&amp; current.slug == meta.slug &amp;&amp; rev != null &amp;&amp; current.spritesheetRevision == rev</ID>
+    <ID>ComplexCondition:PetRoam.kt:PetRoamEngine$!roamEnabled || reduceMotion || isDragging || petState != PetState.IDLE</ID>
+    <ID>ComplexCondition:PluginsViewModel.kt:PluginsViewModel$inspect?.ok == true &amp;&amp; sha != null &amp;&amp; disclosure != null &amp;&amp; disclosure.declared.isNotEmpty()</ID>
+    <ID>ComplexCondition:RawRpcParamsRatchetTest.kt:RawRpcParamsRatchetTest.Companion$m &gt;= 0 &amp;&amp; (cleanCode[m].isLetterOrDigit() || cleanCode[m] == '.' || cleanCode[m] == '_')</ID>
+    <ID>ComplexCondition:ReasoningCard.kt:expanded &amp;&amp; isCurrentMatch &amp;&amp; searchQuery.isNotBlank() &amp;&amp; scrollState.maxValue &gt; 0</ID>
+    <ID>ComplexCondition:RememberChatSpeech.kt:deviceEngine == null &amp;&amp; synthesizer == null &amp;&amp; player == null &amp;&amp; capturedScope != null</ID>
+    <ID>ComplexCondition:ReplyNotificationTracker.kt:ReplyNotificationTracker$kind != KIND_REPLY || generation &lt;= ignoreThrough || sessionId.isNullOrBlank() || scopeId.isNullOrBlank()</ID>
+    <ID>ComplexCondition:RpcChannel.kt:RpcChannel$method == WsMethods.PROMPT_BTW || method == WsMethods.SLASH_EXEC || method == WsMethods.SESSION_STEER || method == WsMethods.SESSION_REDIRECT</ID>
+    <ID>ComplexCondition:SessionActivityWidgetData.kt:start &lt; 0 || end &gt; Long.MAX_VALUE / 1_000L || end &lt;= start || end - start != SECONDS_PER_DAY || start % SECONDS_PER_DAY != 0L || sampled !in start until end</ID>
+    <ID>ComplexCondition:SessionActivityWidgetSettingsActivity.kt:SessionActivityWidgetSettingsActivity$current != null &amp;&amp; current == owner &amp;&amp; manager.getAppWidgetInfo(id)?.provider == provider &amp;&amp; !AuthManager.isProfileHidden(profile) &amp;&amp; profiles.any { it.name == profile }</ID>
+    <ID>ComplexCondition:SessionArtifactExtractor.kt:SessionArtifactExtractor$IMAGE_ARTIFACT_KEY_RE.matches(keyName) || STRONG_ARTIFACT_KEY_RE.matches(keyName) || (isProducer &amp;&amp; PRODUCER_ARTIFACT_KEY_RE.matches(keyName))</ID>
+    <ID>ComplexCondition:SessionArtifactExtractor.kt:SessionArtifactExtractor$att.uri.startsWith("http://", ignoreCase = true) || att.uri.startsWith("https://", ignoreCase = true) || att.uri.startsWith("content://", ignoreCase = true) || att.uri.startsWith("file://", ignoreCase = true) || att.uri.startsWith("data:image/", ignoreCase = true)</ID>
+    <ID>ComplexCondition:SessionArtifactExtractor.kt:SessionArtifactExtractor$value.length &gt;= 2 &amp;&amp; ( (value.startsWith("\"") &amp;&amp; value.endsWith("\"")) || (value.startsWith("'") &amp;&amp; value.endsWith("'")) || (value.startsWith("`") &amp;&amp; value.endsWith("`")) || (value.startsWith("&lt;") &amp;&amp; value.endsWith("&gt;")) )</ID>
+    <ID>ComplexCondition:SessionsScreen.kt:state.section == HistorySection.CONVERSATIONS &amp;&amp; nearListEnd &amp;&amp; !state.isLoadingMore &amp;&amp; state.hasMore &amp;&amp; !state.isSearchMode</ID>
+    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$!state.isSearchMode || state.isSearching || state.isLoadingMoreSearch || !state.searchHasMore</ID>
+    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$liveStatusRefreshPending &amp;&amp; trackingJob?.isActive == true &amp;&amp; gen == trackingGeneration &amp;&amp; liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED</ID>
+    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$liveWorkUnsupported || liveWorkInFlightGeneration == gen || trackingJob?.isActive != true || gen != trackingGeneration || liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED</ID>
+    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$state.isLoading || state.isLoadingMore || !state.hasMore || state.isSearchMode</ID>
+    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$trackingJob?.isActive == true &amp;&amp; gen == trackingGeneration &amp;&amp; liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED &amp;&amp; snapshot != null</ID>
+    <ID>ComplexCondition:SpeechText.kt:SpeechText$isCjkTerminator || (isSentenceTerminator &amp;&amp; (i + 1 &gt;= text.length || text[i + 1].isWhitespace()))</ID>
+    <ID>ComplexCondition:SshTunnelManager.kt:SshTunnelManagerInstance$context != null &amp;&amp; Build.VERSION.SDK_INT &gt;= 37 &amp;&amp; ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED &amp;&amp; requiresLocalNetworkPermission(Build.VERSION.SDK_INT, target.origin, config.host)</ID>
+    <ID>ComplexCondition:ToolBubble.kt:riskData != null &amp;&amp; (riskData.risk == "medium" || riskData.risk == "high" || riskData.redacted)</ID>
+    <ID>ComplexCondition:ToolResultSummary.kt:ToolResultSummary$(k == "success" || k == "ok") &amp;&amp; v is JsonPrimitive &amp;&amp; !v.isString &amp;&amp; v.content == "true"</ID>
+    <ID>ComplexCondition:ToolResultSummary.kt:ToolResultSummary$t.isEmpty() || !(t.startsWith("{") || t.startsWith("[") || t.startsWith("\""))</ID>
+    <ID>ComplexCondition:TopBarIconActionRatchetTest.kt:TopBarIconActionRatchetTest.Companion$(!inString &amp;&amp; c == '\'') || (inString &amp;&amp; c == '"')</ID>
+    <ID>ComplexCondition:UpdateNoticeManager.kt:UpdateNoticeManager$includeReleaseCandidates != currentChannel || (info != null &amp;&amp; isReleaseCandidateVersion(info.tagName) &amp;&amp; !currentChannel)</ID>
+    <ID>ComplexCondition:UserBubble.kt:messageStatsEnabled &amp;&amp; showUserMessageTokens &amp;&amp; message.tokenCount != null &amp;&amp; message.tokenCount &gt; 0</ID>
+    <ID>ComplexCondition:VoiceLiveReplyLedger.kt:LiveSpeechText$!last || (final &amp;&amp; (sealed || endsWithSentence(tail)))</ID>
+    <ID>ComplexCondition:VoiceLiveReplyLedger.kt:LiveSpeechText$header != null &amp;&amp; delimiter != null &amp;&amp; header.size == delimiter.size &amp;&amp; delimiter.all { TABLE_DELIMITER_CELL.matches(it) }</ID>
+    <ID>ComplexCondition:Wrapped2026StoryView.kt:summary.distinctModels &gt; 0 || summary.distinctTools &gt; 0 || summary.distinctSkills &gt; 0 || summary.topTasks.isNotEmpty() || summary.topProviders.isNotEmpty() || summary.topSources.isNotEmpty()</ID>
+    <ID>ComplexCondition:WsNotificationSource.kt:WsNotificationSource$owner != null &amp;&amp; sessionId != null &amp;&amp; admissionId != null &amp;&amp; ( owner != AuthManager.currentDataScope() || DetachedReplyAdmissions.process.alreadyAlerted( ReplyAdmissionKey(owner, sessionId, admissionId), ) )</ID>
+    <ID>ComplexCondition:WsTransport.kt:WsTransport$!appInForeground.get() &amp;&amp; !externalActivityConnectionLease.get() &amp;&amp; !backgroundConnectionLease.get() &amp;&amp; !pendingReply &amp;&amp; !rpcChannel.hasPendingCalls() &amp;&amp; messageQueue.isEmpty()</ID>
+    <ID>ComplexCondition:WsTransport.kt:WsTransport.WsListenerImpl$code == 401 || code == 4401 || code == 4403 || t.message?.contains("401") == true || t.message?.contains("4401") == true || t.message?.contains("4403") == true || t.message?.contains("unauthorized", ignoreCase = true) == true</ID>
+    <ID>CyclomaticComplexMethod:AccountConnectorsScreen.kt:@Composable fun AccountConnectorsBody</ID>
+    <ID>CyclomaticComplexMethod:AchievementIcon.kt:AchievementIcon$fun emoji: String</ID>
+    <ID>CyclomaticComplexMethod:AchievementsScreen.kt:@Composable fun AchievementsScreen</ID>
+    <ID>CyclomaticComplexMethod:AchievementsScreen.kt:@Composable private fun AchievementCard</ID>
+    <ID>CyclomaticComplexMethod:ActionProgressController.kt:ActionProgressController$private fun pollAction</ID>
+    <ID>CyclomaticComplexMethod:ActionProgressDialog.kt:@Composable fun ActionProgressDialog</ID>
+    <ID>CyclomaticComplexMethod:AddGatewayForm.kt:@Composable internal fun AddGatewayActions</ID>
+    <ID>CyclomaticComplexMethod:AnalyticsScreen.kt:@Composable private fun AnalyticsResults</ID>
+    <ID>CyclomaticComplexMethod:AndroidSpeech.kt:AndroidSpeechSynthesizer$override suspend fun synthesize: SpeechAudio</ID>
+    <ID>CyclomaticComplexMethod:ApprovalActionHandler.kt:ApprovalActionHandler$suspend fun handle: ApprovalActionOutcome</ID>
+    <ID>CyclomaticComplexMethod:ArtifactPreviewDialog.kt:@Composable private fun ArtifactPreviewContent</ID>
+    <ID>CyclomaticComplexMethod:AuthLoginScreen.kt:@Composable internal fun AuthLoginContent</ID>
+    <ID>CyclomaticComplexMethod:AuthLoginViewModel.kt:AuthLoginViewModel$private fun requestWithLanPermission</ID>
+    <ID>CyclomaticComplexMethod:AuxTasksDialogs.kt:@Composable internal fun AuxTaskEditDialog</ID>
+    <ID>CyclomaticComplexMethod:BehaviorSection.kt:@OptIn(ExperimentalMaterial3ExpressiveApi::class) @Composable internal fun NotificationsSection</ID>
+    <ID>CyclomaticComplexMethod:BillingViewModel.kt:BillingViewModel$fun upgrade</ID>
+    <ID>CyclomaticComplexMethod:BotLocalAvatarStore.kt:BotLocalAvatarStore$suspend fun saveFromUri: Result&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:BotsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun BotsScreen</ID>
+    <ID>CyclomaticComplexMethod:CapabilitiesScreen.kt:@Composable fun CapabilitiesScreen</ID>
+    <ID>CyclomaticComplexMethod:ChannelsScreen.kt:@Composable fun ChannelsScreen</ID>
+    <ID>CyclomaticComplexMethod:ChatApprovalsDelegate.kt:ChatApprovalsDelegate$fun handleApprovalRequest</ID>
+    <ID>CyclomaticComplexMethod:ChatApprovalsDelegate.kt:ChatApprovalsDelegate$fun respondToApproval</ID>
+    <ID>CyclomaticComplexMethod:ChatArtifactsSheet.kt:@Composable internal fun ChatArtifactsSheetContent</ID>
+    <ID>CyclomaticComplexMethod:ChatClarifyDelegate.kt:ChatClarifyDelegate$fun respondToClarifyBatch</ID>
+    <ID>CyclomaticComplexMethod:ChatComposer.kt:@Composable @OptIn(ExperimentalFoundationApi::class) fun ChatInputBar</ID>
+    <ID>CyclomaticComplexMethod:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$fun connect</ID>
+    <ID>CyclomaticComplexMethod:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$private fun executeRefresh</ID>
+    <ID>CyclomaticComplexMethod:ChatDialogs.kt:@Composable fun ReloginDialog</ID>
+    <ID>CyclomaticComplexMethod:ChatImagePasteController.kt:ChatImagePasteController$internal fun receiveImages: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ChatLifecycleEffects.kt:@Composable fun ChatLifecycleEffects</ID>
+    <ID>CyclomaticComplexMethod:ChatMediaLaunchers.kt:@Composable fun rememberChatMediaLaunchers: ChatMediaLaunchers</ID>
+    <ID>CyclomaticComplexMethod:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate$fun handleConfigSetResult</ID>
+    <ID>CyclomaticComplexMethod:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate$fun setReasoningLevel</ID>
+    <ID>CyclomaticComplexMethod:ChatPetCompanion.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun ChatPetCompanion</ID>
+    <ID>CyclomaticComplexMethod:ChatScreen.kt:@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class) @Composable fun ChatScreen</ID>
+    <ID>CyclomaticComplexMethod:ChatServerMessageMapper.kt:internal fun mapServerMessages: List&lt;ChatMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatSessionActions.kt:@Composable internal fun ChatSessionActions</ID>
+    <ID>CyclomaticComplexMethod:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$internal fun mergeSubagentList: List&lt;SubagentIndicator&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$private suspend fun pollTranscriptLoop</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:TranscriptComparison$fun same: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:internal fun matchTranscriptMessages: List&lt;ChatMessage?&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:internal fun mergeCachedTranscriptPage: List&lt;ChatMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:internal fun mergeTranscriptWithLive: List&lt;ChatMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:private fun List&lt;ChatMessage&gt;.inTranscriptOrder: List&lt;ChatMessage&gt;</ID>
+    <ID>CyclomaticComplexMethod:ChatTranscriptMerge.kt:private fun matchRewrittenUserRows</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$@Suppress("UNCHECKED_CAST") private fun handleRpcResult</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$@Suppress("UNCHECKED_CAST") private fun handleSessionInfo</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$@Synchronized fun acknowledgePendingSend</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$@Synchronized private fun drainPendingQueue</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun fetchContextUsage</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun fetchSessionDetailBreakdown</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun loadOlderMessages</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun refreshAccountUsage</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun sendMessage: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun submitSideQuestion</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$fun syncCurrentSession</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun controlSubagent</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun dispatchPrompt: Job</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun dispatchViaRpc</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleReasoningSlashCommand</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleRollbackCommand</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleRpcError</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleServerRequest</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleSlashCommand</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun handleWsEvent</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun loadSessionMessages: Job</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun loadTimelinePage</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun performUndo</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private fun reconcileOlderPendingReceipts</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private suspend fun handleCompressionResult</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private suspend fun mergeHistoryPage: List&lt;ChatMessage&gt;?</ID>
+    <ID>CyclomaticComplexMethod:ChatViewModel.kt:ChatViewModel$private suspend fun processPendingSendReservation</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventFirewall.kt:ChatWsEventFirewall$fun classify: EventScope</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventReducer.kt:ChatWsEventReducer$fun reduce: ReducerResult</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun onMessageComplete: ReducerResult</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun onReplyFailure: ReducerResult</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun onSubagentEvent: ReducerResult</ID>
+    <ID>CyclomaticComplexMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun reduceInternal: ReducerResult</ID>
+    <ID>CyclomaticComplexMethod:ClarifyBubble.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun ClarifyBubble</ID>
+    <ID>CyclomaticComplexMethod:ClientCertificatesPage.kt:@Composable private fun CertificateBindingDialog</ID>
+    <ID>CyclomaticComplexMethod:ComposerToolbar.kt:@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class) @Composable fun ComposerToolbar</ID>
+    <ID>CyclomaticComplexMethod:ComposerToolbar.kt:fun buildReasoningLabel: String</ID>
+    <ID>CyclomaticComplexMethod:ComposerToolbar.kt:private suspend fun PointerInputScope.micHoldHandler</ID>
+    <ID>CyclomaticComplexMethod:ComputerUseRenderer.kt:ComputerUseRenderer$override fun detail: String</ID>
+    <ID>CyclomaticComplexMethod:ConfigScreen.kt:@Composable private fun ConfigFieldCard</ID>
+    <ID>CyclomaticComplexMethod:ConfigViewModel.kt:ConfigViewModel$fun loadAll</ID>
+    <ID>CyclomaticComplexMethod:ConnectViewModel.kt:ConnectViewModel$fun connect</ID>
+    <ID>CyclomaticComplexMethod:ConnectionSetupSheet.kt:@Composable internal fun ConnectionSetupContent</ID>
+    <ID>CyclomaticComplexMethod:ConnectorPushDeliveryHandler.kt:ConnectorPushDeliveryHandler$suspend fun handleIncoming: ConnectorPushOutcome</ID>
+    <ID>CyclomaticComplexMethod:ConnectorPushSection.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun ConnectorPushSection</ID>
+    <ID>CyclomaticComplexMethod:CronExpressionFormatter.kt:CronExpressionFormatter$private fun parseSimpleShortcuts: String?</ID>
+    <ID>CyclomaticComplexMethod:CronJobsScreen.kt:@Composable fun CronJobEditorDialog</ID>
+    <ID>CyclomaticComplexMethod:CronJobsScreen.kt:@Composable fun CronJobsScreen</ID>
+    <ID>CyclomaticComplexMethod:CronJobsViewModel.kt:CronJobsViewModel$fun saveEditor</ID>
+    <ID>CyclomaticComplexMethod:CronJobsViewModel.kt:CronJobsViewModel$private fun CronJobEditorState.applyFieldChange: CronJobEditorState</ID>
+    <ID>CyclomaticComplexMethod:CronSnapshotDelivery.kt:CronSnapshotDelivery$private suspend fun refresh: Boolean</ID>
+    <ID>CyclomaticComplexMethod:CronSnapshotReducer.kt:CronSnapshotReducer$fun reduce: CronSnapshotReduction</ID>
+    <ID>CyclomaticComplexMethod:DelegateTaskRenderer.kt:DelegateTaskRenderer$internal fun applyOutcomes: ToolView</ID>
+    <ID>CyclomaticComplexMethod:DetachedReceiptClient.kt:internal suspend fun readDetachedReceipt: PromptReceiptResult?</ID>
+    <ID>CyclomaticComplexMethod:DetachedReplyAlerts.kt:private suspend fun persistPendingReplies</ID>
+    <ID>CyclomaticComplexMethod:DetachedReplyAlerts.kt:private suspend fun watchPendingReply</ID>
+    <ID>CyclomaticComplexMethod:EventParser.kt:EventParser$fun parseParams: WsEvent</ID>
+    <ID>CyclomaticComplexMethod:ExpandedToolContent.kt:@Composable internal fun ExpandedToolContent</ID>
+    <ID>CyclomaticComplexMethod:FallbackModelsDialog.kt:@Composable internal fun FallbackModelsDialog</ID>
+    <ID>CyclomaticComplexMethod:FilesViewModel.kt:FilesViewModel$fun uploadFile</ID>
+    <ID>CyclomaticComplexMethod:FreeTierNoticeCard.kt:@OptIn(ExperimentalLayoutApi::class) @Composable fun FreeTierNoticeCard</ID>
+    <ID>CyclomaticComplexMethod:FullBleedAgentMessage.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun FullBleedAgentMessage</ID>
+    <ID>CyclomaticComplexMethod:FullBleedChatList.kt:@Composable fun FullBleedChatList</ID>
+    <ID>CyclomaticComplexMethod:GifImageThumbnail.kt:@Composable fun GifImageThumbnail</ID>
+    <ID>CyclomaticComplexMethod:HermesScaffoldPaddingContractTest.kt:HermesScaffoldPaddingContractTest.Companion$fun stripCommentsAndStrings: String</ID>
+    <ID>CyclomaticComplexMethod:HostSection.kt:@OptIn(ExperimentalLayoutApi::class) fun LazyListScope.hostSection</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomContextDialog.kt:@Composable internal fun HostedRoomContextDialog</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomMembersDialog.kt:@Composable internal fun HostedRoomMembersDialog</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomMembersDraft.kt:fun buildHostedMemberCandidates: HostedMemberCandidatesResult</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomsController.kt:HostedRoomsController$suspend fun refresh</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomsController.kt:private fun sniffHostedMime: String</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomsScreen.kt:@Composable fun HostedRoomsScreen</ID>
+    <ID>CyclomaticComplexMethod:HostedRoomsScreen.kt:@Composable internal fun HostedRoomsContent</ID>
+    <ID>CyclomaticComplexMethod:HubBrowseView.kt:@Composable fun HubBrowseView</ID>
+    <ID>CyclomaticComplexMethod:ImageUploadPreparer.kt:internal suspend fun preparePhotoUpload: PreparedPhoto?</ID>
+    <ID>CyclomaticComplexMethod:InboxScreen.kt:@Composable internal fun UnifiedInboxContent</ID>
+    <ID>CyclomaticComplexMethod:InboxViewModel.kt:InboxViewModel$fun refresh</ID>
+    <ID>CyclomaticComplexMethod:KanbanBackgroundAlertMonitor.kt:KanbanBackgroundAlertMonitor$private suspend fun consumeBoard: Boolean</ID>
+    <ID>CyclomaticComplexMethod:KanbanCreateTaskDialog.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun KanbanCreateTaskDialog</ID>
+    <ID>CyclomaticComplexMethod:KanbanEventFormatter.kt:KanbanEventFormatter$fun format: FormattedKanbanEvent</ID>
+    <ID>CyclomaticComplexMethod:KanbanScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun KanbanScreen</ID>
+    <ID>CyclomaticComplexMethod:KanbanTaskCard.kt:@Composable fun KanbanTaskCard</ID>
+    <ID>CyclomaticComplexMethod:KanbanTaskScreen.kt:@Composable private fun TaskFilesTab</ID>
+    <ID>CyclomaticComplexMethod:KanbanTaskScreen.kt:@Composable private fun TaskOverviewTab</ID>
+    <ID>CyclomaticComplexMethod:KanbanTaskScreen.kt:@Composable private fun localizedKanbanEventLabel: String</ID>
+    <ID>CyclomaticComplexMethod:KanbanTaskScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun KanbanTaskScreen</ID>
+    <ID>CyclomaticComplexMethod:KeysScreen.kt:@Composable private fun EnvVarCard</ID>
+    <ID>CyclomaticComplexMethod:LiveAudioEngine.kt:AndroidLiveAudioEngine$override fun startCapture</ID>
+    <ID>CyclomaticComplexMethod:MarkdownInlineStyler.kt:MarkdownInlineStyler$fun parseInlineSource: AnnotatedString</ID>
+    <ID>CyclomaticComplexMethod:MarkdownParser.kt:fun parseBlocks: List&lt;MdBlock&gt;</ID>
+    <ID>CyclomaticComplexMethod:MarkdownParser.kt:fun splitInlineMath: List&lt;InlineMathSegment&gt;</ID>
+    <ID>CyclomaticComplexMethod:MarkdownParser.kt:internal fun splitStreamingMarkdown: StreamingMarkdownSplit</ID>
+    <ID>CyclomaticComplexMethod:MarkdownParser.kt:private fun parseList: Pair&lt;List&lt;MdBlock&gt;, Int&gt;</ID>
+    <ID>CyclomaticComplexMethod:MarkdownText.kt:@Composable private fun MarkdownBlockList</ID>
+    <ID>CyclomaticComplexMethod:McpServersScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun McpServersBody</ID>
+    <ID>CyclomaticComplexMethod:McpServersViewModel.kt:McpServersViewModel$fun startMcpOAuthFlow</ID>
+    <ID>CyclomaticComplexMethod:McpServersViewModel.kt:McpServersViewModel$private fun cancelCurrentOAuthFlowInternal: Deferred&lt;Boolean&gt;?</ID>
+    <ID>CyclomaticComplexMethod:MediaExportActions.kt:@Composable internal fun rememberMediaExportActions: MediaExportActions</ID>
+    <ID>CyclomaticComplexMethod:MediaViewerDialog.kt:@OptIn(UnstableApi::class) @Composable private fun MediaViewerContent</ID>
+    <ID>CyclomaticComplexMethod:ModelPickerDialog.kt:@Composable fun ModelPickerDialog</ID>
+    <ID>CyclomaticComplexMethod:ModelScreen.kt:@Composable private fun ProviderCard</ID>
+    <ID>CyclomaticComplexMethod:ModelScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ModelScreen</ID>
+    <ID>CyclomaticComplexMethod:NativeSessionInterceptor.kt:NativeSessionInterceptor$override fun intercept: Response</ID>
+    <ID>CyclomaticComplexMethod:Navigation.kt:@Composable fun MainNavigation</ID>
+    <ID>CyclomaticComplexMethod:Navigation.kt:@Composable private fun NavigationDrawerBody</ID>
+    <ID>CyclomaticComplexMethod:Navigation.kt:@Composable private fun NavigationRailBody</ID>
+    <ID>CyclomaticComplexMethod:NewChatWidgetNavigation.kt:private suspend fun route: NewChatRecovery?</ID>
+    <ID>CyclomaticComplexMethod:NewChatWidgetSettingsActivity.kt:NewChatWidgetSettingsActivity$override fun onCreate</ID>
+    <ID>CyclomaticComplexMethod:NotificationDeliveryCoordinator.kt:NotificationDeliveryCoordinator$suspend fun deliver: DeliveryResult</ID>
+    <ID>CyclomaticComplexMethod:NotificationReplyReceiver.kt:NotificationReplyReceiver$override fun onReceive</ID>
+    <ID>CyclomaticComplexMethod:OtherGatewayCronAlerts.kt:private suspend fun watchOtherGateway</ID>
+    <ID>CyclomaticComplexMethod:PeerUserPrompt.kt:PeerUserPrompt$fun hasExistingTurnPrompt: Boolean</ID>
+    <ID>CyclomaticComplexMethod:PeerUserPrompt.kt:PeerUserPrompt$internal fun extractContent: ExtractedPeerContent</ID>
+    <ID>CyclomaticComplexMethod:PendingSendRecovery.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PendingSendRecovery</ID>
+    <ID>CyclomaticComplexMethod:PetBubble.kt:@Composable fun PetBubble</ID>
+    <ID>CyclomaticComplexMethod:PetRepository.kt:PetRepository$private suspend fun fetchFullPetInfo: PetUiInfo</ID>
+    <ID>CyclomaticComplexMethod:PlatformCard.kt:@Composable internal fun PlatformCard</ID>
+    <ID>CyclomaticComplexMethod:PluginsScreen.kt:@Composable internal fun PluginCard</ID>
+    <ID>CyclomaticComplexMethod:PluginsScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun PluginsBody</ID>
+    <ID>CyclomaticComplexMethod:PluginsViewModel.kt:PluginsViewModel$fun confirmRemovePlugin</ID>
+    <ID>CyclomaticComplexMethod:PluginsViewModel.kt:PluginsViewModel$fun savePluginSettings</ID>
+    <ID>CyclomaticComplexMethod:ProfileBuilderView.kt:@Composable fun ProfileBuilderView</ID>
+    <ID>CyclomaticComplexMethod:ProfilesScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ProfilesScreen</ID>
+    <ID>CyclomaticComplexMethod:ProjectsViewModel.kt:ProjectsViewModel$private fun loadSessions</ID>
+    <ID>CyclomaticComplexMethod:ProviderUsageDetailSheet.kt:internal fun parseProviderUsageDetail: ProviderUsageDetail?</ID>
+    <ID>CyclomaticComplexMethod:ProvidersScreen.kt:@Composable private fun ProviderCard</ID>
+    <ID>CyclomaticComplexMethod:RawRpcParamsRatchetTest.kt:RawRpcParamsRatchetTest.Companion$internal fun stripComments: String</ID>
+    <ID>CyclomaticComplexMethod:RawRpcParamsRatchetTest.kt:RawRpcParamsRatchetTest.Companion$private fun isMethodArgumentOfRpcCall: Boolean</ID>
+    <ID>CyclomaticComplexMethod:ReasoningCard.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun ReasoningCard</ID>
+    <ID>CyclomaticComplexMethod:ReleaseNotes.kt:fun parseReleaseNotes: ReleaseNotes</ID>
+    <ID>CyclomaticComplexMethod:ReplayTracker.kt:ReplayTracker$private fun applyReplayWindow</ID>
+    <ID>CyclomaticComplexMethod:RpcChannel.kt:RpcChannel$fun handleIncomingFrame</ID>
+    <ID>CyclomaticComplexMethod:ServerCard.kt:@Composable fun ServerCard</ID>
+    <ID>CyclomaticComplexMethod:SessionActivityWidgetData.kt:internal fun parseSessionActivity: SessionActivityPayload?</ID>
+    <ID>CyclomaticComplexMethod:SessionArtifactExtractor.kt:SessionArtifactExtractor$private fun extractFromProse</ID>
+    <ID>CyclomaticComplexMethod:SessionCard.kt:@Composable private fun SessionCardFooter</ID>
+    <ID>CyclomaticComplexMethod:SessionControlSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun GoalControlCard</ID>
+    <ID>CyclomaticComplexMethod:SessionIntegrationsSheet.kt:@Composable fun SessionIntegrationsContent</ID>
+    <ID>CyclomaticComplexMethod:SessionLiveStatusReducer.kt:SessionLiveStatusReducer$fun applyWsEvent: SessionLiveTrackingState</ID>
+    <ID>CyclomaticComplexMethod:SessionMutations.kt:SessionMutations$fun prepare: JsonObject?</ID>
+    <ID>CyclomaticComplexMethod:SessionsScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable fun SessionsScreen</ID>
+    <ID>CyclomaticComplexMethod:SessionsViewModel.kt:SessionsViewModel$fun undoHistoryChange</ID>
+    <ID>CyclomaticComplexMethod:SessionsViewModel.kt:SessionsViewModel$private fun changeHistoryFlag</ID>
+    <ID>CyclomaticComplexMethod:SettingsSubPages.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SettingsNotificationsPage</ID>
+    <ID>CyclomaticComplexMethod:SlashCommandDispatcher.kt:SlashCommandDispatcher$fun dispatch: SlashResult</ID>
+    <ID>CyclomaticComplexMethod:SshTunnelButton.kt:@Composable private fun SshTunnelDialog</ID>
+    <ID>CyclomaticComplexMethod:StreamingSpeechPlayer.kt:StreamingSpeechPlayer$override suspend fun play: Boolean</ID>
+    <ID>CyclomaticComplexMethod:SubagentInspectionSheet.kt:@Composable internal fun SubagentInspectionContent</ID>
+    <ID>CyclomaticComplexMethod:SubagentInspectionSheet.kt:@OptIn(ExperimentalLayoutApi::class) @Composable private fun InspectionItemCard</ID>
+    <ID>CyclomaticComplexMethod:SystemBubble.kt:@OptIn(ExperimentalLayoutApi::class) @Composable internal fun SystemBubble</ID>
+    <ID>CyclomaticComplexMethod:SystemScreen.kt:@Composable fun SystemScreen</ID>
+    <ID>CyclomaticComplexMethod:SystemViewModel.kt:SystemViewModel$fun importArchive</ID>
+    <ID>CyclomaticComplexMethod:SystemViewModel.kt:SystemViewModel$fun loadAll</ID>
+    <ID>CyclomaticComplexMethod:TaskRenderers.kt:SessionSearchRenderer$override fun detail: String</ID>
+    <ID>CyclomaticComplexMethod:TelegramOnboardingDialog.kt:@Composable internal fun TelegramOnboardingDialog</ID>
+    <ID>CyclomaticComplexMethod:ToolViewBuilder.kt:ToolViewBuilder$fun build: ToolView</ID>
+    <ID>CyclomaticComplexMethod:TopBarIconActionRatchetTest.kt:TopBarIconActionRatchetTest.Companion$fun stripCommentsAndStrings: String</ID>
+    <ID>CyclomaticComplexMethod:UpdateNoticeManager.kt:UpdateNoticeManager$fun checkOnLaunch</ID>
+    <ID>CyclomaticComplexMethod:UpdateReceiptFormatting.kt:internal fun formatUpdateReceiptLines: List&lt;String&gt;</ID>
+    <ID>CyclomaticComplexMethod:UsageSnapshotResponse.kt:fun UsageSnapshotResponse.mergeWith: UsageSnapshotResponse</ID>
+    <ID>CyclomaticComplexMethod:UsageSnapshotResponse.kt:fun parseUsageSnapshot: UsageSnapshotResponse?</ID>
+    <ID>CyclomaticComplexMethod:VoiceLiveSheet.kt:@Composable fun VoiceLiveSheet</ID>
+    <ID>CyclomaticComplexMethod:WebhooksScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun WebhooksScreen</ID>
+    <ID>CyclomaticComplexMethod:Wrapped2026StoryView.kt:@Composable internal fun Wrapped2026StoryView</ID>
+    <ID>CyclomaticComplexMethod:Wrapped2026Summary.kt:internal fun buildWrapped2026Summary: Wrapped2026Summary</ID>
+    <ID>CyclomaticComplexMethod:WsNotificationSource.kt:WsNotificationSource$private suspend fun handleReplyCompletion</ID>
+    <ID>EmptyFunctionBlock:BotLocalAvatarStoreTest.kt:BotLocalAvatarStoreTest.InMemorySharedPreferences${}</ID>
+    <ID>EmptyFunctionBlock:ChatVoiceLiveDelegateTest.kt:ChatVoiceLiveDelegateTest.FakeServiceController${}</ID>
+    <ID>EmptyFunctionBlock:ChatVoiceLiveDelegateTest.kt:ChatVoiceLiveDelegateTest.FakeVoiceLiveTransport${}</ID>
+    <ID>EmptyFunctionBlock:GptLiveWebRtcTransport.kt:AndroidWebRtcPeerBridge.&lt;no name provided&gt;${}</ID>
+    <ID>EmptyFunctionBlock:MediaExportStreamingTest.kt:MediaExportStreamingTest.&lt;no name provided&gt;${}</ID>
+    <ID>ExplicitItLambdaMultipleParameters:AnalyticsScreen.kt:{ index, it -&gt; "fallback_${it.model}_$index" }</ID>
+    <ID>ExplicitItLambdaMultipleParameters:AnalyticsScreen.kt:{ index, it -&gt; "model_${it.model}_$index" }</ID>
+    <ID>ExplicitItLambdaMultipleParameters:AnalyticsScreen.kt:{ index, it -&gt; "skill_${it.skill}_$index" }</ID>
+    <ID>ExplicitItLambdaMultipleParameters:AnalyticsScreen.kt:{ index, it -&gt; "tool_${it.tool}_$index" }</ID>
+    <ID>ForEachOnRange:PetCreateScreen.kt:PetCreateUiState.MIN_DRAFT_COUNT..PetCreateUiState.MAX_DRAFT_COUNT</ID>
+    <ID>LargeClass:AuthLoginViewModel.kt:AuthLoginViewModel : ViewModel</ID>
+    <ID>LargeClass:AuthManager.kt:AuthManager</ID>
+    <ID>LargeClass:BackgroundConnectionControllerTest.kt:BackgroundConnectionControllerTest</ID>
+    <ID>LargeClass:ChatApprovalsDelegateTest.kt:ChatApprovalsDelegateTest</ID>
+    <ID>LargeClass:ChatCompressRpcTest.kt:ChatCompressRpcTest</ID>
+    <ID>LargeClass:ChatConnectorsDelegate.kt:ChatConnectorsDelegate</ID>
+    <ID>LargeClass:ChatConnectorsDelegateTest.kt:ChatConnectorsDelegateTest</ID>
+    <ID>LargeClass:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate</ID>
+    <ID>LargeClass:ChatModelSwitchDelegateTest.kt:ChatModelSwitchDelegateTest</ID>
+    <ID>LargeClass:ChatPagingMergeTest.kt:ChatPagingMergeTest</ID>
+    <ID>LargeClass:ChatPromptProtocolTest.kt:ChatPromptProtocolTest</ID>
+    <ID>LargeClass:ChatViewModel.kt:ChatViewModel : AndroidViewModel</ID>
+    <ID>LargeClass:ChatViewModelTest.kt:ChatViewModelTest</ID>
+    <ID>LargeClass:ChatWsEventReducer.kt:ChatWsEventReducer</ID>
+    <ID>LargeClass:ChatWsEventReducerTest.kt:ChatWsEventReducerTest</ID>
+    <ID>LargeClass:ConnectorParserTest.kt:ConnectorParserTest</ID>
+    <ID>LargeClass:CronJobsViewModel.kt:CronJobsViewModel : AndroidViewModelToastHost</ID>
+    <ID>LargeClass:EventParser.kt:EventParser</ID>
+    <ID>LargeClass:EventParserTest.kt:EventParserTest</ID>
+    <ID>LargeClass:GeminiLiveTransport.kt:GeminiLiveTransport : VoiceLiveTransport</ID>
+    <ID>LargeClass:HermesApiService.kt:HermesApiService : KanbanApiService</ID>
+    <ID>LargeClass:HermesWsClient.kt:HermesWsClient</ID>
+    <ID>LargeClass:HermesWsClientTest.kt:HermesWsClientTest</ID>
+    <ID>LargeClass:HostedRoomsController.kt:HostedRoomsController</ID>
+    <ID>LargeClass:HostedRoomsControllerTest.kt:HostedRoomsControllerTest</ID>
+    <ID>LargeClass:HostedRoomsSourceTest.kt:HostedRoomsSourceTest</ID>
+    <ID>LargeClass:KanbanTaskViewModel.kt:KanbanTaskViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:KanbanViewModel.kt:KanbanViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:McpServersViewModel.kt:McpServersViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:ModelViewModel.kt:ModelViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:PetCreateViewModel.kt:PetCreateViewModel : ViewModel</ID>
+    <ID>LargeClass:PluginsViewModel.kt:PluginsViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:ReadNotificationReviewRegressionTest.kt:ReadNotificationReviewRegressionTest</ID>
+    <ID>LargeClass:RealtimeSocketTransport.kt:RealtimeSocketTransport : VoiceLiveTransport</ID>
+    <ID>LargeClass:RpcChannelTest.kt:RpcChannelTest</ID>
+    <ID>LargeClass:RpcMethod.kt:RpcMethods</ID>
+    <ID>LargeClass:SessionArtifactExtractor.kt:SessionArtifactExtractor</ID>
+    <ID>LargeClass:SessionsHistoryUndoTest.kt:SessionsHistoryUndoTest</ID>
+    <ID>LargeClass:SessionsViewModel.kt:SessionsViewModel : ViewModelToastHost</ID>
+    <ID>LargeClass:SessionsViewModelTest.kt:SessionsViewModelTest</ID>
+    <ID>LargeClass:SystemViewModel.kt:SystemViewModel : AndroidViewModelToastHost</ID>
+    <ID>LargeClass:VoiceLiveRepositoryTest.kt:VoiceLiveRepositoryTest</ID>
+    <ID>LargeClass:WsTransport.kt:WsTransport</ID>
+    <ID>LongMethod:AnalyticsAggregator.kt:internal fun mergeAnalyticsResponses: AnalyticsResponse</ID>
+    <ID>LongMethod:AnalyticsViewModelTest.kt:AnalyticsViewModelTest$@Test fun allProfilesFansOutMergesAndCachesIndependentlyFromActiveProfile</ID>
+    <ID>LongMethod:ChatClarifyDelegate.kt:ChatClarifyDelegate$fun respondToClarifyBatch</ID>
+    <ID>LongMethod:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$fun connect</ID>
+    <ID>LongMethod:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$private fun executeRefresh</ID>
+    <ID>LongMethod:ChatServerMessageMapper.kt:internal fun mapServerMessages: List&lt;ChatMessage&gt;</ID>
+    <ID>LongMethod:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$internal fun mergeSubagentList: List&lt;SubagentIndicator&gt;</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$@Suppress("UNCHECKED_CAST") private fun handleRpcResult</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$fun fetchContextUsage</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$fun refreshAccountUsage</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$fun sendMessage: Boolean</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$fun submitSideQuestion</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun dispatchPrompt: Job</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun dispatchViaRpc</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun handleRpcError</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun handleServerRequest</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun handleSlashCommand</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun handleWsEvent</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private fun resetSessionState: Long</ID>
+    <ID>LongMethod:ChatViewModel.kt:ChatViewModel$private suspend fun mergeHistoryPage: List&lt;ChatMessage&gt;?</ID>
+    <ID>LongMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun onMessageComplete: ReducerResult</ID>
+    <ID>LongMethod:ChatWsEventReducer.kt:ChatWsEventReducer$private fun onSubagentEvent: ReducerResult</ID>
+    <ID>LongMethod:ConfigViewModel.kt:ConfigViewModel$fun loadAll</ID>
+    <ID>LongMethod:ConnectViewModel.kt:ConnectViewModel$fun connect</ID>
+    <ID>LongMethod:ConnectorPushDeliveryHandler.kt:ConnectorPushDeliveryHandler$suspend fun handleIncoming: ConnectorPushOutcome</ID>
+    <ID>LongMethod:ConnectorPushDeliveryHandlerTest.kt:ConnectorPushDeliveryHandlerTest$@Test fun subagentReplyRespectsSubagentToggleWhilePreservingParentRepliesAndRequests</ID>
+    <ID>LongMethod:EventParser.kt:EventParser$fun parseParams: WsEvent</ID>
+    <ID>LongMethod:GatewaySection.kt:fun LazyListScope.gatewaySection</ID>
+    <ID>LongMethod:HostSection.kt:@OptIn(ExperimentalLayoutApi::class) fun LazyListScope.hostSection</ID>
+    <ID>LongMethod:InboxViewModel.kt:InboxViewModel$fun refresh</ID>
+    <ID>LongMethod:KanbanBackgroundAlertMonitor.kt:KanbanBackgroundAlertMonitor$private suspend fun consumeBoard: Boolean</ID>
+    <ID>LongMethod:MarkdownInlineStyler.kt:MarkdownInlineStyler$fun parseInlineSource: AnnotatedString</ID>
+    <ID>LongMethod:MarkdownParser.kt:private fun parseList: Pair&lt;List&lt;MdBlock&gt;, Int&gt;</ID>
+    <ID>LongMethod:ModelViewModelTest.kt:ModelViewModelTest$@Test fun `loadAll loads fallback config and saveFallbackConfig persists or keeps dialog open on error`</ID>
+    <ID>LongMethod:Navigation.kt:private fun appEntryProvider</ID>
+    <ID>LongMethod:NewChatWidgetSettingsActivity.kt:NewChatWidgetSettingsActivity$override fun onCreate</ID>
+    <ID>LongMethod:OperationsSection.kt:fun LazyListScope.operationsSection</ID>
+    <ID>LongMethod:PetCreateViewModel.kt:PetCreateViewModel$fun hatch</ID>
+    <ID>LongMethod:SessionActivityWidgetSettingsActivity.kt:SessionActivityWidgetSettingsActivity$override fun onCreate</ID>
+    <ID>LongMethod:SessionsViewModel.kt:SessionsViewModel$private fun changeHistoryFlag</ID>
+    <ID>LongMethod:Wrapped2026ShareRenderer.kt:Wrapped2026ShareRenderer$fun renderBitmap: Bitmap</ID>
+    <ID>LongMethod:Wrapped2026Sheet.kt:private fun previewWrappedSample: Wrapped2026Summary</ID>
+    <ID>LongMethod:Wrapped2026Summary.kt:internal fun buildWrapped2026Summary: Wrapped2026Summary</ID>
+    <ID>LongMethod:Wrapped2026SummaryTest.kt:Wrapped2026SummaryTest$@Test fun builds365DaySummaryKeepingCacheAndReasoningSeparate</ID>
+    <ID>LoopWithTooManyJumpStatements:ActionProgressController.kt:ActionProgressController$while</ID>
+    <ID>LoopWithTooManyJumpStatements:BotsScreen.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:ChatPastedImageStore.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:ChatServerMessageMapper.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ChatViewModel.kt:ChatViewModel$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ChatWsEventReducer.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:CommandSummarizer.kt:CommandSummarizer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CommandSummarizer.kt:CommandSummarizer$while</ID>
+    <ID>LoopWithTooManyJumpStatements:ComposerToolbar.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:ConnectorParser.kt:ConnectorParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CronSnapshotDelivery.kt:CronSnapshotDelivery$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CronSnapshotReducer.kt:CronSnapshotReducer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:CronSnapshotReducer.kt:CronSnapshotStateCodec$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DelegateTaskRenderer.kt:DelegateTaskRenderer$for</ID>
+    <ID>LoopWithTooManyJumpStatements:DetachedReplyAlerts.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:FullBleedStreaming.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:GatewayAuthoritySurfaceTest.kt:GatewayAuthoritySurfaceTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:GatewayRestContractTest.kt:GatewayRestContractTest$for</ID>
+    <ID>LoopWithTooManyJumpStatements:GeminiLiveTransport.kt:GeminiLiveTransport$for</ID>
+    <ID>LoopWithTooManyJumpStatements:LiveAudioEngine.kt:AndroidLiveAudioEngine$while</ID>
+    <ID>LoopWithTooManyJumpStatements:MarkdownParser.kt:while</ID>
+    <ID>LoopWithTooManyJumpStatements:McpRuntimeStatusDecoder.kt:McpRuntimeStatusDecoder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReleaseNotes.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:ReplayTracker.kt:ReplayTracker$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SessionArtifactExtractor.kt:SessionArtifactExtractor$for</ID>
+    <ID>LoopWithTooManyJumpStatements:SessionBranchTree.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:SpeechText.kt:SpeechText$while</ID>
+    <ID>LoopWithTooManyJumpStatements:SubagentRosterDecoder.kt:SubagentRosterDecoder$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ToolCounts.kt:ToolCounts$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ToolJson.kt:ToolJson$for</ID>
+    <ID>LoopWithTooManyJumpStatements:ToolResultSummary.kt:ToolResultSummary$for</ID>
+    <ID>LoopWithTooManyJumpStatements:UserImageAttachments.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:VoiceLiveReplyLedger.kt:LiveSpeechText$while</ID>
+    <ID>LoopWithTooManyJumpStatements:Wrapped2026Summary.kt:for</ID>
+    <ID>LoopWithTooManyJumpStatements:WsTransport.kt:WsTransport.WsListenerImpl$while</ID>
+    <ID>MayBeConstant:AppUpdateViewModel.kt:AppUpdateViewModel.Companion$val DOWNLOAD_ERROR = "Download failed — tap to retry"</ID>
+    <ID>MayBeConstant:AppUpdateViewModel.kt:AppUpdateViewModel.Companion$val INSTALLER_ERROR = "Couldn't open the installer"</ID>
+    <ID>MayBeConstant:InboxScreen.kt:private val previewNow = 1_760_000_000L</ID>
+    <ID>MayBeConstant:VoiceLiveReplyLedger.kt:LiveSpeechText$private val CLOSERS = "\"'\u201d\u2019)]"</ID>
+    <ID>MayBeConstant:VoiceLiveReplyLedger.kt:LiveSpeechText$private val END_CHARS = ".!?…。！？؟"</ID>
+    <ID>NestedBlockDepth:ChatPastedImageStore.kt:internal fun stagePastedImage: File?</ID>
+    <ID>NestedBlockDepth:CustomAccentTest.kt:CustomAccentTest$@Test fun generatedAccentRolesHaveContrastAcrossPresetsAndSeedExtremes</ID>
+    <ID>NestedBlockDepth:DetachedReplyAlerts.kt:private suspend fun watchPendingReply</ID>
+    <ID>NestedBlockDepth:GatewayRestContractTest.kt:GatewayRestContractTest$@Test fun everyRetrofitEndpointMatchesBackendRestRoutes</ID>
+    <ID>NestedBlockDepth:HermesScaffoldPaddingContractTest.kt:HermesScaffoldPaddingContractTest.Companion$fun stripCommentsAndStrings: String</ID>
+    <ID>NestedBlockDepth:ImageUploadPreparer.kt:internal fun File.isAnimatedPng: Boolean</ID>
+    <ID>NestedBlockDepth:ImageUploadPreparer.kt:internal suspend fun preparePhotoUpload: PreparedPhoto?</ID>
+    <ID>NestedBlockDepth:MarkdownParser.kt:private fun emitParagraphWithInlineMedia</ID>
+    <ID>NestedBlockDepth:RawRpcParamsRatchetTest.kt:RawRpcParamsRatchetTest.Companion$internal fun stripComments: String</ID>
+    <ID>NestedBlockDepth:SessionArtifactExtractor.kt:SessionArtifactExtractor$private fun stripCodeRegions: String</ID>
+    <ID>NestedBlockDepth:TopBarIconActionRatchetTest.kt:TopBarIconActionRatchetTest.Companion$fun stripCommentsAndStrings: String</ID>
+    <ID>RethrowCaughtException:AccountConnectorsViewModel.kt:AccountConnectorsViewModel$throw e</ID>
+    <ID>RethrowCaughtException:FilesUploadTest.kt:FilesUploadTest$throw e</ID>
+    <ID>RethrowCaughtException:InboxViewModel.kt:InboxViewModel$throw e</ID>
+    <ID>RethrowCaughtException:MediaStreamResolver.kt:MediaStreamResolver$throw e</ID>
+    <ID>RethrowCaughtException:OriginCaTrustManager.kt:OriginCaTrustManager$throw e</ID>
+    <ID>ReturnCount:AppUpdateChecker.kt:fun isNewerVersion: Boolean</ID>
+    <ID>ReturnCount:ApprovalActionHandler.kt:ApprovalActionHandler$suspend fun handle: ApprovalActionOutcome</ID>
+    <ID>ReturnCount:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$fun onResume</ID>
+    <ID>ReturnCount:ChatTranscriptMerge.kt:TranscriptComparison$fun same: Boolean</ID>
+    <ID>ReturnCount:ChatViewModel.kt:ChatViewModel$@Suppress("UNCHECKED_CAST") private fun handleRpcResult</ID>
+    <ID>ReturnCount:ChatViewModel.kt:ChatViewModel$fun sendMessage: Boolean</ID>
+    <ID>ReturnCount:ChatViewModel.kt:ChatViewModel$private fun handleWsEvent</ID>
+    <ID>ReturnCount:ChatViewModel.kt:ChatViewModel$private suspend fun fetchAccountUsage: AccountUsageResponse?</ID>
+    <ID>ReturnCount:ChatViewModel.kt:ChatViewModel$private suspend fun handleCompressionResult</ID>
+    <ID>ReturnCount:Color.kt:fun parseProjectColor: Color?</ID>
+    <ID>ReturnCount:ConnectorParser.kt:ConnectorParser$fun parseConnectResult: ConnectorConnectResult</ID>
+    <ID>ReturnCount:ConnectorUrlValidator.kt:ConnectorUrlValidator$fun isValidHttpsUrl: Boolean</ID>
+    <ID>ReturnCount:CronExpressionFormatter.kt:CronExpressionFormatter$fun cronToHumanReadable: String</ID>
+    <ID>ReturnCount:DashboardSessionTokenRefresher.kt:DashboardSessionTokenRefresher$private suspend fun recover: String?</ID>
+    <ID>ReturnCount:DetachedReceiptClient.kt:internal suspend fun readDetachedReceipt: PromptReceiptResult?</ID>
+    <ID>ReturnCount:GatewayAuth.kt:suspend fun probeGatewayAuth: GatewayAuthInfo?</ID>
+    <ID>ReturnCount:GatewayContract.kt:GatewayContract$private fun propertyAllowsNull: Boolean</ID>
+    <ID>ReturnCount:GatewayRestContractTest.kt:GatewayRestContractTest$private fun extractRetrofitRoute: Pair&lt;String, String&gt;?</ID>
+    <ID>ReturnCount:HostedRoomsController.kt:HostedRoomsController$suspend fun refresh</ID>
+    <ID>ReturnCount:HostedRoomsController.kt:HostedRoomsController$suspend fun rename: Result&lt;Unit&gt;</ID>
+    <ID>ReturnCount:HostedRoomsController.kt:HostedRoomsController$suspend fun uploadAttachment: Result&lt;HostedAttachmentManifestEntry&gt;</ID>
+    <ID>ReturnCount:KnownHosts.kt:KnownHosts.Companion$fun normalizeHost: String</ID>
+    <ID>ReturnCount:MarkdownParser.kt:private fun tryParseDisplayMath: Pair&lt;MdBlock.Math, Int&gt;?</ID>
+    <ID>ReturnCount:McpJsonParser.kt:McpHealthStatus.Companion$fun resolve: McpHealthStatus</ID>
+    <ID>ReturnCount:MediaTypes.kt:fun classifyMedia: MediaKind</ID>
+    <ID>ReturnCount:NativeSessionInterceptor.kt:NativeSessionInterceptor$override fun intercept: Response</ID>
+    <ID>ReturnCount:NetworkResult.kt:suspend inline fun &lt;reified T&gt; safeApiCall: NetworkResult&lt;T&gt;</ID>
+    <ID>ReturnCount:NewChatWidgetNavigation.kt:private suspend fun route: NewChatRecovery?</ID>
+    <ID>ReturnCount:NotificationRouterActivity.kt:NotificationDestination.Companion$fun fromIntent: NotificationDestination?</ID>
+    <ID>ReturnCount:PeerUserPrompt.kt:PeerUserPrompt$fun hasExistingTurnPrompt: Boolean</ID>
+    <ID>ReturnCount:PromptCacheModels.kt:fun parsePromptCacheMiss: PromptCacheMiss?</ID>
+    <ID>ReturnCount:PromptCacheModels.kt:private fun parsePromptCacheMissReport: PromptCacheMissReport?</ID>
+    <ID>ReturnCount:ProviderUsageStatus.kt:fun ModelProvider.usageStatus: ProviderUsageStatus?</ID>
+    <ID>ReturnCount:RawRpcParamsRatchetTest.kt:RawRpcParamsRatchetTest.Companion$private fun isMethodArgumentOfRpcCall: Boolean</ID>
+    <ID>ReturnCount:ReplyNotificationActions.kt:ReplyNotificationActions$@Synchronized fun claim: ReplyNotificationAction?</ID>
+    <ID>ReturnCount:RpcChannel.kt:RpcChannel$private fun authorityWire: JsonObject</ID>
+    <ID>ReturnCount:RpcChannel.kt:RpcChannel$private fun toAuthorityWire: JsonObject</ID>
+    <ID>ReturnCount:SessionActivityWidgetData.kt:internal fun parseSessionActivity: SessionActivityPayload?</ID>
+    <ID>ReturnCount:SessionListResponse.kt:LenientNullableBooleanSerializer$override fun deserialize: Boolean?</ID>
+    <ID>ReturnCount:SessionProject.kt:fun resolveSessionProject: SessionProject?</ID>
+    <ID>ReturnCount:SshTunnelManager.kt:SshTunnelManagerInstance$private suspend fun supervise</ID>
+    <ID>ReturnCount:StreamSegmentGate.kt:StreamSegmentGate$private fun evaluateDelta: GateAdmission</ID>
+    <ID>ReturnCount:ToolResultSummary.kt:ToolResultSummary$private fun findNestedError: String</ID>
+    <ID>ReturnCount:ToolResultSummary.kt:ToolResultSummary$private fun formatFieldValue: String</ID>
+    <ID>ReturnCount:ToolResultSummary.kt:ToolResultSummary$private fun hasMeaningfulErrorValue: Boolean</ID>
+    <ID>ReturnCount:ToolStatusResolver.kt:ToolStatusResolver$fun errorText: String</ID>
+    <ID>ReturnCount:VaultEdit.kt:internal fun buildVaultUpdate: VaultEditBuild</ID>
+    <ID>SwallowedException:AppUpdateViewModel.kt:AppUpdateViewModel$e: Exception</ID>
+    <ID>SwallowedException:BillingViewModel.kt:BillingViewModel$e: HermesWsClient.HermesRpcException</ID>
+    <ID>SwallowedException:ChatMediaDelegate.kt:ChatMediaDelegate$e: Throwable</ID>
+    <ID>SwallowedException:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate$e: Exception</ID>
+    <ID>SwallowedException:ChatReloginAuthenticator.kt:ChatReloginAuthenticator$e: Exception</ID>
+    <ID>SwallowedException:ChatViewModel.kt:ChatViewModel$e: ClassNotFoundException</ID>
+    <ID>SwallowedException:ChatViewModel.kt:ChatViewModel$e: Exception</ID>
+    <ID>SwallowedException:GatewayFileClient.kt:GatewayFileClient$e: Throwable</ID>
+    <ID>SwallowedException:MediaImageStore.kt:MediaImageStore$e: Exception</ID>
+    <ID>SwallowedException:ModelOptionsRepository.kt:ModelOptionsRepository$e: CancellationException</ID>
+    <ID>SwallowedException:ServerStore.kt:ServerStore$e: Exception</ID>
+    <ID>SwallowedException:ServerStore.kt:ServerStoreSerializer$e: Exception</ID>
+    <ID>SwallowedException:ServerStoreMigration.kt:ServerStoreMigration$e: Exception</ID>
+    <ID>SwallowedException:SlashUsageStore.kt:SlashUsageSerializer$e: Exception</ID>
+    <ID>SwallowedException:SlashUsageStore.kt:SlashUsageStore$e: Exception</ID>
+    <ID>SwallowedException:SpeechController.kt:SpeechController$e: Exception</ID>
+    <ID>SwallowedException:SpeechControllerTest.kt:SpeechControllerTest$t: Throwable</ID>
+    <ID>SwallowedException:TurnCorrelationTracker.kt:e: Throwable</ID>
+    <ID>SwallowedException:TurnRowResolver.kt:TurnRowResolver$e: Exception</ID>
+    <ID>SwallowedException:UpdateNoticeManager.kt:UpdateNoticeManager$e: Exception</ID>
+    <ID>SwallowedException:UpdateNoticeManager.kt:UpdateNoticeManager$e: IOException</ID>
+    <ID>ThrowsCount:AndroidSpeech.kt:AndroidSpeechSynthesizer$override suspend fun synthesize: SpeechAudio</ID>
+    <ID>ThrowsCount:AppUpdateChecker.kt:AppUpdateChecker$private fun Response.nextPageUrl: String?</ID>
+    <ID>ThrowsCount:AppUpdateChecker.kt:AppUpdateChecker$private suspend fun fetchReleasePages: List&lt;UpdateInfo&gt;?</ID>
+    <ID>ThrowsCount:AppUpdateChecker.kt:AppUpdateChecker$private suspend fun fetchSingleRelease: UpdateInfo?</ID>
+    <ID>ThrowsCount:ArtifactExportHelper.kt:ArtifactExportHelper$suspend fun save: String</ID>
+    <ID>ThrowsCount:ArtifactPreviewDialog.kt:@Composable private fun ArtifactPreviewContent</ID>
+    <ID>ThrowsCount:ChatClarifyDelegate.kt:ChatClarifyDelegate$fun respondToClarifyBatch</ID>
+    <ID>ThrowsCount:ChatImagePasteController.kt:ChatImagePasteController$internal fun receiveImages: Boolean</ID>
+    <ID>ThrowsCount:ChatPastedImageStore.kt:internal fun stagePastedImage: File?</ID>
+    <ID>ThrowsCount:ChatViewModel.kt:ChatViewModel$fun fetchContextUsage</ID>
+    <ID>ThrowsCount:ChatViewModel.kt:ChatViewModel$private fun dispatchPrompt: Job</ID>
+    <ID>ThrowsCount:FilesViewModel.kt:FilesViewModel$fun uploadFile</ID>
+    <ID>ThrowsCount:GptLiveWebRtcTransport.kt:GptLiveWebRtcTransport$override suspend fun start</ID>
+    <ID>ThrowsCount:HermesDatabase.kt:HermesDatabase.Companion$suspend fun verifyOpen</ID>
+    <ID>ThrowsCount:HermesWsClient.kt:HermesWsClient$private fun &lt;P, R&gt; requestTypedOnSocket: CompletableDeferred&lt;Any?&gt;</ID>
+    <ID>ThrowsCount:InboxViewModel.kt:InboxViewModel$fun refresh</ID>
+    <ID>ThrowsCount:LiveAudioEngine.kt:AndroidLiveAudioEngine$override fun startCapture</ID>
+    <ID>ThrowsCount:MediaExportActions.kt:@Composable internal fun rememberMediaExportActions: MediaExportActions</ID>
+    <ID>ThrowsCount:PluginsViewModel.kt:PluginsViewModel$fun savePluginSettings</ID>
+    <ID>ThrowsCount:ShareStaging.kt:internal fun stageShareUris: IncomingShare</ID>
+    <ID>ThrowsCount:SshTunnelManager.kt:KnownHostsFile$private fun write</ID>
+    <ID>ThrowsCount:SshTunnelManager.kt:SshTunnelManagerInstance$private fun connect: Running</ID>
+    <ID>ThrowsCount:StreamingSpeechPlayer.kt:StreamingSpeechPlayer$override suspend fun play: Boolean</ID>
+    <ID>ThrowsCount:StreamingUriRequestBody.kt:StreamingUriRequestBody$override fun writeTo</ID>
+    <ID>ThrowsCount:WsTransport.kt:WsTransport$fun sendOnConnectedSocket: String</ID>
+    <ID>TooGenericExceptionCaught:AndroidPcmOutput.kt:AndroidPcmOutput$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AndroidSpeech.kt:AndroidSpeechSynthesizer$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AppUpdateChecker.kt:AppUpdateChecker.&lt;no name provided&gt;$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AppUpdateViewModel.kt:AppUpdateViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ApprovalActionReceiver.kt:ApprovalActionReceiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ArtifactPreviewDialog.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AuthLoginViewModel.kt:AuthLoginViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:AuthManager.kt:AuthManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:BackgroundConnectionController.kt:BackgroundConnectionController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:BillingViewModel.kt:BillingViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:BotsViewModel.kt:BotsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CertificatePromptController.kt:CertificatePromptController$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:CertificateSocketFactory.kt:CertificateSocketFactory$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatClarifyDelegate.kt:ChatClarifyDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatConnectionOperationDelegate.kt:ChatConnectionOperationDelegate$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatConnectorsDelegate.kt:ChatConnectorsDelegate$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ChatImagePasteController.kt:ChatImagePasteController$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatMediaDelegate.kt:ChatMediaDelegate$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ChatMediaLaunchers.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatModelSwitchDelegate.kt:ChatModelSwitchDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatPastedImageStore.kt:ChatPastedImageStore$failure: Throwable</ID>
+    <ID>TooGenericExceptionCaught:ChatProcessesDelegate.kt:ChatProcessesDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatReloginAuthenticator.kt:ChatReloginAuthenticator$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatScreen.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatSessionControlDelegate.kt:ChatSessionControlDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatSubagentsDelegate.kt:ChatSubagentsDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatViewModel.kt:ChatViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatViewModel.kt:ChatViewModel$fallback: Exception</ID>
+    <ID>TooGenericExceptionCaught:ChatVoiceLiveDelegate.kt:ChatVoiceLiveDelegate$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ComposerDraftStore.kt:ComposerDraftStore$failure: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConfigViewModel.kt:ConfigViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectionHealth.kt:ConnectionHealth$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectorPushManager.kt:ConnectorPushManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ConnectorPushStore.kt:ConnectorPushStore.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CronExpressionFormatter.kt:CronExpressionFormatter$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CronJobsViewModel.kt:CronJobsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CronSnapshotDelivery.kt:CronSnapshotDelivery$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DetachedReplyAlerts.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:DeviceSpeech.kt:DeviceSpeechEngine$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ExternalActivityLifecycleGuard.kt:ExternalActivityLifecycleGuard$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:FilesViewModel.kt:FilesViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ForegroundServiceLifecycle.kt:ForegroundServiceLifecycle$error: Throwable</ID>
+    <ID>TooGenericExceptionCaught:GatewayAuth.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GatewayAuth.kt:e: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:GatewayFileClient.kt:GatewayFileClient$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:GeminiLiveTransport.kt:GeminiLiveTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:GptLiveWebRtcTransport.kt:GptLiveWebRtcTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HermesDatabase.kt:HermesDatabase.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HermesUnifiedPushService.kt:HermesUnifiedPushService.Companion$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HermesWsClient.kt:HermesWsClient$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HermesWsClient.kt:HermesWsClient$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:HostedRoomsController.kt:HostedRoomsController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:HostedRoomsViewModel.kt:HostedRoomsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:InboxViewModel.kt:InboxViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:KanbanBackgroundAlertMonitor.kt:KanbanBackgroundAlertMonitor$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:KanbanImportCleanup.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:KanbanScreen.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:KanbanTaskScreen.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:LauncherIconStore.kt:LauncherIconStore$failure: RuntimeException</ID>
+    <ID>TooGenericExceptionCaught:LiveAudioEngine.kt:AndroidLiveAudioEngine$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:McpServersViewModel.kt:McpServersViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MediaExportActions.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:MediaImageStore.kt:MediaImageStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ModelCatalogStore.kt:ModelCatalogStore$t: Throwable</ID>
+    <ID>TooGenericExceptionCaught:Navigation.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NetworkResult.kt:e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NotificationDeliveryCoordinator.kt:NotificationDeliveryCoordinator$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NotificationEnrollmentCleanup.kt:NotificationEnrollmentCleanup$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:NotificationReplyReceiver.kt:NotificationReplyReceiver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:OriginCaTrustManager.kt:OriginCaTrustManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PetCreateViewModel.kt:PetCreateViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PetExport.kt:PetExport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PetGalleryViewModel.kt:PetGalleryViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PetRepository.kt:PetRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PetViewModel.kt:PetViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PluginsViewModel.kt:PluginsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ProfilesViewModel.kt:ProfilesViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ProjectsRepository.kt:ProjectsRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:PromptHistoryRepository.kt:PromptHistoryRepository$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:RealtimeSocketTransport.kt:RealtimeSocketTransport$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ReplayTracker.kt:ReplayTracker$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:RpcChannel.kt:RpcChannel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ServerStore.kt:ServerStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ServerStore.kt:ServerStoreSerializer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:ServerStoreMigration.kt:ServerStoreMigration$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionReadMarker.kt:SessionReadMarker$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SessionsViewModel.kt:SessionsViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SettingsVaultViewModel.kt:SettingsVaultViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SlashUsageStore.kt:SlashUsageSerializer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SlashUsageStore.kt:SlashUsageStore$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SpeechController.kt:SpeechController$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SpeechPcmCache.kt:SpeechPcmCache$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SshTunnelManager.kt:KnownHostsFile$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SshTunnelManager.kt:SshTunnelManagerInstance$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:SshTunnelRouting.kt:SshTunnelSocket$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:StreamingSpeechPlayer.kt:StreamingSpeechPlayer$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SubagentRepository.kt:SubagentRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:SystemViewModel.kt:SystemViewModel$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:TurnCorrelationTracker.kt:e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:TurnRowResolver.kt:TurnRowResolver$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:UpdateNoticeManager.kt:UpdateNoticeManager$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VoiceLiveRepository.kt:VoiceLiveRepository$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:VoiceNoteRecorder.kt:VoiceNoteRecorder$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:WsTransport.kt:WsTransport$e: Exception</ID>
+    <ID>TooGenericExceptionThrown:BotsViewModelTest.kt:BotsViewModelTest$throw RuntimeException("manifest offline")</ID>
+    <ID>TooGenericExceptionThrown:BotsViewModelTest.kt:BotsViewModelTest$throw RuntimeException("network timeout")</ID>
+    <ID>TooGenericExceptionThrown:ChatModelSwitchDelegateTest.kt:ChatModelSwitchDelegateTest$throw RuntimeException("4002 unknown config key: daybreak")</ID>
+    <ID>TooGenericExceptionThrown:ChatModelSwitchDelegateTest.kt:ChatModelSwitchDelegateTest$throw RuntimeException("4002 unknown reasoning value")</ID>
+    <ID>TooGenericExceptionThrown:NetworkResultTest.kt:NetworkResultTest$throw RuntimeException("Unexpected error")</ID>
+    <ID>TooGenericExceptionThrown:SessionLiveStatusSourceTest.kt:SessionLiveStatusSourceTest$throw RuntimeException("RPC error")</ID>
+    <ID>TooGenericExceptionThrown:SubagentRosterTest.kt:SubagentRosterTest$throw RuntimeException("timeout")</ID>
+    <ID>WildcardImport:ChatViewModelTest.kt:import io.mockk.*</ID>
+    <ID>WildcardImport:ConnectViewModelTest.kt:import io.mockk.*</ID>
+    <ID>WildcardImport:ImageUploadPolicyTest.kt:import org.junit.Assert.*</ID>
+    <ID>WildcardImport:SessionsHistoryUndoTest.kt:import io.mockk.*</ID>
+    <ID>WildcardImport:SessionsHistoryUndoTest.kt:import org.junit.Assert.*</ID>
+    <ID>WildcardImport:SpeechStreamClientTest.kt:import org.junit.Assert.*</ID>
+    <ID>WildcardImport:StreamingSpeechPlayerTest.kt:import org.junit.Assert.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

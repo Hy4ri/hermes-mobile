@@ -175,6 +175,51 @@ jobs:
           retention-days: 7
 
   # ─────────────────────────────────────────────────────────────────────
+  # Job 1b: Detekt (Kotlin static analysis / complexity & exception smells)
+  # Runs in parallel with ktlint and android-lint against the baseline.
+  # ─────────────────────────────────────────────────────────────────────
+  detekt:
+    name: Detekt — Kotlin Analysis
+    needs: [pr-template, changes]
+    if: >-
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.code == 'true' &&
+      (needs.pr-template.result == 'success' || needs.pr-template.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: true
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Run Detekt
+        run: ./gradlew :app:detekt --no-daemon
+
+      - name: Upload Detekt reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: detekt-reports
+          path: app/build/reports/detekt/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ─────────────────────────────────────────────────────────────────────
   # Job 2: Android Lint (static analysis) — runs in parallel with ktlint.
   # Depends on compileDebugKotlin, so it also catches unresolved refs.
   # ─────────────────────────────────────────────────────────────────────
@@ -438,6 +483,7 @@ jobs:
       - changes
       - tooling-tests
       - ktlint
+      - detekt
       - android-lint
       - unit-tests
       - build

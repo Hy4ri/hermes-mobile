@@ -19,6 +19,7 @@ def jobs(*, code=True, tooling=False, template_required=True):
         },
         "pr-template": {"result": "success" if template_required else "skipped"},
         "ktlint": {"result": "success" if code else "skipped"},
+        "detekt": {"result": "success" if code else "skipped"},
         "android-lint": {"result": "success" if code else "skipped"},
         "unit-tests": {"result": "success" if code else "skipped"},
         "build": {"result": "success" if code else "skipped"},
@@ -86,7 +87,7 @@ class CheckCISummaryTest(unittest.TestCase):
 
     def test_required_android_jobs_cannot_skip_or_cancel(self):
         for job in (
-            "ktlint", "android-lint", "unit-tests", "build", "release-compile",
+            "ktlint", "detekt", "android-lint", "unit-tests", "build", "release-compile",
             "instrumented-tests",
         ):
             for reason in ("skipped", "cancelled", "failure"):
@@ -117,7 +118,7 @@ class CheckCISummaryTest(unittest.TestCase):
     def test_failed_template_still_fails_with_expensive_checks_blocked(self):
         needs = jobs()
         needs["pr-template"]["result"] = "failure"
-        for job in ("ktlint", "android-lint", "unit-tests", "instrumented-tests"):
+        for job in ("ktlint", "detekt", "android-lint", "unit-tests", "instrumented-tests"):
             needs[job]["result"] = "skipped"
         self.assert_fails(needs, "pr-template", "failure")
 

@@ -15,21 +15,19 @@ object BoardLiveWork {
     private const val BLOCKED = "blocked"
 
     /** Open and blocked card counts keyed by stored session id; cards without a session id are skipped. */
-    fun countBySession(columns: List<KanbanColumn>): Map<String, LiveWorkCounts> {
-        val counts = mutableMapOf<String, LiveWorkCounts>()
-        for (task in columns.asSequence().flatMap { it.tasks.asSequence() }.distinctBy { it.id }) {
-            val sessionId = task.sessionId?.trim()?.takeIf { it.isNotEmpty() } ?: continue
-            val status = task.status.trim().lowercase()
-            if (status in CLOSED) continue
-            val current = counts[sessionId] ?: LiveWorkCounts()
-            counts[sessionId] =
-                current.copy(
-                    boardCards = current.boardCards + 1,
-                    boardBlocked = current.boardBlocked + if (status == BLOCKED) 1 else 0,
-                )
-        }
-        return counts
-    }
+    fun countBySession(columns: List<KanbanColumn>): Map<String, LiveWorkCounts> =
+        columns
+            .asSequence()
+            .flatMap { it.tasks.asSequence() }
+            .distinctBy { it.id }
+            .mapNotNull { task ->
+                val sessionId = task.sessionId?.trim()?.takeIf { it.isNotEmpty() }
+                val status = task.status.trim().lowercase()
+                if (sessionId == null || status in CLOSED) null else sessionId to status
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { (_, statuses) ->
+                LiveWorkCounts(boardCards = statuses.size, boardBlocked = statuses.count { it == BLOCKED })
+            }
 
     /**
      * Adds [board] counts to a roster read. A gateway without `subagent.roster` still reports board work; a failed

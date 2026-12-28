@@ -1,6 +1,7 @@
 package com.m57.hermescontrol
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -58,7 +59,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -139,6 +139,9 @@ import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen as AuthLoginScreenContent
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.landing.LandingScreen as LandingScreenContent
+
+private const val SIDEBAR_PREFS_NAME = "navigation_prefs"
+private const val KEY_SIDEBAR_COLLAPSED = "sidebar_collapsed"
 
 private fun appEntryProvider(
     sessionId: String?,
@@ -389,21 +392,31 @@ fun MainNavigation(sessionId: String? = null) {
     // permanent sidebar that shrinks to an icon rail; narrow windows keep the
     // modal drawer (issue #1607). The NavDisplay stays at one composition
     // position so resizing never recreates the current screen.
+    val context = LocalContext.current
+    val sidebarPrefs =
+        remember(context) {
+            context.applicationContext.getSharedPreferences(SIDEBAR_PREFS_NAME, Context.MODE_PRIVATE)
+        }
     val wideWindow = hasToken && LocalConfiguration.current.screenWidthDp.dp >= ExpandedSidebarBreakpoint
-    var sidebarCollapsed by rememberSaveable { mutableStateOf(false) }
+    var sidebarCollapsed by remember {
+        mutableStateOf(sidebarPrefs.getBoolean(KEY_SIDEBAR_COLLAPSED, false))
+    }
+    val setSidebarCollapsed: (Boolean) -> Unit = { collapsed ->
+        sidebarCollapsed = collapsed
+        sidebarPrefs.edit().putBoolean(KEY_SIDEBAR_COLLAPSED, collapsed).apply()
+    }
     LaunchedEffect(wideWindow) {
         if (wideWindow) drawerState.close()
     }
 
     val openDrawer: () -> Unit = {
         if (wideWindow) {
-            sidebarCollapsed = !sidebarCollapsed
+            setSidebarCollapsed(!sidebarCollapsed)
         } else {
             scope.launch { drawerState.open() }
         }
     }
 
-    val context = LocalContext.current
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     val backToastText = stringResource(R.string.press_back_again_to_exit)
 
@@ -447,7 +460,7 @@ fun MainNavigation(sessionId: String? = null) {
                     onItemClick = onItemClick,
                     onCollapseSidebar =
                         if (wideWindow) {
-                            { sidebarCollapsed = true }
+                            { setSidebarCollapsed(true) }
                         } else {
                             null
                         },
@@ -457,7 +470,7 @@ fun MainNavigation(sessionId: String? = null) {
                 NavigationRailBody(
                     currentScreen = currentScreen,
                     hasToken = hasToken,
-                    onExpandSidebar = { sidebarCollapsed = false },
+                    onExpandSidebar = { setSidebarCollapsed(false) },
                     onItemClick = onItemClick,
                 )
             },

@@ -2297,6 +2297,14 @@
     <string name="settings_security_certs_summary">Manage mTLS client certificates</string>
     <string name="settings_behavior_group_language">Language</string>
     <string name="settings_behavior_group_session">Session &amp; Connectivity</string>
+    <string name="settings_behavior_group_assistant">Digital assistant</string>
+    <string name="settings_assistant_launch_title">When opened as assistant</string>
+    <string name="settings_assistant_launch_live_voice">Live voice</string>
+    <string name="settings_assistant_launch_new_chat">New chat + mic</string>
+    <string name="settings_assistant_launch_open_chat">Open only</string>
+    <string name="settings_assistant_launch_desc_live_voice">Starts a Live Voice call right away, or falls back to mic dictation if Live Voice is unavailable.</string>
+    <string name="settings_assistant_launch_desc_new_chat">Starts a new chat and immediately arms the microphone.</string>
+    <string name="settings_assistant_launch_desc_open_chat">Opens the app without starting Live Voice or recording audio. Respects Restore Last Session.</string>
     <string name="settings_notifications_group_delivery">Background Delivery</string>
     <string name="settings_notifications_delivery_push">UnifiedPush via %1$s</string>
     <string name="settings_notifications_delivery_push_generic">UnifiedPush active</string>

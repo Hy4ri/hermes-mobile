@@ -11,7 +11,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.settings.components.AssistantLaunchSection
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
@@ -39,6 +41,13 @@ private fun BehaviorSectionPreview() {
                         onKeepConnectedInBackgroundChange = {},
                         restoreLastSession = false,
                         onRestoreLastSessionChange = {},
+                    )
+                }
+                Column {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_assistant))
+                    AssistantLaunchSection(
+                        assistantLaunchMode = AssistantLaunchMode.OPEN_CHAT,
+                        onAssistantLaunchModeChange = {},
                     )
                 }
                 Column {

@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VaultItem
@@ -37,6 +38,7 @@ import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.settings.components.AboutSection
 import com.m57.hermescontrol.ui.settings.components.AppearanceSection
+import com.m57.hermescontrol.ui.settings.components.AssistantLaunchSection
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
@@ -452,6 +454,13 @@ private fun SettingsGeneralSubPagePreview() {
                         onKeepConnectedInBackgroundChange = {},
                         restoreLastSession = false,
                         onRestoreLastSessionChange = {},
+                    )
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_assistant))
+                    AssistantLaunchSection(
+                        assistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
+                        onAssistantLaunchModeChange = {},
                     )
                 }
             }

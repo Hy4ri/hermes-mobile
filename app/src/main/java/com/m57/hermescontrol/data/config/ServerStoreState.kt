@@ -33,8 +33,8 @@ data class ServerStoreState(
     val promptSuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
-    // What the Android digital-assistant gesture opens: Live Voice (listening)
-    // or a mic-armed new chat.
+    // What the Android digital-assistant gesture opens: Live Voice (listening),
+    // a mic-armed new chat, or opening the app without recording.
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,

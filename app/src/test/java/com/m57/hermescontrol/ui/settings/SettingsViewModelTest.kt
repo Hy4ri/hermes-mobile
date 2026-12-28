@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.settings
 
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.BusySendMode
@@ -85,6 +86,8 @@ class SettingsViewModelTest {
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.setVoiceInputMode(any()) } returns Unit
+        every { AuthManager.getAssistantLaunchMode() } returns AssistantLaunchMode.LIVE_VOICE
+        every { AuthManager.setAssistantLaunchMode(any()) } returns Unit
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
         every { AuthManager.setTtsMode(any()) } returns Unit
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false

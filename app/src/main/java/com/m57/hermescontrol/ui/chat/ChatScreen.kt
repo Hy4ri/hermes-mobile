@@ -792,6 +792,10 @@ fun ChatScreen(
                 viewModel.startNewChat(null)
                 mediaLaunchers.onMicTap()
             }
+
+            AssistantLaunchMode.OPEN_CHAT -> {
+                // Intentionally do not start Live Voice or arm the microphone.
+            }
         }
     }
 

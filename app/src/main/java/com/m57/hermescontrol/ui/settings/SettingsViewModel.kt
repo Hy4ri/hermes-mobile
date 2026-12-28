@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.resolveBaseUrl
 import com.m57.hermescontrol.data.local.AuthManager
@@ -56,6 +57,7 @@ data class SettingsUiState(
     val promptSuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
     val typingEffectDelayMs: Int = 30,
@@ -154,6 +156,7 @@ class SettingsViewModel(
         val promptSuggestionsEnabled = AuthManager.isPromptSuggestionsEnabled()
         val busySendMode = AuthManager.getBusySendMode()
         val voiceInputMode = AuthManager.getVoiceInputMode()
+        val assistantLaunchMode = AuthManager.getAssistantLaunchMode()
         val ttsMode = AuthManager.getTtsMode()
         val autoSpeakReplies = AuthManager.isAutoSpeakRepliesEnabled()
         val typingEffectDelayMs = AuthManager.getTypingEffectDelayMs()
@@ -194,6 +197,7 @@ class SettingsViewModel(
                 promptSuggestionsEnabled = promptSuggestionsEnabled,
                 busySendMode = busySendMode,
                 voiceInputMode = voiceInputMode,
+                assistantLaunchMode = assistantLaunchMode,
                 ttsMode = ttsMode,
                 autoSpeakReplies = autoSpeakReplies,
                 typingEffectDelayMs = typingEffectDelayMs,
@@ -430,6 +434,11 @@ class SettingsViewModel(
     fun onBusySendModeChange(mode: BusySendMode) {
         _uiState.update { it.copy(busySendMode = mode, isSaved = false) }
         AuthManager.setBusySendMode(mode)
+    }
+
+    fun onAssistantLaunchModeChange(mode: AssistantLaunchMode) {
+        _uiState.update { it.copy(assistantLaunchMode = mode, isSaved = false) }
+        AuthManager.setAssistantLaunchMode(mode)
     }
 
     fun onVoiceInputModeChange(mode: VoiceInputMode) {

@@ -1,5 +1,9 @@
 package com.m57.hermescontrol.ui.bots
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +71,7 @@ fun CreateBotDialog(
         shape: String,
         color: String,
         imageUrl: String?,
+        localPhotoUri: Uri?,
     ) -> Unit,
     petPickerState: PetAvatarPickerState = PetAvatarPickerState(),
     onLoadPetOptions: () -> Unit = {},
@@ -79,7 +84,12 @@ fun CreateBotDialog(
     var selectedShape by remember { mutableStateOf("circle") }
     var selectedColor by remember { mutableStateOf(PALETTE_COLORS[0]) }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
+    var pendingLocalPhotoUri by remember { mutableStateOf<Uri?>(null) }
     var showPetPicker by remember { mutableStateOf(false) }
+    val pickPhotoLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) pendingLocalPhotoUri = uri
+        }
 
     if (showPetPicker) {
         BotPetAvatarPickerDialog(
@@ -129,12 +139,34 @@ fun CreateBotDialog(
                                 BotAvatarMeta(
                                     shape = selectedShape,
                                     color = selectedColor,
-                                    image_url = selectedImageUrl,
+                                    image_url = pendingLocalPhotoUri?.toString() ?: selectedImageUrl,
                                 ),
                             size = 64.dp,
                             showPresence = false,
                         )
                         Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    pickPhotoLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    )
+                                },
+                            ) {
+                                Text(stringResource(R.string.bots_avatar_pick_photo))
+                            }
+                            if (pendingLocalPhotoUri != null) {
+                                TextButton(onClick = { pendingLocalPhotoUri = null }) {
+                                    Text(stringResource(R.string.bots_avatar_remove_photo))
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.bots_avatar_photo_device_only),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { showPetPicker = true }) {
                                 Text(stringResource(R.string.bots_avatar_pick_pet))
@@ -277,6 +309,7 @@ fun CreateBotDialog(
                             selectedShape,
                             selectedColor,
                             selectedImageUrl,
+                            pendingLocalPhotoUri,
                         )
                     }
                 },

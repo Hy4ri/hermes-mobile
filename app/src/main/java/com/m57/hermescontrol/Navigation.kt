@@ -87,6 +87,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.assistant.AssistantLaunch
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.update.WhatsNewNotice
@@ -633,12 +634,18 @@ private fun NavigationDrawerBody(
         }
     }
     val activeAgentProfileId = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
+    val localAvatars by BotLocalAvatarStore.avatars.collectAsState()
     val activeAgentAvatar =
-        remember(agentProfiles, activeAgentProfileId) {
-            agentProfiles
-                .firstOrNull { it.name == activeAgentProfileId }
-                ?.displayAvatarMeta
-                ?.copy(shape = "circle")
+        remember(agentProfiles, activeAgentProfileId, localAvatars, dataScope) {
+            val baseAvatar =
+                agentProfiles
+                    .firstOrNull { it.name == activeAgentProfileId }
+                    ?.displayAvatarMeta
+            BotLocalAvatarStore
+                .withLocalAvatar(
+                    baseAvatar,
+                    BotLocalAvatarStore.resolve(dataScope?.connectionProfileId, activeAgentProfileId, localAvatars),
+                )?.copy(shape = "circle")
         }
     val canSwitchAgent = hasToken && !lockState.locked
     val statusLine =
@@ -855,12 +862,18 @@ private fun NavigationRailBody(
     val agentProfiles by agentSwitcherViewModel.agentProfiles.collectAsState()
     var showAgentMenu by remember { mutableStateOf(false) }
     val activeAgentProfileId = dataScope?.activeProfileId ?: AuthManager.DEFAULT_PROFILE_ID
+    val localAvatars by BotLocalAvatarStore.avatars.collectAsState()
     val activeAgentAvatar =
-        remember(agentProfiles, activeAgentProfileId) {
-            agentProfiles
-                .firstOrNull { it.name == activeAgentProfileId }
-                ?.displayAvatarMeta
-                ?.copy(shape = "circle")
+        remember(agentProfiles, activeAgentProfileId, localAvatars, dataScope) {
+            val baseAvatar =
+                agentProfiles
+                    .firstOrNull { it.name == activeAgentProfileId }
+                    ?.displayAvatarMeta
+            BotLocalAvatarStore
+                .withLocalAvatar(
+                    baseAvatar,
+                    BotLocalAvatarStore.resolve(dataScope?.connectionProfileId, activeAgentProfileId, localAvatars),
+                )?.copy(shape = "circle")
         }
     val canSwitchAgent = hasToken && !lockState.locked
     val inboxBadgeState by CronInboxBadgeStore.state.collectAsState()

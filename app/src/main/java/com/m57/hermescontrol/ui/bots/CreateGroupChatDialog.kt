@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.ui.common.BotAvatar
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -40,6 +43,8 @@ fun CreateGroupChatDialog(
 ) {
     var groupName by remember { mutableStateOf("") }
     var selectedBots by remember { mutableStateOf(setOf<String>()) }
+    val dataScope by AuthManager.dataScopeFlow.collectAsState()
+    val localAvatars by BotLocalAvatarStore.avatars.collectAsState()
 
     val defaultPlaceholder =
         if (selectedBots.isNotEmpty()) {
@@ -117,7 +122,15 @@ fun CreateGroupChatDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                             BotAvatar(
                                 name = bot.name,
-                                avatar = bot.displayAvatarMeta,
+                                avatar =
+                                    BotLocalAvatarStore.withLocalAvatar(
+                                        bot.displayAvatarMeta,
+                                        BotLocalAvatarStore.resolve(
+                                            dataScope?.connectionProfileId,
+                                            bot.name,
+                                            localAvatars,
+                                        ),
+                                    ),
                                 size = 28.dp,
                                 showPresence = false,
                             )

@@ -11,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.local.ComposerDraftStore
 import com.m57.hermescontrol.data.local.SessionListCacheStore
 import com.m57.hermescontrol.data.remote.CertificateImageInterceptor
@@ -59,6 +60,7 @@ class HermesControlApp :
         ProfileLock.init(this)
         AuthManager.init(this)
         AgentDisplayName.init(this)
+        BotLocalAvatarStore.init(this)
         ComposerDraftStore.get(this)
         LauncherShortcuts.initialize(this, appScope)
         AnalyticsWidgetLifecycle.initialize(this, appScope)

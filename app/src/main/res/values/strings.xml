@@ -2993,6 +2993,10 @@
     <string name="pet_roam_toggle_subtitle">Walk along the bottom edge of chat while idle</string>
     <string name="bots_avatar_pick_pet">Pick a pet</string>
     <string name="bots_avatar_back_to_shape">Back to shape</string>
+    <string name="bots_avatar_pick_photo">Set photo</string>
+    <string name="bots_avatar_remove_photo">Remove photo</string>
+    <string name="bots_avatar_photo_device_only">Stored on this device only</string>
+    <string name="bots_avatar_photo_load_failed">Could not save photo</string>
     <string name="bots_avatar_pet_picker_title">Pick a pet avatar</string>
     <string name="bots_avatar_pet_search_placeholder">Search pets…</string>
     <string name="bots_avatar_pet_load_failed">Could not load pet</string>

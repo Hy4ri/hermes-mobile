@@ -74,6 +74,8 @@ import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.model.BotAvatarMeta
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.ChangeEventHub
@@ -111,6 +113,10 @@ fun BotsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val petPickerState by viewModel.petPickerState.collectAsStateWithLifecycle()
+    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val photoSaveFailedMessage = stringResource(R.string.bots_avatar_photo_load_failed)
+    val connectionProfileId = dataScope?.connectionProfileId
     val pagerState = rememberPagerState(initialPage = state.selectedTab.ordinal) { BotsTab.entries.size }
     var isSearchActive by remember { mutableStateOf(false) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -197,6 +203,7 @@ fun BotsScreen(
             },
             onDelete = {
                 viewModel.deleteBot(bot.name) {
+                    BotLocalAvatarStore.remove(connectionProfileId, bot.name)
                     editingBot = null
                 }
             },
@@ -212,8 +219,19 @@ fun BotsScreen(
     if (showCreateDialog) {
         CreateBotDialog(
             onDismiss = { showCreateDialog = false },
-            onCreate = { name, title, description, shape, color, imageUrl ->
+            onCreate = { name, title, description, shape, color, imageUrl, localPhotoUri ->
                 viewModel.createBot(name, title, description, shape, color, imageUrl) {
+                    if (localPhotoUri != null) {
+                        scope.launch {
+                            BotLocalAvatarStore
+                                .saveFromUri(context, connectionProfileId, name, localPhotoUri)
+                                .onFailure {
+                                    android.widget.Toast
+                                        .makeText(context, photoSaveFailedMessage, android.widget.Toast.LENGTH_SHORT)
+                                        .show()
+                                }
+                        }
+                    }
                     showCreateDialog = false
                 }
             },
@@ -523,9 +541,15 @@ internal fun BotCard(
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val localAvatars by BotLocalAvatarStore.avatars.collectAsStateWithLifecycle()
+            val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
             BotAvatar(
                 name = profile.name,
-                avatar = profile.displayAvatarMeta,
+                avatar =
+                    BotLocalAvatarStore.withLocalAvatar(
+                        profile.displayAvatarMeta,
+                        BotLocalAvatarStore.resolve(dataScope?.connectionProfileId, profile.name, localAvatars),
+                    ),
                 size = 44.dp,
                 isActive = isActiveProfile || isActiveNow,
                 showPresence = true,
@@ -902,6 +926,8 @@ private fun HostedRoomCard(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 if (room.members.isNotEmpty()) {
+                    val localAvatars by BotLocalAvatarStore.avatars.collectAsStateWithLifecycle()
+                    val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
                     Spacer(modifier = Modifier.height(6.dp))
                     MemberAvatarRow(
                         entries =
@@ -913,7 +939,15 @@ private fun HostedRoomCard(
                                         ?: member.displayName
                                         ?: member.handle
                                         ?: "?"
-                                label to matched?.displayAvatarMeta
+                                val localUri =
+                                    matched?.let {
+                                        BotLocalAvatarStore.resolve(
+                                            dataScope?.connectionProfileId,
+                                            it.name,
+                                            localAvatars,
+                                        )
+                                    }
+                                label to BotLocalAvatarStore.withLocalAvatar(matched?.displayAvatarMeta, localUri)
                             },
                     )
                 }

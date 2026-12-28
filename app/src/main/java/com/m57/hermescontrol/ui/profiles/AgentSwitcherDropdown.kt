@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AgentDisplayName
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.model.BotAvatarMeta
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -172,9 +174,18 @@ internal fun AgentSwitcherMenu(
 ) {
     val label = stringResource(R.string.agent_switcher_label)
     val noProfilesLabel = stringResource(R.string.agent_switcher_no_profiles)
+    val localAvatars by BotLocalAvatarStore.avatars.collectAsState()
     val avatars =
-        remember(profiles) {
-            profiles.associateBy({ it.name }, { it.displayAvatarMeta })
+        remember(profiles, localAvatars, connectionProfileId) {
+            profiles.associateBy(
+                { it.name },
+                {
+                    BotLocalAvatarStore.withLocalAvatar(
+                        it.displayAvatarMeta,
+                        BotLocalAvatarStore.resolve(connectionProfileId, it.name, localAvatars),
+                    )
+                },
+            )
         }
 
     DropdownMenu(

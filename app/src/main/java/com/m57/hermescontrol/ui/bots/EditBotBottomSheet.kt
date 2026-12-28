@@ -1,5 +1,9 @@
 package com.m57.hermescontrol.ui.bots
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,25 +29,31 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.BotLocalAvatarStore
 import com.m57.hermescontrol.data.model.BotAvatarMeta
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.ws.contract.PetGalleryEntry
 import com.m57.hermescontrol.theme.parseHexColor
 import com.m57.hermescontrol.ui.common.BotAvatar
+import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
@@ -76,6 +86,25 @@ fun EditBotBottomSheet(
     onPickPet: (PetGalleryEntry, (String) -> Unit) -> Unit = { _, _ -> },
 ) {
     val meta = bot.botMeta()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val dataScope by AuthManager.dataScopeFlow.collectAsState()
+    val localAvatars by BotLocalAvatarStore.avatars.collectAsState()
+    val connectionProfileId = dataScope?.connectionProfileId
+    val localAvatarUri = BotLocalAvatarStore.resolve(connectionProfileId, bot.name, localAvatars)
+    val photoSaveFailedMessage = stringResource(R.string.bots_avatar_photo_load_failed)
+    val pickPhotoLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    BotLocalAvatarStore
+                        .saveFromUri(context, connectionProfileId, bot.name, uri)
+                        .onFailure {
+                            Toast.makeText(context, photoSaveFailedMessage, Toast.LENGTH_SHORT).show()
+                        }
+                }
+            }
+        }
     var title by remember { mutableStateOf(meta?.title ?: bot.effectiveTitle) }
     var description by remember { mutableStateOf(meta?.description ?: bot.effectiveDescription) }
     var selectedShape by remember { mutableStateOf(meta?.avatar?.shape ?: "circle") }
@@ -169,17 +198,46 @@ fun EditBotBottomSheet(
                     BotAvatar(
                         name = bot.name,
                         avatar =
-                            BotAvatarMeta(
-                                shape = selectedShape,
-                                color = selectedColor,
-                                image_url =
-                                    selectedImageUrl
-                                        ?: if (hideServerAvatar) null else bot.displayAvatarMeta?.image_url,
+                            BotLocalAvatarStore.withLocalAvatar(
+                                BotAvatarMeta(
+                                    shape = selectedShape,
+                                    color = selectedColor,
+                                    image_url =
+                                        selectedImageUrl
+                                            ?: if (hideServerAvatar) null else bot.displayAvatarMeta?.image_url,
+                                ),
+                                localAvatarUri,
                             ),
                         size = 64.dp,
                         showPresence = false,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                pickPhotoLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.bots_avatar_pick_photo))
+                        }
+                        if (localAvatarUri != null) {
+                            TextButton(
+                                onClick = {
+                                    BotLocalAvatarStore.remove(connectionProfileId, bot.name)
+                                },
+                            ) {
+                                Text(stringResource(R.string.bots_avatar_remove_photo))
+                            }
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.bots_avatar_photo_device_only),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { showPetPicker = true }) {
                             Text(stringResource(R.string.bots_avatar_pick_pet))

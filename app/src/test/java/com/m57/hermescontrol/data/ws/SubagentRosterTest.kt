@@ -1,5 +1,7 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.model.KanbanColumn
+import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -13,13 +15,74 @@ import org.junit.Test
 
 /** `subagent.roster` decoding and the -32601 fallback (#387). */
 class SubagentRosterTest {
-    private fun source(request: suspend () -> Any?) =
-        HermesSessionLiveStatusSource(
-            rpcRequest = { null },
-            rosterRequest = request,
-            eventsProvider = { MutableSharedFlow() },
-            connectionStatusProvider = { MutableStateFlow(ConnectionStatus.CONNECTED) },
+    private fun source(
+        board: suspend () -> List<KanbanColumn>? = { null },
+        request: suspend () -> Any?,
+    ) = HermesSessionLiveStatusSource(
+        rpcRequest = { null },
+        rosterRequest = request,
+        boardRequest = board,
+        eventsProvider = { MutableSharedFlow() },
+        connectionStatusProvider = { MutableStateFlow(ConnectionStatus.CONNECTED) },
+    )
+
+    private val boardWithOpenCard: suspend () -> List<KanbanColumn>? = {
+        listOf(
+            KanbanColumn("running", listOf(KanbanTask(id = "t1", title = "x", status = "running", sessionId = "chat"))),
         )
+    }
+
+    @Test
+    fun `fetch adds open board cards to roster counts`() =
+        runBlocking {
+            val roster =
+                source(board = boardWithOpenCard) {
+                    mapOf("sessions" to listOf(mapOf("session_id" to "chat", "subagents" to 1)))
+                }.fetchLiveWorkRoster()
+            assertEquals(
+                LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(subagents = 1, boardCards = 1))),
+                roster,
+            )
+        }
+
+    @Test
+    fun `a gateway without the roster still reports board cards and is not asked again`() =
+        runBlocking {
+            var rosterCalls = 0
+            val live =
+                source(board = boardWithOpenCard) {
+                    rosterCalls++
+                    throw HermesWsClient.HermesRpcException("unknown method", code = -32601)
+                }
+            val expected = LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1)))
+            assertEquals(expected, live.fetchLiveWorkRoster())
+            assertEquals(expected, live.fetchLiveWorkRoster())
+            assertEquals(1, rosterCalls)
+        }
+
+    @Test
+    fun `one failed board read keeps the last board counts`() =
+        runBlocking {
+            var fail = false
+            val live =
+                source(board = { if (fail) throw IllegalStateException("reconnecting") else boardWithOpenCard() }) {
+                    mapOf("sessions" to emptyList<Any>())
+                }
+            val expected = LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1)))
+            assertEquals(expected, live.fetchLiveWorkRoster())
+            fail = true
+            assertEquals(expected, live.fetchLiveWorkRoster())
+        }
+
+    @Test
+    fun `a failed board read keeps roster counts`() =
+        runBlocking {
+            val roster =
+                source(board = { throw IllegalStateException("kanban plugin missing") }) {
+                    mapOf("sessions" to listOf(mapOf("session_id" to "s1", "background" to 1)))
+                }.fetchLiveWorkRoster()
+            assertEquals(LiveWorkRoster.Counts(mapOf("s1" to LiveWorkCounts(background = 1))), roster)
+        }
 
     @Test
     fun `decode reads counts keyed by stored session id`() {

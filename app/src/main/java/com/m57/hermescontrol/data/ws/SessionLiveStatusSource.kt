@@ -1,9 +1,12 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.model.ActiveSessionsResponse
+import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
+import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionActiveListParams
 import com.m57.hermescontrol.data.ws.contract.SubagentRosterParams
@@ -24,7 +27,7 @@ import kotlinx.serialization.serializer
 interface SessionLiveStatusSource {
     suspend fun fetchActiveSessionsSnapshot(): LiveSessionSnapshot?
 
-    /** Live subagent/background counts per stored session (`subagent.roster`, #387). */
+    /** Live subagent/background counts per stored session (`subagent.roster`, #387), plus open Kanban cards. */
     suspend fun fetchLiveWorkRoster(): LiveWorkRoster = LiveWorkRoster.Unsupported
 
     val events: Flow<WsEvent>
@@ -168,6 +171,14 @@ class HermesSessionLiveStatusSource(
     private val rosterRequest: suspend () -> Any? = {
         HermesWsClient.call(RpcMethods.SUBAGENT_ROSTER, SubagentRosterParams, suppressErrorEvent = true)
     },
+    /** The current board's full cards (they carry `session_id`), or null when the read fails. */
+    private val boardRequest: suspend () -> List<KanbanColumn>? = {
+        ApiClient.kanbanApi
+            .getBoard()
+            .takeIf { it.isSuccessful }
+            ?.body()
+            ?.columns
+    },
     eventsProvider: () -> Flow<WsEvent> = { HermesWsClient.events },
     connectionStatusProvider: () -> StateFlow<ConnectionStatus> = { HermesWsClient.connectionStatus },
 ) : SessionLiveStatusSource {
@@ -184,7 +195,19 @@ class HermesSessionLiveStatusSource(
             null
         }
 
-    override suspend fun fetchLiveWorkRoster(): LiveWorkRoster =
+    /** A gateway without `subagent.roster` stays without it; remembered so board reads keep the roster call away. */
+    @Volatile private var rosterUnsupported = false
+
+    override suspend fun fetchLiveWorkRoster(): LiveWorkRoster {
+        val roster = if (rosterUnsupported) LiveWorkRoster.Unsupported else fetchSubagentRoster()
+        if (roster == LiveWorkRoster.Unsupported) rosterUnsupported = true
+        val board = fetchBoardWork()
+        // A board read keeps live work coming on a gateway without the roster: an empty map, not Unsupported.
+        if (roster == LiveWorkRoster.Unsupported && board != null) return LiveWorkRoster.Counts(board)
+        return BoardLiveWork.merge(roster, board)
+    }
+
+    private suspend fun fetchSubagentRoster(): LiveWorkRoster =
         try {
             SubagentRosterDecoder.decode(rosterRequest())?.let { LiveWorkRoster.Counts(it) }
                 ?: LiveWorkRoster.Unavailable
@@ -194,6 +217,18 @@ class HermesSessionLiveStatusSource(
             if (e.code == METHOD_NOT_FOUND) LiveWorkRoster.Unsupported else LiveWorkRoster.Unavailable
         } catch (_: Exception) {
             LiveWorkRoster.Unavailable
+        }
+
+    /** The last board read that succeeded: one failed read (a reconnect) must not blank every board badge. */
+    @Volatile private var lastBoardWork: Map<String, LiveWorkCounts>? = null
+
+    private suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? =
+        try {
+            boardRequest()?.let(BoardLiveWork::countBySession)?.also { lastBoardWork = it } ?: lastBoardWork
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            lastBoardWork
         }
 
     private companion object {

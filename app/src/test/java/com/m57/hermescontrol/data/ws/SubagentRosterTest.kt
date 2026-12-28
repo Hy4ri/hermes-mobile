@@ -46,32 +46,13 @@ class SubagentRosterTest {
         }
 
     @Test
-    fun `a gateway without the roster still reports board cards and is not asked again`() =
+    fun `a gateway without the roster still reports board cards`() =
         runBlocking {
-            var rosterCalls = 0
-            val live =
+            val roster =
                 source(board = boardWithOpenCard) {
-                    rosterCalls++
                     throw HermesWsClient.HermesRpcException("unknown method", code = -32601)
-                }
-            val expected = LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1)))
-            assertEquals(expected, live.fetchLiveWorkRoster())
-            assertEquals(expected, live.fetchLiveWorkRoster())
-            assertEquals(1, rosterCalls)
-        }
-
-    @Test
-    fun `one failed board read keeps the last board counts`() =
-        runBlocking {
-            var fail = false
-            val live =
-                source(board = { if (fail) throw IllegalStateException("reconnecting") else boardWithOpenCard() }) {
-                    mapOf("sessions" to emptyList<Any>())
-                }
-            val expected = LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1)))
-            assertEquals(expected, live.fetchLiveWorkRoster())
-            fail = true
-            assertEquals(expected, live.fetchLiveWorkRoster())
+                }.fetchLiveWorkRoster()
+            assertEquals(LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1))), roster)
         }
 
     @Test

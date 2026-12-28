@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.ActiveSessionsResponse
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
@@ -7,9 +8,12 @@ import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionActiveListParams
 import com.m57.hermescontrol.data.ws.contract.SubagentRosterParams
+import com.m57.hermescontrol.notification.KanbanBoardPresenceCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -171,14 +175,8 @@ class HermesSessionLiveStatusSource(
     private val rosterRequest: suspend () -> Any? = {
         HermesWsClient.call(RpcMethods.SUBAGENT_ROSTER, SubagentRosterParams, suppressErrorEvent = true)
     },
-    /** The current board's full cards (they carry `session_id`), or null when the read fails. */
-    private val boardRequest: suspend () -> List<KanbanColumn>? = {
-        ApiClient.kanbanApi
-            .getBoard()
-            .takeIf { it.isSuccessful }
-            ?.body()
-            ?.columns
-    },
+    /** The current board's full cards (they carry `session_id`), or null when there is no board or the read fails. */
+    private val boardRequest: suspend () -> List<KanbanColumn>? = { readCurrentBoard() },
     eventsProvider: () -> Flow<WsEvent> = { HermesWsClient.events },
     connectionStatusProvider: () -> StateFlow<ConnectionStatus> = { HermesWsClient.connectionStatus },
 ) : SessionLiveStatusSource {
@@ -195,17 +193,8 @@ class HermesSessionLiveStatusSource(
             null
         }
 
-    /** A gateway without `subagent.roster` stays without it; remembered so board reads keep the roster call away. */
-    @Volatile private var rosterUnsupported = false
-
-    override suspend fun fetchLiveWorkRoster(): LiveWorkRoster {
-        val roster = if (rosterUnsupported) LiveWorkRoster.Unsupported else fetchSubagentRoster()
-        if (roster == LiveWorkRoster.Unsupported) rosterUnsupported = true
-        val board = fetchBoardWork()
-        // A board read keeps live work coming on a gateway without the roster: an empty map, not Unsupported.
-        if (roster == LiveWorkRoster.Unsupported && board != null) return LiveWorkRoster.Counts(board)
-        return BoardLiveWork.merge(roster, board)
-    }
+    override suspend fun fetchLiveWorkRoster(): LiveWorkRoster =
+        BoardLiveWork.merge(fetchSubagentRoster(), fetchBoardWork())
 
     private suspend fun fetchSubagentRoster(): LiveWorkRoster =
         try {
@@ -219,20 +208,34 @@ class HermesSessionLiveStatusSource(
             LiveWorkRoster.Unavailable
         }
 
-    /** The last board read that succeeded: one failed read (a reconnect) must not blank every board badge. */
-    @Volatile private var lastBoardWork: Map<String, LiveWorkCounts>? = null
-
+    /** A failed read is no board data, the same as a failed roster read: badges show only what the gateway just said. */
     private suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? =
         try {
-            boardRequest()?.let(BoardLiveWork::countBySession)?.also { lastBoardWork = it } ?: lastBoardWork
+            boardRequest()?.let(BoardLiveWork::countBySession)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            lastBoardWork
+            null
         }
 
     private companion object {
         /** JSON-RPC "method not found": a gateway older than v0.22.6 has no `subagent.roster`. */
         const val METHOD_NOT_FOUND = -32601
     }
+}
+
+/**
+ * Reads the current board only when the scope is known to have one. Unknown presence is probed once through
+ * `GET /boards`, which records it, so a gateway without Kanban costs one probe, not a failing board read per poll.
+ */
+private suspend fun readCurrentBoard(): List<KanbanColumn>? {
+    val scope = AuthManager.currentDataScope() ?: return null
+    if (KanbanBoardPresenceCache.knownFor(scope) == null) {
+        // Only a real answer is recorded; a failed probe is retried on the next refresh.
+        (safeApiRead { ApiClient.kanbanApi.getBoards() } as? NetworkResult.Success)?.let { result ->
+            KanbanBoardPresenceCache.record(scope, result.data.boards.isNotEmpty())
+        }
+    }
+    if (!KanbanBoardPresenceCache.hasActiveBoards(scope)) return null
+    return (safeApiRead { ApiClient.kanbanApi.getBoard() } as? NetworkResult.Success)?.data?.columns
 }

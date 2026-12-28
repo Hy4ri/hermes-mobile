@@ -2,7 +2,6 @@ package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.LiveWorkCounts
-import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 
 /**
@@ -30,21 +29,20 @@ object BoardLiveWork {
             }
 
     /**
-     * Adds [board] counts to a roster read. A gateway without `subagent.roster` still reports board work; a failed
-     * board read ([board] null) leaves the roster as it is, so neither source hides the other.
+     * Roster counts with each conversation's board counts added. The two are read and kept apart, so a roster
+     * failure or a gateway without `subagent.roster` never hides board work, and the reverse.
      */
     fun merge(
-        roster: LiveWorkRoster,
-        board: Map<String, LiveWorkCounts>?,
-    ): LiveWorkRoster {
-        if (board.isNullOrEmpty()) return roster
-        val base = (roster as? LiveWorkRoster.Counts)?.bySessionId.orEmpty()
-        val merged = base.toMutableMap()
+        roster: Map<String, LiveWorkCounts>,
+        board: Map<String, LiveWorkCounts>,
+    ): Map<String, LiveWorkCounts> {
+        if (board.isEmpty()) return roster
+        val merged = roster.toMutableMap()
         for ((sessionId, work) in board) {
             val existing = merged[sessionId] ?: LiveWorkCounts()
             merged[sessionId] = existing.copy(boardCards = work.boardCards, boardBlocked = work.boardBlocked)
         }
-        return LiveWorkRoster.Counts(merged)
+        return merged
     }
 
     /**

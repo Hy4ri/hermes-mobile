@@ -3,7 +3,6 @@ package com.m57.hermescontrol.data.ws
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.LiveWorkCounts
-import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -49,29 +48,32 @@ class BoardLiveWorkTest {
 
     @Test
     fun `merge adds board counts to roster rows and new sessions`() {
-        val roster = LiveWorkRoster.Counts(mapOf("s1" to LiveWorkCounts(subagents = 2)))
+        val roster = mapOf("s1" to LiveWorkCounts(subagents = 2))
         val board =
             mapOf(
                 "s1" to LiveWorkCounts(boardCards = 1),
                 "s2" to LiveWorkCounts(boardCards = 2, boardBlocked = 1),
             )
         assertEquals(
-            LiveWorkRoster.Counts(
-                mapOf(
-                    "s1" to LiveWorkCounts(subagents = 2, boardCards = 1),
-                    "s2" to LiveWorkCounts(boardCards = 2, boardBlocked = 1),
-                ),
+            mapOf(
+                "s1" to LiveWorkCounts(subagents = 2, boardCards = 1),
+                "s2" to LiveWorkCounts(boardCards = 2, boardBlocked = 1),
             ),
             BoardLiveWork.merge(roster, board),
         )
     }
 
     @Test
-    fun `merge leaves the roster alone when the board read failed or is empty`() {
-        val roster = LiveWorkRoster.Counts(mapOf("s1" to LiveWorkCounts(background = 1)))
-        assertEquals(roster, BoardLiveWork.merge(roster, null))
+    fun `merge with no board cards is the roster`() {
+        val roster = mapOf("s1" to LiveWorkCounts(background = 1))
         assertEquals(roster, BoardLiveWork.merge(roster, emptyMap()))
-        assertEquals(LiveWorkRoster.Unavailable, BoardLiveWork.merge(LiveWorkRoster.Unavailable, null))
+        assertEquals(
+            mapOf("s2" to LiveWorkCounts(boardCards = 1)),
+            BoardLiveWork.merge(
+                emptyMap(),
+                mapOf("s2" to LiveWorkCounts(boardCards = 1)),
+            ),
+        )
     }
 
     @Test

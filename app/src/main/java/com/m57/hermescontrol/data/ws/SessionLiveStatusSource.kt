@@ -31,8 +31,14 @@ import kotlinx.serialization.serializer
 interface SessionLiveStatusSource {
     suspend fun fetchActiveSessionsSnapshot(): LiveSessionSnapshot?
 
-    /** Live subagent/background counts per stored session (`subagent.roster`, #387), plus open Kanban cards. */
+    /** Live subagent/background counts per stored session (`subagent.roster`, #387). */
     suspend fun fetchLiveWorkRoster(): LiveWorkRoster = LiveWorkRoster.Unsupported
+
+    /**
+     * Open Kanban cards per stored session, read apart from the roster so a gateway without `subagent.roster` still
+     * reports them. Empty when the gateway has no board; null when the read failed.
+     */
+    suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? = emptyMap()
 
     val events: Flow<WsEvent>
     val connectionStatus: StateFlow<ConnectionStatus>
@@ -175,7 +181,7 @@ class HermesSessionLiveStatusSource(
     private val rosterRequest: suspend () -> Any? = {
         HermesWsClient.call(RpcMethods.SUBAGENT_ROSTER, SubagentRosterParams, suppressErrorEvent = true)
     },
-    /** The current board's full cards (they carry `session_id`), or null when there is no board or the read fails. */
+    /** The current board's full cards (they carry `session_id`): empty when there is no board, null when the read fails. */
     private val boardRequest: suspend () -> List<KanbanColumn>? = { readCurrentBoard() },
     eventsProvider: () -> Flow<WsEvent> = { HermesWsClient.events },
     connectionStatusProvider: () -> StateFlow<ConnectionStatus> = { HermesWsClient.connectionStatus },
@@ -194,9 +200,6 @@ class HermesSessionLiveStatusSource(
         }
 
     override suspend fun fetchLiveWorkRoster(): LiveWorkRoster =
-        BoardLiveWork.merge(fetchSubagentRoster(), fetchBoardWork())
-
-    private suspend fun fetchSubagentRoster(): LiveWorkRoster =
         try {
             SubagentRosterDecoder.decode(rosterRequest())?.let { LiveWorkRoster.Counts(it) }
                 ?: LiveWorkRoster.Unavailable
@@ -208,8 +211,7 @@ class HermesSessionLiveStatusSource(
             LiveWorkRoster.Unavailable
         }
 
-    /** A failed read is no board data, the same as a failed roster read: badges show only what the gateway just said. */
-    private suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? =
+    override suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? =
         try {
             boardRequest()?.let(BoardLiveWork::countBySession)
         } catch (e: CancellationException) {
@@ -227,6 +229,7 @@ class HermesSessionLiveStatusSource(
 /**
  * Reads the current board only when the scope is known to have one. Unknown presence is probed once through
  * `GET /boards`, which records it, so a gateway without Kanban costs one probe, not a failing board read per poll.
+ * Returns no columns when there is no board, and null when presence is still unknown or the read fails.
  */
 private suspend fun readCurrentBoard(): List<KanbanColumn>? {
     val scope = AuthManager.currentDataScope() ?: return null
@@ -236,6 +239,10 @@ private suspend fun readCurrentBoard(): List<KanbanColumn>? {
             KanbanBoardPresenceCache.record(scope, result.data.boards.isNotEmpty())
         }
     }
-    if (!KanbanBoardPresenceCache.hasActiveBoards(scope)) return null
+    when (KanbanBoardPresenceCache.knownFor(scope)) {
+        null -> return null
+        false -> return emptyList()
+        true -> Unit
+    }
     return (safeApiRead { ApiClient.kanbanApi.getBoard() } as? NetworkResult.Success)?.data?.columns
 }

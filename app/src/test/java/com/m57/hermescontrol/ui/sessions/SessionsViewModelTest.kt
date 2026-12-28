@@ -81,6 +81,14 @@ class SessionsViewModelTest {
             return rosterToReturn
         }
 
+        var boardToReturn: Map<String, LiveWorkCounts>? = emptyMap()
+        var boardCallCount = 0
+
+        override suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? {
+            boardCallCount++
+            return boardToReturn
+        }
+
         override val events: Flow<WsEvent> = eventsFlow
         override val connectionStatus: StateFlow<ConnectionStatus> = connectionStatusFlow
     }
@@ -755,6 +763,68 @@ class SessionsViewModelTest {
         testDispatcher.scheduler.runCurrent()
         assertEquals(2, source.rosterCallCount)
         assertEquals(LiveWorkCounts(subagents = 1), vm.uiState.value.liveWork["stored-1"])
+        vm.stopLiveStatusTracking()
+    }
+
+    @Test
+    fun `board cards keep polling after the roster is unsupported`() {
+        val source = FakeSessionLiveStatusSource()
+        source.rosterToReturn = LiveWorkRoster.Unsupported
+
+        val vm = createViewModel(source)
+        vm.startLiveStatusTracking()
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(
+            vm.uiState.value.liveWork
+                .isEmpty(),
+        )
+
+        // A card filed after -32601 still shows: the board is read on every poll, the roster is not.
+        source.boardToReturn = mapOf("stored-1" to LiveWorkCounts(boardCards = 1))
+        vm.refreshLiveStatuses()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(LiveWorkCounts(boardCards = 1), vm.uiState.value.liveWork["stored-1"])
+        assertEquals(1, source.rosterCallCount)
+        assertEquals(2, source.boardCallCount)
+
+        // A failed board read keeps the last board counts; the card closing clears them.
+        source.boardToReturn = null
+        vm.refreshLiveStatuses()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(LiveWorkCounts(boardCards = 1), vm.uiState.value.liveWork["stored-1"])
+        source.boardToReturn = emptyMap()
+        vm.refreshLiveStatuses()
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(
+            vm.uiState.value.liveWork
+                .isEmpty(),
+        )
+        assertEquals(1, source.rosterCallCount)
+        vm.stopLiveStatusTracking()
+    }
+
+    @Test
+    fun `a failed roster read keeps board counts`() {
+        val source = FakeSessionLiveStatusSource()
+        source.rosterToReturn = LiveWorkRoster.Counts(mapOf("stored-1" to LiveWorkCounts(subagents = 1)))
+        source.boardToReturn = mapOf("stored-2" to LiveWorkCounts(boardCards = 2))
+
+        val vm = createViewModel(source)
+        vm.startLiveStatusTracking()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(2, vm.uiState.value.liveWork.size)
+
+        source.rosterToReturn = LiveWorkRoster.Unavailable
+        vm.refreshLiveStatuses()
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(mapOf("stored-2" to LiveWorkCounts(boardCards = 2)), vm.uiState.value.liveWork)
+
+        source.connectionStatusFlow.value = ConnectionStatus.DISCONNECTED
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(
+            vm.uiState.value.liveWork
+                .isEmpty(),
+        )
         vm.stopLiveStatusTracking()
     }
 

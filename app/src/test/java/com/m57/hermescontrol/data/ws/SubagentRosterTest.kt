@@ -33,36 +33,31 @@ class SubagentRosterTest {
     }
 
     @Test
-    fun `fetch adds open board cards to roster counts`() =
+    fun `board work counts open cards per conversation`() =
         runBlocking {
-            val roster =
-                source(board = boardWithOpenCard) {
-                    mapOf("sessions" to listOf(mapOf("session_id" to "chat", "subagents" to 1)))
-                }.fetchLiveWorkRoster()
             assertEquals(
-                LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(subagents = 1, boardCards = 1))),
-                roster,
+                mapOf("chat" to LiveWorkCounts(boardCards = 1)),
+                source(board = boardWithOpenCard) { error("roster not read") }.fetchBoardWork(),
             )
         }
 
     @Test
     fun `a gateway without the roster still reports board cards`() =
         runBlocking {
-            val roster =
-                source(board = boardWithOpenCard) {
-                    throw HermesWsClient.HermesRpcException("unknown method", code = -32601)
-                }.fetchLiveWorkRoster()
-            assertEquals(LiveWorkRoster.Counts(mapOf("chat" to LiveWorkCounts(boardCards = 1))), roster)
+            val source =
+                source(board = boardWithOpenCard) { throw HermesWsClient.HermesRpcException("x", code = -32601) }
+            assertEquals(LiveWorkRoster.Unsupported, source.fetchLiveWorkRoster())
+            assertEquals(mapOf("chat" to LiveWorkCounts(boardCards = 1)), source.fetchBoardWork())
         }
 
     @Test
-    fun `a failed board read keeps roster counts`() =
+    fun `a failed board read is null and no board is empty`() =
         runBlocking {
-            val roster =
-                source(board = { throw IllegalStateException("kanban plugin missing") }) {
-                    mapOf("sessions" to listOf(mapOf("session_id" to "s1", "background" to 1)))
-                }.fetchLiveWorkRoster()
-            assertEquals(LiveWorkRoster.Counts(mapOf("s1" to LiveWorkCounts(background = 1))), roster)
+            assertNull(
+                source(board = { throw IllegalStateException("kanban plugin missing") }) { null }.fetchBoardWork(),
+            )
+            assertNull(source(board = { null }) { null }.fetchBoardWork())
+            assertEquals(emptyMap<String, LiveWorkCounts>(), source(board = { emptyList() }) { null }.fetchBoardWork())
         }
 
     @Test

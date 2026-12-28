@@ -160,7 +160,10 @@ class InboxViewModel(
     private var loadGeneration: Long = 0L
     private var liveTracking = SessionLiveTrackingState()
     private var sessionMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
-    private var liveWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+    private var rosterWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+
+    /** Open Kanban cards per stored id (#2184), kept apart from the roster so its fallbacks still see the raw roster. */
+    private var boardWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
 
     /** History titles by stored id, read on [ioDispatcher] at refresh: board-only work has no live snapshot title. */
     private var cachedTitlesByStoredId: Map<String, String> = emptyMap()
@@ -220,7 +223,8 @@ class InboxViewModel(
         refreshJob?.cancel()
         liveTracking = SessionLiveTrackingState()
         sessionMetaByStoredId = emptyMap()
-        liveWorkByStoredId = emptyMap()
+        rosterWorkByStoredId = emptyMap()
+        boardWorkByStoredId = emptyMap()
         cachedTitlesByStoredId = emptyMap()
         _uiState.update {
             InboxUiState(
@@ -275,6 +279,10 @@ class InboxViewModel(
                                     async {
                                         runCatching { liveStatusSource.fetchLiveWorkRoster() }
                                     }
+                                val boardDeferred =
+                                    async {
+                                        runCatching { liveStatusSource.fetchBoardWork() }
+                                    }
                                 val snapshot = activeDeferred.await().getOrNull()
                                 val roster = rosterDeferred.await().getOrDefault(LiveWorkRoster.Unavailable)
                                 val processTargets =
@@ -304,6 +312,7 @@ class InboxViewModel(
                                     processResults = processResults,
                                     snapshot = snapshot,
                                     roster = roster,
+                                    board = boardDeferred.await().getOrNull(),
                                     cachedTitles =
                                         cachedSessionsProvider(requestScope)
                                             .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
@@ -319,10 +328,11 @@ class InboxViewModel(
                         sessionMetaByStoredId = snapshot.sessionsByStoredId
                     }
                     when (val roster = outcome.roster) {
-                        is LiveWorkRoster.Counts -> liveWorkByStoredId = roster.bySessionId
-                        LiveWorkRoster.Unsupported -> liveWorkByStoredId = emptyMap()
+                        is LiveWorkRoster.Counts -> rosterWorkByStoredId = roster.bySessionId
+                        LiveWorkRoster.Unsupported -> rosterWorkByStoredId = emptyMap()
                         LiveWorkRoster.Unavailable -> Unit
                     }
+                    outcome.board?.let { boardWorkByStoredId = it }
                     cachedTitlesByStoredId = outcome.cachedTitles
 
                     val cronResult = outcome.cron
@@ -531,6 +541,7 @@ class InboxViewModel(
 
     private fun computeDerivedLists(scope: DataScope): DerivedLists {
         val liveStatuses = liveTracking.liveStatuses
+        val liveWorkByStoredId = BoardLiveWork.merge(rosterWorkByStoredId, boardWorkByStoredId)
         val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
         val ranked =
             SessionActivityRanker.rank(
@@ -606,6 +617,8 @@ class InboxViewModel(
         val processResults: List<Pair<String, Result<List<com.m57.hermescontrol.data.model.ProcessInfo>>>>,
         val snapshot: com.m57.hermescontrol.data.model.LiveSessionSnapshot?,
         val roster: LiveWorkRoster,
+        /** Null when the board read failed: the last board counts stay, as the last roster does on Unavailable. */
+        val board: Map<String, LiveWorkCounts>?,
         val cachedTitles: Map<String, String>,
     )
 

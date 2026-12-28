@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -28,8 +29,9 @@ import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.theme.LocalSpacing
 
 /**
- * Issue #387: live subagents and background processes a conversation still owns (`subagent.roster`).
- * Neutral colors: this is information, not a call for attention; a zero count is not drawn.
+ * Issue #387: live subagents and background processes a conversation still owns (`subagent.roster`), and the
+ * Kanban cards it filed that are still open. Neutral colors: this is information, not a call for attention; a zero
+ * count is not drawn.
  */
 @Composable
 fun SessionLiveWorkIndicator(
@@ -59,6 +61,15 @@ fun SessionLiveWorkIndicator(
                     ),
                 )
             }
+            if (counts.boardCards > 0) {
+                add(
+                    pluralStringResource(
+                        R.plurals.sessions_live_work_board_desc,
+                        counts.boardCards,
+                        counts.boardCards,
+                    ),
+                )
+            }
         }
     val description = parts.joinToString(", ")
     val fg = MaterialTheme.colorScheme.onSurfaceVariant
@@ -78,6 +89,7 @@ fun SessionLiveWorkIndicator(
         ) {
             if (counts.subagents > 0) LiveWorkCount(Icons.Filled.Groups, counts.subagents, fg)
             if (counts.background > 0) LiveWorkCount(Icons.Filled.Terminal, counts.background, fg)
+            if (counts.boardCards > 0) LiveWorkCount(Icons.Filled.ViewKanban, counts.boardCards, fg)
         }
     }
 }

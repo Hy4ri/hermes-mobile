@@ -59,6 +59,7 @@ import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.model.SessionTreeItem
+import com.m57.hermescontrol.data.ws.BoardLiveWork
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.parseProjectColor
@@ -198,6 +199,7 @@ fun SessionCard(
     val statusColors = LocalHermesStatusColors.current
     val palette = sessionCardPalette()
     var menuExpanded by remember { mutableStateOf(false) }
+    val shownStatus = BoardLiveWork.statusShownWith(liveStatus, liveWork)
 
     Card(
         modifier =
@@ -212,8 +214,8 @@ fun SessionCard(
         border =
             if (isSelected) {
                 BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-            } else if (!isSelecting && liveStatus != null) {
-                statusBadgeColors(liveStatus.badgeType(), statusColors)?.let { (fill, _) -> BorderStroke(2.dp, fill) }
+            } else if (!isSelecting && shownStatus != null) {
+                statusBadgeColors(shownStatus.badgeType(), statusColors)?.let { (fill, _) -> BorderStroke(2.dp, fill) }
             } else {
                 null
             },
@@ -280,7 +282,7 @@ fun SessionCard(
                     SessionCardFooter(
                         session = session,
                         showSource = !isSelecting,
-                        liveStatus = liveStatus,
+                        liveStatus = shownStatus,
                         liveWork = liveWork?.takeUnless { it.isEmpty },
                         palette = palette,
                     )

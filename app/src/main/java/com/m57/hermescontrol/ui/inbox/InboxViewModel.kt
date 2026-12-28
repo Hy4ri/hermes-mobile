@@ -10,6 +10,7 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveSessionItem
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
@@ -29,6 +30,8 @@ import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.ui.sessions.SessionActivityRanker
 import com.m57.hermescontrol.ui.sessions.SessionLiveStatusReducer
 import com.m57.hermescontrol.ui.sessions.SessionLiveTrackingState
+import com.m57.hermescontrol.ui.sessions.bestTitle
+import com.m57.hermescontrol.ui.sessions.loadCachedSessions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +76,7 @@ data class ActiveAgentItem(
     val source: String? = null,
     val subagents: Int = 0,
     val backgroundProcesses: Int = 0,
+    val boardCards: Int = 0,
 )
 
 /** A background process owned by a profile session, surfaced in the Agents monitor. */
@@ -136,6 +140,10 @@ class InboxViewModel(
 
     @VisibleForTesting
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    /** Titles for conversations the live snapshot does not carry (one waiting on its board cards is not live). */
+    @VisibleForTesting
+    internal var cachedSessionsProvider: (DataScope) -> List<SessionInfo> = ::loadCachedSessions
 
     @VisibleForTesting
     internal var attentionMarksProvider: (String?) -> Map<String, SessionLiveStatus> = {
@@ -536,7 +544,35 @@ class InboxViewModel(
                     )
                 }
 
-        // 3. Global active agents: every live WORKING/WAITING session + any session with active subagents.
+        // A conversation that handed its work to the board is not live, so the snapshot has no title for it.
+        val cachedTitles by lazy {
+            cachedSessionsProvider(scope)
+                .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
+                .toMap()
+        }
+
+        fun titleOf(storedId: String): String =
+            sessionMetaByStoredId[storedId]?.title?.takeIf { it.isNotBlank() }
+                ?: cachedTitles[storedId]
+                ?: storedId
+
+        // A board card blocked on the user: the conversation that filed it waits on them too.
+        val listedIds = attention.mapTo(mutableSetOf()) { it.sessionId }
+        val boardAttention =
+            liveWorkByStoredId
+                .filter { (storedId, work) -> work.boardBlocked > 0 && storedId !in listedIds }
+                .map { (storedId, work) ->
+                    AttentionSessionItem(
+                        sessionId = storedId,
+                        title = titleOf(storedId),
+                        status = SessionLiveStatus.WAITING,
+                        source = sessionMetaByStoredId[storedId]?.source,
+                        lastActive = sessionMetaByStoredId[storedId]?.lastActive,
+                        liveWork = work,
+                    )
+                }
+
+        // 3. Global active agents: every live WORKING/WAITING session + any session with live work or open cards.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
         val activeAgents =
             activeSessionIds
@@ -546,13 +582,15 @@ class InboxViewModel(
                     val hasWork = work != null && !work.isEmpty
                     if (status == null && !hasWork) return@mapNotNull null
                     val meta = sessionMetaByStoredId[storedId]
+                    val boardWaits = (work?.boardBlocked ?: 0) > 0
                     ActiveAgentItem(
                         sessionId = storedId,
-                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
-                        status = status ?: SessionLiveStatus.WORKING,
+                        title = titleOf(storedId),
+                        status = status ?: if (boardWaits) SessionLiveStatus.WAITING else SessionLiveStatus.WORKING,
                         source = meta?.source,
                         subagents = work?.subagents ?: 0,
                         backgroundProcesses = work?.background ?: 0,
+                        boardCards = work?.boardCards ?: 0,
                     )
                 }.sortedWith(
                     compareBy<ActiveAgentItem> {
@@ -561,12 +599,12 @@ class InboxViewModel(
                             it.status == SessionLiveStatus.WORKING -> 1
                             else -> 2
                         }
-                    }.thenByDescending { it.subagents + it.backgroundProcesses }
+                    }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
                         .thenBy { it.title },
                 )
 
         return DerivedLists(
-            attentionItems = attention,
+            attentionItems = attention + boardAttention,
             activeAgents = activeAgents,
         )
     }

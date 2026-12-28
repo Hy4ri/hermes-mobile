@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
@@ -123,10 +124,12 @@ class InboxViewModelTest {
             },
         liveSource: SessionLiveStatusSource = FakeLiveStatusSource(),
         attentionMarks: MutableMap<String, SessionLiveStatus> = mutableMapOf(),
+        cachedSessions: List<SessionInfo> = emptyList(),
         scope: () -> DataScope? = { workScope },
     ): InboxViewModel =
         InboxViewModel(mockApp).apply {
             ioDispatcher = testDispatcher
+            this.cachedSessionsProvider = { cachedSessions }
             this.cronInboxSource = cronSource
             this.agentsSource = agentsSource
             this.liveStatusSource = liveSource
@@ -371,6 +374,42 @@ class InboxViewModelTest {
             vm.uiState.value.attentionItems
                 .map { it.sessionId },
         )
+    }
+
+    @Test
+    fun `a conversation waiting on blocked board cards is an active agent and needs action`() {
+        val liveSource =
+            FakeLiveStatusSource(
+                roster =
+                    LiveWorkRoster.Counts(
+                        mapOf(
+                            "chat-board" to LiveWorkCounts(boardCards = 3, boardBlocked = 1),
+                            "chat-running" to LiveWorkCounts(boardCards = 2),
+                        ),
+                    ),
+            )
+        val vm =
+            createVm(
+                liveSource = liveSource,
+                cachedSessions = listOf(SessionInfo(id = "chat-board", title = "Finance plan")),
+            )
+
+        vm.refresh()
+        settle()
+
+        val state = vm.uiState.value
+        val waiting = state.attentionItems.single()
+        assertEquals("chat-board", waiting.sessionId)
+        assertEquals("Finance plan", waiting.title)
+        assertEquals(SessionLiveStatus.WAITING, waiting.status)
+        assertEquals(1, state.actionItems.size)
+
+        val agents = state.activeAgents.associateBy { it.sessionId }
+        assertEquals(SessionLiveStatus.WAITING, agents.getValue("chat-board").status)
+        assertEquals(3, agents.getValue("chat-board").boardCards)
+        assertEquals(SessionLiveStatus.WORKING, agents.getValue("chat-running").status)
+        // Not live and not cached: the id is the only name the app has.
+        assertEquals("chat-running", agents.getValue("chat-running").title)
     }
 
     @Test

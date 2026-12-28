@@ -6,7 +6,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
-import com.m57.hermescontrol.data.local.SessionListCacheStore
 import com.m57.hermescontrol.data.model.ActiveSessionItem
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
@@ -259,13 +258,7 @@ class SessionActivityViewModel(
         val cachedLastActive = mutableMapOf<String, Double>()
         if (needsCacheLookup) {
             for (session in cachedSessionsProvider(scope)) {
-                val bestTitle =
-                    session.title?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: session.display_name?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: session.preview
-                            ?.trim()
-                            ?.takeIf { it.isNotEmpty() }
-                            ?.take(80)
+                val bestTitle = session.bestTitle()
                 if (bestTitle != null && session.id !in cachedTitles) {
                     cachedTitles[session.id] = bestTitle
                 }
@@ -289,12 +282,4 @@ class SessionActivityViewModel(
             )
         _uiState.update { it.copy(items = ranked) }
     }
-
-    private fun loadCachedSessions(scope: DataScope): List<SessionInfo> =
-        HistorySection.entries.flatMap { section ->
-            SessionListCacheStore
-                .get(scope.persistentKey(sessionListCacheKey(section, showArchived = false)))
-                ?.sessions
-                .orEmpty()
-        }
 }

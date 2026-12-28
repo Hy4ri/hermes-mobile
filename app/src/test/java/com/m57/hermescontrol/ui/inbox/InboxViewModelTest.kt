@@ -377,39 +377,42 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun `a conversation waiting on blocked board cards is an active agent and needs action`() {
+    fun `board work lists known conversations as agents and keeps finished marks off while cards are open`() {
         val liveSource =
             FakeLiveStatusSource(
                 roster =
                     LiveWorkRoster.Counts(
                         mapOf(
                             "chat-board" to LiveWorkCounts(boardCards = 3, boardBlocked = 1),
-                            "chat-running" to LiveWorkCounts(boardCards = 2),
+                            "chat-done" to LiveWorkCounts(boardCards = 1),
+                            "other-profile" to LiveWorkCounts(boardCards = 2),
                         ),
                     ),
             )
         val vm =
             createVm(
                 liveSource = liveSource,
-                cachedSessions = listOf(SessionInfo(id = "chat-board", title = "Finance plan")),
+                attentionMarks = mutableMapOf("chat-done" to SessionLiveStatus.DONE),
+                cachedSessions =
+                    listOf(
+                        SessionInfo(id = "chat-board", title = "Finance plan"),
+                        SessionInfo(id = "chat-done", title = "Research"),
+                    ),
             )
 
         vm.refresh()
         settle()
 
         val state = vm.uiState.value
-        val waiting = state.attentionItems.single()
-        assertEquals("chat-board", waiting.sessionId)
-        assertEquals("Finance plan", waiting.title)
-        assertEquals(SessionLiveStatus.WAITING, waiting.status)
-        assertEquals(1, state.actionItems.size)
+        // The filing turn's finished mark would read as done while the board still works on it.
+        assertTrue(state.attentionItems.isEmpty())
 
         val agents = state.activeAgents.associateBy { it.sessionId }
+        assertEquals(setOf("chat-board", "chat-done"), agents.keys)
+        assertEquals("Finance plan", agents.getValue("chat-board").title)
         assertEquals(SessionLiveStatus.WAITING, agents.getValue("chat-board").status)
         assertEquals(3, agents.getValue("chat-board").boardCards)
-        assertEquals(SessionLiveStatus.WORKING, agents.getValue("chat-running").status)
-        // Not live and not cached: the id is the only name the app has.
-        assertEquals("chat-running", agents.getValue("chat-running").title)
+        assertEquals(SessionLiveStatus.WORKING, agents.getValue("chat-done").status)
     }
 
     @Test

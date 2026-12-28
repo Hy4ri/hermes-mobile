@@ -89,6 +89,9 @@ data class LiveWorkCounts(
     val boardBlocked: Int = 0,
 ) {
     val isEmpty: Boolean get() = subagents <= 0 && background <= 0 && boardCards <= 0
+
+    /** Only board cards: nothing of this conversation runs on the gateway right now. */
+    val boardOnly: Boolean get() = boardCards > 0 && subagents <= 0 && background <= 0
 }
 
 /** Outcome of one `subagent.roster` read (#387). */

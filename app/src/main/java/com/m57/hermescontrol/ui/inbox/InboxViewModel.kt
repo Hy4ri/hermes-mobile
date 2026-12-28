@@ -15,6 +15,7 @@ import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
+import com.m57.hermescontrol.data.ws.BoardLiveWork
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
@@ -160,6 +161,9 @@ class InboxViewModel(
     private var liveTracking = SessionLiveTrackingState()
     private var sessionMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
     private var liveWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+
+    /** History titles by stored id, read on [ioDispatcher] at refresh: board-only work has no live snapshot title. */
+    private var cachedTitlesByStoredId: Map<String, String> = emptyMap()
     private var liveObserversStarted = false
 
     fun startObserving() {
@@ -217,6 +221,7 @@ class InboxViewModel(
         liveTracking = SessionLiveTrackingState()
         sessionMetaByStoredId = emptyMap()
         liveWorkByStoredId = emptyMap()
+        cachedTitlesByStoredId = emptyMap()
         _uiState.update {
             InboxUiState(
                 activeTab = it.activeTab,
@@ -299,6 +304,10 @@ class InboxViewModel(
                                     processResults = processResults,
                                     snapshot = snapshot,
                                     roster = roster,
+                                    cachedTitles =
+                                        cachedSessionsProvider(requestScope)
+                                            .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
+                                            .toMap(),
                                 )
                             }
                         }
@@ -314,6 +323,7 @@ class InboxViewModel(
                         LiveWorkRoster.Unsupported -> liveWorkByStoredId = emptyMap()
                         LiveWorkRoster.Unavailable -> Unit
                     }
+                    cachedTitlesByStoredId = outcome.cachedTitles
 
                     val cronResult = outcome.cron
                     val cronSupported: Boolean
@@ -533,6 +543,8 @@ class InboxViewModel(
         val attention =
             ranked
                 .filter { it.status != SessionLiveStatus.WORKING }
+                // Same rule as the History row: a conversation with open board cards has not finished yet.
+                .filter { BoardLiveWork.statusShownWith(it.status, liveWorkByStoredId[it.sessionId]) != null }
                 .map { item ->
                     AttentionSessionItem(
                         sessionId = item.sessionId,
@@ -541,34 +553,6 @@ class InboxViewModel(
                         source = item.source,
                         lastActive = item.lastActive,
                         liveWork = liveWorkByStoredId[item.sessionId],
-                    )
-                }
-
-        // A conversation that handed its work to the board is not live, so the snapshot has no title for it.
-        val cachedTitles by lazy {
-            cachedSessionsProvider(scope)
-                .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
-                .toMap()
-        }
-
-        fun titleOf(storedId: String): String =
-            sessionMetaByStoredId[storedId]?.title?.takeIf { it.isNotBlank() }
-                ?: cachedTitles[storedId]
-                ?: storedId
-
-        // A board card blocked on the user: the conversation that filed it waits on them too.
-        val listedIds = attention.mapTo(mutableSetOf()) { it.sessionId }
-        val boardAttention =
-            liveWorkByStoredId
-                .filter { (storedId, work) -> work.boardBlocked > 0 && storedId !in listedIds }
-                .map { (storedId, work) ->
-                    AttentionSessionItem(
-                        sessionId = storedId,
-                        title = titleOf(storedId),
-                        status = SessionLiveStatus.WAITING,
-                        source = sessionMetaByStoredId[storedId]?.source,
-                        lastActive = sessionMetaByStoredId[storedId]?.lastActive,
-                        liveWork = work,
                     )
                 }
 
@@ -582,10 +566,13 @@ class InboxViewModel(
                     val hasWork = work != null && !work.isEmpty
                     if (status == null && !hasWork) return@mapNotNull null
                     val meta = sessionMetaByStoredId[storedId]
+                    val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
+                    // The board is gateway-wide: list a board-only conversation only when this profile knows it.
+                    if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
                     val boardWaits = (work?.boardBlocked ?: 0) > 0
                     ActiveAgentItem(
                         sessionId = storedId,
-                        title = titleOf(storedId),
+                        title = title ?: storedId,
                         status = status ?: if (boardWaits) SessionLiveStatus.WAITING else SessionLiveStatus.WORKING,
                         source = meta?.source,
                         subagents = work?.subagents ?: 0,
@@ -604,7 +591,7 @@ class InboxViewModel(
                 )
 
         return DerivedLists(
-            attentionItems = attention + boardAttention,
+            attentionItems = attention,
             activeAgents = activeAgents,
         )
     }
@@ -619,6 +606,7 @@ class InboxViewModel(
         val processResults: List<Pair<String, Result<List<com.m57.hermescontrol.data.model.ProcessInfo>>>>,
         val snapshot: com.m57.hermescontrol.data.model.LiveSessionSnapshot?,
         val roster: LiveWorkRoster,
+        val cachedTitles: Map<String, String>,
     )
 
     private companion object {

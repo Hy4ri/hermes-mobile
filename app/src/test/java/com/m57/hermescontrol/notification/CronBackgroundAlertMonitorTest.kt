@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.notification
 
 import com.m57.hermescontrol.data.model.CronJob
+import com.m57.hermescontrol.data.ws.contract.InboxItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -8,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.Instant
 
@@ -135,6 +137,38 @@ class CronBackgroundAlertMonitorTest {
             runCurrent()
             assertEquals(emptyList<CronRunAlert>(), alerts)
         }
+
+    @Test
+    fun `a finished run opens its own Inbox item, not an older one or another job's`() {
+        val runAt = Instant.parse("2026-12-28T14:31:20Z")
+        val alert = CronRunAlert("report", "Triage", CronRunOutcome.Completed, runAt)
+        val at = runAt.epochSecond.toDouble()
+        val items =
+            listOf(
+                item("previous-run", "report", at - 86_400),
+                item("this-run", "report", at + 2),
+                item("other-job", "digest", at + 1),
+            )
+        assertEquals("this-run", inboxSessionForRun(items, alert))
+        // Still executing, or only an earlier run filed: the alert keeps opening the Cron list.
+        assertNull(inboxSessionForRun(listOf(item("this-run", "report", at + 2, running = true)), alert))
+        assertNull(inboxSessionForRun(listOf(item("previous-run", "report", at - 86_400)), alert))
+    }
+
+    private fun item(
+        sessionId: String,
+        jobId: String,
+        deliveredAt: Double,
+        running: Boolean = false,
+    ) = InboxItem(
+        sessionId = sessionId,
+        jobId = jobId,
+        jobName = jobId,
+        deliveredAt = deliveredAt,
+        preview = "",
+        unread = true,
+        running = running,
+    )
 
     private fun job(
         stamp: String?,

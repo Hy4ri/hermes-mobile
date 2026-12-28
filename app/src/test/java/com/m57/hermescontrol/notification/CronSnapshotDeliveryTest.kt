@@ -96,4 +96,78 @@ class CronSnapshotDeliveryTest {
             assertEquals(listOf(CronRunOutcome.DeliveryFailed), posts)
             assertEquals(1, checkpoints.size)
         }
+
+    @Test
+    fun completedRunCarriesItsInboxItemAndFailedRunDoesNotAsk() =
+        runBlocking {
+            val dao = mockk<NotificationDeliveryDao>()
+            val checkpoints = mutableMapOf<String, NotificationCheckpointEntity>()
+            val ledger = mutableMapOf<String, NotificationDeliveryEntity>()
+            coEvery { dao.getCheckpoint(any(), any(), any()) } answers { checkpoints[thirdArg()] }
+            coEvery { dao.recordEventsAndCheckpoint(any(), any()) } answers {
+                secondArg<NotificationCheckpointEntity>().let { checkpoints[it.streamKey] = it }
+                firstArg<List<NotificationDeliveryEntity>>().map {
+                    if (ledger.putIfAbsent(it.sourceKey, it) ==
+                        null
+                    ) {
+                        1L
+                    } else {
+                        -1L
+                    }
+                }
+            }
+            coEvery { dao.getDeliveriesByState(any(), any(), NotificationDeliveryState.PENDING) } answers {
+                ledger.values.filter { it.state == NotificationDeliveryState.PENDING }
+            }
+            coEvery { dao.insertIgnore(any()) } returns -1L
+            coEvery { dao.transitionState(any(), any(), any(), any(), any()) } answers {
+                val row = ledger[arg<String>(2)]
+                if (row != null && row.state == arg<String>(3)) {
+                    ledger[row.sourceKey] = row.copy(state = arg(4))
+                    1
+                } else {
+                    0
+                }
+            }
+            val reader =
+                CronSnapshotDelivery(
+                    { dao },
+                    { "enrollment" },
+                    { "rev" },
+                    NotificationDeliveryCoordinator({ dao }, { "enrollment" }),
+                )
+            val owner = DataScope("gateway", "https://agent.example", "default", 1)
+            val posted = mutableListOf<CronRunAlert>()
+            val asked = mutableListOf<String>()
+
+            suspend fun refresh(vararg jobs: CronJob) =
+                reader.refreshAndDeliver(
+                    context = mockk(),
+                    owner = owner,
+                    isEligible = { true },
+                    loadJobs = { jobs.toList() },
+                    inboxSessionFor = { alert ->
+                        asked += alert.jobId
+                        "item-for-${alert.jobId}"
+                    },
+                ) {
+                    posted += it
+                    true
+                }
+
+            refresh(CronJob("ok-job", "Ok", last_run_at = "2026-12-28T14:00:00Z", last_run_status = "ok"))
+            refresh(
+                CronJob("ok-job", "Ok", last_run_at = "2026-12-28T14:31:22Z", last_run_status = "ok"),
+                CronJob("bad-job", "Bad", last_run_at = "2026-12-28T14:31:22Z", last_run_status = "error"),
+            )
+
+            assertEquals(
+                mapOf("ok-job" to "item-for-ok-job"),
+                posted.filter { it.inboxSessionId != null }.associate {
+                    it.jobId to
+                        it.inboxSessionId
+                },
+            )
+            assertEquals(listOf("ok-job"), asked)
+        }
 }

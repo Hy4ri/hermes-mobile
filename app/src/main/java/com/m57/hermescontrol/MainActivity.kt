@@ -102,6 +102,7 @@ class MainActivity : ComponentActivity() {
             "com.m57.hermescontrol.ACTION_OPEN_PET_CREATE_FROM_NOTIFICATION"
         const val EXTRA_KANBAN_BOARD = "com.m57.hermescontrol.EXTRA_KANBAN_BOARD"
         const val EXTRA_KANBAN_TASK = "com.m57.hermescontrol.EXTRA_KANBAN_TASK"
+        const val EXTRA_CRON_INBOX_SESSION = "com.m57.hermescontrol.EXTRA_CRON_INBOX_SESSION"
         const val ACTION_NEW_CHAT_FROM_TILE = "com.m57.hermescontrol.ACTION_NEW_CHAT_FROM_TILE"
         private const val STATE_PENDING_TILE = "pending_new_chat_tile"
     }
@@ -511,8 +512,14 @@ class MainActivity : ComponentActivity() {
             }
 
             ACTION_OPEN_CRON_FROM_NOTIFICATION -> {
+                val inboxSession = intent.getStringExtra(EXTRA_CRON_INBOX_SESSION)?.takeIf { it.isNotBlank() }
                 intent.action = Intent.ACTION_MAIN
-                NavigationController.openCronJobsFromNotification()
+                intent.removeExtra(EXTRA_CRON_INBOX_SESSION)
+                if (inboxSession != null) {
+                    NavigationController.openChatSession(inboxSession)
+                } else {
+                    NavigationController.openCronJobsFromNotification()
+                }
             }
 
             ACTION_OPEN_PET_CREATE_FROM_NOTIFICATION -> {

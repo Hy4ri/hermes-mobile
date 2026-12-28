@@ -79,6 +79,8 @@ internal sealed interface NotificationDestination {
 
     data class Cron(
         val gateway: NotificationGatewayTarget,
+        /** The run's Inbox item, opened the way the Inbox opens it; null opens the Cron list. */
+        val inboxSessionId: String? = null,
     ) : NotificationDestination
 
     data class Kanban(
@@ -113,6 +115,7 @@ internal sealed interface NotificationDestination {
                             .appendPath(gateway.baseUrl)
                             .appendPath(gateway.activeProfileId)
                             .apply { gateway.enrollment?.let(::appendPath) }
+                            .apply { inboxSessionId?.let { appendQueryParameter(QUERY_INBOX_SESSION, it) } }
                             .build()
                     }
 
@@ -140,6 +143,7 @@ internal sealed interface NotificationDestination {
         const val SCHEME_CRON = "hermes-cron"
         const val SCHEME_KANBAN = "hermes-kanban"
         const val SCHEME_PET = "hermes-pet"
+        private const val QUERY_INBOX_SESSION = "inbox"
 
         fun fromIntent(intent: Intent?): NotificationDestination? {
             val uri = intent?.data ?: return null
@@ -162,7 +166,10 @@ internal sealed interface NotificationDestination {
                     val baseUrl = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
                     val activeProfile = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
                     val enrollment = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
-                    Cron(NotificationGatewayTarget(profileId, baseUrl, activeProfile, enrollment))
+                    Cron(
+                        NotificationGatewayTarget(profileId, baseUrl, activeProfile, enrollment),
+                        inboxSessionId = uri.getQueryParameter(QUERY_INBOX_SESSION)?.takeIf { it.isNotBlank() },
+                    )
                 }
 
                 SCHEME_KANBAN -> {
@@ -256,9 +263,15 @@ class NotificationRouterActivity : Activity() {
                                 )
                         }
                     if (ok) {
-                        NavigationController.openCronJobsFromNotification()
+                        val inboxSession = destination.inboxSessionId
+                        if (inboxSession != null) {
+                            NavigationController.openChatSession(inboxSession)
+                        } else {
+                            NavigationController.openCronJobsFromNotification()
+                        }
                         intentFactory(context).apply {
                             action = MainActivity.ACTION_OPEN_CRON_FROM_NOTIFICATION
+                            inboxSession?.let { putExtra(MainActivity.EXTRA_CRON_INBOX_SESSION, it) }
                             setPackage(context.packageName)
                             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                         }

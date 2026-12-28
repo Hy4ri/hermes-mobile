@@ -44,9 +44,25 @@ def check(needs, template_required):
     return problems
 
 
+def format_step_summary(needs, problems):
+    status = "Failed" if problems else "Passed"
+    lines = [f"## CI Summary: {status}", "", "| Job | Result |", "| --- | --- |"]
+    for job in sorted(needs):
+        result = needs[job].get("result", "missing")
+        lines.append(f"| `{job}` | `{result}` |")
+    if problems:
+        lines.extend(["", "### Problems"])
+        lines.extend(f"- {problem}" for problem in problems)
+    return "\n".join(lines) + "\n"
+
+
 def main():
     needs = json.loads(os.environ["CI_NEEDS"])
     problems = check(needs, os.environ["CI_TEMPLATE_REQUIRED"])
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as summary_file:
+            summary_file.write(format_step_summary(needs, problems))
     if problems:
         for problem in problems:
             print(f"::error::{problem}")

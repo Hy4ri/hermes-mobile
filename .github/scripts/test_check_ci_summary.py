@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -29,14 +30,19 @@ def jobs(*, code=True, tooling=False, template_required=True):
     }
 
 
-def run_gate(needs, *, template_required=True):
+def run_gate(needs, *, template_required=True, summary_path=None):
+    env = {
+        **os.environ,
+        "CI_NEEDS": json.dumps(needs),
+        "CI_TEMPLATE_REQUIRED": str(template_required).lower(),
+    }
+    if summary_path is not None:
+        env["GITHUB_STEP_SUMMARY"] = str(summary_path)
+    else:
+        env.pop("GITHUB_STEP_SUMMARY", None)
     return subprocess.run(
         [sys.executable, str(SCRIPT)],
-        env={
-            **os.environ,
-            "CI_NEEDS": json.dumps(needs),
-            "CI_TEMPLATE_REQUIRED": str(template_required).lower(),
-        },
+        env=env,
         capture_output=True,
         text=True,
         check=False,
@@ -126,6 +132,29 @@ class CheckCISummaryTest(unittest.TestCase):
         needs = jobs(code=False)
         needs["unit-tests"]["result"] = "failure"
         self.assert_fails(needs, "unit-tests", "failure")
+
+    def test_step_summary_written_on_success(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / "summary.md"
+            result = run_gate(jobs(code=True), summary_path=summary)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("## CI Summary: Passed", text)
+            self.assertIn("| `unit-tests` | `success` |", text)
+            self.assertNotIn("### Problems", text)
+
+    def test_step_summary_written_on_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = Path(tmp) / "summary.md"
+            needs = jobs()
+            needs["ktlint"]["result"] = "failure"
+            result = run_gate(needs, summary_path=summary)
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            text = summary.read_text(encoding="utf-8")
+            self.assertIn("## CI Summary: Failed", text)
+            self.assertIn("| `ktlint` | `failure` |", text)
+            self.assertIn("### Problems", text)
+            self.assertIn("- ktlint: expected success, got failure", text)
 
 
 if __name__ == "__main__":

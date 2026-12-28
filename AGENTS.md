@@ -31,6 +31,7 @@ If you have a local Android SDK (`ANDROID_HOME` set), these work:
 ./gradlew assembleDebug                     # full APK build
 ./gradlew testDebugUnitTest                 # unit tests (MockK)
 ./gradlew ktlintCheck                       # style check
+./gradlew :app:detekt                     # Kotlin static analysis (against baseline)
 ```
 
 **ktlint standalone fallback** (no SDK needed; not the authoritative CI gate):
@@ -66,7 +67,7 @@ nix develop -c android --no-metrics preview render app \
 
 - **PR** (`.github/workflows/android.yml`): branch protection requires **CI Summary**.
   A docs-only PR skips Android work, but the template still applies to outside contributors.
-  App and build changes run ktlint, the color guard, Android Lint, the full JVM and API 34
+  App and build changes run ktlint, Detekt, the color guard, Android Lint, the full JVM and API 34
   emulator suites, release compilation, and a debug APK build. The APK can build even if
   the template fails. Workflow and automation changes run the offline tooling tests,
   including release-verifier tests. A required job that unexpectedly skips fails the
@@ -103,6 +104,7 @@ selected tag. Existing releases, including drafts, require manual recovery.
 - `const val` must use SCREAMING_SNAKE_CASE.
 - Trailing commas required. No trailing whitespace.
 - 120 char max line length.
+- **Detekt 2.0.0-alpha.8** is enforced in CI via `./gradlew :app:detekt` with `config/detekt/detekt.yml` and `config/detekt/baseline.xml` (only new complexity/exception findings fail PRs; `ktlint` owns formatting and line length).
 
 ## Testing Guidelines
 

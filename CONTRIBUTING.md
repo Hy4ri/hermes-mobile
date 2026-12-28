@@ -115,6 +115,7 @@ We enforce Kotlin coding conventions and Jetpack Compose best practices.
   ```bash
   ./gradlew ktlintCheck        # check (CI-equivalent)
   ./gradlew ktlintFormat       # auto-fix, then re-check with ktlintCheck
+  ./gradlew :app:detekt        # Kotlin static analysis (complexity/exception smells, against baseline)
   ```
   > ⚠️ Hand-patching indentation/import order routinely fails the real CI gate (multiline-expression-wrapping and ASCII import order are the usual casualties). Always run `ktlintFormat`, never fix formatting by hand.
 - Import ordering is strictly ASCII-lexicographic (uppercase before lowercase: e.g., `LaunchedEffect` before `collectAsState`).
@@ -129,6 +130,7 @@ We enforce Kotlin coding conventions and Jetpack Compose best practices.
 ### Color Usage
 
 - **No hardcoded `Color(0x...)` literals** outside `theme/`, `*Preview.kt`, and auth screens. A Gradle task (`checkColorLiterals`) enforces this in CI.
+- **Detekt** (`./gradlew :app:detekt`) enforces complexity and exception rules against `config/detekt/baseline.xml` using `config/detekt/detekt.yml`, so only new findings fail CI.
 - Use `MaterialTheme.colorScheme.<token>` or `LocalHermesStatusColors.current.<semantic>` instead.
 - `Color.Transparent` and `Color.Unspecified` are allowed.
 
@@ -173,6 +175,7 @@ Before submitting your PR, please verify:
 - [ ] PR is focused on one feature or one fix (no unrelated changes).
 - [ ] Branch is rebased onto current `main` (`git rebase origin/main`).
 - [ ] `./gradlew ktlintCheck` passes (ran `ktlintFormat` first — no hand edits).
+- [ ] `./gradlew :app:detekt` passes (no new findings outside `config/detekt/baseline.xml`).
 - [ ] `checkColorLiterals` passes (no hardcoded Color literals outside theme/).
 - [ ] `./gradlew testDebugUnitTest` passes locally (or CI unit-tests job is green).
 - [ ] No unused imports, unused parameters, or dead code.

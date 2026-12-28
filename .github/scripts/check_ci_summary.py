@@ -4,7 +4,7 @@ import json
 import os
 
 
-TEMPLATE_DEPENDENT_JOBS = ("ktlint", "android-lint", "unit-tests", "instrumented-tests")
+TEMPLATE_DEPENDENT_JOBS = ("ktlint", "detekt", "android-lint", "unit-tests", "instrumented-tests")
 
 
 def check(needs, template_required):

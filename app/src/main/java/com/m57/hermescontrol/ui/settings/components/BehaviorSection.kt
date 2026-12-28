@@ -11,7 +11,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -24,17 +26,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.notification.ChatNotificationService
 import com.m57.hermescontrol.notification.MAX_MONITORED_BOARDS
+import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
+import com.m57.hermescontrol.ui.settings.SectionCard
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -86,6 +93,44 @@ internal fun BehaviorSection(
             onCheckedChange = onRestoreLastSessionChange,
             index = 3,
             count = 4,
+        )
+    }
+}
+
+@Composable
+internal fun AssistantLaunchSection(
+    assistantLaunchMode: AssistantLaunchMode,
+    onAssistantLaunchModeChange: (AssistantLaunchMode) -> Unit,
+) {
+    SectionCard {
+        Text(
+            text = stringResource(R.string.settings_assistant_launch_title),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text =
+                stringResource(
+                    when (assistantLaunchMode) {
+                        AssistantLaunchMode.LIVE_VOICE -> R.string.settings_assistant_launch_desc_live_voice
+                        AssistantLaunchMode.NEW_CHAT -> R.string.settings_assistant_launch_desc_new_chat
+                        AssistantLaunchMode.OPEN_CHAT -> R.string.settings_assistant_launch_desc_open_chat
+                    },
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        ExpressiveChoiceRow(
+            options =
+                listOf(
+                    stringResource(R.string.settings_assistant_launch_live_voice),
+                    stringResource(R.string.settings_assistant_launch_new_chat),
+                    stringResource(R.string.settings_assistant_launch_open_chat),
+                ),
+            selectedIndex = AssistantLaunchMode.entries.indexOf(assistantLaunchMode),
+            onSelect = { onAssistantLaunchModeChange(AssistantLaunchMode.entries[it]) },
+            modifier = Modifier.fillMaxWidth().testTag("assistant_launch_mode_selector"),
         )
     }
 }

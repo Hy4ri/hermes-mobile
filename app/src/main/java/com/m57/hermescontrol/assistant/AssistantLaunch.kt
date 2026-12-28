@@ -15,11 +15,13 @@ import kotlinx.serialization.Serializable
  *
  *  - [LIVE_VOICE] — cold/warm-launch straight into a Live Voice call (listening).
  *  - [NEW_CHAT]   — open a fresh chat with the microphone armed.
+ *  - [OPEN_CHAT]  — open the app without starting Live Voice or microphone recording.
  */
 @Serializable
 enum class AssistantLaunchMode {
     LIVE_VOICE,
     NEW_CHAT,
+    OPEN_CHAT,
 }
 
 /**

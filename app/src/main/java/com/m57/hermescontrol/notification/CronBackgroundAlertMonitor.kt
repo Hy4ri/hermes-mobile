@@ -36,7 +36,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
-import kotlin.math.abs
 
 private const val TAG = "CronBackgroundAlerts"
 private const val BACKSTOP_MS = 60_000L
@@ -44,8 +43,11 @@ private const val READ_TIMEOUT_MS = 10_000L
 private const val RECHECK_DELAY_MS = 500L
 private const val INBOX_LOOKUP_LIMIT = 20
 
-/** A run is filed seconds after `last_run_at`; ten minutes leaves room for a slow delivery without reaching the previous run. */
+/** A run is filed seconds after its `last_run_at`; a slow delivery gets ten minutes. */
 internal const val INBOX_MATCH_WINDOW_S = 600.0
+
+/** Both stamps come from the gateway clock; this only absorbs rounding between them, never an earlier run. */
+internal const val INBOX_MATCH_SLACK_S = 5.0
 
 internal enum class CronRunOutcome { Completed, Failed, DeliveryFailed }
 
@@ -117,13 +119,20 @@ internal fun startCronBackgroundAlerts(
                 if (!canMonitor() || HermesWsClient.connectionStatus.value != ConnectionStatus.CONNECTED) {
                     return@collect
                 }
+                // Per refresh: which jobs file to the Inbox, and one shared `inbox.list` read for their alerts.
+                var inboxJobIds = emptySet<String>()
+                var inboxItems: List<InboxItem>? = null
                 delivery.refreshAndDeliver(
                     context = context,
                     owner = owner,
                     isEligible = {
                         canMonitor() && HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED
                     },
-                    loadJobs = { loadCronJobs(owner) },
+                    loadJobs = {
+                        loadCronJobs(owner)?.also { jobs ->
+                            inboxJobIds = jobs.filter(CronJob::deliversToInbox).mapTo(mutableSetOf()) { it.id }
+                        }
+                    },
                     postAlert = { alert ->
                         val label =
                             if (AuthManager.isNotifyCronAcrossConnections()) {
@@ -138,7 +147,14 @@ internal fun startCronBackgroundAlerts(
                             }
                         postCronAlert(context, owner, alert, label)
                     },
-                    inboxSessionFor = { alert -> inboxSessionFor(owner, alert) },
+                    inboxSessionFor = { alert ->
+                        if (alert.jobId !in inboxJobIds) {
+                            null
+                        } else {
+                            val items = inboxItems ?: loadInboxItems(owner).also { inboxItems = it }
+                            items?.let { inboxSessionForRun(it, alert) }
+                        }
+                    },
                 )
             }
         }
@@ -189,19 +205,17 @@ private suspend fun loadCronJobs(owner: DataScope): List<CronJob>? {
     }
 }
 
-/**
- * The Inbox item a finished run was filed as (`deliver: inbox`), so the alert can open it instead of the Cron list.
- * A job that delivers elsewhere has no item; a failed read falls back to the Cron list too.
- */
-private suspend fun inboxSessionFor(
+/** A job whose `deliver` names the Inbox (it may list several comma-separated targets). */
+internal fun CronJob.deliversToInbox(): Boolean =
+    deliver.orEmpty().split(',').any { it.trim().equals("inbox", ignoreCase = true) }
+
+/** The profile's Inbox items, or null when the read fails, so the alert falls back to the Cron list. */
+private suspend fun loadInboxItems(
     owner: DataScope,
-    alert: CronRunAlert,
     inbox: CronInboxSource = WsCronInboxSource,
-): String? =
+): List<InboxItem>? =
     try {
-        withTimeoutOrNull(READ_TIMEOUT_MS) {
-            inboxSessionForRun(inbox.list(profile = owner.activeProfileId, limit = INBOX_LOOKUP_LIMIT).items, alert)
-        }
+        withTimeoutOrNull(READ_TIMEOUT_MS) { inbox.list(profile = owner.activeProfileId, limit = INBOX_LOOKUP_LIMIT).items }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
@@ -209,8 +223,9 @@ private suspend fun inboxSessionFor(
     }
 
 /**
- * The newest finished Inbox item of [alert]'s job filed within [INBOX_MATCH_WINDOW_S] of the run, else null: an
- * older item belongs to an earlier run and must not stand in for this one.
+ * The newest finished Inbox item of [alert]'s job filed from the run (less [INBOX_MATCH_SLACK_S]) up to
+ * [INBOX_MATCH_WINDOW_S] after it, else null. An item filed before the run belongs to an earlier run, even for a job
+ * that runs every few minutes.
  */
 internal fun inboxSessionForRun(
     items: List<InboxItem>,
@@ -218,7 +233,8 @@ internal fun inboxSessionForRun(
 ): String? {
     val runAt = alert.lastRunAt.epochSecond.toDouble()
     return items
-        .filter { it.jobId == alert.jobId && !it.running && abs(it.deliveredAt - runAt) <= INBOX_MATCH_WINDOW_S }
+        .filter { it.jobId == alert.jobId && !it.running }
+        .filter { it.deliveredAt >= runAt - INBOX_MATCH_SLACK_S && it.deliveredAt <= runAt + INBOX_MATCH_WINDOW_S }
         .maxByOrNull { it.deliveredAt }
         ?.sessionId
         ?.takeIf(String::isNotBlank)

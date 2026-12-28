@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.time.Instant
 
@@ -153,6 +155,26 @@ class CronBackgroundAlertMonitorTest {
         // Still executing, or only an earlier run filed: the alert keeps opening the Cron list.
         assertNull(inboxSessionForRun(listOf(item("this-run", "report", at + 2, running = true)), alert))
         assertNull(inboxSessionForRun(listOf(item("previous-run", "report", at - 86_400)), alert))
+    }
+
+    @Test
+    fun `an earlier run's item inside the window is never taken for this run`() {
+        val runAt = Instant.parse("2026-12-28T14:31:20Z")
+        val alert = CronRunAlert("every-5m", "Poller", CronRunOutcome.Completed, runAt)
+        val at = runAt.epochSecond.toDouble()
+        // This run is not filed yet; the run five minutes earlier is.
+        assertNull(inboxSessionForRun(listOf(item("five-min-ago", "every-5m", at - 300)), alert))
+        // Rounding between the two gateway stamps is tolerated, a whole minute is not.
+        assertEquals("rounded", inboxSessionForRun(listOf(item("rounded", "every-5m", at - 2)), alert))
+        assertNull(inboxSessionForRun(listOf(item("minute-early", "every-5m", at - 60)), alert))
+    }
+
+    @Test
+    fun `only jobs that deliver to the Inbox are looked up`() {
+        assertTrue(CronJob(id = "a", name = "A", deliver = "inbox").deliversToInbox())
+        assertTrue(CronJob(id = "b", name = "B", deliver = "slack:C1, Inbox").deliversToInbox())
+        assertFalse(CronJob(id = "c", name = "C", deliver = "slack:C1").deliversToInbox())
+        assertFalse(CronJob(id = "d", name = "D").deliversToInbox())
     }
 
     private fun item(

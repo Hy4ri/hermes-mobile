@@ -162,11 +162,8 @@ class CronSnapshotDeliveryTest {
             )
 
             assertEquals(
-                mapOf("ok-job" to "item-for-ok-job"),
-                posted.filter { it.inboxSessionId != null }.associate {
-                    it.jobId to
-                        it.inboxSessionId
-                },
+                mapOf("ok-job" to "item-for-ok-job", "bad-job" to null),
+                posted.associate { it.jobId to it.inboxSessionId },
             )
             assertEquals(listOf("ok-job"), asked)
         }

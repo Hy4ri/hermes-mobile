@@ -234,7 +234,7 @@ class NotificationPipelineTest {
                 ),
             )
 
-            // A run filed to the Inbox opens its item the way the Inbox does, not the Cron list.
+            // A run filed to the Inbox opens its item through the scoped notification chat route, not the Cron list.
             NavigationController.consumeCronNotification()
             NavigationController.consumePendingChatNavigation()
             assertNotNull(
@@ -247,6 +247,6 @@ class NotificationPipelineTest {
             assertFalse(NavigationController.pendingCronNotification)
             val opened = NavigationController.consumePendingChatNavigation()
             assertEquals("run-session", opened?.sessionId)
-            assertFalse(opened?.scrollToBottom ?: true)
+            assertTrue(opened?.scrollToBottom == true)
         }
 }

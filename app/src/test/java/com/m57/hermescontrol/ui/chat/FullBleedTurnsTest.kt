@@ -14,6 +14,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FullBleedTurnsTest {
+    @Test
+    fun `activity orb keeps a single tail through streaming gaps only during live turns`() {
+        val stream = StreamingState(streamingMessage = msg("s", MessageRole.ASSISTANT, isStreaming = true))
+        assertNull(deriveAgentStatus(true, stream, emptyList()))
+        assertEquals(AgentStatus.Activity, deriveAgentStatus(true, stream, emptyList(), activityOrb = true))
+        assertNull(deriveAgentStatus(false, stream, emptyList(), activityOrb = true))
+        assertEquals(AgentStatus.Activity, deriveAgentStatus(true, StreamingState(), emptyList(), activityOrb = true))
+        val thinking = StreamingState(isThinking = true)
+        assertEquals(AgentStatus.Thinking, deriveAgentStatus(true, thinking, emptyList(), activityOrb = true))
+    }
+
     private fun msg(
         id: String,
         role: MessageRole,
@@ -34,8 +45,11 @@ class FullBleedTurnsTest {
             )
         assertEquals(AgentStatus.Typing, deriveAgentStatus(true, StreamingState(), messages))
         // Live visible tool row already displays its own spinner; no duplicate tail status.
-        assertNull(
-            deriveAgentStatus(true, StreamingState(), messages.map { it.copy(isHistoricalCache = false) }),
+        val live = messages.map { it.copy(isHistoricalCache = false) }
+        assertNull(deriveAgentStatus(true, StreamingState(), live))
+        assertEquals(
+            AgentStatus.Activity,
+            deriveAgentStatus(true, StreamingState(), live, activityOrb = true),
         )
         // Live hidden tool has no row, so it claims the tail status.
         val hiddenLive =
@@ -47,6 +61,10 @@ class FullBleedTurnsTest {
         assertEquals(
             AgentStatus.Tool("react_to_message"),
             deriveAgentStatus(true, StreamingState(), hiddenLive),
+        )
+        assertEquals(
+            AgentStatus.Tool("react_to_message"),
+            deriveAgentStatus(true, StreamingState(), hiddenLive, activityOrb = true),
         )
     }
 

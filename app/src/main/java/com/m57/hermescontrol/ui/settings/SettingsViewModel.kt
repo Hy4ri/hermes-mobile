@@ -70,6 +70,7 @@ data class SettingsUiState(
     val showModelProvider: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
     val welcomeOrbEnabled: Boolean = false,
+    val activityOrb: Boolean = false,
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     val notifySessionCompletions: Boolean = false,
@@ -170,6 +171,7 @@ class SettingsViewModel(
         val showModelProvider = AuthManager.isModelProviderShown()
         val groupConsecutiveTools = AuthManager.isGroupConsecutiveTools()
         val welcomeOrbEnabled = AuthManager.isWelcomeOrbEnabled()
+        val activityOrb = AuthManager.isActivityOrb()
         val keepScreenAwake = AuthManager.isKeepScreenAwake()
         val keepConnectedInBackground = AuthManager.isKeepConnectedInBackground()
         val notifySessionCompletions = AuthManager.isNotifySessionCompletions()
@@ -212,6 +214,7 @@ class SettingsViewModel(
                 showModelProvider = showModelProvider,
                 groupConsecutiveTools = groupConsecutiveTools,
                 welcomeOrbEnabled = welcomeOrbEnabled,
+                activityOrb = activityOrb,
                 keepScreenAwake = keepScreenAwake,
                 keepConnectedInBackground = keepConnectedInBackground,
                 notifySessionCompletions = notifySessionCompletions,
@@ -509,6 +512,11 @@ class SettingsViewModel(
         AuthManager.setWelcomeOrbEnabled(enabled)
     }
 
+    fun onActivityOrbChange(enabled: Boolean) {
+        _uiState.update { it.copy(activityOrb = enabled, isSaved = false) }
+        AuthManager.setActivityOrb(enabled)
+    }
+
     fun onKeepScreenAwakeChange(enabled: Boolean) {
         AuthManager.setKeepScreenAwake(enabled)
         _uiState.update { it.copy(keepScreenAwake = enabled) }
@@ -626,6 +634,7 @@ class SettingsViewModel(
         AuthManager.setModelProviderShown(state.showModelProvider)
         AuthManager.setGroupConsecutiveTools(state.groupConsecutiveTools)
         AuthManager.setWelcomeOrbEnabled(state.welcomeOrbEnabled)
+        AuthManager.setActivityOrb(state.activityOrb)
         AuthManager.setKeepConnectedInBackground(state.keepConnectedInBackground)
         ApiClient.rebuild()
 

@@ -329,6 +329,7 @@ data class ChatUiState(
     val showModelProvider: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
     val welcomeOrbEnabled: Boolean = false,
+    val activityOrb: Boolean = false,
     // Commands catalog
     val commandCatalog: CommandCatalog = CommandCatalog(),
     // Per-command usage counts for the slash-autocomplete ranking (issue
@@ -7901,6 +7902,7 @@ class ChatViewModel(
                 showModelProvider = AuthManager.isModelProviderShown(),
                 groupConsecutiveTools = AuthManager.isGroupConsecutiveTools(),
                 welcomeOrbEnabled = AuthManager.isWelcomeOrbEnabled(),
+                activityOrb = AuthManager.isActivityOrb(),
             )
         }
         publishPendingSends()

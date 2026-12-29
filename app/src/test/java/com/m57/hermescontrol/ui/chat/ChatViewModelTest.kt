@@ -123,6 +123,7 @@ class ChatViewModelTest {
         every { AuthManager.isModelProviderShown() } returns false
         every { AuthManager.isGroupConsecutiveTools() } returns false
         every { AuthManager.isWelcomeOrbEnabled() } returns false
+        every { AuthManager.isActivityOrb() } returns false
     }
 
     @Before

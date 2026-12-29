@@ -371,8 +371,10 @@ internal fun SettingsChatPage(
                 onShowModelProviderChange = viewModel::onShowModelProviderChange,
                 groupConsecutiveTools = state.groupConsecutiveTools,
                 welcomeOrbEnabled = state.welcomeOrbEnabled,
+                activityOrb = state.activityOrb,
                 onGroupConsecutiveToolsChange = viewModel::onGroupConsecutiveToolsChange,
                 onWelcomeOrbEnabledChange = viewModel::onWelcomeOrbEnabledChange,
+                onActivityOrbChange = viewModel::onActivityOrbChange,
             )
         }
     }

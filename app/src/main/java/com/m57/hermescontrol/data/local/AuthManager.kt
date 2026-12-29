@@ -1115,6 +1115,12 @@ object AuthManager {
         serverStore.update { it.copy(welcomeOrbEnabled = enabled) }
     }
 
+    fun isActivityOrb(): Boolean = serverStore.getLatestState().activityOrb
+
+    fun setActivityOrb(enabled: Boolean) {
+        serverStore.update { it.copy(activityOrb = enabled) }
+    }
+
     fun isKeepScreenAwake(): Boolean = serverStore.getLatestState().keepScreenAwake
 
     fun setKeepScreenAwake(enabled: Boolean) {

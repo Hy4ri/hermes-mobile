@@ -2024,11 +2024,57 @@
     <string name="chat_switch_model_title">Switch model (this chat)</string>
     <string name="config_clear_value">Clear value</string>
     <string name="config_invalid_json">Invalid JSON</string>
+    <string name="config_invalid_number">Invalid number</string>
     <string name="config_no_matches">No matches</string>
     <string name="config_path">Path: %1$s</string>
     <string name="config_reset_default">Reset to default</string>
     <string name="config_save_changes">Save changes</string>
     <string name="config_search_placeholder">Search settings…</string>
+    <string name="config_mode_form">Form</string>
+    <string name="config_mode_yaml">YAML</string>
+    <string name="config_action_discard">Discard</string>
+    <string name="config_action_reload">Reload</string>
+    <string name="config_action_reset_category">Reset</string>
+    <string name="config_category_picker_title">Categories</string>
+    <string name="config_category_search_placeholder">Filter categories…</string>
+    <string name="config_category_other">Other</string>
+    <string name="config_category_selector_desc">Choose config category</string>
+    <plurals name="config_pending_changes">
+        <item quantity="one">%1$d unsaved change</item>
+        <item quantity="other">%1$d unsaved changes</item>
+    </plurals>
+    <plurals name="config_search_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <plurals name="config_issues_banner_title">
+        <item quantity="one">%1$d config issue</item>
+        <item quantity="other">%1$d config issues</item>
+    </plurals>
+    <plurals name="config_category_modified_count">
+        <item quantity="one">%1$d edited</item>
+        <item quantity="other">%1$d edited</item>
+    </plurals>
+    <string name="config_modified_badge">Modified</string>
+    <string name="config_empty_search">No settings match your search.</string>
+    <string name="config_empty_category">No fields in this category.</string>
+    <string name="config_empty_values">No configuration values loaded.</string>
+    <string name="config_schema_loading_banner">Loading field metadata… Showing raw values.</string>
+    <string name="config_schema_unavailable_banner">Schema unavailable. Showing read-only values; use YAML to edit.</string>
+    <string name="config_other_readonly_hint">Values not covered by the form schema. Switch to YAML to edit.</string>
+    <string name="config_searchable_truncated">Showing %1$d of %2$d matches. Type to filter.</string>
+    <string name="config_reset_category_title">Reset %1$s to defaults?</string>
+    <string name="config_reset_category_message">Reset all settings in %1$s to their default values? Changes will not apply until you tap Save.</string>
+    <string name="config_switch_yaml_title">Switch to YAML?</string>
+    <string name="config_switch_yaml_message">You have unsaved form changes. YAML mode loads the saved file from the server and ignores pending form edits.</string>
+    <string name="config_switch_yaml_confirm">Switch</string>
+    <string name="config_switch_form_title">Discard YAML edits?</string>
+    <string name="config_switch_form_message">You have unsaved YAML edits. Switching back to Form mode will discard them.</string>
+    <string name="config_switch_form_confirm">Discard</string>
+    <string name="config_yaml_title">Raw YAML</string>
+    <string name="config_yaml_dirty_badge">Unsaved</string>
+    <string name="config_expand_issues">Expand config issues</string>
+    <string name="config_collapse_issues">Collapse config issues</string>
     <string name="context_cache_read">Cache read</string>
     <string name="context_cache_write">Cache write</string>
     <string name="context_completion_output">Completion (output)</string>

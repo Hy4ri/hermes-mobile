@@ -20,6 +20,7 @@ import com.m57.hermescontrol.data.model.CancelUpdateResponse
 import com.m57.hermescontrol.data.model.ChatImageUploadResponse
 import com.m57.hermescontrol.data.model.ChatMediaUploadResponse
 import com.m57.hermescontrol.data.model.CheckpointsResponse
+import com.m57.hermescontrol.data.model.ConfigIssuesResponse
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
 import com.m57.hermescontrol.data.model.ConfigUpdateRequest
 import com.m57.hermescontrol.data.model.CreateCronJobRequest
@@ -640,6 +641,9 @@ interface HermesApiService : KanbanApiService {
 
     @GET("api/config/defaults")
     suspend fun getConfigDefaults(): Response<Map<String, JsonElement>>
+
+    @GET("api/config/issues")
+    suspend fun getConfigIssues(): Response<ConfigIssuesResponse>
 
     @PUT("api/config")
     suspend fun updateConfig(

@@ -109,6 +109,10 @@ fun groupIntoTurns(
 
     messages.forEach { message ->
         when {
+            message.displayKind == DisplayKind.HIDDEN -> {
+                // Draws nothing, so it must not split the tool run around it.
+            }
+
             // Timeline markers (display_kind) ride as role=user rows but are
             // NOT user turns — group them as system-style timeline entries so
             // they render as centered chips, not fake user bubbles (issue #904).

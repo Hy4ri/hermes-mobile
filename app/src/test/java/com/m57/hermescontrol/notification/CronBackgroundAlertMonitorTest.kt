@@ -9,9 +9,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertFalse
 import org.junit.Test
 import java.time.Instant
 
@@ -164,7 +164,9 @@ class CronBackgroundAlertMonitorTest {
         val at = runAt.epochSecond.toDouble()
         // This run is not filed yet; the run five minutes earlier is.
         assertNull(inboxSessionForRun(listOf(item("five-min-ago", "every-5m", at - 300)), alert))
-        // Rounding between the two gateway stamps is tolerated, a whole minute is not.
+        // The queue files the item after `last_run_at`, even minutes later when it is backed up.
+        assertEquals("queued", inboxSessionForRun(listOf(item("queued", "every-5m", at + 120)), alert))
+        // A second or two early (`last_run_at` is cut to whole seconds) is tolerated, a whole minute is not.
         assertEquals("rounded", inboxSessionForRun(listOf(item("rounded", "every-5m", at - 2)), alert))
         assertNull(inboxSessionForRun(listOf(item("minute-early", "every-5m", at - 60)), alert))
     }

@@ -43,10 +43,10 @@ private const val READ_TIMEOUT_MS = 10_000L
 private const val RECHECK_DELAY_MS = 500L
 private const val INBOX_LOOKUP_LIMIT = 20
 
-/** A run is filed seconds after its `last_run_at`; a slow delivery gets ten minutes. */
+/** The gateway queues an Inbox delivery and files it after stamping `last_run_at`; a slow queue gets ten minutes. */
 internal const val INBOX_MATCH_WINDOW_S = 600.0
 
-/** Both stamps come from the gateway clock; this only absorbs rounding between them, never an earlier run. */
+/** Absorbs `last_run_at` cut to whole seconds here; far shorter than any job interval, so never an earlier run. */
 internal const val INBOX_MATCH_SLACK_S = 5.0
 
 internal enum class CronRunOutcome { Completed, Failed, DeliveryFailed }
@@ -119,9 +119,11 @@ internal fun startCronBackgroundAlerts(
                 if (!canMonitor() || HermesWsClient.connectionStatus.value != ConnectionStatus.CONNECTED) {
                     return@collect
                 }
-                // Per refresh: which jobs file to the Inbox, and one shared `inbox.list` read for their alerts.
+                // Per refresh: which jobs file to the Inbox, and at most one `inbox.list` read, shared by their
+                // completed alerts. A failed read is not retried in the same refresh.
                 var inboxJobIds = emptySet<String>()
                 var inboxItems: List<InboxItem>? = null
+                var inboxRead = false
                 delivery.refreshAndDeliver(
                     context = context,
                     owner = owner,
@@ -151,8 +153,11 @@ internal fun startCronBackgroundAlerts(
                         if (alert.jobId !in inboxJobIds) {
                             null
                         } else {
-                            val items = inboxItems ?: loadInboxItems(owner).also { inboxItems = it }
-                            items?.let { inboxSessionForRun(it, alert) }
+                            if (!inboxRead) {
+                                inboxItems = loadInboxItems(owner)
+                                inboxRead = true
+                            }
+                            inboxItems?.let { inboxSessionForRun(it, alert) }
                         }
                     },
                 )
@@ -213,14 +218,19 @@ internal fun CronJob.deliversToInbox(): Boolean =
 private suspend fun loadInboxItems(
     owner: DataScope,
     inbox: CronInboxSource = WsCronInboxSource,
-): List<InboxItem>? =
-    try {
-        withTimeoutOrNull(READ_TIMEOUT_MS) { inbox.list(profile = owner.activeProfileId, limit = INBOX_LOOKUP_LIMIT).items }
+): List<InboxItem>? {
+    // The Inbox source reads through the active socket: skip if the scope moved since this refresh began.
+    if (AuthManager.currentDataScope() != owner) return null
+    return try {
+        withTimeoutOrNull(
+            READ_TIMEOUT_MS,
+        ) { inbox.list(profile = owner.activeProfileId, limit = INBOX_LOOKUP_LIMIT).items }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
         null
     }
+}
 
 /**
  * The newest finished Inbox item of [alert]'s job filed from the run (less [INBOX_MATCH_SLACK_S]) up to

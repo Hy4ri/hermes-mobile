@@ -168,6 +168,7 @@ object HermesWsClient {
             logQuietRefusal = { Log.i(TAG, "client hello/activity refused: $it") },
             detachedAdmissions = DetachedReplyAdmissions.process,
             detachedAdmissionOwner = ::detachedAdmissionOwner,
+            onGatewayMessage = connectionHealth::onGatewayMessage,
         )
 
     private val transport: WsTransport =

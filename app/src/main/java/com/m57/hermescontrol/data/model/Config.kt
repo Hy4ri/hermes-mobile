@@ -35,3 +35,15 @@ data class ConfigUpdateRequest(
     val config: Map<String, JsonElement>,
     val profile: String? = null,
 )
+
+@Serializable
+data class ConfigIssue(
+    val severity: String = "warning",
+    val message: String = "",
+    val hint: String? = null,
+)
+
+@Serializable
+data class ConfigIssuesResponse(
+    val issues: List<ConfigIssue> = emptyList(),
+)

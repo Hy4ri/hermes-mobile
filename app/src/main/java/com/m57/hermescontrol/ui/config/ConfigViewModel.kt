@@ -5,10 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
+import com.m57.hermescontrol.data.model.ConfigIssue
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
 import com.m57.hermescontrol.data.model.ConfigUpdateRequest
 import com.m57.hermescontrol.data.model.UpdateRawConfigRequest
 import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.remote.safeApiRead
@@ -32,16 +34,18 @@ import kotlinx.serialization.json.JsonPrimitive
 
 data class ConfigUiState(
     val isLoading: Boolean = false,
+    val isSchemaLoading: Boolean = false,
     val isSaving: Boolean = false,
-    /** Flattened dot-path → value map (see [flattenConfig]). */
+    /** Flattened dot-path -> value map (see [flattenConfig]). */
     val values: Map<String, JsonElement>? = null,
     val schema: ConfigSchemaResponse? = null,
-    /** Flattened dot-path → default value map (see [flattenConfig]). */
     val defaults: Map<String, JsonElement>? = null,
     /** Config paths present but not covered by the schema (the "Other" tab). */
     val uncoveredPaths: List<String> = emptyList(),
+    val issues: List<ConfigIssue> = emptyList(),
     val path: String? = null,
     val yamlText: String? = null,
+    val yamlOriginalText: String? = null,
     val modifiedKeys: Set<String> = emptySet(),
     val activeCategory: String = "",
     val searchQuery: String = "",
@@ -51,6 +55,15 @@ data class ConfigUiState(
     val errorMessage: String? = null,
     val toastMessage: String? = null,
     val toastIsError: Boolean = false,
+) {
+    val isYamlDirty: Boolean
+        get() = yamlMode && yamlText != null && yamlOriginalText != null && yamlText != yamlOriginalText
+}
+
+private data class RequestIdentity(
+    val scope: DataScope?,
+    val profile: String?,
+    val service: HermesApiService,
 )
 
 class ConfigViewModel(
@@ -62,6 +75,9 @@ class ConfigViewModel(
     val uiState: StateFlow<ConfigUiState> = _uiState.asStateFlow()
 
     private val pendingChanges = mutableMapOf<String, JsonElement>()
+    private var rawConfig: Map<String, JsonElement>? = null
+    private var rawDefaults: Map<String, JsonElement>? = null
+    private var originalValues: Map<String, JsonElement> = emptyMap()
 
     /** U1567: an explicit user category choice is never reset by late schema hydration. */
     private var userSelectedCategory = false
@@ -76,19 +92,58 @@ class ConfigViewModel(
         // double-fire on the same transition and issue a duplicate loadAll().
         viewModelScope.launch {
             ProfileSwitchCoordinator.switched.collect {
-                onDataScopeChanged(AuthManager.currentDataScope())
+                onDataScopeChanged()
             }
         }
         viewModelScope.launch {
             ProfileSwitchCoordinator.connectionSwitched.collect {
-                onDataScopeChanged(AuthManager.currentDataScope())
+                onDataScopeChanged()
             }
         }
         loadAll()
     }
 
-    private fun onDataScopeChanged(newScope: DataScope?) {
+    private fun captureRequestIdentity(): RequestIdentity =
+        RequestIdentity(
+            scope = runCatching { AuthManager.currentDataScope() }.getOrNull(),
+            profile = runCatching { AuthManager.activeProfileId.value }.getOrNull(),
+            service = ApiClient.hermesApi,
+        )
+
+    private fun RequestIdentity.isStillActive(): Boolean {
+        val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        if (scope != null && currentScope != scope) return false
+        val currentProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
+        if (profile != currentProfile) return false
+        return service === ApiClient.hermesApi
+    }
+
+    private fun objectFieldKeys(schema: ConfigSchemaResponse?): Set<String> =
+        schema
+            ?.fields
+            ?.filterValues { it.type == "object" }
+            ?.keys
+            .orEmpty()
+
+    private fun resolveActiveCategory(
+        currentCategory: String,
+        schema: ConfigSchemaResponse?,
+        uncoveredPaths: List<String>,
+    ): String {
+        val categories = orderedCategories(schema, uncoveredPaths).map { it.id }
+        return when {
+            userSelectedCategory && currentCategory.isNotBlank() -> currentCategory
+            currentCategory.isNotBlank() && (categories.isEmpty() || currentCategory in categories) -> currentCategory
+            categories.isNotEmpty() -> categories.first()
+            else -> currentCategory
+        }
+    }
+
+    private fun onDataScopeChanged() {
         pendingChanges.clear()
+        rawConfig = null
+        rawDefaults = null
+        originalValues = emptyMap()
         userSelectedCategory = false
         _uiState.update {
             it.copy(
@@ -96,9 +151,12 @@ class ConfigViewModel(
                 schema = null,
                 defaults = null,
                 uncoveredPaths = emptyList(),
+                issues = emptyList(),
                 path = null,
                 yamlText = null,
+                yamlOriginalText = null,
                 modifiedKeys = emptySet(),
+                isSchemaLoading = false,
                 isSaving = false,
                 yamlIsSaving = false,
                 yamlIsLoading = false,
@@ -111,10 +169,8 @@ class ConfigViewModel(
     }
 
     fun loadAll(forceRefresh: Boolean = false) {
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-        val requestProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-        val requestService = ApiClient.hermesApi
-        val scopeKey = requestScope?.inMemoryKey("schema") ?: ""
+        val identity = captureRequestIdentity()
+        val scopeKey = identity.scope?.inMemoryKey("schema") ?: ""
         if (forceRefresh && scopeKey.isNotBlank()) {
             schemaCache.remove(scopeKey)
             defaultsCache.remove(scopeKey)
@@ -122,195 +178,230 @@ class ConfigViewModel(
         val cachedSchema = if (scopeKey.isNotBlank()) schemaCache.get(scopeKey) else null
         val cachedDefaults = if (scopeKey.isNotBlank()) defaultsCache.get(scopeKey) else null
         val hasCachedData = _uiState.value.values != null
-        if (!hasCachedData) {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = !hasCachedData,
+                isSchemaLoading = cachedSchema == null && it.schema == null,
+                errorMessage = if (!hasCachedData) null else it.errorMessage,
+            )
         }
 
         loadJob?.cancel()
         val currentGeneration = ++loadGeneration
 
-        fun isCurrent(): Boolean {
-            if (currentGeneration != loadGeneration) return false
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-            if (requestScope != null && currentScope != requestScope) return false
-            val currentProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-            if (requestProfile != currentProfile) return false
-            if (requestService !== ApiClient.hermesApi) return false
-            return true
-        }
+        fun isCurrent(): Boolean = currentGeneration == loadGeneration && identity.isStillActive()
 
         loadJob =
             viewModelScope.launch {
                 try {
-                    coroutineScope {
-                        val configDeferred =
-                            async(ioDispatcher) {
-                                safeApiRead { requestService.getConfig() }
-                            }
-                        val schemaDeferred =
-                            if (cachedSchema == null) {
-                                async(ioDispatcher) {
-                                    safeApiRead { requestService.getConfigSchema() }
-                                }
-                            } else {
-                                null
-                            }
-                        val defaultsDeferred =
-                            if (cachedDefaults == null) {
-                                async(ioDispatcher) {
-                                    safeApiRead { requestService.getConfigDefaults() }
-                                }
-                            } else {
-                                null
-                            }
-
-                        // Required config success publishes flattened values and isLoading = false IMMEDIATELY
-                        val configResult = configDeferred.await()
-                        if (!isCurrent()) return@coroutineScope
-
-                        if (configResult is NetworkResult.Success) {
-                            val values = flattenConfig(configResult.data)
-                            _uiState.update { state ->
-                                val effectiveSchema = state.schema ?: cachedSchema
-                                val effectiveDefaults = state.defaults ?: cachedDefaults
-                                val categories = effectiveSchema?.category_order ?: emptyList()
-                                val validCategory =
-                                    when {
-                                        userSelectedCategory && state.activeCategory.isNotBlank() -> {
-                                            state.activeCategory
-                                        }
-
-                                        state.activeCategory.isNotBlank() &&
-                                            (categories.isEmpty() || state.activeCategory in categories) -> {
-                                            state.activeCategory
-                                        }
-
-                                        categories.isNotEmpty() -> {
-                                            categories.first()
-                                        }
-
-                                        else -> {
-                                            state.activeCategory
-                                        }
-                                    }
-                                val mergedValues =
-                                    if (pendingChanges.isNotEmpty()) {
-                                        values.toMutableMap().apply { putAll(pendingChanges) }
-                                    } else {
-                                        values
-                                    }
-                                state.copy(
-                                    isLoading = false,
-                                    values = mergedValues,
-                                    schema = effectiveSchema,
-                                    defaults = effectiveDefaults,
-                                    uncoveredPaths =
-                                        collectUncoveredPaths(
-                                            mergedValues,
-                                            effectiveSchema?.fields?.keys ?: emptySet(),
-                                        ),
-                                    activeCategory = validCategory,
-                                    errorMessage = null,
-                                )
-                            }
-                        } else {
-                            if (!hasCachedData && _uiState.value.values == null) {
-                                val errorMsg =
-                                    (configResult as? NetworkResult.Failure)?.error?.message ?: "Unknown error"
-                                _uiState.update {
-                                    it.copy(isLoading = false, errorMessage = "Failed to load config: $errorMsg")
-                                }
-                            } else {
-                                // Keep the last good values visible, but never present the refresh as a success.
-                                val errorMsg =
-                                    (configResult as? NetworkResult.Failure)?.error?.message ?: "Unknown error"
-                                _uiState.update {
-                                    it.copy(
-                                        isLoading = false,
-                                        errorMessage = "Failed to refresh config: $errorMsg",
-                                        toastIsError = true,
-                                        toastMessage = "Failed to refresh config: $errorMsg",
-                                    )
-                                }
-                            }
-                            return@coroutineScope
-                        }
-
-                        // Optional metadata: await schema and defaults
-                        val schemaResult = schemaDeferred?.await()
-                        val defaultsResult = defaultsDeferred?.await()
-
-                        if (!isCurrent()) return@coroutineScope
-
-                        val newSchema = (schemaResult as? NetworkResult.Success)?.data
-                        if (newSchema != null && scopeKey.isNotBlank()) {
-                            schemaCache.put(scopeKey, newSchema)
-                        }
-                        val schema = newSchema ?: cachedSchema
-
-                        val newDefaults = (defaultsResult as? NetworkResult.Success)?.data?.let(::flattenConfig)
-                        if (newDefaults != null && scopeKey.isNotBlank()) {
-                            defaultsCache.put(scopeKey, newDefaults)
-                        }
-                        val defaults = newDefaults ?: cachedDefaults
-
-                        if (schema != null || defaults != null) {
-                            _uiState.update { state ->
-                                val effectiveSchema = schema ?: state.schema
-                                val effectiveDefaults = defaults ?: state.defaults
-                                val categories = effectiveSchema?.category_order ?: emptyList()
-                                val validCategory =
-                                    when {
-                                        userSelectedCategory && state.activeCategory.isNotBlank() -> {
-                                            state.activeCategory
-                                        }
-
-                                        state.activeCategory.isNotBlank() &&
-                                            (categories.isEmpty() || state.activeCategory in categories) -> {
-                                            state.activeCategory
-                                        }
-
-                                        categories.isNotEmpty() -> {
-                                            categories.first()
-                                        }
-
-                                        else -> {
-                                            state.activeCategory
-                                        }
-                                    }
-                                val currentValues = state.values ?: emptyMap()
-                                state.copy(
-                                    schema = effectiveSchema,
-                                    defaults = effectiveDefaults,
-                                    uncoveredPaths =
-                                        collectUncoveredPaths(
-                                            currentValues,
-                                            effectiveSchema?.fields?.keys ?: emptySet(),
-                                        ),
-                                    activeCategory = validCategory,
-                                )
-                            }
-                        }
-                    }
+                    runLoadPipeline(
+                        identity = identity,
+                        scopeKey = scopeKey,
+                        cachedSchema = cachedSchema,
+                        cachedDefaults = cachedDefaults,
+                        hasCachedData = hasCachedData,
+                        isCurrent = ::isCurrent,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (isCurrent() && !hasCachedData && _uiState.value.values == null) {
-                        _uiState.update {
-                            it.copy(isLoading = false, errorMessage = "Failed to load config: ${e.message}")
-                        }
-                    } else if (isCurrent()) {
-                        _uiState.update { it.copy(isLoading = false) }
+                    if (isCurrent()) {
+                        handleUnexpectedLoadError(hasCachedData, e)
                     }
                 }
             }
     }
 
-    fun updateField(
+    private suspend fun runLoadPipeline(
+        identity: RequestIdentity,
+        scopeKey: String,
+        cachedSchema: ConfigSchemaResponse?,
+        cachedDefaults: Map<String, JsonElement>?,
+        hasCachedData: Boolean,
+        isCurrent: () -> Boolean,
+    ) = coroutineScope {
+        val configDeferred = async(ioDispatcher) { safeApiRead { identity.service.getConfig() } }
+        val schemaDeferred =
+            if (cachedSchema == null) {
+                async(ioDispatcher) { safeApiRead { identity.service.getConfigSchema() } }
+            } else {
+                null
+            }
+        val defaultsDeferred =
+            if (cachedDefaults == null) {
+                async(ioDispatcher) { safeApiRead { identity.service.getConfigDefaults() } }
+            } else {
+                null
+            }
+        val issuesDeferred = async(ioDispatcher) { safeApiRead { identity.service.getConfigIssues() } }
+
+        val configResult = configDeferred.await()
+        if (!isCurrent()) return@coroutineScope
+
+        if (configResult is NetworkResult.Success) {
+            publishConfigValues(configResult.data, cachedSchema, cachedDefaults)
+        } else {
+            publishConfigError(configResult, hasCachedData)
+            return@coroutineScope
+        }
+
+        val schemaResult = schemaDeferred?.await()
+        val defaultsResult = defaultsDeferred?.await()
+        val issuesResult = issuesDeferred.await()
+        if (!isCurrent()) return@coroutineScope
+
+        publishOptionalMetadata(
+            scopeKey = scopeKey,
+            cachedSchema = cachedSchema,
+            cachedDefaults = cachedDefaults,
+            schemaResult = schemaResult,
+            defaultsResult = defaultsResult,
+            issuesResult = issuesResult,
+        )
+    }
+
+    private fun publishConfigValues(
+        configData: Map<String, JsonElement>,
+        cachedSchema: ConfigSchemaResponse?,
+        cachedDefaults: Map<String, JsonElement>?,
+    ) {
+        rawConfig = configData
+        _uiState.update { state ->
+            val effectiveSchema = state.schema ?: cachedSchema
+            val effectiveDefaults = state.defaults ?: cachedDefaults
+            val flattened = flattenConfig(configData, objectFieldKeys(effectiveSchema))
+            originalValues = flattened
+            val mergedValues =
+                if (pendingChanges.isNotEmpty()) {
+                    flattened.toMutableMap().apply { putAll(pendingChanges) }
+                } else {
+                    flattened
+                }
+            val uncovered = collectUncoveredPaths(mergedValues, effectiveSchema?.fields?.keys.orEmpty())
+            state.copy(
+                isLoading = false,
+                isSchemaLoading = effectiveSchema == null && state.isSchemaLoading,
+                values = mergedValues,
+                schema = effectiveSchema,
+                defaults = effectiveDefaults,
+                uncoveredPaths = uncovered,
+                activeCategory = resolveActiveCategory(state.activeCategory, effectiveSchema, uncovered),
+                errorMessage = null,
+            )
+        }
+    }
+
+    private fun publishConfigError(
+        configResult: NetworkResult<Map<String, JsonElement>>,
+        hasCachedData: Boolean,
+    ) {
+        val errorMsg = (configResult as? NetworkResult.Failure)?.error?.message ?: "Unknown error"
+        if (!hasCachedData && _uiState.value.values == null) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isSchemaLoading = false,
+                    errorMessage = "Failed to load config: $errorMsg",
+                )
+            }
+        } else {
+            // Keep the last good values visible, but never present the refresh as a success.
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isSchemaLoading = false,
+                    errorMessage = "Failed to refresh config: $errorMsg",
+                    toastIsError = true,
+                    toastMessage = "Failed to refresh config: $errorMsg",
+                )
+            }
+        }
+    }
+
+    private fun publishOptionalMetadata(
+        scopeKey: String,
+        cachedSchema: ConfigSchemaResponse?,
+        cachedDefaults: Map<String, JsonElement>?,
+        schemaResult: NetworkResult<ConfigSchemaResponse>?,
+        defaultsResult: NetworkResult<Map<String, JsonElement>>?,
+        issuesResult: NetworkResult<com.m57.hermescontrol.data.model.ConfigIssuesResponse>,
+    ) {
+        val newSchema = (schemaResult as? NetworkResult.Success)?.data
+        if (newSchema != null && scopeKey.isNotBlank()) {
+            schemaCache.put(scopeKey, newSchema)
+        }
+        val schema = newSchema ?: cachedSchema
+
+        val fetchedRawDefaults = (defaultsResult as? NetworkResult.Success)?.data
+        if (fetchedRawDefaults != null) {
+            rawDefaults = fetchedRawDefaults
+        }
+        val effectiveObjKeys = objectFieldKeys(schema ?: _uiState.value.schema)
+        val newDefaults =
+            rawDefaults?.let { flattenConfig(it, effectiveObjKeys) }
+        if (newDefaults != null && scopeKey.isNotBlank()) {
+            defaultsCache.put(scopeKey, newDefaults)
+        }
+        val defaults = newDefaults ?: cachedDefaults
+        val issues = (issuesResult as? NetworkResult.Success)?.data?.issues
+
+        _uiState.update { state ->
+            val effectiveSchema = schema ?: state.schema
+            val effectiveDefaults = defaults ?: state.defaults
+            val objKeys = objectFieldKeys(effectiveSchema)
+            val snapshot = rawConfig
+            val rehydratedValues =
+                if (objKeys.isNotEmpty() && snapshot != null) {
+                    val flattened = flattenConfig(snapshot, objKeys)
+                    originalValues = flattened
+                    if (pendingChanges.isNotEmpty()) {
+                        flattened.toMutableMap().apply { putAll(pendingChanges) }
+                    } else {
+                        flattened
+                    }
+                } else {
+                    state.values
+                }
+            val currentValues = rehydratedValues ?: emptyMap()
+            val uncovered = collectUncoveredPaths(currentValues, effectiveSchema?.fields?.keys.orEmpty())
+            state.copy(
+                isSchemaLoading = false,
+                values = rehydratedValues ?: state.values,
+                schema = effectiveSchema,
+                defaults = effectiveDefaults,
+                uncoveredPaths = uncovered,
+                issues = issues ?: state.issues,
+                activeCategory = resolveActiveCategory(state.activeCategory, effectiveSchema, uncovered),
+            )
+        }
+    }
+
+    private fun handleUnexpectedLoadError(
+        hasCachedData: Boolean,
+        e: Exception,
+    ) {
+        if (!hasCachedData && _uiState.value.values == null) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    isSchemaLoading = false,
+                    errorMessage = "Failed to load config: ${e.message}",
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isLoading = false, isSchemaLoading = false) }
+        }
+    }
+
+    private fun applyPendingValue(
         key: String,
         value: JsonElement,
     ) {
-        pendingChanges[key] = value
+        if (originalValues.containsKey(key) && originalValues[key] == value) {
+            pendingChanges.remove(key)
+        } else {
+            pendingChanges[key] = value
+        }
         _uiState.update {
             it.copy(
                 values = it.values?.toMutableMap()?.apply { this[key] = value },
@@ -319,27 +410,41 @@ class ConfigViewModel(
         }
     }
 
-    /** Reset ONE field to its default value (pending until Save). */
-    fun resetField(key: String) {
-        val state = _uiState.value
-        val defaultVal = state.defaults?.get(key) ?: return
-        pendingChanges[key] = defaultVal
-        _uiState.update {
-            it.copy(
-                values = it.values?.toMutableMap()?.apply { this[key] = defaultVal },
-                modifiedKeys = pendingChanges.keys.toSet(),
-            )
-        }
+    fun updateField(
+        key: String,
+        value: JsonElement,
+    ) {
+        applyPendingValue(key, value)
     }
 
-    /** Clear a clearable field to blank (e.g. timezone → system default). */
+    /** Reset ONE field to its default value (pending until Save). */
+    fun resetField(key: String) {
+        val defaultVal = _uiState.value.defaults?.get(key) ?: return
+        applyPendingValue(key, defaultVal)
+    }
+
+    /** Clear a clearable field to blank (e.g. timezone -> system default). */
     fun clearField(key: String) {
-        val blank = JsonPrimitive("")
-        pendingChanges[key] = blank
-        _uiState.update {
-            it.copy(
-                values = it.values?.toMutableMap()?.apply { this[key] = blank },
-                modifiedKeys = pendingChanges.keys.toSet(),
+        applyPendingValue(key, JsonPrimitive(""))
+    }
+
+    /** Discard all unsaved form changes and restore the last loaded server snapshot. */
+    fun discardChanges() {
+        if (pendingChanges.isEmpty()) return
+        pendingChanges.clear()
+        _uiState.update { state ->
+            val restored = originalValues.ifEmpty { state.values ?: emptyMap() }
+            state.copy(
+                values = restored,
+                uncoveredPaths =
+                    collectUncoveredPaths(
+                        restored,
+                        state.schema
+                            ?.fields
+                            ?.keys
+                            .orEmpty(),
+                    ),
+                modifiedKeys = emptySet(),
             )
         }
     }
@@ -356,42 +461,58 @@ class ConfigViewModel(
     fun toggleYamlMode() {
         val current = _uiState.value
         if (current.yamlMode) {
-            _uiState.update { it.copy(yamlMode = false, yamlText = null) }
+            _uiState.update {
+                it.copy(
+                    yamlMode = false,
+                    yamlText = null,
+                    yamlOriginalText = null,
+                    yamlIsLoading = false,
+                )
+            }
         } else {
-            val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-            val requestProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-            val requestService = ApiClient.hermesApi
             _uiState.update { it.copy(yamlMode = true, yamlIsLoading = true) }
-            viewModelScope.launch {
-                val result =
-                    withContext(ioDispatcher) {
-                        safeApiRead { requestService.getRawConfig() }
-                    }
-                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-                val currentProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-                if (requestScope != null && currentScope != requestScope) return@launch
-                if (requestProfile != currentProfile) return@launch
-                if (requestService !== ApiClient.hermesApi) return@launch
+            fetchRawYaml()
+        }
+    }
 
-                when (result) {
-                    is NetworkResult.Success -> {
-                        _uiState.update {
-                            it.copy(
-                                yamlIsLoading = false,
-                                yamlText = result.data.yaml ?: "",
-                                path = result.data.path ?: it.path,
-                            )
-                        }
-                    }
+    fun reloadYaml() {
+        if (!_uiState.value.yamlMode) return
+        _uiState.update { it.copy(yamlIsLoading = true) }
+        fetchRawYaml()
+    }
 
-                    is NetworkResult.Failure -> {
-                        _uiState.update {
-                            it.copy(
-                                yamlIsLoading = false,
-                                toastIsError = true,
-                                toastMessage = "Failed to load YAML: ${result.error.message}",
-                            )
-                        }
+    fun discardYamlChanges() {
+        _uiState.update { state ->
+            state.copy(yamlText = state.yamlOriginalText ?: state.yamlText)
+        }
+    }
+
+    private fun fetchRawYaml() {
+        val identity = captureRequestIdentity()
+        viewModelScope.launch {
+            val result = withContext(ioDispatcher) { safeApiRead { identity.service.getRawConfig() } }
+            if (!identity.isStillActive()) return@launch
+
+            when (result) {
+                is NetworkResult.Success -> {
+                    val raw = result.data.yaml ?: ""
+                    _uiState.update {
+                        it.copy(
+                            yamlIsLoading = false,
+                            yamlText = raw,
+                            yamlOriginalText = raw,
+                            path = result.data.path ?: it.path,
+                        )
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            yamlIsLoading = false,
+                            toastIsError = true,
+                            toastMessage = "Failed to load YAML: ${result.error.message}",
+                        )
                     }
                 }
             }
@@ -404,49 +525,24 @@ class ConfigViewModel(
 
     fun saveConfig() {
         if (pendingChanges.isEmpty()) return
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-        val requestProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-        val requestService = ApiClient.hermesApi
+        val identity = captureRequestIdentity()
         _uiState.update { it.copy(isSaving = true) }
         viewModelScope.launch {
             val changeset = buildChangeset(pendingChanges)
             val result =
                 withContext(ioDispatcher) {
-                    safeApiCall {
-                        requestService.updateConfig(
-                            ConfigUpdateRequest(config = changeset),
-                        )
-                    }
+                    safeApiCall { identity.service.updateConfig(ConfigUpdateRequest(config = changeset)) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-            val currentProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-            if (requestScope != null && currentScope != requestScope) return@launch
-            if (requestProfile != currentProfile) return@launch
-            if (requestService !== ApiClient.hermesApi) return@launch
+            if (!identity.isStillActive()) return@launch
 
             when (result) {
                 is NetworkResult.Success -> {
                     pendingChanges.clear()
-                    val configResult =
-                        withContext(ioDispatcher) {
-                            safeApiRead { requestService.getConfig() }
-                        }
-                    val currentScopeAfterGet = runCatching { AuthManager.currentDataScope() }.getOrNull()
-                    val currentProfileAfterGet = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-                    if (requestScope != null && currentScopeAfterGet != requestScope) return@launch
-                    if (requestProfile != currentProfileAfterGet) return@launch
-                    if (requestService !== ApiClient.hermesApi) return@launch
-
-                    _uiState.update {
-                        it.copy(
-                            isSaving = false,
-                            values =
-                                (configResult as? NetworkResult.Success)?.data?.let(::flattenConfig)
-                                    ?: it.values,
-                            modifiedKeys = emptySet(),
-                            toastMessage = "Configuration saved successfully",
-                        )
-                    }
+                    refreshAfterSave(
+                        identity = identity,
+                        toastMessage = "Configuration saved successfully",
+                        isYamlSave = false,
+                    )
                 }
 
                 is NetworkResult.Failure -> {
@@ -464,46 +560,24 @@ class ConfigViewModel(
 
     fun saveYamlConfig() {
         val yamlText = _uiState.value.yamlText ?: return
-        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-        val requestProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-        val requestService = ApiClient.hermesApi
+        val identity = captureRequestIdentity()
         _uiState.update { it.copy(yamlIsSaving = true) }
         viewModelScope.launch {
             val result =
                 withContext(ioDispatcher) {
-                    safeApiCall {
-                        requestService.updateRawConfig(
-                            UpdateRawConfigRequest(yaml_text = yamlText),
-                        )
-                    }
+                    safeApiCall { identity.service.updateRawConfig(UpdateRawConfigRequest(yaml_text = yamlText)) }
                 }
-            val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
-            val currentProfile = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-            if (requestScope != null && currentScope != requestScope) return@launch
-            if (requestProfile != currentProfile) return@launch
-            if (requestService !== ApiClient.hermesApi) return@launch
+            if (!identity.isStillActive()) return@launch
 
             when (result) {
                 is NetworkResult.Success -> {
-                    val configResult =
-                        withContext(ioDispatcher) {
-                            safeApiRead { requestService.getConfig() }
-                        }
-                    val currentScopeAfterGet = runCatching { AuthManager.currentDataScope() }.getOrNull()
-                    val currentProfileAfterGet = runCatching { AuthManager.activeProfileId.value }.getOrNull()
-                    if (requestScope != null && currentScopeAfterGet != requestScope) return@launch
-                    if (requestProfile != currentProfileAfterGet) return@launch
-                    if (requestService !== ApiClient.hermesApi) return@launch
-
-                    _uiState.update {
-                        it.copy(
-                            yamlIsSaving = false,
-                            values =
-                                (configResult as? NetworkResult.Success)?.data?.let(::flattenConfig)
-                                    ?: it.values,
-                            toastMessage = "YAML configuration saved",
-                        )
-                    }
+                    pendingChanges.clear()
+                    refreshAfterSave(
+                        identity = identity,
+                        toastMessage = "YAML configuration saved",
+                        isYamlSave = true,
+                        savedYamlText = yamlText,
+                    )
                 }
 
                 is NetworkResult.Failure -> {
@@ -516,6 +590,48 @@ class ConfigViewModel(
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun refreshAfterSave(
+        identity: RequestIdentity,
+        toastMessage: String,
+        isYamlSave: Boolean,
+        savedYamlText: String? = null,
+    ) = coroutineScope {
+        val configDeferred = async(ioDispatcher) { safeApiRead { identity.service.getConfig() } }
+        val issuesDeferred = async(ioDispatcher) { safeApiRead { identity.service.getConfigIssues() } }
+        val configResult = configDeferred.await()
+        val issuesResult = issuesDeferred.await()
+        if (!identity.isStillActive()) return@coroutineScope
+
+        val refreshedIssues = (issuesResult as? NetworkResult.Success)?.data?.issues
+        _uiState.update { state ->
+            val objKeys = objectFieldKeys(state.schema)
+            val refreshedValues =
+                (configResult as? NetworkResult.Success)?.data?.let { raw ->
+                    rawConfig = raw
+                    flattenConfig(raw, objKeys).also { originalValues = it }
+                } ?: state.values
+            val uncovered =
+                collectUncoveredPaths(
+                    refreshedValues.orEmpty(),
+                    state.schema
+                        ?.fields
+                        ?.keys
+                        .orEmpty(),
+                )
+            state.copy(
+                isSaving = if (isYamlSave) state.isSaving else false,
+                yamlIsSaving = if (isYamlSave) false else state.yamlIsSaving,
+                yamlOriginalText = savedYamlText ?: state.yamlOriginalText,
+                values = refreshedValues,
+                uncoveredPaths = uncovered,
+                issues = refreshedIssues ?: state.issues,
+                modifiedKeys = emptySet(),
+                toastMessage = toastMessage,
+                toastIsError = false,
+            )
         }
     }
 
@@ -532,9 +648,14 @@ class ConfigViewModel(
         var count = 0
         val updatedValues = state.values?.toMutableMap()
         for ((key, _) in categoryFields) {
-            val defaultVal = defaults[key]
-            if (defaultVal != null) {
-                pendingChanges[key] = defaultVal
+            val defaultVal = defaults[key] ?: continue
+            val currentVal = updatedValues?.get(key)
+            if (currentVal != defaultVal) {
+                if (originalValues.containsKey(key) && originalValues[key] == defaultVal) {
+                    pendingChanges.remove(key)
+                } else {
+                    pendingChanges[key] = defaultVal
+                }
                 updatedValues?.set(key, defaultVal)
                 count++
             }
@@ -543,13 +664,13 @@ class ConfigViewModel(
             it.copy(
                 values = updatedValues ?: it.values,
                 modifiedKeys = pendingChanges.keys.toSet(),
+                toastMessage =
+                    if (count > 0) {
+                        "Reset $count field(s) to defaults (tap Save to apply)"
+                    } else {
+                        it.toastMessage
+                    },
             )
-        }
-
-        if (count > 0) {
-            _uiState.update {
-                it.copy(toastMessage = "Reset $count field(s) to defaults (tap Save to apply)")
-            }
         }
     }
 

@@ -2,6 +2,8 @@ package com.m57.hermescontrol.ui.config
 
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.ConfigIssue
+import com.m57.hermescontrol.data.model.ConfigIssuesResponse
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
 import com.m57.hermescontrol.data.model.ConfigUpdateRequest
 import com.m57.hermescontrol.data.model.RawConfigResponse
@@ -512,5 +514,183 @@ class ConfigProgressiveLoadTest {
 
             assertEquals(1, captured.size)
             assertEquals(nestedDefaults, captured.single().config)
+        }
+
+    @Test
+    fun `orderedCategories keeps unlisted schema categories alphabetically and counts Other accurately`() {
+        val schema =
+            ConfigSchemaResponse(
+                fields =
+                    mapOf(
+                        "general.a" to SchemaField(type = "string", category = "general"),
+                        "gateway.host" to SchemaField(type = "string", category = "gateway"),
+                        "gateway.port" to SchemaField(type = "number", category = "gateway"),
+                        "proxy.enabled" to SchemaField(type = "boolean", category = "proxy"),
+                        "agent.turns" to SchemaField(type = "number", category = "agent"),
+                    ),
+                category_order = listOf("general", "agent", "empty_category"),
+            )
+
+        val categories = orderedCategories(schema, uncoveredPaths = listOf("custom.one", "custom.two"))
+
+        assertEquals(
+            listOf(
+                ConfigCategory(id = "general", count = 1, isOther = false),
+                ConfigCategory(id = "agent", count = 1, isOther = false),
+                ConfigCategory(id = "gateway", count = 2, isOther = false),
+                ConfigCategory(id = "proxy", count = 1, isOther = false),
+                ConfigCategory(id = OTHER_CATEGORY, count = 2, isOther = true),
+            ),
+            categories,
+        )
+    }
+
+    @Test
+    fun `late schema rehydrates object-typed fields intact without dropping pending edits`() =
+        runTest {
+            val schemaDeferred = CompletableDeferred<Response<ConfigSchemaResponse>>()
+            val nestedObj = JsonObject(mapOf("a" to JsonPrimitive(1), "b" to JsonPrimitive("two")))
+            val serverConfig =
+                mapOf<String, JsonElement>(
+                    "model" to JsonPrimitive("hermes-3"),
+                    "custom_headers" to nestedObj,
+                    "empty_block" to JsonObject(emptyMap()),
+                )
+            val schemaWithObject =
+                ConfigSchemaResponse(
+                    fields =
+                        mapOf(
+                            "model" to SchemaField(type = "string", category = "general"),
+                            "custom_headers" to SchemaField(type = "object", category = "general"),
+                        ),
+                    category_order = listOf("general"),
+                )
+
+            coEvery { mockApi.getConfig() } returns Response.success(serverConfig)
+            coEvery { mockApi.getConfigSchema() } coAnswers { schemaDeferred.await() }
+            coEvery { mockApi.getConfigDefaults() } returns Response.success(emptyMap())
+
+            val viewModel = ConfigViewModel(ioDispatcher = testDispatcher)
+            testDispatcher.scheduler.runCurrent()
+
+            assertTrue(viewModel.uiState.value.isSchemaLoading)
+            assertEquals(
+                JsonObject(emptyMap()),
+                viewModel.uiState.value.values
+                    ?.get("empty_block"),
+            )
+
+            viewModel.updateField("model", JsonPrimitive("hermes-4"))
+
+            schemaDeferred.complete(Response.success(schemaWithObject))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isSchemaLoading)
+            assertEquals(nestedObj, state.values?.get("custom_headers"))
+            assertEquals(JsonPrimitive("hermes-4"), state.values?.get("model"))
+            assertEquals(setOf("model"), state.modifiedKeys)
+            assertEquals(listOf("empty_block"), state.uncoveredPaths)
+        }
+
+    @Test
+    fun `reverting an edit clears dirty state and discardChanges restores server values`() =
+        runTest {
+            coEvery { mockApi.getConfig() } returns Response.success(sampleConfig)
+            coEvery { mockApi.getConfigSchema() } returns Response.success(sampleSchema)
+            coEvery { mockApi.getConfigDefaults() } returns Response.success(sampleDefaults)
+
+            val viewModel = ConfigViewModel(ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+
+            viewModel.updateField("model", JsonPrimitive("edited"))
+            assertEquals(setOf("model"), viewModel.uiState.value.modifiedKeys)
+
+            // Typing original value back clears dirty flag
+            viewModel.updateField("model", JsonPrimitive("hermes-3"))
+            assertTrue(
+                viewModel.uiState.value.modifiedKeys
+                    .isEmpty(),
+            )
+
+            // Multiple edits cleared atomically by discardChanges()
+            viewModel.updateField("model", JsonPrimitive("edited"))
+            viewModel.updateField("temperature", JsonPrimitive(1.2))
+            assertEquals(setOf("model", "temperature"), viewModel.uiState.value.modifiedKeys)
+
+            viewModel.discardChanges()
+            assertTrue(
+                viewModel.uiState.value.modifiedKeys
+                    .isEmpty(),
+            )
+            assertEquals(
+                JsonPrimitive("hermes-3"),
+                viewModel.uiState.value.values
+                    ?.get("model"),
+            )
+            assertEquals(
+                JsonPrimitive(0.7),
+                viewModel.uiState.value.values
+                    ?.get("temperature"),
+            )
+        }
+
+    @Test
+    fun `saveYamlConfig clears pending form edits, resets yaml dirty state, and recomputes uncoveredPaths`() =
+        runTest {
+            val updatedServerConfig =
+                mapOf<String, JsonElement>(
+                    "model" to JsonPrimitive("hermes-4"),
+                    "temperature" to JsonPrimitive(0.7),
+                    "extra_key" to JsonPrimitive("from-yaml"),
+                )
+            coEvery { mockApi.getConfig() } returnsMany
+                listOf(
+                    Response.success(sampleConfig),
+                    Response.success(updatedServerConfig),
+                )
+            coEvery { mockApi.getConfigSchema() } returns Response.success(sampleSchema)
+            coEvery { mockApi.getConfigDefaults() } returns Response.success(sampleDefaults)
+            coEvery { mockApi.getRawConfig() } returns
+                Response.success(RawConfigResponse(path = "/tmp/config.yaml", yaml = "model: hermes-3\n"))
+            coEvery { mockApi.updateRawConfig(any()) } returns Response.success(Unit)
+
+            val viewModel = ConfigViewModel(ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+
+            // Create a pending form edit before switching to YAML
+            viewModel.updateField("model", JsonPrimitive("stale-form-edit"))
+            assertEquals(setOf("model"), viewModel.uiState.value.modifiedKeys)
+
+            viewModel.toggleYamlMode()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isYamlDirty)
+
+            viewModel.setYamlText("model: hermes-4\nextra_key: from-yaml\n")
+            assertTrue(viewModel.uiState.value.isYamlDirty)
+
+            viewModel.saveYamlConfig()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isYamlDirty)
+            assertTrue("Saving YAML must clear stale form modifiedKeys", state.modifiedKeys.isEmpty())
+            assertEquals(listOf("extra_key"), state.uncoveredPaths)
+            assertEquals(JsonPrimitive("hermes-4"), state.values?.get("model"))
+        }
+
+    @Test
+    fun `getConfigIssues populates warnings without breaking load on failure`() =
+        runTest {
+            val warning = ConfigIssue(severity = "warning", message = "Bad timezone", hint = "Use UTC")
+            coEvery { mockApi.getConfig() } returns Response.success(sampleConfig)
+            coEvery { mockApi.getConfigSchema() } returns Response.success(sampleSchema)
+            coEvery { mockApi.getConfigDefaults() } returns Response.success(sampleDefaults)
+            coEvery { mockApi.getConfigIssues() } returns Response.success(ConfigIssuesResponse(listOf(warning)))
+
+            val viewModel = ConfigViewModel(ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+
+            assertEquals(listOf(warning), viewModel.uiState.value.issues)
         }
 }

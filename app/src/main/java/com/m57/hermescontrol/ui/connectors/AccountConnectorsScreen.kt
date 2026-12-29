@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -85,6 +86,17 @@ fun AccountConnectorsBody(
         when {
             state.loading -> {
                 LoadingState()
+            }
+
+            state.needsNousAuth -> {
+                EmptyState(
+                    title = stringResource(R.string.account_connectors_needs_nous_auth_title),
+                    subtitle = stringResource(R.string.account_connectors_needs_nous_auth_description),
+                    icon = Icons.Filled.Key,
+                    actionLabel = stringResource(R.string.account_connectors_check_again),
+                    onAction = vm::refresh,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
             }
 
             state.unavailable -> {

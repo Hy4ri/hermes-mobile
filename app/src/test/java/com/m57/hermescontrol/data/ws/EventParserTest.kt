@@ -1080,4 +1080,52 @@ class EventParserTest {
         assertEquals("read_file", toolEvent.payload?.get("tool_name"))
         assertEquals("EventParser.kt", toolEvent.payload?.get("tool_preview"))
     }
+
+    @Test
+    fun parseParams_handlesReasoningStartedAndMessageCompleteSilentAndRuntimeFooter() {
+        val started =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "reasoning.started",
+                    "session_id" to "sess-1",
+                    "payload" to emptyMap<String, Any?>(),
+                ),
+            )
+        assertTrue(started is WsEvent.ReasoningStarted)
+        assertEquals("sess-1", (started as WsEvent.ReasoningStarted).sessionId)
+
+        val complete =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "message.complete",
+                    "session_id" to "sess-1",
+                    "payload" to
+                        mapOf(
+                            "text" to "Done.\n\nclaude-opus-4-6 · 12% ctx",
+                            "silent" to true,
+                            "runtime_footer" to "claude-opus-4-6 · 12% ctx",
+                        ),
+                ),
+            )
+        assertTrue(complete is WsEvent.MessageComplete)
+        val mc = complete as WsEvent.MessageComplete
+        assertTrue(mc.silent)
+        assertEquals("claude-opus-4-6 · 12% ctx", mc.runtimeFooter)
+
+        val status =
+            EventParser.parseParams(
+                mapOf(
+                    "type" to "status.update",
+                    "session_id" to "sess-1",
+                    "payload" to
+                        mapOf(
+                            "kind" to "compacted",
+                            "text" to "Compaction failed",
+                            "outcome" to "failed",
+                        ),
+                ),
+            )
+        assertTrue(status is WsEvent.StatusUpdate)
+        assertEquals("failed", (status as WsEvent.StatusUpdate).outcome)
+    }
 }

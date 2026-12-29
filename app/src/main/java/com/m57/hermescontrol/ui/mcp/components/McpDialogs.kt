@@ -114,6 +114,45 @@ fun McpDialogs(
         )
     }
 
+    state.keptSignInPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { if (!prompt.isSigningOut) viewModel.keepPreviousMcpSignIn() },
+            title = {
+                Text(stringResource(R.string.mcp_servers_kept_signin_title))
+            },
+            text = {
+                Column {
+                    Text(
+                        text = prompt.failureMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(modifier = Modifier.height(spacing.sm))
+                    Text(
+                        text = stringResource(R.string.mcp_servers_kept_signin_message, prompt.serverName),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.signOutKeptMcpServer() },
+                    enabled = !prompt.isSigningOut,
+                ) {
+                    Text(stringResource(R.string.mcp_servers_kept_signin_sign_out))
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { viewModel.keepPreviousMcpSignIn() },
+                    enabled = !prompt.isSigningOut,
+                ) {
+                    Text(stringResource(R.string.mcp_servers_kept_signin_keep))
+                }
+            },
+        )
+    }
+
     if (state.showImportDialog) {
         val importTextFieldState =
             rememberSyncedTextFieldState(state.importJsonInput, viewModel::updateImportJsonInput)

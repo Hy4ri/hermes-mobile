@@ -77,6 +77,8 @@ import com.m57.hermescontrol.data.model.McpCatalogResponse
 import com.m57.hermescontrol.data.model.McpOAuthCancelResponse
 import com.m57.hermescontrol.data.model.McpOAuthFlowResponse
 import com.m57.hermescontrol.data.model.McpServer
+import com.m57.hermescontrol.data.model.McpServerAuthStatusResponse
+import com.m57.hermescontrol.data.model.McpServerSignOutResponse
 import com.m57.hermescontrol.data.model.McpServerTestResponse
 import com.m57.hermescontrol.data.model.McpServerToggleRequest
 import com.m57.hermescontrol.data.model.McpServersReplaceRequest
@@ -679,10 +681,20 @@ interface HermesApiService : KanbanApiService {
         @Body body: McpServersReplaceRequest,
     ): Response<Unit>
 
+    @GET("api/mcp/servers/{name}/auth")
+    suspend fun getMcpServerAuthStatus(
+        @Path("name") name: String,
+    ): Response<McpServerAuthStatusResponse>
+
     @POST("api/mcp/servers/{name}/auth")
     suspend fun authMcpServer(
         @Path("name") name: String,
     ): Response<McpOAuthFlowResponse>
+
+    @POST("api/mcp/servers/{name}/sign-out")
+    suspend fun signOutMcpServer(
+        @Path("name") name: String,
+    ): Response<McpServerSignOutResponse>
 
     @GET("api/mcp/oauth/flows/{flow_id}")
     suspend fun getMcpOAuthFlowStatus(

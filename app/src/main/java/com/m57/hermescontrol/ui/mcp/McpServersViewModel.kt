@@ -59,6 +59,12 @@ enum class AddServerMode { HTTP, Stdio }
 
 enum class McpTab { INSTALLED, CATALOG }
 
+data class McpKeptSignInPrompt(
+    val serverName: String,
+    val failureMessage: String,
+    val isSigningOut: Boolean = false,
+)
+
 data class McpServersUiState(
     val selectedTab: McpTab = McpTab.INSTALLED,
     val isLoading: Boolean = false,
@@ -97,6 +103,7 @@ data class McpServersUiState(
     val installingCatalogEntry: String? = null,
     val catalogInstallEnv: Map<String, String> = emptyMap(),
     val activeOAuthFlow: McpOAuthFlowResponse? = null,
+    val keptSignInPrompt: McpKeptSignInPrompt? = null,
 )
 
 class McpServersViewModel(
@@ -117,6 +124,8 @@ class McpServersViewModel(
 
     fun clearScopeOwnedState() {
         cancelCurrentOAuthFlowInternal()
+        keptSignInService = null
+        keptSignInScope = null
         _uiState.update {
             it.copy(
                 isLoading = false,
@@ -127,6 +136,7 @@ class McpServersViewModel(
                 isTestingAll = false,
                 errorMessage = null,
                 activeOAuthFlow = null,
+                keptSignInPrompt = null,
             )
         }
     }
@@ -697,6 +707,7 @@ class McpServersViewModel(
         val generation: Long,
         val service: HermesApiService,
         val scope: DataScope?,
+        val serverName: String,
         val flowIdDeferred: CompletableDeferred<String?> = CompletableDeferred(),
         var terminal: Boolean = false,
     )
@@ -710,6 +721,8 @@ class McpServersViewModel(
     private var oauthCleanupTail: Deferred<Boolean>? = null
     private var failedCleanupSession: OAuthFlowSession? = null
     private var oauthCleared = false
+    private var keptSignInService: HermesApiService? = null
+    private var keptSignInScope: DataScope? = null
 
     private fun ownsOAuthSession(session: OAuthFlowSession): Boolean =
         !oauthCleared && currentOAuthSession === session && session.generation == currentOAuthGeneration &&
@@ -822,9 +835,11 @@ class McpServersViewModel(
                 return
             }
         val priorCleanup = cancelCurrentOAuthFlowInternal()
-        val session = OAuthFlowSession(currentOAuthGeneration, captured.first, captured.second)
+        val session = OAuthFlowSession(currentOAuthGeneration, captured.first, captured.second, server.name)
         currentOAuthSession = session
-        _uiState.update { it.copy(toastMessage = "Starting OAuth authorization…") }
+        keptSignInService = null
+        keptSignInScope = null
+        _uiState.update { it.copy(keptSignInPrompt = null, toastMessage = "Starting OAuth authorization…") }
         oauthScope.launch {
             try {
                 if (priorCleanup?.await() == false) {
@@ -855,16 +870,19 @@ class McpServersViewModel(
                         }
                         if (session.terminal) {
                             currentOAuthSession = null
+                            val failureMsg = flow.error ?: flow.status
                             _uiState.update {
                                 it.copy(
                                     activeOAuthFlow = null,
-                                    toastMessage = flow.error ?: flow.status,
+                                    toastMessage = failureMsg,
                                 )
                             }
                             if (flow.status == "approved" ||
                                 flow.status == "completed"
                             ) {
                                 loadServers(forceRefresh = true)
+                            } else {
+                                maybePromptKeptSignIn(session, "OAuth failed: $failureMsg")
                             }
                             return@launch
                         }
@@ -885,11 +903,13 @@ class McpServersViewModel(
 
                     is NetworkResult.Failure -> {
                         if (ownsOAuthSession(session)) {
+                            val failureMsg = mutationError(result.error, "Failed to start OAuth")
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = mutationError(result.error, "Failed to start OAuth"),
+                                    toastMessage = failureMsg,
                                 )
                             }
+                            maybePromptKeptSignIn(session, failureMsg)
                         }
                         if (currentOAuthSession === session) currentOAuthSession = null
                     }
@@ -952,12 +972,14 @@ class McpServersViewModel(
                                     polling = false
                                     session.terminal = true
                                     currentOAuthSession = null
+                                    val failureMsg = "OAuth failed: ${flow.error ?: "Unknown error"}"
                                     _uiState.update {
                                         it.copy(
                                             activeOAuthFlow = null,
-                                            toastMessage = "OAuth failed: ${flow.error ?: "Unknown error"}",
+                                            toastMessage = failureMsg,
                                         )
                                     }
+                                    maybePromptKeptSignIn(session, failureMsg)
                                 }
 
                                 "authorization_required" -> {
@@ -989,6 +1011,82 @@ class McpServersViewModel(
 
     fun dismissOAuthFlow() {
         cancelCurrentOAuthFlowInternal()
+    }
+
+    fun keepPreviousMcpSignIn() {
+        keptSignInService = null
+        keptSignInScope = null
+        _uiState.update { it.copy(keptSignInPrompt = null) }
+    }
+
+    fun signOutKeptMcpServer() {
+        val prompt = _uiState.value.keptSignInPrompt ?: return
+        if (prompt.isSigningOut) return
+        val service = keptSignInService ?: return
+        val originScope = keptSignInScope
+        _uiState.update { it.copy(keptSignInPrompt = prompt.copy(isSigningOut = true)) }
+        viewModelScope.launch {
+            val result =
+                withContext(ioDispatcher) {
+                    safeApiCall(retries = 0) { service.signOutMcpServer(prompt.serverName) }
+                }
+            when (result) {
+                is NetworkResult.Success -> {
+                    keptSignInService = null
+                    keptSignInScope = null
+                    _uiState.update {
+                        it.copy(
+                            keptSignInPrompt = null,
+                            toastMessage = "Signed out of '${prompt.serverName}'.",
+                        )
+                    }
+                    if (originScope == null ||
+                        runCatching { AuthManager.currentDataScope() }.getOrNull() == originScope
+                    ) {
+                        loadServers(forceRefresh = true)
+                    }
+                }
+
+                is NetworkResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            keptSignInPrompt = prompt.copy(isSigningOut = false),
+                            toastMessage = mutationError(result.error, "Failed to sign out"),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun maybePromptKeptSignIn(
+        session: OAuthFlowSession,
+        failureMessage: String,
+    ) {
+        if (oauthCleared) return
+        viewModelScope.launch {
+            val status =
+                withContext(ioDispatcher) {
+                    safeApiCall(retries = 0) { session.service.getMcpServerAuthStatus(session.serverName) }
+                }
+            if (oauthCleared) return@launch
+            val stillInScope =
+                session.scope == null ||
+                    runCatching { AuthManager.currentDataScope() }.getOrNull() == session.scope
+            if (stillInScope && status is NetworkResult.Success && status.data.stored) {
+                keptSignInService = session.service
+                keptSignInScope = session.scope
+                _uiState.update {
+                    it.copy(
+                        keptSignInPrompt =
+                            McpKeptSignInPrompt(
+                                serverName = session.serverName,
+                                failureMessage = failureMessage,
+                            ),
+                    )
+                }
+            }
+        }
     }
 
     override fun onCleared() {

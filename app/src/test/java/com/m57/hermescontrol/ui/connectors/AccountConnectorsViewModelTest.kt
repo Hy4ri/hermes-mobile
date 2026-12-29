@@ -322,6 +322,35 @@ class AccountConnectorsViewModelTest {
             )
         }
 
+    @Test
+    fun needsNousAuthFromConnectorsListSetsSignInState() =
+        runTest(dispatcher) {
+            val testRepo = mockk<AccountConnectorRepository>(relaxed = true)
+            coEvery { testRepo.listConnectors() } returns
+                ConnectorListResult.Success(
+                    available = false,
+                    connectors = emptyList(),
+                    reason = ConnectorListResult.REASON_NEEDS_NOUS_AUTH,
+                )
+            coEvery { testRepo.catalog() } returns AccountConnectorResult.Success(emptyList())
+            coEvery { testRepo.accounts() } returns AccountConnectorResult.Success(emptyList())
+            coEvery { testRepo.policy() } returns AccountConnectorResult.Success(policy)
+
+            val scope = DataScope("conn-1", "https://gw.example", "default")
+            val testVm =
+                AccountConnectorsViewModel(
+                    repository = testRepo,
+                    scopes = MutableStateFlow(scope),
+                    currentScope = { scope },
+                    events = MutableSharedFlow(),
+                )
+            advanceUntilIdle()
+
+            assertTrue(testVm.state.value.needsNousAuth)
+            assertFalse(testVm.state.value.unavailable)
+            testVm.viewModelScope.cancel()
+        }
+
     private fun snapshot() =
         checkNotNull(
             ConnectionOperationParser.parse(

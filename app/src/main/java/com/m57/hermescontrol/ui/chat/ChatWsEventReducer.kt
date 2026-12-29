@@ -124,6 +124,26 @@ internal fun stripSealedReasoning(
 }
 
 /**
+ * Splits `display.runtime_footer` off a `message.complete` reply body.
+ * Gateways append the footer to `text` for viewers that do not render it
+ * separately; mobile draws it beneath the bubble outside `content`.
+ */
+internal fun splitRuntimeFooter(
+    text: String,
+    footer: String?,
+): Pair<String, String?> {
+    val cleanFooter = footer?.trim()?.takeIf { it.isNotEmpty() } ?: return text to null
+    val trimmed = text.trimEnd()
+    val body =
+        if (trimmed.endsWith(cleanFooter)) {
+            trimmed.dropLast(cleanFooter.length).trimEnd()
+        } else {
+            text
+        }
+    return body to cleanFooter
+}
+
+/**
  * Pure state reducer for WebSocket events.
  *
  * Transforms [ChatUiState] in response to each [WsEvent] and returns a
@@ -187,6 +207,7 @@ object ChatWsEventReducer {
                 is WsEvent.MessageInterim -> event.sessionId
                 is WsEvent.ThinkingDelta -> event.sessionId
                 is WsEvent.ReasoningDelta -> event.sessionId
+                is WsEvent.ReasoningStarted -> event.sessionId
                 is WsEvent.ReasoningAvailable -> event.sessionId
                 is WsEvent.MessageComplete -> event.sessionId
                 is WsEvent.MessageDone -> event.sessionId
@@ -262,6 +283,8 @@ object ChatWsEventReducer {
             is WsEvent.ThinkingDelta -> onThinkingDelta(state, streamingState, event)
 
             is WsEvent.ReasoningDelta -> onReasoningDelta(state, streamingState, event)
+
+            is WsEvent.ReasoningStarted -> onReasoningStarted(state, streamingState)
 
             is WsEvent.ReasoningAvailable -> onReasoningAvailable(state, streamingState, event)
 
@@ -645,6 +668,16 @@ object ChatWsEventReducer {
         )
     }
 
+    // ── ReasoningStarted ──────────────────────────────────────────────
+    private fun onReasoningStarted(
+        state: ChatUiState,
+        streamingState: StreamingState,
+    ): ReducerResult =
+        ReducerResult(
+            state = state.copy(isAgentTyping = true),
+            streamingState = streamingState.copy(isReasoning = true),
+        )
+
     // ── ReasoningAvailable ────────────────────────────────────────────
     private fun onReasoningAvailable(
         state: ChatUiState,
@@ -776,7 +809,41 @@ object ChatWsEventReducer {
                 deferredBatchPrompt = streamingState.deferredBatchPrompt,
             )
         val baseMessages = boundUserRow.messages
-        val text = stripSealedOrphanPrefix(event.text, baseMessages, streamingState.sealedOrphanIds)
+        if (event.silent) {
+            val effects = mutableListOf<ReducerEffect>()
+            val sid = state.currentSessionId
+            if (sid != null && boundUserRow.updatedMessage != null) {
+                effects.add(ReducerEffect.PersistMessage(boundUserRow.updatedMessage, sid))
+            }
+            val cleanedMessages =
+                baseMessages.mapNotNull { row ->
+                    val fromThisTurn =
+                        row.role == MessageRole.ASSISTANT &&
+                            (row.id in streamingState.sealedOrphanIds || row.id == streaming?.id)
+                    if (!fromThisTurn) {
+                        row
+                    } else if (row.content.isBlank()) {
+                        null
+                    } else {
+                        row.copy(reasoningText = "")
+                    }
+                }
+            effects.add(ReducerEffect.RefreshSessions)
+            effects.add(ReducerEffect.RefreshContextUsage)
+            if (streamingState.deferredPeerPrompt ||
+                streamingState.deferredBatchPrompt ||
+                PeerUserPrompt.hasMissingPersistedUserRow(cleanedMessages, persistedTurn)
+            ) {
+                effects.add(ReducerEffect.SyncCurrentSession)
+            }
+            return ReducerResult(
+                state = usageState.copy(messages = cleanedMessages, isAgentTyping = false, clarifyRequest = null),
+                streamingState = StreamingState(),
+                effects = effects,
+            )
+        }
+        val (replyBody, runtimeFooter) = splitRuntimeFooter(event.text, event.runtimeFooter)
+        val text = stripSealedOrphanPrefix(replyBody, baseMessages, streamingState.sealedOrphanIds)
         // Edge: the complete payload was entirely covered by sealed orphans
         // (the interim text already rendered as its own bubble(s)) — nothing
         // new to show, so don't add an empty final bubble. Usage is applied
@@ -790,7 +857,7 @@ object ChatWsEventReducer {
             }
             var updatedTargetMsg: ChatMessage? = null
             val updatedMessages =
-                if (!event.completionId.isNullOrBlank()) {
+                if (!event.completionId.isNullOrBlank() || runtimeFooter != null) {
                     val lastAssistantIdx =
                         baseMessages
                             .indexOfLast {
@@ -799,7 +866,14 @@ object ChatWsEventReducer {
                             }.takeIf { it >= 0 }
                     if (lastAssistantIdx != null) {
                         baseMessages.toMutableList().also { list ->
-                            val updated = list[lastAssistantIdx].copy(completionId = event.completionId)
+                            val currentRow = list[lastAssistantIdx]
+                            val updated =
+                                currentRow.copy(
+                                    completionId =
+                                        event.completionId.takeIf { it.isNotBlank() }
+                                            ?: currentRow.completionId,
+                                    runtimeFooter = runtimeFooter ?: currentRow.runtimeFooter,
+                                )
                             list[lastAssistantIdx] = updated
                             updatedTargetMsg = updated
                         }
@@ -840,7 +914,7 @@ object ChatWsEventReducer {
         }
         // #1285: bind the committed final row only when this bubble carries the whole reply body;
         // a stripped commentary prefix means the local bubble is not that row's exact content.
-        val finalRowId = persistedTurn?.finalAssistantRowId?.takeIf { text == event.text }
+        val finalRowId = persistedTurn?.finalAssistantRowId?.takeIf { text == replyBody }
         val tps = turnUsage?.avgTps.validTpsOrNull() ?: usageState.latestTps.validTpsOrNull()
         val tokenCount =
             if (turnUsage?.outputTokens != null) {
@@ -864,6 +938,7 @@ object ChatWsEventReducer {
                     completionId = event.completionId,
                     serverRowId = finalRowId ?: streaming.serverRowId,
                     persistedContent = null,
+                    runtimeFooter = runtimeFooter,
                 ) ?: ChatMessage(
                     role = MessageRole.ASSISTANT,
                     content = text,
@@ -873,6 +948,7 @@ object ChatWsEventReducer {
                     tps = tps,
                     completionId = event.completionId,
                     serverRowId = finalRowId,
+                    runtimeFooter = runtimeFooter,
                 )
             ).withHostMedia(mediaUrl)
         val effects = mutableListOf<ReducerEffect>()
@@ -1455,7 +1531,22 @@ object ChatWsEventReducer {
 
             // #1433: the done edge is a transcript event, seated where it happened, never a floating tail row.
             "compacted" -> {
-                appendGatewayNotice(state.copy(isCompressing = false, compressionStatus = null), streamingState, text)
+                val outcome =
+                    (event.outcome ?: event.data["outcome"] as? String)
+                        ?.trim()
+                        ?.lowercase()
+                val clearedState =
+                    state.copy(
+                        isCompressing = false,
+                        compressionStatus = null,
+                        errorMessage =
+                            if (outcome == "failed") {
+                                text?.ifBlank { null } ?: "Context compaction failed"
+                            } else {
+                                state.errorMessage
+                            },
+                    )
+                appendGatewayNotice(clearedState, streamingState, text)
             }
 
             "ready" -> {

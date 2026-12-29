@@ -739,4 +739,20 @@ class ConnectorParserTest {
             assertEquals(ConnectorStatus.DISCONNECTED, item.status)
         }
     }
+
+    @Test
+    fun `parses optional NEEDS_NOUS_AUTH reason on empty list`() {
+        val payload =
+            mapOf(
+                "available" to false,
+                "connectors" to emptyList<Any>(),
+                "reason" to ConnectorListResult.REASON_NEEDS_NOUS_AUTH,
+            )
+
+        val result = ConnectorParser.parseListResult(payload)
+        assertTrue(result is ConnectorListResult.Success)
+        val success = result as ConnectorListResult.Success
+        assertTrue(success.needsNousAuth)
+        assertEquals(ConnectorListResult.REASON_NEEDS_NOUS_AUTH, success.reason)
+    }
 }

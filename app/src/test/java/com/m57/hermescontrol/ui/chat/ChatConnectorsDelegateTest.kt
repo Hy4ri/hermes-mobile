@@ -1153,4 +1153,22 @@ class ChatConnectorsDelegateTest {
 
             coVerify(exactly = 2) { mockRepository.listConnectors("session-A") }
         }
+
+    @Test
+    fun `NEEDS_NOUS_AUTH surfaces sign-in state rather than unavailable`() =
+        testScope.runTest {
+            coEvery { mockRepository.listConnectors("session-auth") } returns
+                ConnectorListResult.Success(
+                    available = false,
+                    connectors = emptyList(),
+                    reason = ConnectorListResult.REASON_NEEDS_NOUS_AUTH,
+                )
+
+            currentSessionId = "session-auth"
+            delegate.onResume()
+            delegate.show()
+            advanceUntilIdle()
+
+            assertEquals(ConnectorsLoadPhase.NeedsNousAuth, delegate.uiState.value.loadPhase)
+        }
 }

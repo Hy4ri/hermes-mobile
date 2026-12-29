@@ -7,6 +7,8 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.McpOAuthCancelResponse
 import com.m57.hermescontrol.data.model.McpOAuthFlowResponse
 import com.m57.hermescontrol.data.model.McpServer
+import com.m57.hermescontrol.data.model.McpServerAuthStatusResponse
+import com.m57.hermescontrol.data.model.McpServerSignOutResponse
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import io.mockk.coEvery
@@ -447,5 +449,57 @@ class McpOAuthLifecycleTest {
         assertFalse("Browser must not be opened for plugin-owned server", browserCalled)
         coVerify(exactly = 0) { apiOriginal.authMcpServer(any()) }
         assertNull(vm.uiState.value.activeOAuthFlow)
+    }
+
+    @Test
+    fun `failed OAuth with stored sign-in prompts user and signs out on confirm`() {
+        coEvery { apiOriginal.authMcpServer("test-oauth-server") } returns
+            Response.success(
+                McpOAuthFlowResponse(
+                    flowId = "flow-failed",
+                    serverName = "test-oauth-server",
+                    status = "error",
+                    error = "access_denied",
+                ),
+            )
+        coEvery { apiOriginal.getMcpServerAuthStatus("test-oauth-server") } returns
+            Response.success(McpServerAuthStatusResponse(stored = true))
+        coEvery { apiOriginal.signOutMcpServer("test-oauth-server") } returns
+            Response.success(McpServerSignOutResponse(ok = true))
+
+        val vm = createViewModel()
+        vm.startMcpOAuthFlow(oauthServer) {}
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val prompt = vm.uiState.value.keptSignInPrompt
+        assertNotNull(prompt)
+        assertEquals("test-oauth-server", prompt?.serverName)
+
+        vm.signOutKeptMcpServer()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { apiOriginal.signOutMcpServer("test-oauth-server") }
+        assertNull(vm.uiState.value.keptSignInPrompt)
+    }
+
+    @Test
+    fun `failed OAuth without stored sign-in does not open kept sign-in dialog`() {
+        coEvery { apiOriginal.authMcpServer("test-oauth-server") } returns
+            Response.success(
+                McpOAuthFlowResponse(
+                    flowId = "flow-failed-none",
+                    serverName = "test-oauth-server",
+                    status = "error",
+                    error = "access_denied",
+                ),
+            )
+        coEvery { apiOriginal.getMcpServerAuthStatus("test-oauth-server") } returns
+            Response.error(404, """{"detail":"Not Found"}""".toResponseBody())
+
+        val vm = createViewModel()
+        vm.startMcpOAuthFlow(oauthServer) {}
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(vm.uiState.value.keptSignInPrompt)
     }
 }

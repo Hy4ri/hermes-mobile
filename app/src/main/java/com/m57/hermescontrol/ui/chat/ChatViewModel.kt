@@ -1973,6 +1973,13 @@ class ChatViewModel(
                 streamingController.handleReasoningDelta(event)
             }
 
+            is WsEvent.ReasoningStarted -> {
+                if (isCurrentSession(event.sessionId)) {
+                    mainTurnBusy = true
+                    dismissPromptSuggestion()
+                }
+            }
+
             is WsEvent.MessageStart -> {
                 if (isCurrentSession(event.sessionId)) {
                     if (replyPaused) continueReplyPause()
@@ -2346,7 +2353,7 @@ class ChatViewModel(
                 )
             }
 
-            "preview.read", "preview.act", "terminal.read", "window.read", "tour" -> {
+            "preview.read", "preview.act", "preview.tab", "terminal.read", "window.read", "tour" -> {
                 if (wsClient.declinesNotShown) {
                     wsClient.respondToServerRequestError(
                         request.id,
@@ -5764,9 +5771,17 @@ class ChatViewModel(
 
             is SlashResult.NewSession -> {
                 val currentTitle = _uiState.value.chatTitle
-                if (currentTitle.equals("Bot Chat", ignoreCase = true)) {
+                val sessionId = _uiState.value.currentSessionId
+                val activeScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+                val isCanonicalBotChat =
+                    currentTitle.equals("Bot Chat", ignoreCase = true) ||
+                        com.m57.hermescontrol.data.session.CanonicalBotChatRegistry.isCanonicalBotChat(
+                            activeScope,
+                            sessionId,
+                            runtimeSessionId,
+                        )
+                if (isCanonicalBotChat) {
                     // Bot Chat is a canonical forever-conversation — compact instead of creating an orphan
-                    val sessionId = _uiState.value.currentSessionId
                     if (!sessionId.isNullOrBlank()) {
                         addAssistantMessage(
                             "Bot chats are one continuous conversation — compacting instead. " +

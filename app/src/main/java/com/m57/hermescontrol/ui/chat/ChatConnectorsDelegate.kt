@@ -46,6 +46,8 @@ sealed interface ConnectorsLoadPhase {
         val message: String,
     ) : ConnectorsLoadPhase
 
+    data object NeedsNousAuth : ConnectorsLoadPhase
+
     data class UnsupportedRuntime(
         val message: String,
     ) : ConnectorsLoadPhase
@@ -420,6 +422,23 @@ class ChatConnectorsDelegate(
 
                     when (result) {
                         is ConnectorListResult.Success -> {
+                            if (result.needsNousAuth) {
+                                pendingRefreshAfterMutation = false
+                                pendingTrailingRefresh = false
+                                pendingBrowserEvent = null
+                                _uiState.update { current ->
+                                    current.copy(
+                                        loadPhase = ConnectorsLoadPhase.NeedsNousAuth,
+                                        items = emptyList(),
+                                        actionState = ConnectorActionState.Idle,
+                                        browserLaunchEvent = null,
+                                        errorMessage = null,
+                                        sessionId = currentSession,
+                                        generation = generation,
+                                    )
+                                }
+                                return@launch
+                            }
                             if (!result.available) {
                                 pendingRefreshAfterMutation = false
                                 pendingTrailingRefresh = false

@@ -2048,4 +2048,127 @@ class ChatWsEventReducerTest {
         assertEquals("expired", miss?.last?.cause)
         assertEquals(1_700_000_000.0, result.state.sessionUsage?.promptCacheWarmUntil ?: 0.0, 0.001)
     }
+
+    @Test
+    fun reasoningStarted_marksReasoningLiveWithoutText() {
+        val result =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "s1"),
+                streamingState = StreamingState(),
+                event = WsEvent.ReasoningStarted(sessionId = "s1"),
+                currentSessionId = "s1",
+            )
+        assertTrue(result.state.isAgentTyping)
+        assertTrue(result.streamingState.isReasoning)
+        assertEquals("", result.streamingState.reasoningText)
+    }
+
+    @Test
+    fun messageComplete_silentDropsStreamedThoughtAndKeepsToolRows() {
+        val toolRow = ChatMessage(id = "tool-1", role = MessageRole.TOOL, content = "ok", toolName = "terminal")
+        val thoughtOrphan =
+            ChatMessage(id = "orphan-1", role = MessageRole.ASSISTANT, content = "", reasoningText = "thinking...")
+        val state =
+            ChatUiState(currentSessionId = "s1", messages = listOf(toolRow, thoughtOrphan), isAgentTyping = true)
+        val streaming =
+            StreamingState(
+                streamingMessage =
+                    ChatMessage(
+                        id = "stream-1",
+                        role = MessageRole.ASSISTANT,
+                        content = "",
+                        reasoningText = "more thought",
+                    ),
+                isReasoning = true,
+                reasoningText = "more thought",
+                sealedOrphanIds = listOf("orphan-1"),
+            )
+        val result =
+            ChatWsEventReducer.reduce(
+                state = state,
+                streamingState = streaming,
+                event = WsEvent.MessageComplete(text = "", sessionId = "s1", silent = true),
+                currentSessionId = "s1",
+            )
+        assertFalse(result.state.isAgentTyping)
+        assertEquals(listOf("tool-1"), result.state.messages.map { it.id })
+        assertTrue(result.effects.none { it is ReducerEffect.AutoSpeakReply })
+        assertEquals(StreamingState(), result.streamingState)
+    }
+
+    @Test
+    fun messageComplete_splitsRuntimeFooterOutsideContent() {
+        val footer = "claude-opus-4-6 · 14% ctx"
+        val result =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "s1", isAgentTyping = true),
+                streamingState = StreamingState(),
+                event =
+                    WsEvent.MessageComplete(
+                        text = "All set.\n\n$footer",
+                        sessionId = "s1",
+                        runtimeFooter = footer,
+                    ),
+                currentSessionId = "s1",
+            )
+        val reply = result.state.messages.single()
+        assertEquals("All set.", reply.content)
+        assertEquals(footer, reply.runtimeFooter)
+    }
+
+    @Test
+    fun statusUpdate_compactedFailedSurfacesErrorWhileSkippedDoesNot() {
+        val failed =
+            ChatWsEventReducer.reduce(
+                state =
+                    ChatUiState(
+                        currentSessionId = "s1",
+                        isCompressing = true,
+                        compressionStatus = "Compressing...",
+                    ),
+                streamingState = StreamingState(),
+                event =
+                    WsEvent.StatusUpdate(
+                        status = null,
+                        data =
+                            mapOf(
+                                "kind" to "compacted",
+                                "text" to "Compaction failed: disk full",
+                                "outcome" to "failed",
+                            ),
+                        sessionId = "s1",
+                        outcome = "failed",
+                    ),
+                currentSessionId = "s1",
+            )
+        assertFalse(failed.state.isCompressing)
+        assertNull(failed.state.compressionStatus)
+        assertEquals("Compaction failed: disk full", failed.state.errorMessage)
+
+        val skipped =
+            ChatWsEventReducer.reduce(
+                state =
+                    ChatUiState(
+                        currentSessionId = "s1",
+                        isCompressing = true,
+                        compressionStatus = "Compressing...",
+                    ),
+                streamingState = StreamingState(),
+                event =
+                    WsEvent.StatusUpdate(
+                        status = null,
+                        data =
+                            mapOf(
+                                "kind" to "compacted",
+                                "text" to "Another compaction is running",
+                                "outcome" to "skipped",
+                            ),
+                        sessionId = "s1",
+                        outcome = "skipped",
+                    ),
+                currentSessionId = "s1",
+            )
+        assertFalse(skipped.state.isCompressing)
+        assertNull(skipped.state.errorMessage)
+    }
 }

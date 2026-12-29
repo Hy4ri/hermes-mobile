@@ -36,10 +36,11 @@ internal class CronSnapshotDelivery(
         owner: DataScope,
         isEligible: () -> Boolean,
         loadJobs: suspend () -> List<CronJob>?,
+        inboxSessionFor: suspend (CronRunAlert) -> String? = { null },
         postAlert: (CronRunAlert) -> Boolean,
     ): Boolean =
         try {
-            refresh(context, owner, isEligible, loadJobs, postAlert)
+            refresh(context, owner, isEligible, loadJobs, inboxSessionFor, postAlert)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -52,6 +53,7 @@ internal class CronSnapshotDelivery(
         owner: DataScope,
         isEligible: () -> Boolean,
         loadJobs: suspend () -> List<CronJob>?,
+        inboxSessionFor: suspend (CronRunAlert) -> String?,
         postAlert: (CronRunAlert) -> Boolean,
     ): Boolean {
         val currentRevision = revision()
@@ -140,13 +142,16 @@ internal class CronSnapshotDelivery(
                     ?.takeIf(String::isNotEmpty)
                     ?: row.destinationKey.ifBlank { "Cron job" }
             val lastRunAt = parseCronSourceTimestamp(row.sourceKey) ?: Instant.ofEpochMilli(row.observedAt)
-            val alert =
+            val run =
                 CronRunAlert(
                     jobId = row.destinationKey,
                     name = safeTitle,
                     outcome = outcome,
                     lastRunAt = lastRunAt,
                 )
+            // A completed run filed to the Inbox opens its item; resolved before delivery, which cannot suspend.
+            val alert =
+                if (outcome == CronRunOutcome.Completed) run.copy(inboxSessionId = inboxSessionFor(run)) else run
             val event =
                 NotificationEvent(
                     owner = owner,

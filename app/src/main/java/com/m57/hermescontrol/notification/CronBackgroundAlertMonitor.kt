@@ -15,8 +15,12 @@ import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
+import com.m57.hermescontrol.data.ws.CronInboxSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
+import com.m57.hermescontrol.data.ws.WsCronInboxSource
+import com.m57.hermescontrol.data.ws.contract.InboxItem
 import com.m57.hermescontrol.profilelock.ProfileLock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -37,6 +41,13 @@ private const val TAG = "CronBackgroundAlerts"
 private const val BACKSTOP_MS = 60_000L
 private const val READ_TIMEOUT_MS = 10_000L
 private const val RECHECK_DELAY_MS = 500L
+private const val INBOX_LOOKUP_LIMIT = 20
+
+/** The gateway queues an Inbox delivery and files it after stamping `last_run_at`; a slow queue gets ten minutes. */
+internal const val INBOX_MATCH_WINDOW_S = 600.0
+
+/** Absorbs `last_run_at` cut to whole seconds here; far shorter than any job interval, so never an earlier run. */
+internal const val INBOX_MATCH_SLACK_S = 5.0
 
 internal enum class CronRunOutcome { Completed, Failed, DeliveryFailed }
 
@@ -45,6 +56,8 @@ internal data class CronRunAlert(
     val name: String,
     val outcome: CronRunOutcome,
     val lastRunAt: Instant,
+    /** The run's Inbox item (`deliver: inbox`), which the alert opens instead of the Cron list. */
+    val inboxSessionId: String? = null,
 )
 
 /** last_run_at is the scheduler's terminal timestamp, not the job's current state or next run. */
@@ -106,13 +119,22 @@ internal fun startCronBackgroundAlerts(
                 if (!canMonitor() || HermesWsClient.connectionStatus.value != ConnectionStatus.CONNECTED) {
                     return@collect
                 }
+                // Per refresh: which jobs file to the Inbox, and at most one `inbox.list` read, shared by their
+                // completed alerts. A failed read is not retried in the same refresh.
+                var inboxJobIds = emptySet<String>()
+                var inboxItems: List<InboxItem>? = null
+                var inboxRead = false
                 delivery.refreshAndDeliver(
                     context = context,
                     owner = owner,
                     isEligible = {
                         canMonitor() && HermesWsClient.connectionStatus.value == ConnectionStatus.CONNECTED
                     },
-                    loadJobs = { loadCronJobs(owner) },
+                    loadJobs = {
+                        loadCronJobs(owner)?.also { jobs ->
+                            inboxJobIds = jobs.filter(CronJob::deliversToInbox).mapTo(mutableSetOf()) { it.id }
+                        }
+                    },
                     postAlert = { alert ->
                         val label =
                             if (AuthManager.isNotifyCronAcrossConnections()) {
@@ -126,6 +148,17 @@ internal fun startCronBackgroundAlerts(
                                 null
                             }
                         postCronAlert(context, owner, alert, label)
+                    },
+                    inboxSessionFor = { alert ->
+                        if (alert.jobId !in inboxJobIds) {
+                            null
+                        } else {
+                            if (!inboxRead) {
+                                inboxItems = loadInboxItems(owner)
+                                inboxRead = true
+                            }
+                            inboxItems?.let { inboxSessionForRun(it, alert) }
+                        }
                     },
                 )
             }
@@ -177,6 +210,46 @@ private suspend fun loadCronJobs(owner: DataScope): List<CronJob>? {
     }
 }
 
+/** A job whose `deliver` names the Inbox (it may list several comma-separated targets). */
+internal fun CronJob.deliversToInbox(): Boolean =
+    deliver.orEmpty().split(',').any { it.trim().equals("inbox", ignoreCase = true) }
+
+/** The profile's Inbox items, or null when the read fails, so the alert falls back to the Cron list. */
+private suspend fun loadInboxItems(
+    owner: DataScope,
+    inbox: CronInboxSource = WsCronInboxSource,
+): List<InboxItem>? {
+    // The Inbox source reads through the active socket: skip if the scope moved since this refresh began.
+    if (AuthManager.currentDataScope() != owner) return null
+    return try {
+        withTimeoutOrNull(
+            READ_TIMEOUT_MS,
+        ) { inbox.list(profile = owner.activeProfileId, limit = INBOX_LOOKUP_LIMIT).items }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+}
+
+/**
+ * The newest finished Inbox item of [alert]'s job filed from the run (less [INBOX_MATCH_SLACK_S]) up to
+ * [INBOX_MATCH_WINDOW_S] after it, else null. An item filed before the run belongs to an earlier run, even for a job
+ * that runs every few minutes.
+ */
+internal fun inboxSessionForRun(
+    items: List<InboxItem>,
+    alert: CronRunAlert,
+): String? {
+    val runAt = alert.lastRunAt.epochSecond.toDouble()
+    return items
+        .filter { it.jobId == alert.jobId && !it.running }
+        .filter { it.deliveredAt >= runAt - INBOX_MATCH_SLACK_S && it.deliveredAt <= runAt + INBOX_MATCH_WINDOW_S }
+        .maxByOrNull { it.deliveredAt }
+        ?.sessionId
+        ?.takeIf(String::isNotBlank)
+}
+
 internal fun postCronAlert(
     context: Context,
     owner: DataScope,
@@ -192,18 +265,20 @@ internal fun postCronAlert(
     }
     NotificationChannels.ensureChannel(context, NotificationChannels.AUTOMATIONS)
     val enrollment = AuthManager.notificationEnrollment(owner) ?: return false
-    val openCron =
-        NotificationDestination
-            .Cron(
-                NotificationGatewayTarget(
-                    owner.connectionProfileId,
-                    owner.baseUrl,
-                    owner.activeProfileId,
-                    enrollment,
-                ),
-            ).toIntent(context)
+    val gateway =
+        NotificationGatewayTarget(
+            owner.connectionProfileId,
+            owner.baseUrl,
+            owner.activeProfileId,
+            enrollment,
+        )
     val openIntent =
-        PendingIntent.getActivity(context, 0, openCron, PendingIntent.FLAG_IMMUTABLE)
+        PendingIntent.getActivity(
+            context,
+            0,
+            NotificationDestination.Cron(gateway, alert.inboxSessionId).toIntent(context),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
     val body =
         context.getString(
             when (alert.outcome) {

@@ -79,6 +79,8 @@ internal sealed interface NotificationDestination {
 
     data class Cron(
         val gateway: NotificationGatewayTarget,
+        /** The run's Inbox item, opened the way the Inbox opens it; null opens the Cron list. */
+        val inboxSessionId: String? = null,
     ) : NotificationDestination
 
     data class Kanban(
@@ -113,6 +115,7 @@ internal sealed interface NotificationDestination {
                             .appendPath(gateway.baseUrl)
                             .appendPath(gateway.activeProfileId)
                             .apply { gateway.enrollment?.let(::appendPath) }
+                            .apply { inboxSessionId?.let { appendQueryParameter(QUERY_INBOX_SESSION, it) } }
                             .build()
                     }
 
@@ -140,6 +143,7 @@ internal sealed interface NotificationDestination {
         const val SCHEME_CRON = "hermes-cron"
         const val SCHEME_KANBAN = "hermes-kanban"
         const val SCHEME_PET = "hermes-pet"
+        private const val QUERY_INBOX_SESSION = "inbox"
 
         fun fromIntent(intent: Intent?): NotificationDestination? {
             val uri = intent?.data ?: return null
@@ -162,7 +166,10 @@ internal sealed interface NotificationDestination {
                     val baseUrl = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
                     val activeProfile = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: return null
                     val enrollment = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
-                    Cron(NotificationGatewayTarget(profileId, baseUrl, activeProfile, enrollment))
+                    Cron(
+                        NotificationGatewayTarget(profileId, baseUrl, activeProfile, enrollment),
+                        inboxSessionId = uri.getQueryParameter(QUERY_INBOX_SESSION)?.takeIf { it.isNotBlank() },
+                    )
                 }
 
                 SCHEME_KANBAN -> {
@@ -219,6 +226,52 @@ class NotificationRouterActivity : Activity() {
     internal companion object {
         private val routerScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
 
+        /**
+         * The Cron list, or the run's Inbox item when the alert carries one. The item opens through the scoped chat
+         * route reply notifications use (scope check, wait for init), behind the same cron-alert gating.
+         */
+        private suspend fun routeCronDestination(
+            context: Context,
+            destination: NotificationDestination.Cron,
+            intentFactory: (Context) -> Intent,
+        ): Intent? {
+            val ok =
+                destination.gateway.applySelection(CronJobsScreen) {
+                    AuthManager.isNotifyCronCompletions() &&
+                        (
+                            AuthManager.isNotifyCronAcrossConnections() ||
+                                AuthManager.getSelectedProfileId() == destination.gateway.profileId
+                        )
+                }
+            val scope = if (ok) AuthManager.currentDataScope() else null
+            val inboxSession = destination.inboxSessionId
+            return when {
+                scope == null -> {
+                    null
+                }
+
+                inboxSession != null -> {
+                    NavigationController.openChatSessionFromNotification(inboxSession)
+                    intentFactory(context).apply {
+                        action = MainActivity.ACTION_OPEN_SCOPED_CHAT_FROM_NOTIFICATION
+                        putExtra(ReplyNotificationTracker.EXTRA_SCOPE_ID, replyNotificationScopeId(scope))
+                        putExtra(NotificationReplyReceiver.EXTRA_SESSION_ID, inboxSession)
+                        setPackage(context.packageName)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                }
+
+                else -> {
+                    NavigationController.openCronJobsFromNotification()
+                    intentFactory(context).apply {
+                        action = MainActivity.ACTION_OPEN_CRON_FROM_NOTIFICATION
+                        setPackage(context.packageName)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    }
+                }
+            }
+        }
+
         internal suspend fun routeNotificationDestination(
             context: Context,
             destination: NotificationDestination,
@@ -247,24 +300,7 @@ class NotificationRouterActivity : Activity() {
                 }
 
                 is NotificationDestination.Cron -> {
-                    val ok =
-                        destination.gateway.applySelection(CronJobsScreen) {
-                            AuthManager.isNotifyCronCompletions() &&
-                                (
-                                    AuthManager.isNotifyCronAcrossConnections() ||
-                                        AuthManager.getSelectedProfileId() == destination.gateway.profileId
-                                )
-                        }
-                    if (ok) {
-                        NavigationController.openCronJobsFromNotification()
-                        intentFactory(context).apply {
-                            action = MainActivity.ACTION_OPEN_CRON_FROM_NOTIFICATION
-                            setPackage(context.packageName)
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        }
-                    } else {
-                        null
-                    }
+                    routeCronDestination(context, destination, intentFactory)
                 }
 
                 is NotificationDestination.Kanban -> {

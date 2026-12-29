@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import com.m57.hermescontrol.CronJobsScreen
 import com.m57.hermescontrol.KanbanScreen
+import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
@@ -232,5 +233,20 @@ class NotificationPipelineTest {
                     intentFactory = mockIntentFactory,
                 ),
             )
+
+            // A run filed to the Inbox opens its item through the scoped notification chat route, not the Cron list.
+            NavigationController.consumeCronNotification()
+            NavigationController.consumePendingChatNavigation()
+            assertNotNull(
+                NotificationRouterActivity.routeNotificationDestination(
+                    context,
+                    NotificationDestination.Cron(gateway, inboxSessionId = "run-session"),
+                    intentFactory = mockIntentFactory,
+                ),
+            )
+            assertFalse(NavigationController.pendingCronNotification)
+            val opened = NavigationController.consumePendingChatNavigation()
+            assertEquals("run-session", opened?.sessionId)
+            assertTrue(opened?.scrollToBottom == true)
         }
 }

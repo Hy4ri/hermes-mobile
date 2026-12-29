@@ -243,8 +243,10 @@ internal fun ChatSection(
     onShowModelProviderChange: (Boolean) -> Unit = {},
     groupConsecutiveTools: Boolean = false,
     welcomeOrbEnabled: Boolean = false,
+    activityOrb: Boolean = false,
     onGroupConsecutiveToolsChange: (Boolean) -> Unit = {},
     onWelcomeOrbEnabledChange: (Boolean) -> Unit = {},
+    onActivityOrbChange: (Boolean) -> Unit = {},
     busySendMode: BusySendMode = BusySendMode.CORRECT,
     onBusySendModeChange: (BusySendMode) -> Unit = {},
     voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
@@ -651,7 +653,7 @@ internal fun ChatSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             ) {
-                SettingsSegmentedCard(index = 0, count = 4) {
+                SettingsSegmentedCard(index = 0, count = 5) {
                     Text(
                         text = stringResource(R.string.settings_item_message_stats),
                         style = MaterialTheme.typography.bodyLarge,
@@ -704,7 +706,7 @@ internal fun ChatSection(
                     checked = showModelProvider,
                     onCheckedChange = onShowModelProviderChange,
                     index = 1,
-                    count = 4,
+                    count = 5,
                     modifier = Modifier.testTag("settings_show_model_provider"),
                 )
 
@@ -714,7 +716,7 @@ internal fun ChatSection(
                     checked = groupConsecutiveTools,
                     onCheckedChange = onGroupConsecutiveToolsChange,
                     index = 2,
-                    count = 4,
+                    count = 5,
                     modifier = Modifier.testTag("settings_group_consecutive_tools"),
                 )
 
@@ -724,8 +726,18 @@ internal fun ChatSection(
                     checked = welcomeOrbEnabled,
                     onCheckedChange = onWelcomeOrbEnabledChange,
                     index = 3,
-                    count = 4,
+                    count = 5,
                     modifier = Modifier.testTag("settings_welcome_orb"),
+                )
+
+                SettingsSegmentedSwitchItem(
+                    title = stringResource(R.string.settings_item_activity_orb),
+                    subtitle = stringResource(R.string.settings_desc_activity_orb),
+                    checked = activityOrb,
+                    onCheckedChange = onActivityOrbChange,
+                    index = 4,
+                    count = 5,
+                    modifier = Modifier.testTag("settings_activity_orb"),
                 )
             }
         }

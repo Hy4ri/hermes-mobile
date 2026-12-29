@@ -50,6 +50,7 @@ data class ServerStoreState(
     val showModelProvider: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
     val welcomeOrbEnabled: Boolean = false,
+    val activityOrb: Boolean = false,
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     // Notify when a non-cron session finishes while the app is backgrounded.

@@ -5,13 +5,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -23,9 +23,12 @@ import com.m57.hermescontrol.ui.chat.ToolSchemaRegistry
 import com.m57.hermescontrol.ui.chat.components.TypingIndicator
 import com.m57.hermescontrol.ui.chat.isToolRunning
 import com.m57.hermescontrol.ui.chat.isUserTurnBoundary
+import com.m57.hermescontrol.ui.chat.orb.activity.ActivityOrb
 
-/** Live status for an agent turn before visible assistant prose is available. */
+/** Live status for an agent turn. */
 internal sealed interface AgentStatus {
+    data object Activity : AgentStatus
+
     data object Typing : AgentStatus
 
     data object Thinking : AgentStatus
@@ -38,7 +41,8 @@ internal sealed interface AgentStatus {
 /**
  * Derives the one status that should occupy the agent turn's live tail.
  *
- * Keeps strictly one live signal on screen at a time without duplicating an
+ * With the activity orb enabled, keep a decorative tail even when another row is live.
+ * Otherwise, keep strictly one live signal on screen at a time without duplicating an
  * already-visible running tool row, an already-streaming reasoning card, or
  * visible streaming prose:
  * - A running *hidden* tool (no visible ToolRow) surfaces [AgentStatus.Tool].
@@ -54,6 +58,7 @@ internal fun deriveAgentStatus(
     isAgentTyping: Boolean,
     streamingState: StreamingState,
     messages: List<ChatMessage>,
+    activityOrb: Boolean = false,
 ): AgentStatus? {
     if (!isAgentTyping) return null
 
@@ -74,13 +79,13 @@ internal fun deriveAgentStatus(
     val hasVisibleStreamingContent = streamingState.streamingMessage?.content?.isNotBlank() == true
     val hasVisibleReasoningCard = streamingState.streamingMessage?.reasoningText?.isNotBlank() == true
 
+    val fallback = if (activityOrb) AgentStatus.Activity else null
     return when {
-        activeTool != null -> if (activeTool.isHiddenTool()) AgentStatus.Tool(activeTool.toolName) else null
-        hasVisibleStreamingContent -> null
-        (streamingState.isThinking || streamingState.isReasoning) && hasVisibleReasoningCard -> null
+        activeTool != null -> if (activeTool.isHiddenTool()) AgentStatus.Tool(activeTool.toolName) else fallback
+        hasVisibleStreamingContent -> fallback
+        (streamingState.isThinking || streamingState.isReasoning) && hasVisibleReasoningCard -> fallback
         streamingState.isThinking || streamingState.isReasoning -> AgentStatus.Thinking
-        isAgentTyping -> AgentStatus.Typing
-        else -> null
+        else -> fallback ?: AgentStatus.Typing
     }
 }
 
@@ -124,59 +129,47 @@ internal fun toolStatusLabelRes(toolName: String?): Int =
 @Composable
 internal fun AgentStatusIndicator(
     status: AgentStatus,
+    orbListState: LazyListState?,
     modifier: Modifier = Modifier,
 ) {
-    when (status) {
-        AgentStatus.Typing -> {
-            TypingIndicator(modifier = modifier)
-        }
-
-        AgentStatus.Thinking -> {
-            StatusText(
-                text = stringResource(R.string.chat_agent_status_thinking),
-                icon = null,
-                modifier = modifier.testTag("agent_status_thinking"),
-            )
-        }
-
-        is AgentStatus.Tool -> {
-            val config = ToolSchemaRegistry.getDisplayConfig(status.name)
-            val labelRes = toolStatusLabelRes(status.name)
-            StatusText(
-                text = stringResource(labelRes),
-                icon = config.icon,
-                modifier = modifier.testTag("agent_status_tool"),
-            )
-        }
+    if (status == AgentStatus.Typing) {
+        TypingIndicator(modifier = modifier)
+        return
     }
-}
-
-@Composable
-private fun StatusText(
-    text: String,
-    icon: ImageVector?,
-    modifier: Modifier = Modifier,
-) {
+    val tag =
+        when (status) {
+            AgentStatus.Thinking -> "agent_status_thinking"
+            is AgentStatus.Tool -> "agent_status_tool"
+            else -> "agent_status_activity"
+        }
     Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier.testTag(tag).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) {
+        // Keep the same composition slot across tool changes and gaps in streaming.
+        if (orbListState != null) {
+            ActivityOrb(orbListState)
+        } else if (status is AgentStatus.Tool) {
             Icon(
-                imageVector = icon,
+                imageVector = ToolSchemaRegistry.getDisplayConfig(status.name).icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val label =
+            when (status) {
+                AgentStatus.Thinking -> R.string.chat_agent_status_thinking
+                is AgentStatus.Tool -> toolStatusLabelRes(status.name)
+                else -> null
+            }
+        if (label != null) {
+            Text(
+                text = stringResource(label),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

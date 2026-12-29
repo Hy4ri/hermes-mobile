@@ -103,6 +103,7 @@ class SettingsViewModelTest {
         every { AuthManager.isModelProviderShown() } returns false
         every { AuthManager.isGroupConsecutiveTools() } returns false
         every { AuthManager.isWelcomeOrbEnabled() } returns false
+        every { AuthManager.isActivityOrb() } returns false
         every { AuthManager.isKeepScreenAwake() } returns false
         every { AuthManager.setKeepScreenAwake(any()) } returns Unit
         every { AuthManager.isKeepConnectedInBackground() } returns false
@@ -137,6 +138,7 @@ class SettingsViewModelTest {
         every { AuthManager.setModelProviderShown(any()) } returns Unit
         every { AuthManager.setGroupConsecutiveTools(any()) } returns Unit
         every { AuthManager.setWelcomeOrbEnabled(any()) } returns Unit
+        every { AuthManager.setActivityOrb(any()) } returns Unit
         every { AuthManager.setKeepConnectedInBackground(any()) } returns Unit
         every { AuthManager.setSelectedProfileId(any()) } answers {
             storedSelectedProfileId = firstArg()

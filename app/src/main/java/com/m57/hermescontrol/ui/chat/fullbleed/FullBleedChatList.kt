@@ -226,7 +226,7 @@ fun FullBleedChatList(
                 }
             }
         val previousGroupMembers = remember(listState, pagingSessionId) { mutableStateOf(emptyMap<String, String>()) }
-        val agentStatus = deriveAgentStatus(isAgentTyping, streamingState, renderedMessages)
+        val agentStatus = deriveAgentStatus(isAgentTyping, streamingState, renderedMessages, transcript.activityOrb)
         // A single ordered definition supplies both emitted tail rows and anchor keys.
         val tailItems =
             buildMap<String, @Composable () -> Unit> {
@@ -250,7 +250,10 @@ fun FullBleedChatList(
                 }
                 agentStatus?.let { status ->
                     put("agent_status") {
-                        AgentStatusIndicator(status = status)
+                        AgentStatusIndicator(
+                            status = status,
+                            orbListState = if (transcript.activityOrb) listState else null,
+                        )
                     }
                 }
 

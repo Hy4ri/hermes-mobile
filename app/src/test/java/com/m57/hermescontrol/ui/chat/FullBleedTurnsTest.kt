@@ -125,6 +125,22 @@ class FullBleedTurnsTest {
     }
 
     @Test
+    fun `hidden rows draw nothing and do not break tool runs`() {
+        val first = msg("t1", MessageRole.TOOL)
+        val second = msg("t2", MessageRole.TOOL)
+        val hiddenRows =
+            listOf(MessageRole.USER, MessageRole.ASSISTANT, MessageRole.TOOL)
+                .map { msg("hidden-$it", it).copy(displayKind = DisplayKind.HIDDEN) }
+        val tools = listOf(AgentEntry.ToolRow(first), AgentEntry.ToolRow(second))
+
+        assertEquals(
+            listOf<ChatTurn>(entries(AgentEntry.ToolGroup(tools))),
+            groupIntoTurns(listOf(first) + hiddenRows + second, groupConsecutiveTools = true),
+        )
+        assertEquals(emptyList<ChatTurn>(), groupIntoTurns(hiddenRows))
+    }
+
+    @Test
     fun `streaming prose preserves a settled tool group`() {
         val tools = (1..3).map { msg("t$it", MessageRole.TOOL) }
         val streaming = msg("stream", MessageRole.ASSISTANT, isStreaming = true)

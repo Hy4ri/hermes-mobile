@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -228,7 +229,30 @@ private fun ActiveAgentCard(
                         )
                     }
                 }
-                if (agent.subagents == 0 && agent.backgroundProcesses == 0) {
+                if (agent.boardCards > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ViewKanban,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.secondary,
+                        )
+                        Text(
+                            text =
+                                pluralStringResource(
+                                    R.plurals.inbox_agents_board_count,
+                                    agent.boardCards,
+                                    agent.boardCards,
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (agent.subagents == 0 && agent.backgroundProcesses == 0 && agent.boardCards == 0) {
                     Text(
                         text = agent.source?.takeIf { it.isNotBlank() } ?: agent.sessionId,
                         style = MaterialTheme.typography.labelMedium,

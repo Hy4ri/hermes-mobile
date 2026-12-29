@@ -1,7 +1,16 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.data.model.KanbanBoard
+import com.m57.hermescontrol.data.model.KanbanBoardResponse
+import com.m57.hermescontrol.data.model.KanbanBoardsResponse
+import com.m57.hermescontrol.data.model.KanbanColumn
+import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
+import com.m57.hermescontrol.data.remote.NetworkError
+import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.notification.KanbanBoardPresenceCache
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -13,13 +22,86 @@ import org.junit.Test
 
 /** `subagent.roster` decoding and the -32601 fallback (#387). */
 class SubagentRosterTest {
-    private fun source(request: suspend () -> Any?) =
-        HermesSessionLiveStatusSource(
-            rpcRequest = { null },
-            rosterRequest = request,
-            eventsProvider = { MutableSharedFlow() },
-            connectionStatusProvider = { MutableStateFlow(ConnectionStatus.CONNECTED) },
+    private fun source(
+        board: suspend () -> List<KanbanColumn>? = { null },
+        request: suspend () -> Any?,
+    ) = HermesSessionLiveStatusSource(
+        rpcRequest = { null },
+        rosterRequest = request,
+        boardRequest = board,
+        eventsProvider = { MutableSharedFlow() },
+        connectionStatusProvider = { MutableStateFlow(ConnectionStatus.CONNECTED) },
+    )
+
+    private val boardWithOpenCard: suspend () -> List<KanbanColumn>? = {
+        listOf(
+            KanbanColumn("running", listOf(KanbanTask(id = "t1", title = "x", status = "running", sessionId = "chat"))),
         )
+    }
+
+    @Test
+    fun `board work counts open cards per conversation`() =
+        runBlocking {
+            assertEquals(
+                mapOf("chat" to LiveWorkCounts(boardCards = 1)),
+                source(board = boardWithOpenCard) { error("roster not read") }.fetchBoardWork(),
+            )
+        }
+
+    @Test
+    fun `a gateway without the roster still reports board cards`() =
+        runBlocking {
+            val source =
+                source(board = boardWithOpenCard) { throw HermesWsClient.HermesRpcException("x", code = -32601) }
+            assertEquals(LiveWorkRoster.Unsupported, source.fetchLiveWorkRoster())
+            assertEquals(mapOf("chat" to LiveWorkCounts(boardCards = 1)), source.fetchBoardWork())
+        }
+
+    @Test
+    fun `a failed board read is null and no board is empty`() =
+        runBlocking {
+            assertNull(
+                source(board = { throw IllegalStateException("kanban plugin missing") }) { null }.fetchBoardWork(),
+            )
+            assertNull(source(board = { null }) { null }.fetchBoardWork())
+            assertEquals(emptyMap<String, LiveWorkCounts>(), source(board = { emptyList() }) { null }.fetchBoardWork())
+        }
+
+    @Test
+    fun `the board probe records a gateway without Kanban and retries other failures`() =
+        runBlocking {
+            KanbanBoardPresenceCache.resetForTest()
+            val scope = DataScope("gateway", "https://agent.example", "default", 1)
+            var probes = 0
+            var reads = 0
+            val board: suspend () -> NetworkResult<KanbanBoardResponse> = {
+                reads++
+                NetworkResult.Success(KanbanBoardResponse())
+            }
+
+            fun failing(code: Int): suspend () -> NetworkResult<KanbanBoardsResponse> =
+                {
+                    probes++
+                    NetworkResult.Failure(NetworkError.Http(code, "x"))
+                }
+
+            // A 5xx is not an answer: presence stays unknown and the next refresh probes again.
+            assertNull(readCurrentBoard(scope, failing(500), board))
+            assertNull(KanbanBoardPresenceCache.knownFor(scope))
+            // A 404 means no Kanban plugin: recorded, so later refreshes send nothing.
+            assertEquals(emptyList<KanbanColumn>(), readCurrentBoard(scope, failing(404), board))
+            assertEquals(emptyList<KanbanColumn>(), readCurrentBoard(scope, failing(404), board))
+            assertEquals(2, probes)
+            assertEquals(0, reads)
+
+            KanbanBoardPresenceCache.resetForTest()
+            val withBoard: suspend () -> NetworkResult<KanbanBoardsResponse> = {
+                NetworkResult.Success(KanbanBoardsResponse(boards = listOf(KanbanBoard("default"))))
+            }
+            assertEquals(emptyList<KanbanColumn>(), readCurrentBoard(scope, withBoard, board))
+            assertEquals(1, reads)
+            KanbanBoardPresenceCache.resetForTest()
+        }
 
     @Test
     fun `decode reads counts keyed by stored session id`() {

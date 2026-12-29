@@ -1,12 +1,23 @@
 package com.m57.hermescontrol.data.ws
 
+import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveSessionsResponse
+import com.m57.hermescontrol.data.model.KanbanBoardResponse
+import com.m57.hermescontrol.data.model.KanbanBoardsResponse
+import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
+import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.remote.ApiClient
+import com.m57.hermescontrol.data.remote.NetworkError
+import com.m57.hermescontrol.data.remote.NetworkResult
+import com.m57.hermescontrol.data.remote.safeApiRead
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionActiveListParams
 import com.m57.hermescontrol.data.ws.contract.SubagentRosterParams
+import com.m57.hermescontrol.notification.KanbanBoardPresenceCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +37,12 @@ interface SessionLiveStatusSource {
 
     /** Live subagent/background counts per stored session (`subagent.roster`, #387). */
     suspend fun fetchLiveWorkRoster(): LiveWorkRoster = LiveWorkRoster.Unsupported
+
+    /**
+     * Open Kanban cards per stored session, read apart from the roster so a gateway without `subagent.roster` still
+     * reports them. Empty when the gateway has no board; null when the read failed.
+     */
+    suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? = emptyMap()
 
     val events: Flow<WsEvent>
     val connectionStatus: StateFlow<ConnectionStatus>
@@ -168,6 +185,8 @@ class HermesSessionLiveStatusSource(
     private val rosterRequest: suspend () -> Any? = {
         HermesWsClient.call(RpcMethods.SUBAGENT_ROSTER, SubagentRosterParams, suppressErrorEvent = true)
     },
+    /** The current board's full cards (they carry `session_id`): empty when there is no board, null when the read fails. */
+    private val boardRequest: suspend () -> List<KanbanColumn>? = { readCurrentBoard() },
     eventsProvider: () -> Flow<WsEvent> = { HermesWsClient.events },
     connectionStatusProvider: () -> StateFlow<ConnectionStatus> = { HermesWsClient.connectionStatus },
 ) : SessionLiveStatusSource {
@@ -196,8 +215,54 @@ class HermesSessionLiveStatusSource(
             LiveWorkRoster.Unavailable
         }
 
+    override suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? =
+        try {
+            boardRequest()?.let(BoardLiveWork::countBySession)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+
     private companion object {
         /** JSON-RPC "method not found": a gateway older than v0.22.6 has no `subagent.roster`. */
         const val METHOD_NOT_FOUND = -32601
     }
 }
+
+/**
+ * Reads the current board only when the scope is known to have one. Unknown presence is probed once through
+ * `GET /boards`, which records it, so a gateway without Kanban costs one probe, not a failing board read per poll.
+ * Returns no columns when there is no board, and null when presence is still unknown or the read fails.
+ */
+internal suspend fun readCurrentBoard(
+    scope: DataScope? = AuthManager.currentDataScope(),
+    probeBoards: suspend () -> NetworkResult<KanbanBoardsResponse> = {
+        safeApiRead { ApiClient.kanbanApi.getBoards() }
+    },
+    readBoard: suspend () -> NetworkResult<KanbanBoardResponse> = { safeApiRead { ApiClient.kanbanApi.getBoard() } },
+): List<KanbanColumn>? {
+    if (scope == null) return null
+    if (KanbanBoardPresenceCache.knownFor(scope) == null) {
+        // Only an answer is recorded: a 404 means no Kanban plugin, other failures are retried on the next refresh.
+        when (val probe = probeBoards()) {
+            is NetworkResult.Success -> {
+                KanbanBoardPresenceCache.record(scope, probe.data.boards.isNotEmpty())
+            }
+
+            is NetworkResult.Failure -> {
+                if ((probe.error as? NetworkError.Http)?.code == HTTP_NOT_FOUND) {
+                    KanbanBoardPresenceCache.record(scope, false)
+                }
+            }
+        }
+    }
+    when (KanbanBoardPresenceCache.knownFor(scope)) {
+        null -> return null
+        false -> return emptyList()
+        true -> Unit
+    }
+    return (readBoard() as? NetworkResult.Success)?.data?.columns
+}
+
+private const val HTTP_NOT_FOUND = 404

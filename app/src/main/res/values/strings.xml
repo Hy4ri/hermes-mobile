@@ -1624,6 +1624,10 @@
         <item quantity="one">%1$d process</item>
         <item quantity="other">%1$d processes</item>
     </plurals>
+    <plurals name="inbox_agents_board_count">
+        <item quantity="one">%1$d board card</item>
+        <item quantity="other">%1$d board cards</item>
+    </plurals>
     <string name="inbox_agents_unknown_command">Background process</string>
     <string name="inbox_agents_empty_title">No active agents</string>
     <string name="inbox_agents_empty_desc">Running agent sessions, subagents, and background processes will appear here.</string>
@@ -2766,6 +2770,10 @@
     <plurals name="sessions_live_work_background_desc">
         <item quantity="one">%1$d background process running</item>
         <item quantity="other">%1$d background processes running</item>
+    </plurals>
+    <plurals name="sessions_live_work_board_desc">
+        <item quantity="one">%1$d board card open</item>
+        <item quantity="other">%1$d board cards open</item>
     </plurals>
     <string name="hosted_rooms_title">Hosted rooms</string>
     <string name="hosted_offline">Connect to a gateway to open hosted rooms</string>

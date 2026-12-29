@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
@@ -94,6 +95,7 @@ class InboxViewModelTest {
     private class FakeLiveStatusSource(
         var snapshot: LiveSessionSnapshot? = LiveSessionSnapshot(),
         var roster: LiveWorkRoster = LiveWorkRoster.Counts(emptyMap()),
+        var board: Map<String, LiveWorkCounts>? = emptyMap(),
     ) : SessionLiveStatusSource {
         override val events: Flow<WsEvent> = MutableSharedFlow()
         override val connectionStatus: StateFlow<ConnectionStatus> = MutableStateFlow(ConnectionStatus.CONNECTED)
@@ -101,6 +103,8 @@ class InboxViewModelTest {
         override suspend fun fetchActiveSessionsSnapshot(): LiveSessionSnapshot? = snapshot
 
         override suspend fun fetchLiveWorkRoster(): LiveWorkRoster = roster
+
+        override suspend fun fetchBoardWork(): Map<String, LiveWorkCounts>? = board
     }
 
     private fun createVm(
@@ -123,10 +127,12 @@ class InboxViewModelTest {
             },
         liveSource: SessionLiveStatusSource = FakeLiveStatusSource(),
         attentionMarks: MutableMap<String, SessionLiveStatus> = mutableMapOf(),
+        cachedSessions: List<SessionInfo> = emptyList(),
         scope: () -> DataScope? = { workScope },
     ): InboxViewModel =
         InboxViewModel(mockApp).apply {
             ioDispatcher = testDispatcher
+            this.cachedSessionsProvider = { cachedSessions }
             this.cronInboxSource = cronSource
             this.agentsSource = agentsSource
             this.liveStatusSource = liveSource
@@ -370,6 +376,88 @@ class InboxViewModelTest {
             listOf("sess-wait", "sess-fail"),
             vm.uiState.value.attentionItems
                 .map { it.sessionId },
+        )
+    }
+
+    @Test
+    fun `board work lists known conversations as agents and keeps finished marks off while cards are open`() {
+        val liveSource =
+            FakeLiveStatusSource(
+                board =
+                    mapOf(
+                        "chat-board" to LiveWorkCounts(boardCards = 3, boardBlocked = 1),
+                        "chat-done" to LiveWorkCounts(boardCards = 1),
+                        "other-profile" to LiveWorkCounts(boardCards = 2),
+                    ),
+            )
+        val vm =
+            createVm(
+                liveSource = liveSource,
+                attentionMarks = mutableMapOf("chat-done" to SessionLiveStatus.DONE),
+                cachedSessions =
+                    listOf(
+                        SessionInfo(id = "chat-board", title = "Finance plan"),
+                        SessionInfo(id = "chat-done", title = "Research"),
+                    ),
+            )
+
+        vm.refresh()
+        settle()
+
+        val state = vm.uiState.value
+        // The filing turn's finished mark would read as done while the board still works on it.
+        assertTrue(state.attentionItems.isEmpty())
+
+        val agents = state.activeAgents.associateBy { it.sessionId }
+        assertEquals(setOf("chat-board", "chat-done"), agents.keys)
+        assertEquals("Finance plan", agents.getValue("chat-board").title)
+        assertEquals(SessionLiveStatus.WAITING, agents.getValue("chat-board").status)
+        assertEquals(3, agents.getValue("chat-board").boardCards)
+        assertEquals(SessionLiveStatus.WORKING, agents.getValue("chat-done").status)
+    }
+
+    @Test
+    fun `open board cards keep the process fallback on a gateway without the roster`() {
+        val liveSource =
+            FakeLiveStatusSource(
+                snapshot =
+                    LiveSessionSnapshot(
+                        statusByStoredId = mapOf("sess-work" to SessionLiveStatus.WORKING),
+                        sessionsByStoredId =
+                            mapOf(
+                                "sess-work" to
+                                    ActiveSessionItem(id = "rt-1", sessionKey = "sess-work", status = "working"),
+                            ),
+                    ),
+                roster = LiveWorkRoster.Unsupported,
+                board = mapOf("chat-board" to LiveWorkCounts(boardCards = 1)),
+            )
+        val polled = mutableListOf<String>()
+        val agentsSource =
+            object : AgentsSource {
+                override suspend fun listProcesses(sessionId: String): List<ProcessInfo> {
+                    polled += sessionId
+                    return listOf(ProcessInfo(sessionId = "proc-1", command = "make", status = "running"))
+                }
+            }
+        val vm =
+            createVm(
+                agentsSource = agentsSource,
+                liveSource = liveSource,
+                cachedSessions = listOf(SessionInfo(id = "chat-board", title = "Finance plan")),
+            )
+
+        vm.refresh()
+        settle()
+
+        // Without the roster, processes are polled per live session, whatever the board holds.
+        assertEquals(listOf("sess-work"), polled)
+        assertEquals(1, vm.uiState.value.backgroundProcesses.size)
+        assertEquals(
+            1,
+            vm.uiState.value.activeAgents
+                .first { it.sessionId == "chat-board" }
+                .boardCards,
         )
     }
 

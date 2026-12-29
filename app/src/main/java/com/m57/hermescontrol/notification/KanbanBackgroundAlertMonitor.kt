@@ -108,6 +108,9 @@ internal object KanbanBoardPresenceCache {
         return presence[owner.persistentKey("kanban-presence")] == true
     }
 
+    /** Recorded presence for [owner], or null when nothing has checked this scope yet. */
+    fun knownFor(owner: DataScope?): Boolean? = owner?.let { presence[it.persistentKey("kanban-presence")] }
+
     fun resetForTest() {
         presence.clear()
     }

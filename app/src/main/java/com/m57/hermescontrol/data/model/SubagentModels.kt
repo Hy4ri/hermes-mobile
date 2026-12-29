@@ -78,12 +78,20 @@ data class SubagentTailResponse(
     fun content(): String = text ?: tail ?: ""
 }
 
-/** Live work owned by one stored conversation, from `subagent.roster` (#387). */
+/**
+ * Live work owned by one stored conversation: `subagent.roster` (#387) plus the Kanban cards it filed that are
+ * still open ([boardCards]), of which [boardBlocked] wait on the user.
+ */
 data class LiveWorkCounts(
     val subagents: Int = 0,
     val background: Int = 0,
+    val boardCards: Int = 0,
+    val boardBlocked: Int = 0,
 ) {
-    val isEmpty: Boolean get() = subagents <= 0 && background <= 0
+    val isEmpty: Boolean get() = subagents <= 0 && background <= 0 && boardCards <= 0
+
+    /** Only board cards: nothing of this conversation runs on the gateway right now. */
+    val boardOnly: Boolean get() = boardCards > 0 && subagents <= 0 && background <= 0
 }
 
 /** Outcome of one `subagent.roster` read (#387). */

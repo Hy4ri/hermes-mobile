@@ -36,6 +36,7 @@ import com.m57.hermescontrol.data.session.fenceSessionPatch
 import com.m57.hermescontrol.data.session.fetchSessionMutationFence
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.session.sharedStatusOf
+import com.m57.hermescontrol.data.ws.BoardLiveWork
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
@@ -303,6 +304,10 @@ class SessionsViewModel(
 
     // Issue #387: a gateway without `subagent.roster` answered -32601; stop asking until the connection changes.
     private var liveWorkUnsupported = false
+
+    // Roster and board counts are kept apart and merged into `liveWork`, so neither read's failure hides the other.
+    private var rosterWork: Map<String, LiveWorkCounts> = emptyMap()
+    private var boardWork: Map<String, LiveWorkCounts> = emptyMap()
     private var generation: Long = 0
     private var rawPaginationOffset: Int = 0
     private val sessionsPageCache = SwrCache<String, SessionListResponse>()
@@ -460,6 +465,8 @@ class SessionsViewModel(
         }
         // The roster is profile scoped and a connection switch can reach another gateway: ask again.
         liveWorkUnsupported = false
+        rosterWork = emptyMap()
+        boardWork = emptyMap()
         requestLiveWorkRoster(trackingGeneration)
         loadSessions()
     }
@@ -2005,6 +2012,8 @@ class SessionsViewModel(
                             trackingGeneration++
                             liveTrackingState = SessionLiveStatusReducer.clear()
                             liveWorkUnsupported = false
+                            rosterWork = emptyMap()
+                            boardWork = emptyMap()
                             _uiState.update { it.copy(liveStatuses = emptyMap(), liveWork = emptyMap()) }
                         } else {
                             requestLiveStatusSnapshot(++trackingGeneration)
@@ -2079,6 +2088,8 @@ class SessionsViewModel(
         liveStatusRefreshPending = false
         liveWorkInFlightGeneration = null
         liveWorkUnsupported = false
+        rosterWork = emptyMap()
+        boardWork = emptyMap()
         liveTrackingState = SessionLiveStatusReducer.clear()
         _uiState.update { it.copy(liveStatuses = emptyMap(), liveWork = emptyMap()) }
     }
@@ -2092,41 +2103,52 @@ class SessionsViewModel(
      * Issue #387: read `subagent.roster` for the session-list badges. Skipped on gateways that answered -32601
      * (no banner: the source suppresses the error event). A failed read clears the counts instead of keeping
      * stale ones, so a badge only shows work the gateway reported on its latest answer.
+     *
+     * Open Kanban cards (#2184) are read on every poll, also after -32601. A failed board read keeps the last
+     * board counts until the scope or connection changes, the way the Inbox keeps its last good roster.
      */
     private fun requestLiveWorkRoster(gen: Long) {
-        if (liveWorkUnsupported ||
-            liveWorkInFlightGeneration == gen ||
-            trackingJob?.isActive != true ||
+        if (liveWorkInFlightGeneration == gen) return
+        if (trackingJob?.isActive != true ||
             gen != trackingGeneration ||
             liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED
         ) {
             return
         }
         liveWorkInFlightGeneration = gen
+        val readRoster = !liveWorkUnsupported
         viewModelScope.launch {
             try {
-                val roster = liveStatusSource.fetchLiveWorkRoster()
+                val rosterRead = async { if (readRoster) liveStatusSource.fetchLiveWorkRoster() else null }
+                val boardRead = async { liveStatusSource.fetchBoardWork() }
+                val roster = rosterRead.await()
+                val board = boardRead.await()
                 if (trackingJob?.isActive != true ||
                     gen != trackingGeneration ||
                     liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED
                 ) {
                     return@launch
                 }
-                val counts =
-                    when (roster) {
-                        is LiveWorkRoster.Counts -> {
-                            roster.bySessionId
-                        }
-
-                        LiveWorkRoster.Unsupported -> {
-                            liveWorkUnsupported = true
-                            emptyMap()
-                        }
-
-                        LiveWorkRoster.Unavailable -> {
-                            emptyMap()
-                        }
+                when (roster) {
+                    is LiveWorkRoster.Counts -> {
+                        rosterWork = roster.bySessionId
                     }
+
+                    LiveWorkRoster.Unsupported -> {
+                        liveWorkUnsupported = true
+                        rosterWork = emptyMap()
+                    }
+
+                    LiveWorkRoster.Unavailable -> {
+                        rosterWork = emptyMap()
+                    }
+
+                    null -> {
+                        Unit
+                    }
+                }
+                board?.let { boardWork = it }
+                val counts = BoardLiveWork.merge(rosterWork, boardWork)
                 _uiState.update { if (it.liveWork == counts) it else it.copy(liveWork = counts) }
             } finally {
                 if (liveWorkInFlightGeneration == gen) liveWorkInFlightGeneration = null

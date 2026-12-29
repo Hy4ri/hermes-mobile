@@ -10,10 +10,12 @@ import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveSessionItem
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.LiveWorkRoster
+import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
+import com.m57.hermescontrol.data.ws.BoardLiveWork
 import com.m57.hermescontrol.data.ws.ChangeEventHub
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.ConnectionStatus
@@ -29,6 +31,8 @@ import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.ui.sessions.SessionActivityRanker
 import com.m57.hermescontrol.ui.sessions.SessionLiveStatusReducer
 import com.m57.hermescontrol.ui.sessions.SessionLiveTrackingState
+import com.m57.hermescontrol.ui.sessions.bestTitle
+import com.m57.hermescontrol.ui.sessions.loadCachedSessions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -73,6 +77,7 @@ data class ActiveAgentItem(
     val source: String? = null,
     val subagents: Int = 0,
     val backgroundProcesses: Int = 0,
+    val boardCards: Int = 0,
 )
 
 /** A background process owned by a profile session, surfaced in the Agents monitor. */
@@ -137,6 +142,10 @@ class InboxViewModel(
     @VisibleForTesting
     internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
+    /** Titles for conversations the live snapshot does not carry (one waiting on its board cards is not live). */
+    @VisibleForTesting
+    internal var cachedSessionsProvider: (DataScope) -> List<SessionInfo> = ::loadCachedSessions
+
     @VisibleForTesting
     internal var attentionMarksProvider: (String?) -> Map<String, SessionLiveStatus> = {
         SessionAttentionStore.marksFor(it)
@@ -151,7 +160,13 @@ class InboxViewModel(
     private var loadGeneration: Long = 0L
     private var liveTracking = SessionLiveTrackingState()
     private var sessionMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
-    private var liveWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+    private var rosterWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+
+    /** Open Kanban cards per stored id (#2184), kept apart from the roster so its fallbacks still see the raw roster. */
+    private var boardWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
+
+    /** History titles by stored id, read on [ioDispatcher] at refresh: board-only work has no live snapshot title. */
+    private var cachedTitlesByStoredId: Map<String, String> = emptyMap()
     private var liveObserversStarted = false
 
     fun startObserving() {
@@ -208,7 +223,9 @@ class InboxViewModel(
         refreshJob?.cancel()
         liveTracking = SessionLiveTrackingState()
         sessionMetaByStoredId = emptyMap()
-        liveWorkByStoredId = emptyMap()
+        rosterWorkByStoredId = emptyMap()
+        boardWorkByStoredId = emptyMap()
+        cachedTitlesByStoredId = emptyMap()
         _uiState.update {
             InboxUiState(
                 activeTab = it.activeTab,
@@ -262,6 +279,10 @@ class InboxViewModel(
                                     async {
                                         runCatching { liveStatusSource.fetchLiveWorkRoster() }
                                     }
+                                val boardDeferred =
+                                    async {
+                                        runCatching { liveStatusSource.fetchBoardWork() }
+                                    }
                                 val snapshot = activeDeferred.await().getOrNull()
                                 val roster = rosterDeferred.await().getOrDefault(LiveWorkRoster.Unavailable)
                                 val processTargets =
@@ -291,6 +312,11 @@ class InboxViewModel(
                                     processResults = processResults,
                                     snapshot = snapshot,
                                     roster = roster,
+                                    board = boardDeferred.await().getOrNull(),
+                                    cachedTitles =
+                                        cachedSessionsProvider(requestScope)
+                                            .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
+                                            .toMap(),
                                 )
                             }
                         }
@@ -302,10 +328,12 @@ class InboxViewModel(
                         sessionMetaByStoredId = snapshot.sessionsByStoredId
                     }
                     when (val roster = outcome.roster) {
-                        is LiveWorkRoster.Counts -> liveWorkByStoredId = roster.bySessionId
-                        LiveWorkRoster.Unsupported -> liveWorkByStoredId = emptyMap()
+                        is LiveWorkRoster.Counts -> rosterWorkByStoredId = roster.bySessionId
+                        LiveWorkRoster.Unsupported -> rosterWorkByStoredId = emptyMap()
                         LiveWorkRoster.Unavailable -> Unit
                     }
+                    outcome.board?.let { boardWorkByStoredId = it }
+                    cachedTitlesByStoredId = outcome.cachedTitles
 
                     val cronResult = outcome.cron
                     val cronSupported: Boolean
@@ -513,6 +541,7 @@ class InboxViewModel(
 
     private fun computeDerivedLists(scope: DataScope): DerivedLists {
         val liveStatuses = liveTracking.liveStatuses
+        val liveWorkByStoredId = BoardLiveWork.merge(rosterWorkByStoredId, boardWorkByStoredId)
         val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
         val ranked =
             SessionActivityRanker.rank(
@@ -525,6 +554,8 @@ class InboxViewModel(
         val attention =
             ranked
                 .filter { it.status != SessionLiveStatus.WORKING }
+                // Same rule as the History row: a conversation with open board cards has not finished yet.
+                .filter { BoardLiveWork.statusShownWith(it.status, liveWorkByStoredId[it.sessionId]) != null }
                 .map { item ->
                     AttentionSessionItem(
                         sessionId = item.sessionId,
@@ -536,7 +567,7 @@ class InboxViewModel(
                     )
                 }
 
-        // 3. Global active agents: every live WORKING/WAITING session + any session with active subagents.
+        // 3. Global active agents: every live WORKING/WAITING session + any session with live work or open cards.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
         val activeAgents =
             activeSessionIds
@@ -546,13 +577,18 @@ class InboxViewModel(
                     val hasWork = work != null && !work.isEmpty
                     if (status == null && !hasWork) return@mapNotNull null
                     val meta = sessionMetaByStoredId[storedId]
+                    val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
+                    // The board is gateway-wide: list a board-only conversation only when this profile knows it.
+                    if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
+                    val boardWaits = (work?.boardBlocked ?: 0) > 0
                     ActiveAgentItem(
                         sessionId = storedId,
-                        title = meta?.title?.takeIf { it.isNotBlank() } ?: storedId,
-                        status = status ?: SessionLiveStatus.WORKING,
+                        title = title ?: storedId,
+                        status = status ?: if (boardWaits) SessionLiveStatus.WAITING else SessionLiveStatus.WORKING,
                         source = meta?.source,
                         subagents = work?.subagents ?: 0,
                         backgroundProcesses = work?.background ?: 0,
+                        boardCards = work?.boardCards ?: 0,
                     )
                 }.sortedWith(
                     compareBy<ActiveAgentItem> {
@@ -561,7 +597,7 @@ class InboxViewModel(
                             it.status == SessionLiveStatus.WORKING -> 1
                             else -> 2
                         }
-                    }.thenByDescending { it.subagents + it.backgroundProcesses }
+                    }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
                         .thenBy { it.title },
                 )
 
@@ -581,6 +617,9 @@ class InboxViewModel(
         val processResults: List<Pair<String, Result<List<com.m57.hermescontrol.data.model.ProcessInfo>>>>,
         val snapshot: com.m57.hermescontrol.data.model.LiveSessionSnapshot?,
         val roster: LiveWorkRoster,
+        /** Null when the board read failed: the last board counts stay, as the last roster does on Unavailable. */
+        val board: Map<String, LiveWorkCounts>?,
+        val cachedTitles: Map<String, String>,
     )
 
     private companion object {

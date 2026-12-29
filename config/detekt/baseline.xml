@@ -117,7 +117,6 @@
     <ID>ComplexCondition:SessionsScreen.kt:state.section == HistorySection.CONVERSATIONS &amp;&amp; nearListEnd &amp;&amp; !state.isLoadingMore &amp;&amp; state.hasMore &amp;&amp; !state.isSearchMode</ID>
     <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$!state.isSearchMode || state.isSearching || state.isLoadingMoreSearch || !state.searchHasMore</ID>
     <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$liveStatusRefreshPending &amp;&amp; trackingJob?.isActive == true &amp;&amp; gen == trackingGeneration &amp;&amp; liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED</ID>
-    <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$liveWorkUnsupported || liveWorkInFlightGeneration == gen || trackingJob?.isActive != true || gen != trackingGeneration || liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED</ID>
     <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$state.isLoading || state.isLoadingMore || !state.hasMore || state.isSearchMode</ID>
     <ID>ComplexCondition:SessionsViewModel.kt:SessionsViewModel$trackingJob?.isActive == true &amp;&amp; gen == trackingGeneration &amp;&amp; liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED &amp;&amp; snapshot != null</ID>
     <ID>ComplexCondition:SpeechText.kt:SpeechText$isCjkTerminator || (isSentenceTerminator &amp;&amp; (i + 1 &gt;= text.length || text[i + 1].isWhitespace()))</ID>

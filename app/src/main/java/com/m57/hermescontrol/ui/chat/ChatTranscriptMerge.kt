@@ -747,7 +747,9 @@ internal fun mergeTranscriptWithLive(
                         toolName = message.toolName ?: match.toolName,
                         toolCallId = message.toolCallId.ifBlank { match.toolCallId },
                         toolStatus = message.toolStatus ?: match.toolStatus,
-                        displayKind = message.displayKind ?: match.displayKind,
+                        // The server lifts "hidden" once the turn settles; an old copy must not keep it.
+                        displayKind =
+                            message.displayKind ?: match.displayKind.takeUnless { it == DisplayKind.HIDDEN },
                         tokenCount = message.tokenCount ?: match.tokenCount,
                         completionId = message.completionId ?: match.completionId,
                         isHistoricalCache = false,

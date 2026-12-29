@@ -15,12 +15,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.chat.orb.ORB_SIZE
 import com.m57.hermescontrol.ui.chat.orb.Orb
 import com.m57.hermescontrol.ui.chat.orb.OrbFrame
@@ -48,7 +48,10 @@ internal fun activityFrame(elapsedMs: Long): OrbFrame {
 }
 
 @Composable
-internal fun ActivityOrb(listState: LazyListState) {
+internal fun ActivityOrb(
+    listState: LazyListState,
+    contentDescription: String? = null,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val elapsed = remember { mutableLongStateOf(0L) }
@@ -73,7 +76,13 @@ internal fun ActivityOrb(listState: LazyListState) {
         }
     }
     val ink = MaterialTheme.colorScheme.primary
-    Canvas(modifier = Modifier.size(20.dp), contentDescription = stringResource(R.string.chat_agent_status_working)) {
+    val canvasModifier =
+        if (contentDescription != null) {
+            Modifier.size(20.dp).semantics { this.contentDescription = contentDescription }
+        } else {
+            Modifier.size(20.dp)
+        }
+    Canvas(modifier = canvasModifier) {
         val unit = size.minDimension / ORB_SIZE.toFloat()
         val frame = activityFrame(elapsed.longValue).visible()
         frame.lines.forEach {

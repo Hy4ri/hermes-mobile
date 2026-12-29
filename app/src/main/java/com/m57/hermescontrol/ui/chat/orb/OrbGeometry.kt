@@ -17,11 +17,10 @@ import kotlin.math.sqrt
 
 /*
  * Thinking Orbs by Jakub Antalik, https://github.com/Jakubantalik/thinking-orbs
- * MIT licence, assets/licenses/thinking-orbs-MIT.txt.
+ * MIT license, see LICENSE-thinking-orbs.txt in this directory.
  *
- * Kotlin port of the engine. The inline tuning (size 20) is the one beside the live line, and
- * OrbGeometryTest compares every dot of it with the reference values the project publishes. The large
- * tuning fills the welcome screen: the same math with the engine's own fine density. Coordinates stay in
+ * Kotlin port of the engine. The inline tuning (size 20) sits beside the live status line, and the
+ * large tuning fills the welcome screen using the same math at higher density. Coordinates stay in
  * the inline square for both.
  */
 

@@ -147,9 +147,18 @@ internal fun AgentStatusIndicator(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val label =
+            when (status) {
+                AgentStatus.Thinking -> R.string.chat_agent_status_thinking
+                is AgentStatus.Tool -> toolStatusLabelRes(status.name)
+                else -> null
+            }
         // Keep the same composition slot across tool changes and gaps in streaming.
         if (orbListState != null) {
-            ActivityOrb(orbListState)
+            ActivityOrb(
+                listState = orbListState,
+                contentDescription = if (label == null) stringResource(R.string.chat_agent_status_working) else null,
+            )
         } else if (status is AgentStatus.Tool) {
             Icon(
                 imageVector = ToolSchemaRegistry.getDisplayConfig(status.name).icon,
@@ -158,12 +167,6 @@ internal fun AgentStatusIndicator(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        val label =
-            when (status) {
-                AgentStatus.Thinking -> R.string.chat_agent_status_thinking
-                is AgentStatus.Tool -> toolStatusLabelRes(status.name)
-                else -> null
-            }
         if (label != null) {
             Text(
                 text = stringResource(label),

@@ -3,6 +3,7 @@ package com.m57.hermescontrol.ui.config
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ConfigSchemaResponse
+import com.m57.hermescontrol.data.model.ConfigUpdateRequest
 import com.m57.hermescontrol.data.model.RawConfigResponse
 import com.m57.hermescontrol.data.model.SchemaField
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -25,6 +26,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
@@ -404,5 +406,111 @@ class ConfigProgressiveLoadTest {
                     ?.category_order
                     ?.first(),
             )
+        }
+
+    @Test
+    fun `nested config defaults are flattened so resetField and resetCategoryToDefaults work for nested keys`() =
+        runTest {
+            val nestedConfig =
+                mapOf<String, JsonElement>(
+                    "stt" to
+                        JsonObject(
+                            mapOf(
+                                "language" to JsonPrimitive("zh"),
+                                "local" to
+                                    JsonObject(
+                                        mapOf(
+                                            "model" to JsonPrimitive("large-v3"),
+                                        ),
+                                    ),
+                            ),
+                        ),
+                )
+            val nestedDefaults =
+                mapOf<String, JsonElement>(
+                    "stt" to
+                        JsonObject(
+                            mapOf(
+                                "language" to JsonPrimitive("en"),
+                                "local" to
+                                    JsonObject(
+                                        mapOf(
+                                            "model" to JsonPrimitive("base"),
+                                        ),
+                                    ),
+                            ),
+                        ),
+                )
+            val sttSchema =
+                ConfigSchemaResponse(
+                    fields =
+                        mapOf(
+                            "stt.language" to
+                                SchemaField(
+                                    type = "string",
+                                    description = "Stt -> Language",
+                                    category = "stt",
+                                ),
+                            "stt.local.model" to
+                                SchemaField(
+                                    type = "select",
+                                    description = "Local faster-whisper model size",
+                                    category = "stt",
+                                    options = listOf("base", "large-v3"),
+                                ),
+                        ),
+                    category_order = listOf("stt"),
+                )
+
+            coEvery { mockApi.getConfig() } returns Response.success(nestedConfig)
+            coEvery { mockApi.getConfigSchema() } returns Response.success(sttSchema)
+            coEvery { mockApi.getConfigDefaults() } returns Response.success(nestedDefaults)
+
+            val viewModel = ConfigViewModel(ioDispatcher = testDispatcher)
+            advanceUntilIdle()
+
+            assertEquals(
+                JsonPrimitive("en"),
+                viewModel.uiState.value.defaults
+                    ?.get("stt.language"),
+            )
+            assertEquals(
+                JsonPrimitive("base"),
+                viewModel.uiState.value.defaults
+                    ?.get("stt.local.model"),
+            )
+
+            // Per-field reset restores the nested default and marks the key modified
+            viewModel.resetField("stt.language")
+            assertEquals(
+                JsonPrimitive("en"),
+                viewModel.uiState.value.values
+                    ?.get("stt.language"),
+            )
+            assertTrue(
+                viewModel.uiState.value.modifiedKeys
+                    .contains("stt.language"),
+            )
+
+            // Category reset restores every nested field in the category
+            viewModel.resetCategoryToDefaults("stt")
+            assertEquals(
+                JsonPrimitive("base"),
+                viewModel.uiState.value.values
+                    ?.get("stt.local.model"),
+            )
+            assertEquals(
+                setOf("stt.language", "stt.local.model"),
+                viewModel.uiState.value.modifiedKeys,
+            )
+
+            // Saving serializes the nested changeset back to PUT /api/config
+            val captured = mutableListOf<ConfigUpdateRequest>()
+            coEvery { mockApi.updateConfig(capture(captured)) } returns Response.success(Unit)
+            viewModel.saveConfig()
+            advanceUntilIdle()
+
+            assertEquals(1, captured.size)
+            assertEquals(nestedDefaults, captured.single().config)
         }
 }

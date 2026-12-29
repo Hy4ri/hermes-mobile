@@ -36,6 +36,7 @@ data class ConfigUiState(
     /** Flattened dot-path → value map (see [flattenConfig]). */
     val values: Map<String, JsonElement>? = null,
     val schema: ConfigSchemaResponse? = null,
+    /** Flattened dot-path → default value map (see [flattenConfig]). */
     val defaults: Map<String, JsonElement>? = null,
     /** Config paths present but not covered by the schema (the "Other" tab). */
     val uncoveredPaths: List<String> = emptyList(),
@@ -247,7 +248,7 @@ class ConfigViewModel(
                         }
                         val schema = newSchema ?: cachedSchema
 
-                        val newDefaults = (defaultsResult as? NetworkResult.Success)?.data
+                        val newDefaults = (defaultsResult as? NetworkResult.Success)?.data?.let(::flattenConfig)
                         if (newDefaults != null && scopeKey.isNotBlank()) {
                             defaultsCache.put(scopeKey, newDefaults)
                         }

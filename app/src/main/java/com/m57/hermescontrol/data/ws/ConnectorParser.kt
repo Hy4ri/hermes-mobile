@@ -48,6 +48,7 @@ object ConnectorParser {
 
         // Optional 'available' flag (defaults to true if omitted, unless explicitly false)
         val available = parseBoolean(root["available"], default = true)
+        val reason = parseString(root["reason"])
 
         val items = mutableListOf<ConnectorItem>()
         val seenSlugs = mutableSetOf<String>()
@@ -69,6 +70,7 @@ object ConnectorParser {
         return ConnectorListResult.Success(
             available = available,
             connectors = items,
+            reason = reason,
         )
     }
 

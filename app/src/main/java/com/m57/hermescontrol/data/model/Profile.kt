@@ -90,13 +90,26 @@ data class ProfileInfo(
 data class CanonicalSessionInfo(
     val id: String,
     val resolved_id: String? = null,
+    val earlier_ids: List<String> = emptyList(),
     val root_title: String? = null,
     val title: String? = null,
     val preview: String? = null,
     val started_at: Double? = null,
     val last_active: Double? = null,
     val message_count: Int? = null,
-)
+) {
+    /** Every stored id this canonical Bot Chat has used, including pre-compaction/reset ids. */
+    fun allSessionIds(): Set<String> =
+        buildSet {
+            id.trim().takeIf { it.isNotEmpty() }?.let(::add)
+            resolved_id?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
+            earlier_ids.forEach { earlier ->
+                earlier.trim().takeIf { it.isNotEmpty() }?.let(::add)
+            }
+        }
+
+    fun matchesSessionId(sessionId: String?): Boolean = !sessionId.isNullOrBlank() && sessionId in allSessionIds()
+}
 
 @Serializable
 data class ProfileSessionSummary(

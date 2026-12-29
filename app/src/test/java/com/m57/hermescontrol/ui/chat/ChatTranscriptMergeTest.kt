@@ -269,4 +269,46 @@ class ChatTranscriptMergeTest {
         val merged = mergeTranscriptWithLive(page, shown, preserveLiveIds = true, supersededRowIds = superseded)
         assertEquals(listOf("Run ls", "", "a.txt", "One file.", "Compressed"), merged.map { it.content })
     }
+
+    @Test
+    fun runtimeFooterPreservedFromPageAndLiveRow() {
+        val live =
+            listOf(
+                ChatMessage(
+                    id = "live-a1",
+                    role = MessageRole.ASSISTANT,
+                    content = "Hello",
+                    timestamp = sent,
+                    restId = "rest-s-42",
+                    serverRowId = 42L,
+                    runtimeFooter = "claude-opus-4-6 · 10% ctx",
+                ),
+            )
+        val pageWithoutFooter =
+            listOf(
+                ChatMessage(
+                    id = "rest-s-42",
+                    role = MessageRole.ASSISTANT,
+                    content = "Hello",
+                    timestamp = sent,
+                    serverRowId = 42L,
+                ),
+            )
+        val mergedFromLive = mergeTranscriptWithLive(pageWithoutFooter, live, preserveLiveIds = true)
+        assertEquals("claude-opus-4-6 · 10% ctx", mergedFromLive.single().runtimeFooter)
+
+        val pageWithFooter =
+            listOf(
+                ChatMessage(
+                    id = "rest-s-42",
+                    role = MessageRole.ASSISTANT,
+                    content = "Hello",
+                    timestamp = sent,
+                    serverRowId = 42L,
+                    runtimeFooter = "gpt-5 · 20% ctx",
+                ),
+            )
+        val mergedFromPage = mergeTranscriptWithLive(pageWithFooter, live, preserveLiveIds = true)
+        assertEquals("gpt-5 · 20% ctx", mergedFromPage.single().runtimeFooter)
+    }
 }

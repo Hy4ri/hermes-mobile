@@ -148,6 +148,10 @@ fun mapLoadPhaseErrorMessage(loadPhase: ConnectorsLoadPhase): String? =
             stringResource(R.string.session_integrations_err_unavailable)
         }
 
+        is ConnectorsLoadPhase.NeedsNousAuth -> {
+            stringResource(R.string.session_integrations_err_needs_nous_auth)
+        }
+
         is ConnectorsLoadPhase.UnsupportedRuntime -> {
             stringResource(
                 R.string.session_integrations_err_unsupported_runtime,
@@ -554,7 +558,9 @@ fun SessionIntegrationsContent(
                 uiState.items.isEmpty() -> {
                 // Non-loaded error / unavailable / unsupported / not owner terminal states
                 val errorMessage = mapLoadPhaseErrorMessage(uiState.loadPhase) ?: ""
-                val canRetry = (uiState.loadPhase as? ConnectorsLoadPhase.Error)?.canRetry ?: false
+                val canRetry =
+                    (uiState.loadPhase as? ConnectorsLoadPhase.Error)?.canRetry
+                        ?: (uiState.loadPhase is ConnectorsLoadPhase.NeedsNousAuth)
 
                 Box(
                     modifier =

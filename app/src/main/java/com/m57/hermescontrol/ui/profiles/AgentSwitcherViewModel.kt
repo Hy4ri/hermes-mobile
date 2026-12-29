@@ -9,6 +9,7 @@ import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.safeApiRead
+import com.m57.hermescontrol.data.session.CanonicalBotChatRegistry
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.ws.ProfileAvatarAssets
 import com.m57.hermescontrol.data.ws.contract.HermesRpcCaller
@@ -86,6 +87,7 @@ class AgentSwitcherViewModel(
                 // drawer reloads on the next open (empty list triggers a load).
                 if (runCatching { AuthManager.currentDataScope() }.getOrNull() != requestScope) return@launch
                 if (profiles.isNotEmpty()) {
+                    CanonicalBotChatRegistry.updateFromProfiles(requestScope, profiles)
                     // Match the profiles screen: user-hidden and bot-hidden profiles stay out.
                     val hidden = AuthManager.getHiddenProfiles().toSet()
                     val visible = profiles.filter { it.name !in hidden && !it.isHidden }

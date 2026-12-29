@@ -118,6 +118,16 @@ data class McpOAuthFlowResponse(
     val error: String? = null,
 )
 
+@Serializable
+data class McpServerAuthStatusResponse(
+    val stored: Boolean = false,
+)
+
+@Serializable
+data class McpServerSignOutResponse(
+    val ok: Boolean = false,
+)
+
 /** Body for the collection PUT; complete saved definitions must be preserved. */
 @Serializable
 data class McpServersReplaceRequest(

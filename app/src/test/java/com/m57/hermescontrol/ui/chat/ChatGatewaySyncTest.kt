@@ -380,6 +380,7 @@ class ChatGatewaySyncTest {
                 listOf(
                     "preview.read",
                     "preview.act",
+                    "preview.tab",
                     "terminal.read",
                     "window.read",
                     "tour",
@@ -420,6 +421,7 @@ class ChatGatewaySyncTest {
                 listOf(
                     "preview.read",
                     "preview.act",
+                    "preview.tab",
                     "terminal.read",
                     "window.read",
                     "tour",

@@ -453,6 +453,8 @@
     <string name="account_connectors_title">Account connectors</string>
     <string name="account_connectors_unavailable_title">Connectors unavailable</string>
     <string name="account_connectors_unavailable_description">Connectors are not enabled for this account. Nous Portal must enable managed tools for your account, and the gateway must allow connectors. Check your Portal access or rollout status; this is not a connection error.</string>
+    <string name="account_connectors_needs_nous_auth_title">Sign in to Nous Portal</string>
+    <string name="account_connectors_needs_nous_auth_description">Connected apps require an active Nous Portal sign-in on this gateway. Sign in to Nous Portal, then check again.</string>
     <string name="account_connectors_check_again">Check again</string>
     <string name="account_connectors_summary">Manage account authorizations and tool access without a chat session.</string>
     <string name="account_connectors_accounts">Authorized accounts</string>
@@ -1499,6 +1501,10 @@
     <string name="mcp_servers_oauth_dialog_error">Error: %1$s</string>
     <string name="mcp_servers_oauth_dialog_desc">An authorization page has been opened in your browser. Complete the login, then return here.</string>
     <string name="mcp_servers_oauth_dialog_open_browser">Open browser</string>
+    <string name="mcp_servers_kept_signin_title">Previous sign-in still active</string>
+    <string name="mcp_servers_kept_signin_message">Your previous sign-in to %1$s is still in use. Keep it or sign out?</string>
+    <string name="mcp_servers_kept_signin_keep">Keep</string>
+    <string name="mcp_servers_kept_signin_sign_out">Sign out</string>
 
      <!-- Gateway Screen -->
     <!-- Host pressure banner (issue #903) -->
@@ -2527,6 +2533,7 @@
     <string name="session_integrations_err_invalid_params">Invalid connector parameters</string>
     <string name="session_integrations_err_not_owner">Session is not owned by this transport. Please reconnect the session.</string>
     <string name="session_integrations_err_unavailable">Integrations are not available in this session</string>
+    <string name="session_integrations_err_needs_nous_auth">Sign in to Nous Portal on this gateway to use connected apps</string>
     <string name="session_integrations_err_unsupported_runtime">Integrations must be managed on the session compute host</string>
     <string name="session_integrations_err_unsupported_backend">Integrations are not supported by this backend</string>
     <string name="session_integrations_err_request_failed">Connector request failed. Please try again.</string>

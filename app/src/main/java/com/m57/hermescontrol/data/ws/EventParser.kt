@@ -173,6 +173,10 @@ object EventParser {
                 WsEvent.ReasoningDelta(token, sessionId)
             }
 
+            "reasoning.started" -> {
+                WsEvent.ReasoningStarted(sessionId)
+            }
+
             "reasoning.available" -> {
                 val text = payload?.get("text") as? String
                 WsEvent.ReasoningAvailable(sessionId, text)
@@ -186,6 +190,10 @@ object EventParser {
                         ?: java.util.UUID
                             .randomUUID()
                             .toString()
+                val runtimeFooter =
+                    (payload?.get("runtime_footer") as? String)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
                 WsEvent.MessageComplete(
                     text,
                     sessionId,
@@ -194,6 +202,8 @@ object EventParser {
                     completionId = completionId,
                     paused = payload?.get("paused") == true,
                     admissionId = payload?.get("admission_id") as? String,
+                    silent = payload?.get("silent") == true,
+                    runtimeFooter = runtimeFooter,
                 )
             }
 
@@ -361,7 +371,11 @@ object EventParser {
 
             "status.update" -> {
                 val status = payload?.get("status") as? String
-                WsEvent.StatusUpdate(status, payload, sessionId)
+                val outcome =
+                    (payload?.get("outcome") as? String)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                WsEvent.StatusUpdate(status, payload, sessionId, outcome = outcome)
             }
 
             "error" -> {

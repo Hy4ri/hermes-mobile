@@ -537,36 +537,44 @@ internal fun dedupeCachedMessages(
                 matches[index]?.id?.let { it to rest[index] }
             }.toMap()
     return unique.filterNot { it.id in echoes }.map { message ->
-        aliases[message.id]?.let {
-            // #1459: the caption-only UUID alias must not outlive the REST twin that carries its image.
-            val images =
-                if (message.role == MessageRole.USER) {
-                    reconcileUserImages(message.attachments, message.content, it.attachments, it.content)
-                } else {
-                    null
-                }
-            val restDisplayKind =
-                it.displayKind.takeUnless { kind ->
-                    kind == DisplayKind.HIDDEN &&
-                        it.isHistoricalCache &&
-                        !message.isHistoricalCache &&
-                        message.canonicalRestId != null
-                }
-            message.copy(
-                attachments = images?.attachments ?: message.attachments,
-                content = images?.content ?: message.content,
-                restId = it.canonicalRestId,
-                serverRowId = message.serverRowId ?: it.serverRowId,
-                submissionId = message.submissionId ?: it.submissionId,
-                reactions = it.reactions.ifEmpty { message.reactions },
-                replyTo = message.replyTo ?: it.replyTo,
-                completionId = message.completionId ?: it.completionId,
-                // A released REST row lifts a stale "hidden" on its UUID twin; stale cache cannot re-hide it.
-                displayKind = message.displayKind.takeUnless { kind -> kind == DisplayKind.HIDDEN } ?: restDisplayKind,
-                isRestoredUnconfirmed = false,
-            )
+        aliases[message.id]?.let { restRow ->
+            mergeRestAliasIntoLive(message, restRow)
         } ?: message
     }
+}
+
+private fun mergeRestAliasIntoLive(
+    message: ChatMessage,
+    restRow: ChatMessage,
+): ChatMessage {
+    // #1459: the caption-only UUID alias must not outlive the REST twin that carries its image.
+    val images =
+        if (message.role == MessageRole.USER) {
+            reconcileUserImages(message.attachments, message.content, restRow.attachments, restRow.content)
+        } else {
+            null
+        }
+    val restDisplayKind =
+        restRow.displayKind.takeUnless { kind ->
+            kind == DisplayKind.HIDDEN &&
+                restRow.isHistoricalCache &&
+                !message.isHistoricalCache &&
+                message.canonicalRestId != null
+        }
+    return message.copy(
+        attachments = images?.attachments ?: message.attachments,
+        content = images?.content ?: message.content,
+        restId = restRow.canonicalRestId,
+        serverRowId = message.serverRowId ?: restRow.serverRowId,
+        submissionId = message.submissionId ?: restRow.submissionId,
+        reactions = restRow.reactions.ifEmpty { message.reactions },
+        replyTo = message.replyTo ?: restRow.replyTo,
+        runtimeFooter = restRow.runtimeFooter ?: message.runtimeFooter,
+        completionId = message.completionId ?: restRow.completionId,
+        // A released REST row lifts a stale "hidden" on its UUID twin; stale cache cannot re-hide it.
+        displayKind = message.displayKind.takeUnless { kind -> kind == DisplayKind.HIDDEN } ?: restDisplayKind,
+        isRestoredUnconfirmed = false,
+    )
 }
 
 /** Cache pages enrich confirmed identities without changing keys already on screen (#859). */
@@ -661,6 +669,7 @@ internal fun mergeCachedTranscriptPage(
                         submissionId = match.submissionId ?: message.submissionId,
                         reactions = message.reactions.ifEmpty { match.reactions },
                         replyTo = message.replyTo ?: match.replyTo,
+                        runtimeFooter = match.runtimeFooter ?: message.runtimeFooter,
                         completionId = match.completionId ?: message.completionId,
                         // A late cache snapshot must not re-hide a row the server has already released.
                         displayKind =
@@ -733,6 +742,7 @@ internal fun mergeTranscriptWithLive(
                         submissionId = message.submissionId ?: match.submissionId,
                         reactions = message.reactions.ifEmpty { match.reactions },
                         replyTo = message.replyTo ?: match.replyTo,
+                        runtimeFooter = message.runtimeFooter ?: match.runtimeFooter,
                         displayKind = message.displayKind ?: match.displayKind,
                         isHistoricalCache = false,
                         isRestoredUnconfirmed = false,
@@ -754,6 +764,7 @@ internal fun mergeTranscriptWithLive(
                         serverRowId = message.serverRowId ?: match.serverRowId,
                         reactions = message.reactions.ifEmpty { match.reactions },
                         replyTo = message.replyTo ?: match.replyTo,
+                        runtimeFooter = message.runtimeFooter ?: match.runtimeFooter,
                         content = mergedContent,
                         timestamp = message.timestamp,
                         isStreaming = message.isStreaming,

@@ -203,7 +203,11 @@ sealed interface ConnectorListResult {
     data class Success(
         val available: Boolean,
         val connectors: List<ConnectorItem>,
-    ) : ConnectorListResult
+        val reason: String? = null,
+    ) : ConnectorListResult {
+        val needsNousAuth: Boolean
+            get() = reason == REASON_NEEDS_NOUS_AUTH
+    }
 
     data class Error(
         val error: ConnectorError,
@@ -212,6 +216,10 @@ sealed interface ConnectorListResult {
     fun getOrNull(): List<ConnectorItem>? = (this as? Success)?.connectors
 
     fun errorOrNull(): ConnectorError? = (this as? Error)?.error
+
+    companion object {
+        const val REASON_NEEDS_NOUS_AUTH = "NEEDS_NOUS_AUTH"
+    }
 }
 
 /**

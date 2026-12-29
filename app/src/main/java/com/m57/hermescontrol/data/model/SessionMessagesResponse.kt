@@ -95,6 +95,17 @@ data class SessionMessage(
                 ?.takeIf { it.isNotEmpty() }
         }
 
+    /** Optional `display.runtime_footer` persisted on an assistant row (`display_metadata.runtime_footer`). */
+    val runtimeFooter: String?
+        get() {
+            val meta = display_metadata as? JsonObject ?: return null
+            return (meta["runtime_footer"] as? JsonPrimitive)
+                ?.takeIf { it.isString }
+                ?.content
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        }
+
     val tokenCount: Int?
         get() {
             val prim = token_count as? JsonPrimitive ?: return null

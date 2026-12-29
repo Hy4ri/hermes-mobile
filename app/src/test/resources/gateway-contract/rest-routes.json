@@ -1190,8 +1190,14 @@
     },
     {
       "method": "DELETE",
-      "path": "/api/mcp/servers/{name}",
+      "path": "/api/mcp/servers/{name:path}",
       "normalized_path": "/api/mcp/servers/{}",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/mcp/servers/{name:path}/auth",
+      "normalized_path": "/api/mcp/servers/{}/auth",
       "source": "hermes_cli/web_routers/mcp.py"
     },
     {
@@ -1202,19 +1208,25 @@
     },
     {
       "method": "PUT",
-      "path": "/api/mcp/servers/{name}/enabled",
+      "path": "/api/mcp/servers/{name:path}/enabled",
       "normalized_path": "/api/mcp/servers/{}/enabled",
       "source": "hermes_cli/web_routers/mcp.py"
     },
     {
       "method": "POST",
-      "path": "/api/mcp/servers/{name}/test",
+      "path": "/api/mcp/servers/{name:path}/sign-out",
+      "normalized_path": "/api/mcp/servers/{}/sign-out",
+      "source": "hermes_cli/web_routers/mcp.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/mcp/servers/{name:path}/test",
       "normalized_path": "/api/mcp/servers/{}/test",
       "source": "hermes_cli/web_routers/mcp.py"
     },
     {
       "method": "PUT",
-      "path": "/api/mcp/servers/{name}/tools",
+      "path": "/api/mcp/servers/{name:path}/tools",
       "normalized_path": "/api/mcp/servers/{}/tools",
       "source": "hermes_cli/web_routers/mcp.py"
     },

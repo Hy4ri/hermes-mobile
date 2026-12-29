@@ -32,6 +32,7 @@ data class AccountConnectorsState(
     val loading: Boolean = true,
     val error: String? = null,
     val unavailable: Boolean = false,
+    val needsNousAuth: Boolean = false,
     val catalog: List<ConnectorCatalogEntry> = emptyList(),
     val connectorStates: List<ConnectorItem> = emptyList(),
     val accounts: List<ConnectorAccount> = emptyList(),
@@ -118,6 +119,14 @@ class AccountConnectorsViewModel(
                 val accountsResult = accounts.await()
                 val policyResult = policy.await()
                 if (!isCurrent(epoch)) return@launch
+                if ((listResult as? ConnectorListResult.Success)?.needsNousAuth == true) {
+                    scopedJobs.forEach(Job::cancel)
+                    scopedJobs.clear()
+                    operation.reset()
+                    _state.value =
+                        AccountConnectorsState(loading = false, needsNousAuth = true, scope = _state.value.scope)
+                    return@launch
+                }
                 // #1477: preserve entitlement failures as a capability state, not a generic error.
                 val unavailable =
                     (listResult as? ConnectorListResult.Success)?.available == false ||

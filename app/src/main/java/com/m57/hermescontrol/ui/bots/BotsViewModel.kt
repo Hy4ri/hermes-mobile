@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.remote.safeApiRead
+import com.m57.hermescontrol.data.session.CanonicalBotChatRegistry
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.session.fetchActiveProfile
 import com.m57.hermescontrol.data.ws.HermesHostedRoomsSource
@@ -221,7 +222,9 @@ class BotsViewModel(
                 val activeResult = activeDeferred.await()
                 val hostedResult = hostedDeferred.await()
 
+                val currentScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
                 if (profilesWithMeta != null) {
+                    CanonicalBotChatRegistry.updateFromProfiles(currentScope, profilesWithMeta)
                     val activeName = (activeResult as? NetworkResult.Success)?.data?.active
                     _uiState.update {
                         it.copy(
@@ -238,6 +241,7 @@ class BotsViewModel(
                         )
                     }
                 } else if (profilesResult is NetworkResult.Success) {
+                    CanonicalBotChatRegistry.updateFromProfiles(currentScope, restProfiles)
                     val activeName = (activeResult as? NetworkResult.Success)?.data?.active
                     _uiState.update {
                         it.copy(

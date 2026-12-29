@@ -59,6 +59,8 @@ internal object ChatWsEventFirewall {
 
             is WsEvent.ReasoningDelta -> EventScope.Session(event.sessionId)
 
+            is WsEvent.ReasoningStarted -> EventScope.Session(event.sessionId)
+
             is WsEvent.ReasoningAvailable -> EventScope.Session(event.sessionId)
 
             is WsEvent.MessageComplete -> EventScope.Session(event.sessionId, event.storedSessionId)

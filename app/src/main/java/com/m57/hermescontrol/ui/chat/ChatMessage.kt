@@ -169,6 +169,11 @@ data class ChatMessage(
      * (v1.0.8 #169607); transient.
      */
     val replyTo: com.m57.hermescontrol.data.model.ReplyToTarget? = null,
+    /**
+     * `display.runtime_footer` of this reply (`display_metadata.runtime_footer` or
+     * `message.complete.runtime_footer`): drawn under the reply, never part of its text; transient.
+     */
+    val runtimeFooter: String? = null,
 )
 
 /** Identity of a plugin-posted display card. [directiveAttrs] is display-only metadata. */

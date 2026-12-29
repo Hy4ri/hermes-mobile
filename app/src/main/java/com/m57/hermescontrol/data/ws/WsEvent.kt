@@ -76,6 +76,11 @@ sealed class WsEvent {
         val sessionId: String?,
     ) : WsEvent()
 
+    /** The model opened a thinking block; its text may arrive later or never (`reasoning.started`). */
+    data class ReasoningStarted(
+        val sessionId: String?,
+    ) : WsEvent()
+
     data class ReasoningAvailable(
         val sessionId: String?,
         /**
@@ -114,6 +119,10 @@ sealed class WsEvent {
         val paused: Boolean = false,
         val admissionId: String? = null,
         val admissionOwner: DataScope? = null,
+        /** True when a background wake ended without a reply; streamed thoughts are dropped. */
+        val silent: Boolean = false,
+        /** Optional `display.runtime_footer` rendered under the reply outside its text. */
+        val runtimeFooter: String? = null,
     ) : WsEvent()
 
     data class MessageDone(
@@ -272,6 +281,8 @@ sealed class WsEvent {
         val status: String?,
         val data: Map<String, Any?>?,
         val sessionId: String? = null,
+        /** Closing compaction edge outcome (`compacted`, `deferred`, `skipped`, `failed`). */
+        val outcome: String? = null,
     ) : WsEvent()
 
     data class SessionUpdated(

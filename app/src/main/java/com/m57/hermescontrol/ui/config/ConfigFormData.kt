@@ -1,10 +1,19 @@
 package com.m57.hermescontrol.ui.config
 
+import com.m57.hermescontrol.data.model.ConfigSchemaResponse
 import com.m57.hermescontrol.data.model.SchemaField
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+
+const val OTHER_CATEGORY = "Other"
+
+data class ConfigCategory(
+    val id: String,
+    val count: Int,
+    val isOther: Boolean = false,
+)
 
 /**
  * One renderable row of the config form: a schema-driven field or an
@@ -16,7 +25,7 @@ data class ConfigRow(
     val field: SchemaField?,
     val value: JsonElement?,
 ) {
-    /** Human label: last path segment, underscores → spaces. */
+    /** Human label: last path segment, underscores -> spaces. */
     val label: String =
         key
             .split(".")
@@ -27,13 +36,20 @@ data class ConfigRow(
     /** Search/display text of the current value. */
     val valueText: String = value?.let(::jsonText) ?: ""
 
-    val category: String = if (field == null) "Other" else field.category ?: "general"
+    val category: String = if (field == null) OTHER_CATEGORY else field.category ?: "general"
 
     val isUncovered: Boolean = field == null
 }
 
-/** Flatten a nested config map into dot-path → leaf-value pairs. */
-fun flattenConfig(nested: Map<String, JsonElement>): Map<String, JsonElement> {
+/**
+ * Flatten a nested config map into dot-path -> value pairs.
+ * Paths listed in [objectKeys] (schema fields with `type == "object"`) and
+ * empty `JsonObject` blocks are kept intact instead of disappearing during recursion.
+ */
+fun flattenConfig(
+    nested: Map<String, JsonElement>,
+    objectKeys: Set<String> = emptySet(),
+): Map<String, JsonElement> {
     val flat = mutableMapOf<String, JsonElement>()
 
     fun walk(
@@ -42,7 +58,7 @@ fun flattenConfig(nested: Map<String, JsonElement>): Map<String, JsonElement> {
     ) {
         for ((key, value) in map) {
             val dotPath = if (prefix.isEmpty()) key else "$prefix.$key"
-            if (value is JsonObject) {
+            if (value is JsonObject && dotPath !in objectKeys && value.isNotEmpty()) {
                 walk(dotPath, value)
             } else {
                 flat[dotPath] = value
@@ -52,6 +68,55 @@ fun flattenConfig(nested: Map<String, JsonElement>): Map<String, JsonElement> {
     walk("", nested)
     return flat
 }
+
+/**
+ * Build the complete category list for the schema plus optional "Other":
+ * 1. Priority categories from [ConfigSchemaResponse.category_order] that exist in the schema.
+ * 2. Unlisted schema categories sorted alphabetically (matches the backend contract).
+ * 3. [OTHER_CATEGORY] with the real uncovered count when [uncoveredPaths] is non-empty.
+ */
+fun orderedCategories(
+    schema: ConfigSchemaResponse?,
+    uncoveredPaths: List<String>,
+): List<ConfigCategory> {
+    val categoryCounts =
+        schema
+            ?.fields
+            ?.values
+            ?.groupingBy { it.category ?: "general" }
+            ?.eachCount()
+            .orEmpty()
+
+    val priorityOrder = schema?.category_order.orEmpty()
+    val prioritySeen = mutableSetOf<String>()
+    val result = mutableListOf<ConfigCategory>()
+
+    for (cat in priorityOrder) {
+        val count = categoryCounts[cat] ?: continue
+        if (prioritySeen.add(cat)) {
+            result.add(ConfigCategory(id = cat, count = count))
+        }
+    }
+
+    categoryCounts.keys
+        .filterNot { it in prioritySeen }
+        .sorted()
+        .forEach { cat ->
+            result.add(ConfigCategory(id = cat, count = categoryCounts.getValue(cat)))
+        }
+
+    if (uncoveredPaths.isNotEmpty()) {
+        result.add(ConfigCategory(id = OTHER_CATEGORY, count = uncoveredPaths.size, isOther = true))
+    }
+
+    return result
+}
+
+/** Human-readable category name ("tool_loop_guardrails" -> "Tool loop guardrails"). */
+fun formatCategoryName(category: String): String =
+    category
+        .replace("_", " ")
+        .replaceFirstChar { it.uppercase() }
 
 /** True when [dotPath] is a schema key or lives under one (ancestor-or-self). */
 fun isCoveredBySchema(
@@ -70,9 +135,7 @@ fun collectUncoveredPaths(
 
 /**
  * Match a row against a search query. Covers the key, human label, schema
- * description, category, the CURRENT VALUE, and every select option — so
- * searching "gpt-4o", "daytona" or "kittentts" finds the right field even
- * though none of them appear in a key or description.
+ * description, category, the CURRENT VALUE, and every select option.
  */
 fun rowMatchesQuery(
     row: ConfigRow,

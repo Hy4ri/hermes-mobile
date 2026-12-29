@@ -1105,8 +1105,14 @@ object AuthManager {
 
     fun isGroupConsecutiveTools(): Boolean = serverStore.getLatestState().groupConsecutiveTools
 
+    fun isWelcomeOrbEnabled(): Boolean = serverStore.getLatestState().welcomeOrbEnabled
+
     fun setGroupConsecutiveTools(enabled: Boolean) {
         serverStore.update { it.copy(groupConsecutiveTools = enabled) }
+    }
+
+    fun setWelcomeOrbEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(welcomeOrbEnabled = enabled) }
     }
 
     fun isKeepScreenAwake(): Boolean = serverStore.getLatestState().keepScreenAwake

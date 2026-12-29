@@ -69,6 +69,7 @@ data class SettingsUiState(
     val showTokensPerSecond: Boolean = true,
     val showModelProvider: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
+    val welcomeOrbEnabled: Boolean = false,
     val keepScreenAwake: Boolean = false,
     val keepConnectedInBackground: Boolean = false,
     val notifySessionCompletions: Boolean = false,
@@ -168,6 +169,7 @@ class SettingsViewModel(
         val showTokensPerSecond = AuthManager.isTokensPerSecondEnabled()
         val showModelProvider = AuthManager.isModelProviderShown()
         val groupConsecutiveTools = AuthManager.isGroupConsecutiveTools()
+        val welcomeOrbEnabled = AuthManager.isWelcomeOrbEnabled()
         val keepScreenAwake = AuthManager.isKeepScreenAwake()
         val keepConnectedInBackground = AuthManager.isKeepConnectedInBackground()
         val notifySessionCompletions = AuthManager.isNotifySessionCompletions()
@@ -209,6 +211,7 @@ class SettingsViewModel(
                 showTokensPerSecond = showTokensPerSecond,
                 showModelProvider = showModelProvider,
                 groupConsecutiveTools = groupConsecutiveTools,
+                welcomeOrbEnabled = welcomeOrbEnabled,
                 keepScreenAwake = keepScreenAwake,
                 keepConnectedInBackground = keepConnectedInBackground,
                 notifySessionCompletions = notifySessionCompletions,
@@ -501,6 +504,11 @@ class SettingsViewModel(
         AuthManager.setGroupConsecutiveTools(enabled)
     }
 
+    fun onWelcomeOrbEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(welcomeOrbEnabled = enabled, isSaved = false) }
+        AuthManager.setWelcomeOrbEnabled(enabled)
+    }
+
     fun onKeepScreenAwakeChange(enabled: Boolean) {
         AuthManager.setKeepScreenAwake(enabled)
         _uiState.update { it.copy(keepScreenAwake = enabled) }
@@ -617,6 +625,7 @@ class SettingsViewModel(
         AuthManager.setTokensPerSecondEnabled(state.showTokensPerSecond)
         AuthManager.setModelProviderShown(state.showModelProvider)
         AuthManager.setGroupConsecutiveTools(state.groupConsecutiveTools)
+        AuthManager.setWelcomeOrbEnabled(state.welcomeOrbEnabled)
         AuthManager.setKeepConnectedInBackground(state.keepConnectedInBackground)
         ApiClient.rebuild()
 

@@ -102,6 +102,7 @@ class SettingsViewModelTest {
         every { AuthManager.isTokensPerSecondEnabled() } returns true
         every { AuthManager.isModelProviderShown() } returns false
         every { AuthManager.isGroupConsecutiveTools() } returns false
+        every { AuthManager.isWelcomeOrbEnabled() } returns false
         every { AuthManager.isKeepScreenAwake() } returns false
         every { AuthManager.setKeepScreenAwake(any()) } returns Unit
         every { AuthManager.isKeepConnectedInBackground() } returns false
@@ -135,6 +136,7 @@ class SettingsViewModelTest {
         every { AuthManager.setTokensPerSecondEnabled(any()) } returns Unit
         every { AuthManager.setModelProviderShown(any()) } returns Unit
         every { AuthManager.setGroupConsecutiveTools(any()) } returns Unit
+        every { AuthManager.setWelcomeOrbEnabled(any()) } returns Unit
         every { AuthManager.setKeepConnectedInBackground(any()) } returns Unit
         every { AuthManager.setSelectedProfileId(any()) } answers {
             storedSelectedProfileId = firstArg()
@@ -374,6 +376,17 @@ class SettingsViewModelTest {
 
         assertEquals(TtsMode.ON_DEVICE, viewModel.uiState.value.ttsMode)
         verify { AuthManager.setTtsMode(TtsMode.ON_DEVICE) }
+    }
+
+    @Test
+    fun welcomeOrbOptInPersistsAndUpdatesState() {
+        val viewModel = createViewModel()
+        assertEquals(false, viewModel.uiState.value.welcomeOrbEnabled)
+
+        viewModel.onWelcomeOrbEnabledChange(true)
+
+        assertEquals(true, viewModel.uiState.value.welcomeOrbEnabled)
+        verify { AuthManager.setWelcomeOrbEnabled(true) }
     }
 
     @Test

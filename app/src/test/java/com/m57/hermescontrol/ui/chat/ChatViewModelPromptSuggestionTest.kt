@@ -88,6 +88,7 @@ class ChatViewModelPromptSuggestionTest {
         every { AuthManager.isTokensPerSecondEnabled() } returns true
         every { AuthManager.isModelProviderShown() } returns false
         every { AuthManager.isGroupConsecutiveTools() } returns false
+        every { AuthManager.isWelcomeOrbEnabled() } returns false
         every { AuthManager.isAutoReconnect() } returns false
         every { AuthManager.isRestoreLastSession() } returns false
         every { AuthManager.getLastOpenedSessionId() } returns null

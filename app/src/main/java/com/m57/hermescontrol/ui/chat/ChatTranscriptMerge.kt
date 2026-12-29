@@ -545,6 +545,13 @@ internal fun dedupeCachedMessages(
                 } else {
                     null
                 }
+            val restDisplayKind =
+                it.displayKind.takeUnless { kind ->
+                    kind == DisplayKind.HIDDEN &&
+                        it.isHistoricalCache &&
+                        !message.isHistoricalCache &&
+                        message.canonicalRestId != null
+                }
             message.copy(
                 attachments = images?.attachments ?: message.attachments,
                 content = images?.content ?: message.content,
@@ -554,7 +561,8 @@ internal fun dedupeCachedMessages(
                 reactions = it.reactions.ifEmpty { message.reactions },
                 replyTo = message.replyTo ?: it.replyTo,
                 completionId = message.completionId ?: it.completionId,
-                displayKind = message.displayKind ?: it.displayKind,
+                // A released REST row lifts a stale "hidden" on its UUID twin; stale cache cannot re-hide it.
+                displayKind = message.displayKind.takeUnless { kind -> kind == DisplayKind.HIDDEN } ?: restDisplayKind,
                 isRestoredUnconfirmed = false,
             )
         } ?: message
@@ -654,7 +662,14 @@ internal fun mergeCachedTranscriptPage(
                         reactions = message.reactions.ifEmpty { match.reactions },
                         replyTo = message.replyTo ?: match.replyTo,
                         completionId = match.completionId ?: message.completionId,
-                        displayKind = match.displayKind ?: message.displayKind,
+                        // A late cache snapshot must not re-hide a row the server has already released.
+                        displayKind =
+                            match.displayKind
+                                ?: message.displayKind.takeUnless {
+                                    it == DisplayKind.HIDDEN &&
+                                        match.canonicalRestId != null &&
+                                        !match.isHistoricalCache
+                                },
                         localAnchorOrder = placement.localAnchorOrder,
                         localPredecessorId = placement.localPredecessorId,
                         isRestoredUnconfirmed =

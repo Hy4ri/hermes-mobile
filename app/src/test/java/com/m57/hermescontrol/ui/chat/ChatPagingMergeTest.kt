@@ -8,6 +8,7 @@ import com.m57.hermescontrol.ui.chat.fullbleed.groupIntoTurns
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1263,5 +1264,110 @@ class ChatPagingMergeTest {
         val olderMid = ChatMessage(id = "rest-s-11", role = MessageRole.ASSISTANT, content = "p", timestamp = 150L)
         val more = mergeCachedTranscriptPage(listOf(older, olderMid), merged)
         assertEquals(listOf("rest-s-10", "cmd", "rest-s-11", "rest-s-50", "rest-s-51"), more.map { it.id })
+    }
+
+    @Test
+    fun lateCachedHiddenRowDoesNotRehideCanonicalReleasedReply() {
+        val canonicalRest =
+            ChatMessage(
+                id = "rest-s-7",
+                role = MessageRole.ASSISTANT,
+                content = "Done.",
+                displayKind = null,
+                isHistoricalCache = false,
+            )
+        val canonicalUuid =
+            ChatMessage(
+                id = "uuid-7",
+                restId = "rest-s-7",
+                role = MessageRole.ASSISTANT,
+                content = "Done.",
+                displayKind = null,
+                isHistoricalCache = false,
+            )
+        val staleCacheRest =
+            ChatMessage(
+                id = "rest-s-7",
+                role = MessageRole.ASSISTANT,
+                content = "Done.",
+                displayKind = DisplayKind.HIDDEN,
+                isHistoricalCache = true,
+            )
+
+        // Both direct REST match and UUID-aliased match stay visible after late Room cache arrives.
+        assertNull(mergeCachedTranscriptPage(listOf(staleCacheRest), listOf(canonicalRest)).single().displayKind)
+        assertNull(
+            mergeCachedTranscriptPage(
+                listOf(staleCacheRest.copy(isHistoricalCache = false)),
+                listOf(canonicalRest),
+            ).single().displayKind,
+        )
+        assertNull(mergeCachedTranscriptPage(listOf(staleCacheRest), listOf(canonicalUuid)).single().displayKind)
+        // Page-local dedupe of cached UUID + stale cached REST also must not re-hide canonical UUID.
+        assertNull(
+            mergeCachedTranscriptPage(
+                listOf(canonicalUuid, staleCacheRest),
+                listOf(canonicalUuid),
+            ).single().displayKind,
+        )
+    }
+
+    @Test
+    fun dedupeCachedMessagesDropsStaleHiddenWhenRestRowReleasedIt() {
+        val hiddenUuid =
+            ChatMessage(
+                id = "uuid-7",
+                restId = "rest-s-7",
+                completionId = "comp-7",
+                role = MessageRole.ASSISTANT,
+                content = "Done.",
+                displayKind = DisplayKind.HIDDEN,
+            )
+        val staleRest =
+            ChatMessage(
+                id = "rest-s-7",
+                completionId = "comp-7",
+                role = MessageRole.ASSISTANT,
+                content = "Done.",
+                displayKind = DisplayKind.HIDDEN,
+                isHistoricalCache = true,
+            )
+        val releasedRest = staleRest.copy(displayKind = null, isHistoricalCache = false)
+
+        val deduped = dedupeCachedMessages(listOf(hiddenUuid, releasedRest)).single()
+        assertEquals("uuid-7", deduped.id)
+        assertNull(deduped.displayKind)
+
+        // When REST matches an existing cached REST row first, trailing dedupe folds into UUID without keeping hidden.
+        val merged =
+            mergeTranscriptWithLive(
+                restMessages = listOf(releasedRest),
+                currentMessages = listOf(staleRest, hiddenUuid),
+                preserveLiveIds = true,
+            ).single()
+        assertEquals("uuid-7", merged.id)
+        assertNull(merged.displayKind)
+    }
+
+    @Test
+    fun dedupeCachedMessagesKeepsHiddenWhileRestRowIsStillHeld() {
+        val liveUuid =
+            ChatMessage(
+                id = "uuid-7",
+                role = MessageRole.ASSISTANT,
+                content = "Pending.",
+                displayKind = null,
+            )
+        val heldRest =
+            ChatMessage(
+                id = "rest-s-7",
+                role = MessageRole.ASSISTANT,
+                content = "Pending.",
+                displayKind = DisplayKind.HIDDEN,
+            )
+
+        val deduped = dedupeCachedMessages(listOf(liveUuid, heldRest)).single()
+        assertEquals("uuid-7", deduped.id)
+        assertEquals(DisplayKind.HIDDEN, deduped.displayKind)
     }
 }

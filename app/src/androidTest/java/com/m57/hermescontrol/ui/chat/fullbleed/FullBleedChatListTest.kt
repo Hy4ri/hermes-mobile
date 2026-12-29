@@ -1,11 +1,19 @@
 package com.m57.hermescontrol.ui.chat.fullbleed
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -31,6 +39,8 @@ import com.m57.hermescontrol.ui.chat.StreamingState
 import com.m57.hermescontrol.ui.chat.ToolStatus
 import com.m57.hermescontrol.ui.chat.components.ChatScrollController
 import com.m57.hermescontrol.ui.chat.components.rememberChatScrollController
+import com.m57.hermescontrol.ui.chat.components.rememberChatTimelineListState
+import com.m57.hermescontrol.ui.chat.components.tailContentKey
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -356,6 +366,81 @@ class FullBleedChatListTest {
         )
         composeTestRule.onNodeWithTag("fullbleed_agent_message").assertIsDisplayed()
         composeTestRule.onNodeWithTag("clarify_bubble").assertIsDisplayed()
+    }
+
+    @Test
+    fun coldOpenWithReasoningAndViewportShrink_keepsFinalAnswerVisible() {
+        var messages by mutableStateOf<List<ChatMessage>>(emptyList())
+        var showBottomChrome by mutableStateOf(false)
+        val longCronPrompt =
+            "[IMPORTANT: You are running as a scheduled cron job.]\n\n" +
+                List(28) { idx -> "Cron instruction line $idx explaining delivery rules and context." }
+                    .joinToString("\n") +
+                "\n\nReply with exactly: \"Race check result.\""
+        val assistantReply =
+            ChatMessage(
+                id = "rest-2",
+                role = MessageRole.ASSISTANT,
+                content = "Race check result.",
+                reasoningText = "The task says reply with Race check result.",
+            )
+
+        composeTestRule.setContent {
+            val listState = rememberChatTimelineListState()
+            val scrollController = rememberChatScrollController(listState, rememberCoroutineScope())
+            LaunchedEffect(Unit) {
+                scrollController.observeUserScrollPosition()
+            }
+            LaunchedEffect(messages) {
+                scrollController.onTailChanged(
+                    tailKey = tailContentKey(messages, null, false, emptyList<Any>(), null),
+                    messageCount = messages.size,
+                )
+            }
+            Column(modifier = Modifier.width(360.dp).height(420.dp)) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    FullBleedChatList(
+                        transcript =
+                            TranscriptUiState.resolve(
+                                chat =
+                                    ChatUiState(
+                                        messages = messages,
+                                        isLoading = messages.isEmpty(),
+                                        typingEffectEnabled = false,
+                                        typingEffectDelayMs = 30,
+                                        currentSessionId = "cron-session-2187",
+                                    ),
+                                timeline = ChatTimelineState(),
+                                streaming = StreamingState(),
+                                savingAttachmentPath = null,
+                                speakingMessageId = null,
+                            ),
+                        actions = testTranscriptActions(),
+                        searchState = ChatSearchState(),
+                        listState = listState,
+                        scrollController = scrollController,
+                    )
+                }
+                if (showBottomChrome) {
+                    Spacer(modifier = Modifier.fillMaxWidth().height(100.dp))
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Cold transcript page lands: long user prompt + hoisted reasoning + short answer.
+        messages =
+            listOf(
+                ChatMessage(id = "rest-1", role = MessageRole.USER, content = longCronPrompt),
+                assistantReply,
+            )
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Race check result.").assertIsDisplayed()
+
+        // ContextUsageChip + warm cache row appear below the list, shrinking the viewport.
+        showBottomChrome = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Race check result.").assertIsDisplayed()
     }
 
     @Test

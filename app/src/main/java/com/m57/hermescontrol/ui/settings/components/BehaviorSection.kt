@@ -146,6 +146,7 @@ internal fun NotificationsSection(
     onNotifyCronAcrossConnectionsChange: (Boolean) -> Unit,
     notifyKanbanAlerts: Boolean,
     onNotifyKanbanAlertsChange: (Boolean) -> Unit,
+    kanbanHasActiveBoards: Boolean = false,
     keepConnectedInBackground: Boolean = false,
     notifySubagentCompletions: Boolean = true,
     onNotifySubagentCompletionsChange: (Boolean) -> Unit = {},
@@ -179,11 +180,16 @@ internal fun NotificationsSection(
         }
     val statusText =
         androidState ?: when {
-            notifyKanbanAlerts && !keepConnectedInBackground && !sessionNeedsConnection && !notifyCronCompletions -> {
+            notifyKanbanAlerts &&
+                !kanbanHasActiveBoards &&
+                !keepConnectedInBackground &&
+                !sessionNeedsConnection &&
+                !notifyCronCompletions -> {
                 R.string.settings_notification_kanban_needs_connection
             }
 
-            (sessionNeedsConnection || notifyCronCompletions || notifyKanbanAlerts) && !connected -> {
+            (sessionNeedsConnection || notifyCronCompletions || (notifyKanbanAlerts && kanbanHasActiveBoards)) &&
+                !connected -> {
                 R.string.settings_notification_gateway_disconnected
             }
 

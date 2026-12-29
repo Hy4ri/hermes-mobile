@@ -640,6 +640,9 @@ fun FullBleedChatList(
                                                             expanded = expanded,
                                                             onToggle = {
                                                                 val ids = entry.entries.map { it.message.id }.toSet()
+                                                                if (!expanded) {
+                                                                    scrollController.skipNextLayoutItemCountFollow()
+                                                                }
                                                                 expandedToolMembers.value =
                                                                     if (expanded) {
                                                                         activeExpandedToolMembers - ids

@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.chat.components
 
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -12,8 +13,12 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
+
+private const val LAYOUT_SETTLE_TIMEOUT_MS = 500L
 
 /**
  * Owns all chat scroll behavior (issue #682):
@@ -62,6 +67,14 @@ class ChatScrollController(
     /** The sole active scroll command. Replaced by newer tail, search or explicit jumps. */
     private var scrollJob: Job? = null
 
+    private var observeJob: Job? = null
+
+    /** Set when a layout/viewport displacement lands while a scroll job is already active. */
+    private var pendingLayoutRepin: Boolean = false
+
+    /** One-shot guard for local expansions (e.g. ToolGroup) that add items without moving the tail. */
+    private var skipNextItemCountFollow: Boolean = false
+
     /**
      * Pixel tolerance for "at bottom" detection. Covers the LazyColumn's
      * bottom contentPadding (8dp ≈ 24px on hdpi) plus a small margin so
@@ -76,24 +89,65 @@ class ChatScrollController(
         scrollJob = scope.launch(block = block)
     }
 
-    /** Observe only arrival at the bottom; departures are owned by actual user input. */
+    /**
+     * Observe arrival at the bottom and non-user layout/viewport displacements
+     * while follow is active (#2187): initial transcript layout landing after
+     * [onTailChanged] or bottom chrome (such as `ContextUsageChip`) shrinking
+     * the viewport must keep the bottom item visible. Departures stay owned by
+     * actual user input.
+     */
     fun observeUserScrollPosition() {
-        scope.launch {
-            var previouslyAtBottom = listState.isAtBottom(bottomPixelTolerance)
-            snapshotFlow { listState.isAtBottom(bottomPixelTolerance) }
-                .distinctUntilChanged()
-                .collect { atBottom ->
-                    if (atBottom && !previouslyAtBottom) {
-                        isFollowingBottom = true
-                        pendingCount = 0
+        observeJob?.cancel()
+        observeJob =
+            scope.launch {
+                var previous = listState.bottomLayoutSnapshot(bottomPixelTolerance)
+                snapshotFlow { listState.bottomLayoutSnapshot(bottomPixelTolerance) }
+                    .distinctUntilChanged()
+                    .collect { snapshot ->
+                        if (snapshot.atBottom && !previous.atBottom) {
+                            isFollowingBottom = true
+                            pendingCount = 0
+                            skipNextItemCountFollow = false
+                        } else if (shouldRepinAfterLayoutChange(previous, snapshot)) {
+                            if (scrollJob?.isActive == true) {
+                                pendingLayoutRepin = true
+                            } else {
+                                launchScroll { scrollToBottomAwaitingLayout(animated = false) }
+                            }
+                        }
+                        previous = snapshot
                     }
-                    previouslyAtBottom = atBottom
-                }
-        }
+            }
+    }
+
+    private fun shouldRepinAfterLayoutChange(
+        previous: BottomLayoutSnapshot,
+        snapshot: BottomLayoutSnapshot,
+    ): Boolean {
+        val itemsGrew = snapshot.totalItemsCount > previous.totalItemsCount
+        val skipItemsFollow =
+            if (itemsGrew) {
+                skipNextItemCountFollow.also { skipNextItemCountFollow = false }
+            } else {
+                false
+            }
+        val externalScrollInProgress = listState.isScrollInProgress && scrollJob?.isActive != true
+        if (!isFollowingBottom || snapshot.atBottom || externalScrollInProgress) return false
+        if (snapshot.totalItemsCount <= 0 || snapshot.viewportHeight <= 0) return false
+        val viewportShrank =
+            previous.viewportHeight <= 0 ||
+                snapshot.viewportHeight < previous.viewportHeight ||
+                snapshot.viewportBottom < previous.viewportBottom
+        return viewportShrank || (itemsGrew && !skipItemsFollow)
     }
 
     /** An upward user gesture takes ownership from auto-follow immediately. */
     fun onUserScrollUp() = pauseFollowing()
+
+    /** Suppress auto-repin on the next local item-count growth (e.g. expanding a collapsed tool group). */
+    fun skipNextLayoutItemCountFollow() {
+        skipNextItemCountFollow = true
+    }
 
     /**
      * Call on every tail-content change (new message, streaming token, thinking
@@ -118,10 +172,11 @@ class ChatScrollController(
         lastMessageCount = messageCount
         lastTailKey = tailKey
         if (isFollowingBottom) {
+            skipNextItemCountFollow = false
             // Pin instantly so rapid streamed tokens don't queue competing
             // animations; the reader stays glued to the growing tail.
             // Use layout-aware scrolling to survive the Compose layout race.
-            launchScroll { scrollToBottomAwaitingLayout() }
+            launchScroll { scrollToBottomAwaitingLayout(expectContent = messageCount > 0) }
         } else {
             pendingCount += newMessages
         }
@@ -131,23 +186,30 @@ class ChatScrollController(
      * Scroll to the true bottom of the list, waiting for Compose to lay out
      * any newly added items first.
      *
-     * The race: state.messages changes → LaunchedEffect fires onTailChanged →
-     * scrollToBottom uses layoutInfo.totalItemsCount which still reflects the
-     * OLD item count → scrolls to the old last item → the new item lays out
-     * below the viewport → isAtBottom returns false → follow mode breaks.
-     *
-     * Fix: yield to let the composition/layout pass run, then scroll. If the
-     * item count still hasn't caught up (rare, heavy layout), wait briefly
-     * via snapshotFlow on the layout info.
+     * The race (#2187): `state.messages` changes → `LaunchedEffect` fires
+     * `onTailChanged` → `yield()` runs on the main dispatcher before Compose's
+     * frame lays out the new rows → `totalItemsCount` is still 0 (or stale) →
+     * the new bottom row stays below the viewport.
      */
-    private suspend fun scrollToBottomAwaitingLayout(animated: Boolean = false) {
+    private suspend fun scrollToBottomAwaitingLayout(
+        animated: Boolean = false,
+        expectContent: Boolean = false,
+    ) {
+        pendingLayoutRepin = false
         // Yield twice: first for recomposition, second for layout.
         yield()
         yield()
+        if (expectContent && !listState.layoutInfo.hasMeasuredItems()) {
+            withTimeoutOrNull(LAYOUT_SETTLE_TIMEOUT_MS) {
+                snapshotFlow { listState.layoutInfo.hasMeasuredItems() }
+                    .first { it }
+            }
+        }
         listState.scrollToBottom(animated = animated)
         // Yield once more if layout changed during the first pass, then align
         // the current last row; newer tails replace this job instead of racing it.
-        if (!listState.isAtBottom(bottomPixelTolerance)) {
+        if (pendingLayoutRepin || !listState.isAtBottom(bottomPixelTolerance)) {
+            pendingLayoutRepin = false
             yield()
             listState.scrollToBottom(animated = animated)
         }
@@ -157,12 +219,15 @@ class ChatScrollController(
     fun jumpToBottom(animated: Boolean = false) {
         pendingCount = 0
         isFollowingBottom = true
+        skipNextItemCountFollow = false
         launchScroll { scrollToBottomAwaitingLayout(animated = animated) }
     }
 
     /** An explicit history gesture must not be undone by a short list's bottom-follow. */
     fun pauseFollowing() {
         isFollowingBottom = false
+        pendingLayoutRepin = false
+        skipNextItemCountFollow = false
         scrollJob?.cancel()
     }
 
@@ -237,21 +302,43 @@ fun tailContentKey(
         clarifyRequest?.hashCode() ?: 0,
     )
 
+private data class BottomLayoutSnapshot(
+    val totalItemsCount: Int,
+    val viewportHeight: Int,
+    val viewportBottom: Int,
+    val atBottom: Boolean,
+)
+
+private fun LazyListLayoutInfo.viewportHeight(): Int = viewportEndOffset - viewportStartOffset
+
+private fun LazyListLayoutInfo.hasMeasuredItems(): Boolean = totalItemsCount > 0 && viewportHeight() > 0
+
+private fun LazyListLayoutInfo.isAtBottom(tolerance: Int): Boolean {
+    val visibleItems = visibleItemsInfo
+    if (visibleItems.isEmpty()) return totalItemsCount == 0
+    val lastItem = visibleItems.last()
+    if (lastItem.index < totalItemsCount - 1) return false
+    val lastBottom = lastItem.offset + lastItem.size
+    val viewportBottom = viewportEndOffset - afterContentPadding
+    return lastBottom <= viewportBottom + tolerance
+}
+
+private fun LazyListState.bottomLayoutSnapshot(tolerance: Int): BottomLayoutSnapshot {
+    val info = layoutInfo
+    return BottomLayoutSnapshot(
+        totalItemsCount = info.totalItemsCount,
+        viewportHeight = info.viewportHeight(),
+        viewportBottom = info.viewportEndOffset - info.afterContentPadding,
+        atBottom = info.isAtBottom(tolerance),
+    )
+}
+
 /**
  * Continuous bottom-follow tracker derived from [LazyListState]: true when the
  * last item's bottom edge is at (or within [tolerance] px of) the viewport
  * bottom. Replaces the old item-count `isAtBottom(threshold)` heuristic.
  */
-fun LazyListState.isAtBottom(tolerance: Int = 8): Boolean {
-    val layoutInfo = this.layoutInfo
-    val visibleItems = layoutInfo.visibleItemsInfo
-    if (visibleItems.isEmpty()) return true
-    val lastItem = visibleItems.last()
-    if (lastItem.index < layoutInfo.totalItemsCount - 1) return false
-    val lastBottom = lastItem.offset + lastItem.size
-    val viewportBottom = layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding
-    return lastBottom <= viewportBottom + tolerance
-}
+fun LazyListState.isAtBottom(tolerance: Int = 8): Boolean = layoutInfo.isAtBottom(tolerance)
 
 /**
  * Scroll so the bottom edge of the last item is aligned to the viewport bottom.

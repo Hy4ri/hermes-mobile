@@ -404,6 +404,14 @@ private fun SettingsNotificationsSubPagePreview() {
                         .verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
             ) {
+                SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_delivery))
+                NotificationDeliverySummaryCard(
+                    pushEndpointRegistered = true,
+                    distributorName = "ntfy",
+                    liveSocketReasons = listOf(LiveSocketReason.KANBAN_ALERTS),
+                    onTestAlert = {},
+                    onOpenChannels = {},
+                )
                 SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_alerts))
                 NotificationsSection(
                     notifySessionCompletions = true,
@@ -414,6 +422,7 @@ private fun SettingsNotificationsSubPagePreview() {
                     onNotifyCronAcrossConnectionsChange = {},
                     notifyKanbanAlerts = true,
                     onNotifyKanbanAlertsChange = {},
+                    kanbanHasActiveBoards = true,
                     notifySubagentCompletions = true,
                     onNotifySubagentCompletionsChange = {},
                 )

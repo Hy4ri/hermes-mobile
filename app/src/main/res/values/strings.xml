@@ -484,7 +484,7 @@
     <string name="settings_notification_android_blocked">Android is blocking Hermes Mobile notifications.</string>
     <string name="settings_notification_channel_blocked">The Hermes alerts channel is turned off in Android.</string>
     <string name="settings_notification_open_android">Open Android notification settings</string>
-    <string name="settings_notification_kanban_needs_connection">Background Kanban alerts need Stay connected in background or another alert that keeps the connection open.</string>
+    <string name="settings_notification_kanban_needs_connection">Background Kanban alerts stay idle until you have tasks or a custom board, or enable Stay connected in background.</string>
     <string name="settings_notification_gateway_disconnected">Gateway disconnected. Alerts that require a live connection may not arrive until Hermes reconnects.</string>
     <string name="settings_notify_kanban_alerts_title">Kanban alerts</string>
     <string name="settings_notify_kanban_alerts_desc">Alert when tasks finish or need attention on up to %1$d active boards. Catch-up needs a gateway that reports a board event cursor.</string>
@@ -2312,10 +2312,14 @@
     <string name="settings_notifications_group_delivery">Background Delivery</string>
     <string name="settings_notifications_delivery_push">UnifiedPush via %1$s</string>
     <string name="settings_notifications_delivery_push_generic">UnifiedPush active</string>
+    <string name="settings_notifications_delivery_push_and_socket">UnifiedPush via %1$s + live socket</string>
+    <string name="settings_notifications_delivery_push_and_socket_generic">UnifiedPush + live socket</string>
     <string name="settings_notifications_delivery_socket">Live background socket</string>
     <string name="settings_notifications_delivery_replies_only">Active replies only</string>
     <string name="settings_notifications_delivery_push_desc">Encrypted push wakes Hermes on demand with minimal battery use.</string>
+    <string name="settings_notifications_delivery_push_and_socket_desc">UnifiedPush is active, but a live background socket is still open for: %1$s.</string>
     <string name="settings_notifications_delivery_socket_desc">Background service keeps a live WebSocket open for alerts.</string>
+    <string name="settings_notifications_delivery_socket_reasons_desc">Background service keeps a live WebSocket open for: %1$s.</string>
     <string name="settings_notifications_delivery_replies_only_desc">Background service stays alive only while waiting for an active reply.</string>
     <string name="settings_notifications_test_alert">Send test alert</string>
     <string name="settings_notifications_test_alert_title">Hermes test alert</string>

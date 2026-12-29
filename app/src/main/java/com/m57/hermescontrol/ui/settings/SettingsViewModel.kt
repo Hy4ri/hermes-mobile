@@ -76,7 +76,7 @@ data class SettingsUiState(
     val notifySessionPushOnly: Boolean = false,
     val notifyCronCompletions: Boolean = false,
     val notifyCronAcrossConnections: Boolean = false,
-    val notifyKanbanAlerts: Boolean = true,
+    val notifyKanbanAlerts: Boolean = false,
     val profiles: List<ConnectionProfile> = emptyList(),
     val selectedProfileId: String? = null,
     val renameProfileName: String = "",

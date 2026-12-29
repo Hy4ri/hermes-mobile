@@ -69,7 +69,10 @@ data class ServerStoreState(
     val notifyCronCompletions: Boolean = false,
     val cronNotificationRevision: String = "initial",
     val notifyCronAcrossConnections: Boolean = false,
-    val notifyKanbanAlerts: Boolean = true,
+    // Notify when Kanban tasks finish or need attention while the app is
+    // backgrounded. Opt-in (default off) so fresh setups do not hold a live
+    // background WebSocket open unexpectedly.
+    val notifyKanbanAlerts: Boolean = false,
     // Opt-in update channel: when true the in-app update check also considers
     // pre-release release-candidate GitHub releases, not just stable ones.
     val checkReleaseCandidateUpdates: Boolean = false,

@@ -420,38 +420,17 @@ internal fun SettingsNotificationsPage(
         }
     }
 
-    val kanbanNeedsSocket =
-        state.notifyKanbanAlerts && KanbanBoardPresenceCache.hasActiveBoards(dataScope)
-    val usesLiveSocket =
-        state.keepConnectedInBackground ||
-            (state.notifySessionCompletions && !(state.notifySessionPushOnly && pushEndpointRegistered)) ||
-            state.notifyCronCompletions ||
-            kanbanNeedsSocket
-
-    val deliveryTitle =
-        when {
-            pushEndpointRegistered && !connectorStatus.distributorName.isNullOrBlank() -> {
-                stringResource(R.string.settings_notifications_delivery_push, connectorStatus.distributorName.orEmpty())
-            }
-
-            pushEndpointRegistered -> {
-                stringResource(R.string.settings_notifications_delivery_push_generic)
-            }
-
-            usesLiveSocket -> {
-                stringResource(R.string.settings_notifications_delivery_socket)
-            }
-
-            else -> {
-                stringResource(R.string.settings_notifications_delivery_replies_only)
-            }
-        }
-    val deliveryDesc =
-        when {
-            pushEndpointRegistered -> stringResource(R.string.settings_notifications_delivery_push_desc)
-            usesLiveSocket -> stringResource(R.string.settings_notifications_delivery_socket_desc)
-            else -> stringResource(R.string.settings_notifications_delivery_replies_only_desc)
-        }
+    val kanbanHasActiveBoards = KanbanBoardPresenceCache.hasActiveBoards(dataScope)
+    val liveSocketReasons =
+        activeLiveSocketReasons(
+            keepConnectedInBackground = state.keepConnectedInBackground,
+            notifySessionCompletions = state.notifySessionCompletions,
+            notifySessionPushOnly = state.notifySessionPushOnly,
+            pushEndpointRegistered = pushEndpointRegistered,
+            notifyCronCompletions = state.notifyCronCompletions,
+            notifyKanbanAlerts = state.notifyKanbanAlerts,
+            kanbanHasActiveBoards = kanbanHasActiveBoards,
+        )
 
     HermesScaffold(
         title = { Text(stringResource(R.string.settings_sec_notifications)) },
@@ -467,46 +446,25 @@ internal fun SettingsNotificationsPage(
                     .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
         ) {
             SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_delivery))
-            SettingsSegmentedCard(index = 0, count = 1) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = deliveryTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = deliveryDesc,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(onClick = {
-                            val posted = ConnectorPushManager.sendLocalTestAlert(context)
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    if (posted) testAlertSentMsg else testAlertBlockedMsg,
-                                )
-                            }
-                        }) {
-                            Text(stringResource(R.string.settings_notifications_test_alert))
-                        }
-                        OutlinedButton(onClick = {
-                            val intent =
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            context.startActivity(intent)
-                        }) {
-                            Text(stringResource(R.string.settings_notifications_channels))
-                        }
+            NotificationDeliverySummaryCard(
+                pushEndpointRegistered = pushEndpointRegistered,
+                distributorName = connectorStatus.distributorName,
+                liveSocketReasons = liveSocketReasons,
+                onTestAlert = {
+                    val posted = ConnectorPushManager.sendLocalTestAlert(context)
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            if (posted) testAlertSentMsg else testAlertBlockedMsg,
+                        )
                     }
-                }
-            }
+                },
+                onOpenChannels = {
+                    val intent =
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    context.startActivity(intent)
+                },
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
             SettingsGroupHeader(title = stringResource(R.string.settings_notifications_group_alerts))
@@ -519,6 +477,7 @@ internal fun SettingsNotificationsPage(
                 onNotifyCronAcrossConnectionsChange = viewModel::onNotifyCronAcrossConnectionsChange,
                 notifyKanbanAlerts = state.notifyKanbanAlerts,
                 onNotifyKanbanAlertsChange = viewModel::onNotifyKanbanAlertsChange,
+                kanbanHasActiveBoards = kanbanHasActiveBoards,
                 keepConnectedInBackground = state.keepConnectedInBackground,
                 notifySubagentCompletions = state.notifySubagentCompletions,
                 onNotifySubagentCompletionsChange = viewModel::onNotifySubagentCompletionsChange,
@@ -781,6 +740,140 @@ internal fun SettingsVaultPage(
                 onConfirm = { password -> viewModel.unlockSource(source.name, password) },
                 onDismiss = viewModel::dismissUnlockDialog,
             )
+        }
+    }
+}
+
+internal enum class LiveSocketReason {
+    KEEP_CONNECTED,
+    SESSION_COMPLETIONS,
+    CRON_COMPLETIONS,
+    KANBAN_ALERTS,
+}
+
+internal fun activeLiveSocketReasons(
+    keepConnectedInBackground: Boolean,
+    notifySessionCompletions: Boolean,
+    notifySessionPushOnly: Boolean,
+    pushEndpointRegistered: Boolean,
+    notifyCronCompletions: Boolean,
+    notifyKanbanAlerts: Boolean,
+    kanbanHasActiveBoards: Boolean,
+): List<LiveSocketReason> =
+    buildList {
+        if (keepConnectedInBackground) add(LiveSocketReason.KEEP_CONNECTED)
+        if (notifySessionCompletions && !(notifySessionPushOnly && pushEndpointRegistered)) {
+            add(LiveSocketReason.SESSION_COMPLETIONS)
+        }
+        if (notifyCronCompletions) add(LiveSocketReason.CRON_COMPLETIONS)
+        if (notifyKanbanAlerts && kanbanHasActiveBoards) add(LiveSocketReason.KANBAN_ALERTS)
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NotificationDeliverySummaryCard(
+    pushEndpointRegistered: Boolean,
+    distributorName: String?,
+    liveSocketReasons: List<LiveSocketReason>,
+    onTestAlert: () -> Unit,
+    onOpenChannels: () -> Unit,
+) {
+    val usesLiveSocket = liveSocketReasons.isNotEmpty()
+    val reasonLabels =
+        liveSocketReasons.map { reason ->
+            when (reason) {
+                LiveSocketReason.KEEP_CONNECTED -> {
+                    stringResource(R.string.settings_keep_connected_in_background_title)
+                }
+
+                LiveSocketReason.SESSION_COMPLETIONS -> {
+                    stringResource(
+                        R.string.settings_notify_session_completions_title,
+                    )
+                }
+
+                LiveSocketReason.CRON_COMPLETIONS -> {
+                    stringResource(R.string.settings_notify_cron_completions_title)
+                }
+
+                LiveSocketReason.KANBAN_ALERTS -> {
+                    stringResource(R.string.settings_notify_kanban_alerts_title)
+                }
+            }
+        }
+    val reasonsJoined = reasonLabels.joinToString(", ")
+
+    val deliveryTitle =
+        when {
+            pushEndpointRegistered && usesLiveSocket && !distributorName.isNullOrBlank() -> {
+                stringResource(R.string.settings_notifications_delivery_push_and_socket, distributorName)
+            }
+
+            pushEndpointRegistered && usesLiveSocket -> {
+                stringResource(R.string.settings_notifications_delivery_push_and_socket_generic)
+            }
+
+            pushEndpointRegistered && !distributorName.isNullOrBlank() -> {
+                stringResource(R.string.settings_notifications_delivery_push, distributorName)
+            }
+
+            pushEndpointRegistered -> {
+                stringResource(R.string.settings_notifications_delivery_push_generic)
+            }
+
+            usesLiveSocket -> {
+                stringResource(R.string.settings_notifications_delivery_socket)
+            }
+
+            else -> {
+                stringResource(R.string.settings_notifications_delivery_replies_only)
+            }
+        }
+    val deliveryDesc =
+        when {
+            pushEndpointRegistered && usesLiveSocket -> {
+                stringResource(R.string.settings_notifications_delivery_push_and_socket_desc, reasonsJoined)
+            }
+
+            pushEndpointRegistered -> {
+                stringResource(R.string.settings_notifications_delivery_push_desc)
+            }
+
+            usesLiveSocket -> {
+                stringResource(R.string.settings_notifications_delivery_socket_reasons_desc, reasonsJoined)
+            }
+
+            else -> {
+                stringResource(R.string.settings_notifications_delivery_replies_only_desc)
+            }
+        }
+
+    SettingsSegmentedCard(index = 0, count = 1) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = deliveryTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = deliveryDesc,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = onTestAlert) {
+                    Text(stringResource(R.string.settings_notifications_test_alert))
+                }
+                OutlinedButton(onClick = onOpenChannels) {
+                    Text(stringResource(R.string.settings_notifications_channels))
+                }
+            }
         }
     }
 }

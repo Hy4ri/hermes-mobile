@@ -69,6 +69,74 @@ class KanbanBackgroundAlertMonitorTest {
     }
 
     @Test
+    fun `hasActiveKanbanBoards ignores lone empty default board and archived boards`() {
+        assertFalse(hasActiveKanbanBoards(emptyList()))
+        assertFalse(hasActiveKanbanBoards(listOf(KanbanBoard(id = "default", total = 0))))
+        assertFalse(hasActiveKanbanBoards(listOf(KanbanBoard(id = "default", total = null, counts = emptyMap()))))
+        assertFalse(hasActiveKanbanBoards(listOf(KanbanBoard(id = "custom", total = 5, archived = true))))
+
+        assertTrue(hasActiveKanbanBoards(listOf(KanbanBoard(id = "default", total = 1))))
+        assertTrue(
+            hasActiveKanbanBoards(listOf(KanbanBoard(id = "default", total = null, counts = mapOf("todo" to 2)))),
+        )
+        assertTrue(hasActiveKanbanBoards(listOf(KanbanBoard(id = "custom", total = 0))))
+    }
+
+    @Test
+    fun `empty default board records inactive presence, opens zero streams, and reconciles connection`() =
+        runBlocking {
+            val context = mockk<Context>()
+            val repository = mockk<KanbanRepository>()
+            val dao = mockk<NotificationDeliveryDao>(relaxed = true)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val owner = DataScope("profile-1", "https://example.com/", "profile-1")
+            val enrollment = "epoch-1"
+            val scopeKey = owner.persistentKey("notifications")
+            val reconciled = Channel<Unit>(Channel.UNLIMITED)
+            var connectCalls = 0
+
+            coEvery { dao.getDeliveriesByState(scopeKey, enrollment, NotificationDeliveryState.PENDING) } returns
+                emptyList()
+            coEvery { repository.getBoards(includeArchived = false) } returns
+                NetworkResult.Success(KanbanBoardsResponse(boards = listOf(KanbanBoard(id = "default", total = 0))))
+
+            mockkObject(AuthManager)
+            mockkConstructor(KanbanEventsClient::class)
+            every { AuthManager.currentDataScope() } returns owner
+            every { AuthManager.dataScopeFlow } returns MutableStateFlow(owner)
+            every { AuthManager.notificationEnrollment(owner) } returns enrollment
+            every { anyConstructed<KanbanEventsClient>().connect(any(), any(), any(), any(), any(), any()) } answers {
+                connectCalls++
+            }
+            every { anyConstructed<KanbanEventsClient>().disconnect() } just Runs
+
+            val coordinator = NotificationDeliveryCoordinator({ dao }, AuthManager::notificationEnrollment)
+            val monitor =
+                KanbanBackgroundAlertMonitor(
+                    context = context,
+                    repository = repository,
+                    daoProvider = { dao },
+                    coordinator = coordinator,
+                    kanbanAlertsEnabledFlow = MutableStateFlow(true),
+                    onBoardPresenceChanged = { reconciled.trySend(Unit) },
+                )
+
+            try {
+                KanbanBoardPresenceCache.record(owner, hasActiveBoards = true)
+                monitor.start(scope)
+                withTimeout(5_000) { reconciled.receive() }
+                assertFalse(KanbanBoardPresenceCache.hasActiveBoards(owner))
+                assertEquals(0, connectCalls)
+            } finally {
+                KanbanBoardPresenceCache.resetForTest()
+                monitor.stop()
+                scope.cancel()
+                unmockkConstructor(KanbanEventsClient::class)
+                unmockkObject(AuthManager)
+            }
+        }
+
+    @Test
     fun `selectKanbanAlertBoards filters invalid slugs, deduplicates, and caps at 12`() {
         val ids = (1..15).map { "board_$it" } + listOf("board_1", "bad/slug", "../escape")
         val selected = selectKanbanAlertBoards(ids)
@@ -123,7 +191,7 @@ class KanbanBackgroundAlertMonitorTest {
             } returns 1
 
             coEvery { repository.getBoards(includeArchived = false) } returns
-                NetworkResult.Success(KanbanBoardsResponse(boards = listOf(KanbanBoard(id = "default"))))
+                NetworkResult.Success(KanbanBoardsResponse(boards = listOf(KanbanBoard(id = "default", total = 1))))
 
             mockkObject(AuthManager)
             mockkConstructor(KanbanEventsClient::class)

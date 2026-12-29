@@ -16,6 +16,7 @@ import com.m57.hermescontrol.data.local.NotificationCheckpointEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryState
+import com.m57.hermescontrol.data.model.KanbanBoard
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.repository.KanbanRepository
 import com.m57.hermescontrol.data.repository.KanbanRepositoryImpl
@@ -86,11 +87,25 @@ internal fun selectKanbanAlertBoards(ids: List<String>): List<String> =
         .take(MAX_MONITORED_BOARDS)
 
 /**
- * Per-scope cache of whether the gateway has at least one active (non-archived) Kanban board.
+ * Whether [boards] indicates real Kanban usage worth holding a background connection for.
  *
- * Lets `notifyKanbanAlerts = true` (default ON) keep the background connection alive only when
- * active boards actually exist, with zero FGS demand and zero streams when no boards exist or
- * when Kanban alerts are turned off.
+ * Hermes always creates an unarchived `default` board even on gateways where Kanban is never
+ * used (`total == 0`, empty `counts`), so a lone empty `default` board does not count as active.
+ */
+internal fun hasActiveKanbanBoards(boards: List<KanbanBoard>): Boolean =
+    boards.any { board ->
+        if (board.archived) return@any false
+        val taskCount = board.total ?: board.counts.values.sum()
+        taskCount > 0 || board.id != "default"
+    }
+
+/**
+ * Per-scope cache of whether the gateway has at least one active Kanban board with tasks or a
+ * custom (non-default) board.
+ *
+ * Lets `notifyKanbanAlerts` keep the background connection alive only when Kanban is actually in
+ * use, with zero FGS demand and zero streams on an unused empty `default` board or when Kanban
+ * alerts are turned off.
  */
 internal object KanbanBoardPresenceCache {
     private val presence = ConcurrentHashMap<String, Boolean>()
@@ -119,8 +134,21 @@ internal object KanbanBoardPresenceCache {
 /** Board discovery uses the Kanban screen's authenticated REST client (token and cookie modes). */
 internal suspend fun loadKanbanAlertBoards(repository: KanbanRepository): List<String> =
     when (val result = repository.getBoards(includeArchived = false)) {
-        is NetworkResult.Success -> selectKanbanAlertBoards(result.data.boards.map { it.id })
-        is NetworkResult.Failure -> emptyList()
+        is NetworkResult.Success -> {
+            if (!hasActiveKanbanBoards(result.data.boards)) {
+                emptyList()
+            } else {
+                selectKanbanAlertBoards(
+                    result.data.boards
+                        .filterNot { it.archived }
+                        .map { it.id },
+                )
+            }
+        }
+
+        is NetworkResult.Failure -> {
+            emptyList()
+        }
     }
 
 /**

@@ -225,7 +225,9 @@ class KanbanRepositoryImpl(
             if (!includeArchived && result is NetworkResult.Success) {
                 com.m57.hermescontrol.notification.KanbanBoardPresenceCache.record(
                     owner = AuthManager.currentDataScope(),
-                    hasActiveBoards = result.data.boards.isNotEmpty(),
+                    hasActiveBoards =
+                        com.m57.hermescontrol.notification
+                            .hasActiveKanbanBoards(result.data.boards),
                 )
             }
             result
@@ -244,7 +246,14 @@ class KanbanRepositoryImpl(
 
     override suspend fun createBoard(body: CreateBoardBody): NetworkResult<CreateBoardResponse> =
         withContext(ioDispatcher) {
-            safeApiCall { apiProvider().createBoard(body) }
+            val result = safeApiCall { apiProvider().createBoard(body) }
+            if (result is NetworkResult.Success) {
+                com.m57.hermescontrol.notification.KanbanBoardPresenceCache.record(
+                    owner = AuthManager.currentDataScope(),
+                    hasActiveBoards = true,
+                )
+            }
+            result
         }
 
     override suspend fun updateBoard(
@@ -293,6 +302,10 @@ class KanbanRepositoryImpl(
         withContext(ioDispatcher) {
             val result = safeApiCall { apiProvider().createTask(board = board, body = body) }
             if (result is NetworkResult.Success) {
+                com.m57.hermescontrol.notification.KanbanBoardPresenceCache.record(
+                    owner = AuthManager.currentDataScope(),
+                    hasActiveBoards = true,
+                )
                 nudger.scheduleNudge(board)
             }
             result

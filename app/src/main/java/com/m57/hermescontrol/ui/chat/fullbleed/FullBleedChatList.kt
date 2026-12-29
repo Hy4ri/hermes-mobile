@@ -55,6 +55,7 @@ import com.m57.hermescontrol.ui.chat.components.VaultCodeCard
 import com.m57.hermescontrol.ui.chat.components.VaultSaveLoginCard
 import com.m57.hermescontrol.ui.chat.components.VaultUnlockCard
 import com.m57.hermescontrol.ui.chat.markdown.MarkdownMediaResolver
+import com.m57.hermescontrol.ui.chat.orb.welcome.WelcomeOrb
 import com.m57.hermescontrol.ui.chat.toolCallMilestones
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
@@ -135,7 +136,12 @@ fun FullBleedChatList(
     val isCompressing = transcript.isCompressing
     val compressionStatus = transcript.compressionStatus
     val speakingMessageId = transcript.speakingMessageId
-    if (shouldShowChatEmptyState(transcript, hasReplyError = replyErrorContent != null)) {
+    val empty = shouldShowChatEmptyState(transcript, hasReplyError = replyErrorContent != null)
+    if (transcript.welcomeOrbEnabled) {
+        WelcomeOrb(transcript, empty, hasReplyError = replyErrorContent != null)
+    }
+    if (empty) {
+        if (transcript.welcomeOrbEnabled) return
         Box(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,

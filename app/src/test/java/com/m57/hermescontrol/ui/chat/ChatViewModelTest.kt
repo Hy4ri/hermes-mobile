@@ -115,6 +115,16 @@ class ChatViewModelTest {
     private var fakeStager = FakeAttachmentStager()
     private val sentRequestMethods = mutableListOf<Pair<String, String>>()
 
+    private fun mockTranscriptSettings() {
+        every { AuthManager.isMessageStatsEnabled() } returns false
+        every { AuthManager.isUserMessageTokensEnabled() } returns true
+        every { AuthManager.isAssistantMessageTokensEnabled() } returns true
+        every { AuthManager.isTokensPerSecondEnabled() } returns true
+        every { AuthManager.isModelProviderShown() } returns false
+        every { AuthManager.isGroupConsecutiveTools() } returns false
+        every { AuthManager.isWelcomeOrbEnabled() } returns false
+    }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -199,12 +209,7 @@ class ChatViewModelTest {
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
         every { AuthManager.getTypingEffectDelayMs() } returns 30
-        every { AuthManager.isMessageStatsEnabled() } returns false
-        every { AuthManager.isUserMessageTokensEnabled() } returns true
-        every { AuthManager.isAssistantMessageTokensEnabled() } returns true
-        every { AuthManager.isTokensPerSecondEnabled() } returns true
-        every { AuthManager.isModelProviderShown() } returns false
-        every { AuthManager.isGroupConsecutiveTools() } returns false
+        mockTranscriptSettings()
         every { AuthManager.isAutoReconnect() } returns false
         every { AuthManager.isRestoreLastSession() } returns false
         every { AuthManager.getLastOpenedSessionId() } returns null

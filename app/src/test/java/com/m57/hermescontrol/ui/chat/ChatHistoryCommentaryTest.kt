@@ -109,6 +109,20 @@ class ChatHistoryCommentaryTest {
     }
 
     @Test
+    fun replyHiddenWhileItsTurnRanShowsOnceTheGatewayReleasesIt() {
+        val live = ChatMessage(id = "live", role = MessageRole.ASSISTANT, content = "Done.")
+        val released = map(row(content = "Done."))
+        val held = released.map { it.copy(displayKind = DisplayKind.HIDDEN) }
+
+        val during = mergeTranscriptWithLive(held, listOf(live), preserveLiveIds = true)
+        assertEquals(DisplayKind.HIDDEN, during.single().displayKind)
+
+        val after = mergeTranscriptWithLive(released, during, preserveLiveIds = true)
+        assertEquals("live", after.single().id)
+        assertEquals(null, after.single().displayKind)
+    }
+
+    @Test
     fun multipleCommentaryItemsKeepOrderAndSkipBlanks() {
         val message =
             map(row(content = "Final", commentary = listOf("First.", "  ", "Second."), displayReasoning = "")).single()

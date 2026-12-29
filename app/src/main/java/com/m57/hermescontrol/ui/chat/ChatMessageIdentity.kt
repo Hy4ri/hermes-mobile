@@ -19,6 +19,9 @@ internal object DisplayKind {
     const val MAX_ITERATIONS_REACHED = "max_iterations_reached"
     const val PLUGIN_CARD = "plugin_card"
 
+    /** Never shown. The gateway also holds a turn that may end silent under it, until that turn settles. */
+    const val HIDDEN = "hidden"
+
     /** Kinds that tag real user or local rows rather than timeline markers. */
     val nonMarkerKinds = setOf(STEER, CLARIFY_RESPONSE, LOCAL_FEEDBACK)
 }

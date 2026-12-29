@@ -328,7 +328,7 @@ internal fun MutableList<ChatMessage>.dropContinuedStopNotices() {
         if (isStopNotice) {
             var next = i + 1
             var sawHidden = false
-            while (next < size && this[next].role == MessageRole.USER && this[next].displayKind == "hidden") {
+            while (next < size && this[next].role == MessageRole.USER && this[next].displayKind == DisplayKind.HIDDEN) {
                 sawHidden = true
                 next++
             }

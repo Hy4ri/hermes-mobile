@@ -159,12 +159,13 @@ internal class SessionReplyCoalescer(
         val one = withoutDoubleUnderscores(first)
         val other = withoutDoubleUnderscores(second)
         if (one == other) return true
-        val shorter = minOf(one.length, other.length)
-        return shorter >= MIN_PREFIX_MATCH_LEN && (one.startsWith(other) || other.startsWith(one))
+        if (minOf(first.length, second.length) < MIN_PREFIX_MATCH_LEN) return false
+        // The length limit can cut a "__" in half.
+        return one.startsWith(other.removeSuffix("_")) || other.startsWith(one.removeSuffix("_"))
     }
 
-    /** The push connector drops "__" even inside words, as in foo__bar__baz. The length limit can also cut one in half. */
-    private fun withoutDoubleUnderscores(text: String): String = text.replace("__", "").removeSuffix("_")
+    /** The push connector drops "__" even inside words, as in foo__bar__baz. */
+    private fun withoutDoubleUnderscores(text: String): String = text.replace("__", "")
 
     companion object {
         private const val DEFAULT_WINDOW_MS = 30_000L

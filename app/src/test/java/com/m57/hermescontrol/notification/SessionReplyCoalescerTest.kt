@@ -105,6 +105,7 @@ class SessionReplyCoalescerTest {
         mapOf(
             "Set foo__bar__baz first" to "Set foobarbaz first",
             "Before the build, set foo__bar__baz" to "Before the build, set foo__bar…",
+            "abcdefghij__klmnop" to "abcdefghij__klmn…",
             "x".repeat(399) + "__bar__baz" to "x".repeat(399) + "barbaz",
             "> # Title\n>\n> > inner\n>> deep" to "# Title\n\n> inner\n> deep",
             "Use ``a `b` c`` now" to "Use `a b c` now",
@@ -118,6 +119,16 @@ class SessionReplyCoalescerTest {
                 coalescer.evaluate("scope-1", "sess-1", pushed, ReplyAlertTransport.PUSH),
             )
         }
+    }
+
+    @Test
+    fun shortRepliesThatDifferInOneFinalUnderscoreBothAlert() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        coalescer.evaluate("scope-1", "sess-1", "Set ENV_", ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.ALERT,
+            coalescer.evaluate("scope-1", "sess-1", "Set ENV", ReplyAlertTransport.PUSH),
+        )
     }
 
     @Test

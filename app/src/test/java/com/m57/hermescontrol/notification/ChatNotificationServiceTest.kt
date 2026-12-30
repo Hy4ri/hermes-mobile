@@ -98,6 +98,36 @@ class ChatNotificationServiceTest {
     }
 
     @Test
+    fun `fence lines with more than a language name disappear`() {
+        assertEquals("Run: val a = 1 done", notificationText("Run:\n```kotlin title=\"app.kt\"\nval a = 1\n```\ndone"))
+        assertEquals("Run: make test done", notificationText("Run:\r\n~~~sh -c\r\nmake test\r\n~~~\r\ndone"))
+        assertEquals("make test done", notificationText("```make test```\ndone"))
+        // Already joined into one line, so the fence line cannot be told from the code.
+        assertEquals("sh make test", notificationText("```sh make test"))
+        assertEquals("~~~sh make test", notificationText("~~~sh make test"))
+    }
+
+    @Test
+    fun `quotes lose every marker and what they hold is flattened`() {
+        assertEquals("one two", notificationText("> one\n>\n> two"))
+        assertEquals("Title • item inner deep", notificationText("> # Title\n> - item\n> > inner\n>> deep"))
+        assertEquals("make test", notificationText("> ```sh\n> make test\n> ```"))
+        assertEquals("a > b >5 >>5", notificationText("a > b\n>5\n>>5"))
+    }
+
+    @Test
+    fun `double backticks leave no stray backticks`() {
+        assertEquals("Use a b c now", notificationText("Use ``a `b` c`` now"))
+        assertEquals("a and b", notificationText("``a`` and `b`"))
+    }
+
+    @Test
+    fun `double underscores inside words stay`() {
+        assertEquals("foo__bar__baz is bold", notificationText("foo__bar__baz is __bold__"))
+        assertEquals("unbelievable", notificationText("un**believ**able"))
+    }
+
+    @Test
     fun `ordinary symbols survive flattening`() {
         listOf("snake_case_name and _config", "2 * 3 * 4", "a*b*c", "+$100, #42, 5 > 3", "*.kt").forEach {
             assertEquals(it, notificationText(it))

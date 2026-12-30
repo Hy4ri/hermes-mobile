@@ -156,9 +156,15 @@ internal class SessionReplyCoalescer(
     ): Boolean {
         if (first.isEmpty() || second.isEmpty()) return true
         if (first == second) return true
-        val shorter = minOf(first.length, second.length)
-        return shorter >= MIN_PREFIX_MATCH_LEN && (first.startsWith(second) || second.startsWith(first))
+        val one = withoutDoubleUnderscores(first)
+        val other = withoutDoubleUnderscores(second)
+        if (one == other) return true
+        val shorter = minOf(one.length, other.length)
+        return shorter >= MIN_PREFIX_MATCH_LEN && (one.startsWith(other) || other.startsWith(one))
     }
+
+    /** The push connector drops "__" even inside words, as in foo__bar__baz. The length limit can also cut one in half. */
+    private fun withoutDoubleUnderscores(text: String): String = text.replace("__", "").removeSuffix("_")
 
     companion object {
         private const val DEFAULT_WINDOW_MS = 30_000L

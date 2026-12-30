@@ -19,6 +19,7 @@ import com.m57.hermescontrol.data.model.KanbanBoardResponse
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.KanbanProfile
 import com.m57.hermescontrol.data.model.KanbanProject
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.OrchestrationSettings
@@ -95,30 +96,30 @@ enum class KanbanTaskAction(
     val needsConfirm: Boolean = false,
     val needsSummary: Boolean = false,
 ) {
-    TRIAGE(targetStatus = "triage"),
-    READY(targetStatus = "ready"),
-    UNBLOCK(targetStatus = "ready"),
-    BLOCK(targetStatus = "blocked", needsConfirm = true),
-    COMPLETE(targetStatus = "done", needsConfirm = true, needsSummary = true),
-    ARCHIVE(targetStatus = "archived", needsConfirm = true),
+    TRIAGE(targetStatus = KanbanStatus.TRIAGE),
+    READY(targetStatus = KanbanStatus.READY),
+    UNBLOCK(targetStatus = KanbanStatus.READY),
+    BLOCK(targetStatus = KanbanStatus.BLOCKED, needsConfirm = true),
+    COMPLETE(targetStatus = KanbanStatus.DONE, needsConfirm = true, needsSummary = true),
+    ARCHIVE(targetStatus = KanbanStatus.ARCHIVED, needsConfirm = true),
 }
 
 /** Desktop parity: which actions are valid from a given status. */
 fun kanbanActionsForStatus(status: String): List<KanbanTaskAction> =
     when (status) {
-        "triage" -> {
+        KanbanStatus.TRIAGE -> {
             listOf(KanbanTaskAction.READY, KanbanTaskAction.ARCHIVE)
         }
 
-        "todo" -> {
+        KanbanStatus.TODO -> {
             listOf(KanbanTaskAction.TRIAGE, KanbanTaskAction.READY, KanbanTaskAction.ARCHIVE)
         }
 
-        "scheduled" -> {
+        KanbanStatus.SCHEDULED -> {
             listOf(KanbanTaskAction.TRIAGE, KanbanTaskAction.READY, KanbanTaskAction.ARCHIVE)
         }
 
-        "ready" -> {
+        KanbanStatus.READY -> {
             listOf(
                 KanbanTaskAction.TRIAGE,
                 KanbanTaskAction.BLOCK,
@@ -127,7 +128,7 @@ fun kanbanActionsForStatus(status: String): List<KanbanTaskAction> =
             )
         }
 
-        "running" -> {
+        KanbanStatus.RUNNING -> {
             listOf(
                 KanbanTaskAction.TRIAGE,
                 KanbanTaskAction.READY,
@@ -137,7 +138,7 @@ fun kanbanActionsForStatus(status: String): List<KanbanTaskAction> =
             )
         }
 
-        "blocked" -> {
+        KanbanStatus.BLOCKED -> {
             listOf(
                 KanbanTaskAction.TRIAGE,
                 KanbanTaskAction.UNBLOCK,
@@ -146,15 +147,15 @@ fun kanbanActionsForStatus(status: String): List<KanbanTaskAction> =
             )
         }
 
-        "review" -> {
+        KanbanStatus.REVIEW -> {
             listOf(KanbanTaskAction.TRIAGE, KanbanTaskAction.READY, KanbanTaskAction.ARCHIVE)
         }
 
-        "done" -> {
+        KanbanStatus.DONE -> {
             listOf(KanbanTaskAction.TRIAGE, KanbanTaskAction.READY, KanbanTaskAction.ARCHIVE)
         }
 
-        "archived" -> {
+        KanbanStatus.ARCHIVED -> {
             listOf(KanbanTaskAction.TRIAGE, KanbanTaskAction.READY)
         }
 
@@ -531,7 +532,7 @@ class KanbanViewModel(
 
     fun createTask(
         body: CreateTaskBody,
-        targetStatus: String = "todo",
+        targetStatus: String = KanbanStatus.TODO,
     ) {
         val board = _uiState.value.selectedBoard ?: return
         if (_uiState.value.isCreatingTask) return
@@ -581,7 +582,7 @@ class KanbanViewModel(
     fun createTask(
         title: String,
         description: String?,
-        status: String = "todo",
+        status: String = KanbanStatus.TODO,
     ) {
         val defaultAssignee =
             _uiState.value.orchestration
@@ -730,7 +731,7 @@ class KanbanViewModel(
     ) {
         val board = _uiState.value.selectedBoard ?: return
         val completionSummary = summary?.trim()?.takeIf { it.isNotEmpty() }
-        if (targetStatus.equals("done", ignoreCase = true) && completionSummary == null) {
+        if (targetStatus.equals(KanbanStatus.DONE, ignoreCase = true) && completionSummary == null) {
             _uiState.update { it.copy(toastMessage = "Completion summary is required") }
             onComplete?.invoke(taskIds.toSet())
             return
@@ -906,12 +907,20 @@ class KanbanViewModel(
         val board = _uiState.value.selectedBoard ?: return
         if (task.id in _uiState.value.operatingTaskIds) return
         val originalStatus = task.status
+        val originalBlockKind = task.blockKind
 
-        // Optimistically update both tasks and columns, desktop-style
+        // Optimistically update both tasks and columns, desktop-style. A manual block is untyped on the gateway,
+        // so drop the kind a previous block left behind instead of showing its reason until the PATCH returns.
         _uiState.update { state ->
             val updatedTasks =
                 state.tasks.map {
-                    if (it.id == task.id) it.copy(status = action.targetStatus) else it
+                    if (it.id != task.id) {
+                        it
+                    } else if (action.targetStatus == KanbanStatus.BLOCKED) {
+                        it.copy(status = action.targetStatus, blockKind = null)
+                    } else {
+                        it.copy(status = action.targetStatus)
+                    }
                 }
             val updatedColumns =
                 state.columns.map { col ->
@@ -982,7 +991,7 @@ class KanbanViewModel(
                         } else {
                             "Move failed: ${result.error.message}"
                         }
-                    revertTaskMove(task.id, originalStatus, message)
+                    revertTaskMove(task.id, originalStatus, originalBlockKind, message)
                 }
             }
         }
@@ -991,12 +1000,13 @@ class KanbanViewModel(
     private fun revertTaskMove(
         taskId: String,
         originalStatus: String,
+        originalBlockKind: String?,
         errorMsg: String,
     ) {
         _uiState.update { state ->
             val updatedTasks =
                 state.tasks.map {
-                    if (it.id == taskId) it.copy(status = originalStatus) else it
+                    if (it.id == taskId) it.copy(status = originalStatus, blockKind = originalBlockKind) else it
                 }
             val updatedColumns =
                 state.columns.map { col ->

@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.KanbanProfile
 import com.m57.hermescontrol.data.model.KanbanRun
 import com.m57.hermescontrol.data.model.KanbanRunInspection
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTaskDetailResponse
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
@@ -138,7 +139,7 @@ class KanbanTaskViewModel(
                             detail = taskData,
                         )
                     }
-                    if (taskData.task.status.equals("running", ignoreCase = true)) {
+                    if (taskData.task.status.equals(KanbanStatus.RUNNING, ignoreCase = true)) {
                         startLogPolling(board, taskId)
                     } else {
                         stopLogPolling()
@@ -229,7 +230,7 @@ class KanbanTaskViewModel(
                     _uiState.value.detail
                         ?.task
                         ?.status
-                        ?.equals("running", ignoreCase = true) == true
+                        ?.equals(KanbanStatus.RUNNING, ignoreCase = true) == true
                 }
                 while (isActive && isRunning()) {
                     delay(POLL_INTERVAL_MS)
@@ -326,7 +327,7 @@ class KanbanTaskViewModel(
             _uiState.update { state ->
                 state.copy(detail = taskData.copy(attachments = taskData.attachments ?: state.detail?.attachments))
             }
-            if (taskData.task.status.equals("running", ignoreCase = true)) {
+            if (taskData.task.status.equals(KanbanStatus.RUNNING, ignoreCase = true)) {
                 if (logPollJob == null) startLogPolling(board, taskId)
             } else {
                 stopLogPolling()

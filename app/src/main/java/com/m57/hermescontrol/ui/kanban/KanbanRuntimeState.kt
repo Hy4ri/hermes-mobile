@@ -5,6 +5,7 @@ import androidx.compose.runtime.produceState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTask
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -22,14 +23,17 @@ object KanbanRuntimeHelper {
         nowSeconds: Long = System.currentTimeMillis() / 1000L,
     ): KanbanArcState? {
         val normalized = task.status.lowercase()
-        if (normalized == "running") {
+        if (normalized == KanbanStatus.RUNNING) {
             val isStale = task.lastHeartbeatAt?.let { (nowSeconds - it) > 120L } ?: false
             return if (isStale) KanbanArcState.STALE else KanbanArcState.RUNNING
         }
         val isQueued =
-            normalized == "triage" ||
-                normalized == "review" ||
-                (normalized == "ready" && (!task.assignee.isNullOrBlank() || !fallbackAssignee.isNullOrBlank()))
+            normalized == KanbanStatus.TRIAGE ||
+                normalized == KanbanStatus.REVIEW ||
+                (
+                    normalized == KanbanStatus.READY &&
+                        (!task.assignee.isNullOrBlank() || !fallbackAssignee.isNullOrBlank())
+                )
         return if (isQueued) KanbanArcState.QUEUED else null
     }
 
@@ -37,7 +41,7 @@ object KanbanRuntimeHelper {
         task: KanbanTask,
         fallbackAssignee: String? = null,
     ): Boolean =
-        task.status.equals("ready", ignoreCase = true) &&
+        task.status.equals(KanbanStatus.READY, ignoreCase = true) &&
             task.assignee.isNullOrBlank() &&
             fallbackAssignee.isNullOrBlank()
 

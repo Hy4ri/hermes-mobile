@@ -67,6 +67,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.applock.PrivateExposedDropdownMenu
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.ManagedFileDelete
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -74,7 +75,6 @@ import com.m57.hermescontrol.data.remote.GatewayFileClient
 import com.m57.hermescontrol.data.remote.GatewayFileResult
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.safeApiCall
-import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -91,6 +91,7 @@ import com.m57.hermescontrol.ui.kanban.components.KanbanCreateTaskDialog
 import com.m57.hermescontrol.ui.kanban.components.KanbanFilterSheet
 import com.m57.hermescontrol.ui.kanban.components.KanbanOrchestrationDialog
 import com.m57.hermescontrol.ui.kanban.components.KanbanTaskCard
+import com.m57.hermescontrol.ui.kanban.components.kanbanStatusTone
 import com.m57.hermescontrol.util.StreamingUriRequestBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -107,7 +108,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as Ci
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
-private const val DEFAULT_COLUMN = "todo"
+private const val DEFAULT_COLUMN = KanbanStatus.TODO
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -117,7 +118,8 @@ fun KanbanScreen(
     viewModel: KanbanViewModel = viewModel { KanbanViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val nowSeconds = rememberKanbanNowSeconds(state.tasks.any { it.status.equals("running", ignoreCase = true) })
+    val nowSeconds =
+        rememberKanbanNowSeconds(state.tasks.any { it.status.equals(KanbanStatus.RUNNING, ignoreCase = true) })
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
@@ -524,7 +526,6 @@ fun KanbanScreen(
                                 }
 
                                 val boardHasWork = state.tasks.isNotEmpty()
-                                val statusColors = LocalHermesStatusColors.current
 
                                 LazyRow(
                                     modifier = Modifier.fillMaxSize(),
@@ -550,15 +551,7 @@ fun KanbanScreen(
                                                 boardHasWork = boardHasWork,
                                                 overrides = state.columnCollapseOverrides,
                                             )
-                                        val statusTone =
-                                            when (colName.lowercase()) {
-                                                "ready" -> statusColors.info
-                                                "running" -> statusColors.success
-                                                "blocked" -> statusColors.error
-                                                "review" -> statusColors.warning
-                                                "done" -> statusColors.success
-                                                else -> MaterialTheme.colorScheme.outline
-                                            }
+                                        val statusTone = kanbanStatusTone(colName)
 
                                         if (isCollapsed) {
                                             Card(
@@ -748,7 +741,7 @@ fun KanbanScreen(
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         )
                                                     }
-                                                } else if (colName.equals("running", ignoreCase = true) &&
+                                                } else if (colName.equals(KanbanStatus.RUNNING, ignoreCase = true) &&
                                                     state.groupRunning
                                                 ) {
                                                     val runningGroups =
@@ -1124,7 +1117,7 @@ fun KanbanScreen(
                                     writableMoveColumns.forEach { col ->
                                         TextButton(
                                             onClick = {
-                                                if (col.name.equals("done", ignoreCase = true)) {
+                                                if (col.name.equals(KanbanStatus.DONE, ignoreCase = true)) {
                                                     showBulkCompleteDialog = true
                                                 } else {
                                                     viewModel.bulkMove(selectedTaskIds.toList(), col.name) { failed ->
@@ -1156,7 +1149,7 @@ fun KanbanScreen(
                             onConfirm = { summary ->
                                 viewModel.bulkMove(
                                     taskIds = selectedTaskIds.toList(),
-                                    targetStatus = "done",
+                                    targetStatus = KanbanStatus.DONE,
                                     summary = summary,
                                 ) { failed ->
                                     selectedTaskIds = failed

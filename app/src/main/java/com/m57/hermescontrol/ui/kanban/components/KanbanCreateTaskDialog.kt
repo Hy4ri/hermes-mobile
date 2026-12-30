@@ -48,6 +48,7 @@ import com.m57.hermescontrol.applock.PrivateExposedDropdownMenu
 import com.m57.hermescontrol.data.model.CreateTaskBody
 import com.m57.hermescontrol.data.model.KanbanColumn
 import com.m57.hermescontrol.data.model.KanbanProfile
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTask
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
@@ -556,7 +557,7 @@ fun KanbanCreateTaskDialog(
                                 workspaceKind = finalWorkspaceKind,
                                 workspacePath = finalWorkspacePath,
                                 skills = skillsList,
-                                triage = selectedColumn.equals("triage", ignoreCase = true),
+                                triage = selectedColumn.equals(KanbanStatus.TRIAGE, ignoreCase = true),
                             )
                         onConfirm(body, selectedColumn)
                     }

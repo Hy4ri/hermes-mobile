@@ -672,6 +672,10 @@
     <string name="kanban_column_ready">Ready</string>
     <string name="kanban_column_running">Running</string>
     <string name="kanban_column_blocked">Blocked</string>
+    <!-- A blocked card waiting on the user to grant a tool or access (block_kind capability). -->
+    <string name="kanban_block_capability">Needs access</string>
+    <!-- Task detail status with its block reason, e.g. "BLOCKED · NEEDS INPUT". %1$s = status, %2$s = reason. -->
+    <string name="kanban_status_with_reason">%1$s · %2$s</string>
     <string name="kanban_column_review">Review</string>
     <string name="kanban_column_done">Done</string>
     <string name="kanban_assignee">Assignee</string>
@@ -1194,6 +1198,7 @@
     <string name="sessions_project_group_expand">Expand %1$s</string>
     <string name="sessions_fork_indicator">Forked session</string>
     <string name="sessions_live_status_running">Running</string>
+    <!-- Also labels a Kanban card blocked waiting on the user (block_kind needs_input). -->
     <string name="sessions_live_status_waiting">Needs input</string>
     <string name="sessions_live_status_running_desc">Session is running</string>
     <string name="sessions_live_status_waiting_desc">Session needs user input</string>
@@ -1203,6 +1208,7 @@
     <string name="sessions_live_status_clarify_desc">Session asked a question</string>
     <string name="sessions_live_status_done">Done</string>
     <string name="sessions_live_status_done_desc">Session finished. You have not opened it yet</string>
+    <!-- Also labels a Kanban card blocked by a possibly flaky failure (block_kind transient). -->
     <string name="sessions_live_status_failed">Failed</string>
     <string name="sessions_live_status_failed_desc">Session ended with an error. You have not opened it yet</string>
     <string name="sessions_rename_title">Rename Session</string>

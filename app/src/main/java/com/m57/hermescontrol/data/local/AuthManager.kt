@@ -1056,6 +1056,12 @@ object AuthManager {
         serverStore.update { it.copy(promptSuggestionsEnabled = enabled) }
     }
 
+    fun isPromptHistorySuggestionsEnabled(): Boolean = serverStore.getLatestState().promptHistorySuggestionsEnabled
+
+    fun setPromptHistorySuggestionsEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(promptHistorySuggestionsEnabled = enabled) }
+    }
+
     // ── App display language ───────────────────────────────────────────
     // "system" follows the device locale; any other value is a BCP-47 code.
 

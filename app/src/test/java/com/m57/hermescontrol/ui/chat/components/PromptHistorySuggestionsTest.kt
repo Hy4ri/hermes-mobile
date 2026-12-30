@@ -40,4 +40,16 @@ class PromptHistorySuggestionsTest {
             promptHistorySuggestions(history, "  desi"),
         )
     }
+
+    @Test
+    fun disabledSettingSuppressesPromptHistorySuggestions() {
+        assertEquals(
+            emptyList<String>(),
+            promptHistorySuggestions(history, "depl", enabled = false),
+        )
+        assertEquals(
+            emptyList<String>(),
+            promptHistorySuggestions(history, "de", enabled = false),
+        )
+    }
 }

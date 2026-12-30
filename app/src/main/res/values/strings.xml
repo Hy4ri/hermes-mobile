@@ -499,6 +499,8 @@
     <string name="settings_desc_typing_effect">Animate new messages word by word</string>
     <string name="settings_item_prompt_suggestions">Prompt Suggestions</string>
     <string name="settings_desc_prompt_suggestions">Suggest a follow-up message above the composer after a reply</string>
+    <string name="settings_item_prompt_history_suggestions">Prompt History Suggestions</string>
+    <string name="settings_desc_prompt_history_suggestions">Suggest previous prompts while typing; slash commands stay enabled</string>
     <string name="settings_item_message_stats">Message stats</string>
     <string name="settings_desc_message_stats">Show token and generation performance details in chat.</string>
     <string name="settings_item_user_message_tokens">User message tokens</string>

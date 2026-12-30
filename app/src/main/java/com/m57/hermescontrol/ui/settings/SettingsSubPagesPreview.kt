@@ -389,6 +389,8 @@ private fun SettingsChatSubPagePreview() {
                     onTypingEffectEnabledChange = {},
                     promptSuggestionsEnabled = true,
                     onPromptSuggestionsEnabledChange = {},
+                    promptHistorySuggestionsEnabled = true,
+                    onPromptHistorySuggestionsEnabledChange = {},
                     typingEffectDelayMs = 30,
                     onTypingEffectDelayMsChange = {},
                     chatFontScale = 1.0f,

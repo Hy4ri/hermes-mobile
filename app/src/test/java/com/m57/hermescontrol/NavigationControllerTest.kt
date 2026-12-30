@@ -21,6 +21,7 @@ class NavigationControllerTest {
     fun setUp() {
         // Start fresh — no pinned back stack from a previous test
         NavigationController.backStack = null
+        NavigationController.rootScreen = ChatScreen
         NavigationController.consumePendingSessionId()
         NavigationController.consumePendingNewChatNavigation()
         NavigationController.consumeChatReturnScreen()
@@ -29,6 +30,7 @@ class NavigationControllerTest {
     @After
     fun tearDown() {
         NavigationController.backStack = null
+        NavigationController.rootScreen = ChatScreen
         NavigationController.consumePendingSessionId()
         NavigationController.consumePendingNewChatNavigation()
         NavigationController.consumeChatReturnScreen()
@@ -214,5 +216,51 @@ class NavigationControllerTest {
         assertEquals(PendingKanbanNavigation("default", "t_1234abcd"), NavigationController.pendingKanbanNavigation)
         NavigationController.consumePendingKanbanNavigation()
         assertNull(NavigationController.pendingKanbanNavigation)
+    }
+
+    // ── History start screen: History is root, Chat stacks above it ───────
+
+    @Test
+    fun `history root keeps history underneath chat and never falls back to chat`() {
+        val stack = NavBackStack<NavKey>(HistoryScreen)
+        NavigationController.backStack = stack
+        NavigationController.rootScreen = HistoryScreen
+
+        // Opening a session from root History stacks Chat on top without arming chatReturnScreen.
+        NavigationController.openChatSession("stored-session")
+        assertEquals(listOf(HistoryScreen, ChatScreen), stack.toList())
+        assertNull(NavigationController.chatReturnScreen)
+
+        // System Back pops cleanly back to root History instead of pushing Chat underneath.
+        NavigationController.goBack()
+        assertEquals(listOf(HistoryScreen), stack.toList())
+
+        // A fallback goBack on root History stays on History rather than jumping to Chat.
+        NavigationController.goBack()
+        assertEquals(listOf(HistoryScreen), stack.toList())
+
+        // Navigating back to History from another primary screen collapses to root History.
+        NavigationController.navigateTo(SettingsScreen)
+        assertEquals(listOf(HistoryScreen, SettingsScreen), stack.toList())
+        NavigationController.navigateTo(HistoryScreen)
+        assertEquals(listOf(HistoryScreen), stack.toList())
+    }
+
+    @Test
+    fun `history root still returns to bots when a chat was opened from bots`() {
+        val stack = NavBackStack<NavKey>(HistoryScreen, BotsScreen)
+        NavigationController.backStack = stack
+        NavigationController.rootScreen = HistoryScreen
+
+        NavigationController.openChatSession("bot-session")
+        assertEquals(listOf(HistoryScreen, ChatScreen), stack.toList())
+        assertEquals(BotsScreen, NavigationController.chatReturnScreen)
+
+        NavigationController.goBack()
+        assertEquals(listOf(HistoryScreen, BotsScreen), stack.toList())
+        assertNull(NavigationController.chatReturnScreen)
+
+        NavigationController.goBack()
+        assertEquals(listOf(HistoryScreen), stack.toList())
     }
 }

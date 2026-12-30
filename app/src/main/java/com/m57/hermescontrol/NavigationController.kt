@@ -46,6 +46,13 @@ data class PendingNewChatNavigation(
  */
 object NavigationController {
     var backStack: NavBackStack<NavKey>? = null
+
+    /**
+     * Signed-in root destination for this app session (Chat by default, or History
+     * when selected in Settings > General > Start screen). Primary screens stack on
+     * top of this root so system Back returns here before double-back exits.
+     */
+    var rootScreen: NavKey = ChatScreen
     var pendingChatNavigation: PendingChatNavigation? by mutableStateOf(null)
         private set
     var pendingNewChatNavigation: PendingNewChatNavigation? by mutableStateOf(null)
@@ -96,21 +103,21 @@ object NavigationController {
 
         if (stack.lastOrNull() == key) return
 
-        if (key == ChatScreen) {
-            stack.clear()
-            stack.add(ChatScreen)
-            return
-        }
-
         if (key == LandingScreen) {
             stack.clear()
             stack.add(LandingScreen)
             return
         }
 
+        if (key == rootScreen && stack.firstOrNull() != LandingScreen) {
+            stack.clear()
+            stack.add(rootScreen)
+            return
+        }
+
         if (isPrimaryScreen(key)) {
             // Connection management must return to Landing before the first login.
-            val root = if (stack.firstOrNull() == LandingScreen) LandingScreen else ChatScreen
+            val root = if (stack.firstOrNull() == LandingScreen) LandingScreen else rootScreen
             stack.clear()
             stack.add(root)
             stack.add(key)
@@ -222,12 +229,14 @@ object NavigationController {
     ) {
         if (sessionId.isBlank()) return
         pendingNewChatNavigation = null
-        // Snapshot the origin BEFORE navigateTo resets the stack to [ChatScreen].
+        // Snapshot the origin BEFORE navigateTo resets the stack. When the origin is
+        // already rootScreen (e.g. History start screen), Chat stacks directly above it
+        // so normal back-pop returns there without arming chatReturnScreen.
         val returnScreen =
             if (returnToList) {
                 backStack
                     ?.lastOrNull()
-                    ?.takeIf { it != ChatScreen && isPrimaryScreen(it) }
+                    ?.takeIf { it != ChatScreen && it != rootScreen && isPrimaryScreen(it) }
             } else {
                 null
             }
@@ -270,7 +279,8 @@ object NavigationController {
         chatReturnScreen?.let { if (!ProfileLock.allows(it)) chatReturnScreen = null }
         if (pendingKanbanNavigation != null && ProfileLock.isLocked) pendingKanbanNavigation = null
         if (stack.all(ProfileLock::allows)) return false
-        val kept = stack.filter(ProfileLock::allows).ifEmpty { listOf(ChatScreen) }
+        val fallbackRoot = if (ProfileLock.allows(rootScreen)) rootScreen else ChatScreen
+        val kept = stack.filter(ProfileLock::allows).ifEmpty { listOf(fallbackRoot) }
         stack.clear()
         stack.addAll(kept)
         return true
@@ -280,8 +290,15 @@ object NavigationController {
      * Navigate back one step, or fall back to [fallback] when the stack has only one item.
      * Never leaves the stack empty.
      */
-    fun goBack(fallback: NavKey = ChatScreen) {
+    fun goBack(fallback: NavKey = rootScreen) {
         val stack = backStack ?: return
+        if (stack.lastOrNull() == ChatScreen && chatReturnScreen != null) {
+            val target = consumeChatReturnScreen()
+            if (target != null) {
+                navigateTo(target)
+                return
+            }
+        }
         if (stack.size > 1) {
             stack.removeLastOrNull()
         } else if (stack.size == 1) {

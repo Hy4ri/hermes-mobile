@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.notification.ChatNotificationService
@@ -339,5 +340,72 @@ private fun androidAlertState(context: Context): Int? {
     return R.string.settings_notification_channel_blocked.takeIf {
         alerts?.importance ==
             NotificationManager.IMPORTANCE_NONE
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ChatTopBarSection(
+    showArtifactsButton: Boolean,
+    onShowArtifactsButtonChange: (Boolean) -> Unit,
+    showActivityBell: Boolean,
+    onShowActivityBellChange: (Boolean) -> Unit,
+) {
+    val artifactsLabel = stringResource(R.string.settings_chat_artifacts_button_title)
+    val bellLabel = stringResource(R.string.settings_chat_activity_bell_title)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+    ) {
+        SettingsSegmentedSwitchItem(
+            title = artifactsLabel,
+            subtitle = stringResource(R.string.settings_chat_artifacts_button_desc),
+            checked = showArtifactsButton,
+            onCheckedChange = onShowArtifactsButtonChange,
+            index = 0,
+            count = 2,
+            switchContentDescription = artifactsLabel,
+            modifier = Modifier.testTag("settings_chat_artifacts_button_switch"),
+        )
+        SettingsSegmentedSwitchItem(
+            title = bellLabel,
+            subtitle = stringResource(R.string.settings_chat_activity_bell_desc),
+            checked = showActivityBell,
+            onCheckedChange = onShowActivityBellChange,
+            index = 1,
+            count = 2,
+            switchContentDescription = bellLabel,
+            modifier = Modifier.testTag("settings_chat_activity_bell_switch"),
+        )
+    }
+}
+
+@Composable
+internal fun StartScreenSection(
+    defaultStartScreen: DefaultStartScreen,
+    onDefaultStartScreenChange: (DefaultStartScreen) -> Unit,
+) {
+    SectionCard {
+        Text(
+            text = stringResource(R.string.settings_default_start_screen_title),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = stringResource(R.string.settings_default_start_screen_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        ExpressiveChoiceRow(
+            options =
+                listOf(
+                    stringResource(R.string.settings_default_start_screen_chat),
+                    stringResource(R.string.settings_default_start_screen_history),
+                ),
+            selectedIndex = DefaultStartScreen.entries.indexOf(defaultStartScreen),
+            onSelect = { onDefaultStartScreenChange(DefaultStartScreen.entries[it]) },
+            modifier = Modifier.fillMaxWidth().testTag("default_start_screen_selector"),
+        )
     }
 }

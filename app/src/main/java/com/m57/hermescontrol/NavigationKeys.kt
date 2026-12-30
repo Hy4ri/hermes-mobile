@@ -84,6 +84,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object SettingsBehavior : NavKey
 
+@Serializable data object SettingsSidebar : NavKey
+
 @Serializable data object SettingsNotifications : NavKey
 
 @Serializable data object SettingsSecurity : NavKey

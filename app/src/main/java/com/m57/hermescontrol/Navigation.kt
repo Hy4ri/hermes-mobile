@@ -85,6 +85,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.assistant.AssistantLaunch
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.BotLocalAvatarStore
@@ -101,6 +102,7 @@ import com.m57.hermescontrol.data.ws.WsCronInboxSource
 import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockEnforcer
+import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.shortcuts.LauncherShortcutNavigationEffect
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
@@ -128,6 +130,7 @@ import com.m57.hermescontrol.ui.settings.SettingsConnectionPage
 import com.m57.hermescontrol.ui.settings.SettingsLanguagePage
 import com.m57.hermescontrol.ui.settings.SettingsNotificationsPage
 import com.m57.hermescontrol.ui.settings.SettingsSecurityPage
+import com.m57.hermescontrol.ui.settings.SettingsSidebarPage
 import com.m57.hermescontrol.ui.settings.SettingsVaultPage
 import com.m57.hermescontrol.ui.settings.SettingsViewModel
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
@@ -143,6 +146,20 @@ import com.m57.hermescontrol.ui.landing.LandingScreen as LandingScreenContent
 
 private const val SIDEBAR_PREFS_NAME = "navigation_prefs"
 private const val KEY_SIDEBAR_COLLAPSED = "sidebar_collapsed"
+
+/**
+ * Start destination for [MainNavigation]. History (the session list) is used only when the
+ * user picked it as the default start screen and there is a token to show it with.
+ */
+internal fun resolveStartScreen(
+    hasToken: Boolean,
+    defaultStartScreen: DefaultStartScreen,
+): NavKey =
+    when {
+        !hasToken -> LandingScreen
+        defaultStartScreen == DefaultStartScreen.HISTORY -> HistoryScreen
+        else -> ChatScreen
+    }
 
 private fun appEntryProvider(
     sessionId: String?,
@@ -251,6 +268,12 @@ private fun appEntryProvider(
             viewModel = viewModel { SettingsViewModel() },
         )
     }
+    entry<SettingsSidebar> {
+        SettingsSidebarPage(
+            onBack = { NavigationController.goBack() },
+            viewModel = viewModel { SettingsViewModel() },
+        )
+    }
     entry<SettingsNotifications> {
         SettingsNotificationsPage(
             onBack = { NavigationController.goBack() },
@@ -326,14 +349,38 @@ private fun appEntryProvider(
 fun MainNavigation(sessionId: String? = null) {
     val token by AuthManager.tokenFlow.collectAsState()
     val hasToken = !token.isNullOrBlank()
-    val startScreen: NavKey = if (hasToken) ChatScreen else LandingScreen
+    // Default start destination (Settings → General → Start screen). Captured once per
+    // auth state: flipping the pref mid-session must not rebuild the back stack, so the
+    // stack stays keyed on hasToken rather than on the preference flow.
+    val defaultStartScreen by AuthManager.defaultStartScreenFlow.collectAsState()
+    val startScreen: NavKey = remember(hasToken) { resolveStartScreen(hasToken, defaultStartScreen) }
 
     val backStack = remember(startScreen) { NavBackStack(startScreen) }
     NavigationController.backStack = backStack
+    NavigationController.rootScreen = if (startScreen == LandingScreen) ChatScreen else startScreen
     LauncherShortcutNavigationEffect(hasToken)
     NewChatWidgetNavigation()
     ProfileLockEnforcer(hasToken)
     CronInboxBadgeEffect(hasToken)
+
+    // Cold-start chat notifications queue pendingChatNavigation before MainNavigation
+    // binds backStack. When the start screen is History, bring Chat forward once ready.
+    // Guard on lastOrNull() != ChatScreen so warm openChatSession() calls keep chatReturnScreen.
+    val pendingChat = NavigationController.pendingChatNavigation
+    LaunchedEffect(pendingChat, hasToken) {
+        if (pendingChat != null && hasToken && backStack.lastOrNull() != ChatScreen) {
+            NavigationController.navigateTo(ChatScreen)
+        }
+    }
+
+    // Incoming Android Share intents park in ShareInbox; ChatScreen consumes them.
+    // Ensure Chat is opened when the user starts on History or shares while on another screen.
+    val pendingShare = ShareInbox.pending
+    LaunchedEffect(pendingShare, hasToken) {
+        if (pendingShare != null && hasToken && backStack.lastOrNull() != ChatScreen) {
+            NavigationController.navigateTo(ChatScreen)
+        }
+    }
 
     val pendingNewChat = NavigationController.pendingNewChatNavigation
     LaunchedEffect(pendingNewChat, hasToken) {
@@ -424,11 +471,17 @@ fun MainNavigation(sessionId: String? = null) {
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     val backToastText = stringResource(R.string.press_back_again_to_exit)
 
-    // Double-back to exit on root ChatScreen — unless the chat was opened from
-    // a list (History, Bots): then the first back returns to that list (Telegram
-    // chat-list parity) and only a further double-back exits.
-    BackHandler(enabled = currentScreen == ChatScreen && backStack.size == 1) {
-        val pendingReturn = NavigationController.chatReturnScreen
+    // Double-back to exit on the signed-in root screen (Chat or History) — unless
+    // a root Chat was opened from a list (History, Bots): then the first back returns
+    // to that list (Telegram chat-list parity) and only a further double-back exits.
+    val isSignedInRoot = currentScreen == startScreen && startScreen != LandingScreen
+    BackHandler(enabled = isSignedInRoot && backStack.size == 1) {
+        val pendingReturn =
+            if (currentScreen == ChatScreen) {
+                NavigationController.chatReturnScreen
+            } else {
+                null
+            }
         if (pendingReturn != null) {
             NavigationController.consumeChatReturnScreen()
             NavigationController.navigateTo(pendingReturn)
@@ -443,9 +496,9 @@ fun MainNavigation(sessionId: String? = null) {
         }
     }
 
-    // Safety fallback: if a non-chat screen somehow sits alone on stack, swipe back returns to ChatScreen
+    // Safety fallback: if a non-root screen somehow sits alone on stack, swipe back returns to root
     BackHandler(
-        enabled = currentScreen != ChatScreen && currentScreen != LandingScreen && backStack.size == 1,
+        enabled = currentScreen != startScreen && currentScreen != LandingScreen && backStack.size == 1,
     ) {
         NavigationController.goBack()
     }
@@ -622,6 +675,9 @@ private fun NavigationDrawerBody(
     val dataScope by AuthManager.dataScopeFlow.collectAsState()
     // #1643: a profile lock keeps only its allowed destinations; drop now-empty section headers too.
     val lockState by ProfileLock.state.collectAsState()
+    // Settings → Sidebar: user-hidden entries (ScreenDefinition.id) drop out of the drawer.
+    val hiddenSidebarEntries by AuthManager.hiddenSidebarEntriesFlow.collectAsState()
+    val hiddenSidebarIds = remember(hiddenSidebarEntries) { hiddenSidebarEntries.toSet() }
     val agentSwitcherViewModel: AgentSwitcherViewModel = viewModel()
     val agentProfiles by agentSwitcherViewModel.agentProfiles.collectAsState()
     val agentSwitchLoading by agentSwitcherViewModel.agentSwitchLoading.collectAsState()
@@ -750,9 +806,12 @@ private fun NavigationDrawerBody(
             var renderedSection = false
             for (section in DrawerSection.entries) {
                 val entries =
-                    ScreenRegistry.ALL_SCREENS.filter {
-                        it.drawerSection == section && hasToken && (!lockState.locked || ProfileLock.allows(it.key))
-                    }
+                    ScreenRegistry.drawerScreens(
+                        section = section,
+                        hasToken = hasToken,
+                        locked = lockState.locked,
+                        hiddenIds = hiddenSidebarIds,
+                    )
                 if (entries.isEmpty()) continue
                 if (renderedSection) {
                     HorizontalDivider(
@@ -861,6 +920,8 @@ private fun NavigationRailBody(
     val agentName by AgentDisplayName.current.collectAsState()
     val dataScope by AuthManager.dataScopeFlow.collectAsState()
     val lockState by ProfileLock.state.collectAsState()
+    val hiddenSidebarEntries by AuthManager.hiddenSidebarEntriesFlow.collectAsState()
+    val hiddenSidebarIds = remember(hiddenSidebarEntries) { hiddenSidebarEntries.toSet() }
     val agentSwitcherViewModel: AgentSwitcherViewModel = viewModel()
     val agentProfiles by agentSwitcherViewModel.agentProfiles.collectAsState()
     var showAgentMenu by remember { mutableStateOf(false) }
@@ -969,9 +1030,12 @@ private fun NavigationRailBody(
             var renderedSection = false
             for (section in DrawerSection.entries) {
                 val entries =
-                    ScreenRegistry.ALL_SCREENS.filter {
-                        it.drawerSection == section && hasToken && (!lockState.locked || ProfileLock.allows(it.key))
-                    }
+                    ScreenRegistry.drawerScreens(
+                        section = section,
+                        hasToken = hasToken,
+                        locked = lockState.locked,
+                        hiddenIds = hiddenSidebarIds,
+                    )
                 if (entries.isEmpty()) continue
                 if (renderedSection) {
                     HorizontalDivider(

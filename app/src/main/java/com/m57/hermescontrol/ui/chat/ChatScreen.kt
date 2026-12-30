@@ -264,6 +264,10 @@ fun ChatScreen(
     val activityViewModel: SessionActivityViewModel = viewModel()
     val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
     val profileLockState by ProfileLock.state.collectAsStateWithLifecycle()
+    // Settings → General → Chat top bar: user can hide the Artifacts button and the
+    // activity bell. Read straight off the store flows so the bar reacts immediately.
+    val showArtifactsButton by AuthManager.chatArtifactsButtonShownFlow.collectAsStateWithLifecycle()
+    val showActivityBell by AuthManager.chatActivityBellShownFlow.collectAsStateWithLifecycle()
     var showActivitySheet by remember { mutableStateOf(false) }
     LaunchedEffect(activityViewModel) {
         activityViewModel.startObserving()
@@ -933,28 +937,32 @@ fun ChatScreen(
             }
         },
         actions = {
-            ChatArtifactsButton(
-                count = sessionArtifacts.size,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboard?.hide()
-                    showArtifactsSheet = true
-                },
-            )
+            if (showArtifactsButton) {
+                ChatArtifactsButton(
+                    count = sessionArtifacts.size,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        softwareKeyboard?.hide()
+                        showArtifactsSheet = true
+                    },
+                )
+            }
 
-            val activityBadgeItems =
-                remember(activityState.items, state.currentSessionId) {
-                    activityState.badgeItemsExcluding(state.currentSessionId)
-                }
-            ChatActivityBellButton(
-                badgeItems = activityBadgeItems,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboard?.hide()
-                    activityViewModel.refresh()
-                    showActivitySheet = true
-                },
-            )
+            if (showActivityBell) {
+                val activityBadgeItems =
+                    remember(activityState.items, state.currentSessionId) {
+                        activityState.badgeItemsExcluding(state.currentSessionId)
+                    }
+                ChatActivityBellButton(
+                    badgeItems = activityBadgeItems,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        softwareKeyboard?.hide()
+                        activityViewModel.refresh()
+                        showActivitySheet = true
+                    },
+                )
+            }
 
             HermesIconButton(
                 imageVector = Icons.Filled.Add,

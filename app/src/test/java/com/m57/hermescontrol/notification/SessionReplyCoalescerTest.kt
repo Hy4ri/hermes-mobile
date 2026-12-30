@@ -115,6 +115,23 @@ class SessionReplyCoalescerTest {
     }
 
     @Test
+    fun repeatOnTheSameTransportUpdatesQuietly() {
+        var now = 1_000L
+        val coalescer = SessionReplyCoalescer(nowMs = { now })
+
+        fun live(body: String) = coalescer.evaluate("scope-1", "sess-1", body, ReplyAlertTransport.WS_FOREIGN)
+        assertEquals(ReplyCoalesceDecision.ALERT, live("Build succeeded!"))
+        assertEquals(ReplyCoalesceDecision.UPDATE_SILENT, live("Build succeeded!"))
+        assertEquals(ReplyCoalesceDecision.ALERT, live("Tests passed."))
+        now += 31_000L
+        assertEquals(ReplyCoalesceDecision.ALERT, live("Tests passed."))
+
+        // A generic text says nothing about which reply it announces.
+        assertEquals(ReplyCoalesceDecision.ALERT, live("New message"))
+        assertEquals(ReplyCoalesceDecision.ALERT, live("New message"))
+    }
+
+    @Test
     fun clearAllowsImmediateReAlert() {
         var now = 1_000L
         val coalescer = SessionReplyCoalescer(nowMs = { now })

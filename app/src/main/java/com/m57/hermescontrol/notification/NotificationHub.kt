@@ -127,7 +127,8 @@ internal object NotificationPresenter {
             .markNotificationEnrollment(enrollment)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            // Replies of one chat share a card, so only repeated copies ([silent]) may update it quietly.
+            .setOnlyAlertOnce(silent)
             .apply { if (silent) setSilent(true) }
     }
 

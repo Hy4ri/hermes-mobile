@@ -10,29 +10,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.model.KanbanStatus
+import com.m57.hermescontrol.theme.LocalHermesStatusColors
 
 /** Localized column name for the well-known statuses; other names fall back to a capitalized raw name. */
 @Composable
 internal fun kanbanColumnLabel(name: String): String {
     val res =
         when (name.lowercase()) {
-            "triage" -> R.string.kanban_column_triage
-            "todo" -> R.string.kanban_column_todo
-            "scheduled" -> R.string.kanban_column_scheduled
-            "ready" -> R.string.kanban_column_ready
-            "running" -> R.string.kanban_column_running
-            "blocked" -> R.string.kanban_column_blocked
-            "review" -> R.string.kanban_column_review
-            "done" -> R.string.kanban_column_done
+            KanbanStatus.TRIAGE -> R.string.kanban_column_triage
+            KanbanStatus.TODO -> R.string.kanban_column_todo
+            KanbanStatus.SCHEDULED -> R.string.kanban_column_scheduled
+            KanbanStatus.READY -> R.string.kanban_column_ready
+            KanbanStatus.RUNNING -> R.string.kanban_column_running
+            KanbanStatus.BLOCKED -> R.string.kanban_column_blocked
+            KanbanStatus.REVIEW -> R.string.kanban_column_review
+            KanbanStatus.DONE -> R.string.kanban_column_done
             else -> null
         }
     return res?.let { stringResource(it) } ?: name.replaceFirstChar { it.uppercase() }
+}
+
+/** Status dot and label color shared by a card and its column header; other statuses use the outline color. */
+@Composable
+internal fun kanbanStatusTone(status: String): Color {
+    val statusColors = LocalHermesStatusColors.current
+    return when (status.lowercase()) {
+        KanbanStatus.READY -> statusColors.info
+        KanbanStatus.RUNNING -> statusColors.success
+        KanbanStatus.BLOCKED -> statusColors.error
+        KanbanStatus.REVIEW -> statusColors.warning
+        KanbanStatus.DONE -> statusColors.success
+        else -> MaterialTheme.colorScheme.outline
+    }
 }
 
 /** Expanded column header title: full localized name plus the task count, one line. */

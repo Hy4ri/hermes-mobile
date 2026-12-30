@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.ws
 
 import com.m57.hermescontrol.data.model.KanbanColumn
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 
@@ -10,9 +11,6 @@ import com.m57.hermescontrol.data.model.SessionLiveStatus
  * their own turn ended.
  */
 object BoardLiveWork {
-    private val CLOSED = setOf("done", "archived")
-    private const val BLOCKED = "blocked"
-
     /** Open and blocked card counts keyed by stored session id; cards without a session id are skipped. */
     fun countBySession(columns: List<KanbanColumn>): Map<String, LiveWorkCounts> =
         columns
@@ -22,10 +20,10 @@ object BoardLiveWork {
             .mapNotNull { task ->
                 val sessionId = task.sessionId?.trim()?.takeIf { it.isNotEmpty() }
                 val status = task.status.trim().lowercase()
-                if (sessionId == null || status in CLOSED) null else sessionId to status
+                if (sessionId == null || status in KanbanStatus.CLOSED) null else sessionId to status
             }.groupBy({ it.first }, { it.second })
             .mapValues { (_, statuses) ->
-                LiveWorkCounts(boardCards = statuses.size, boardBlocked = statuses.count { it == BLOCKED })
+                LiveWorkCounts(boardCards = statuses.size, boardBlocked = statuses.count { it == KanbanStatus.BLOCKED })
             }
 
     /**

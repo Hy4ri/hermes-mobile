@@ -54,15 +54,7 @@ fun KanbanTaskCard(
     onActionClick: ((KanbanTask) -> Unit)? = null,
 ) {
     val statusColors = LocalHermesStatusColors.current
-    val statusTone =
-        when (task.status.lowercase()) {
-            "ready" -> statusColors.info
-            "running" -> statusColors.success
-            "blocked" -> statusColors.error
-            "review" -> statusColors.warning
-            "done" -> statusColors.success
-            else -> MaterialTheme.colorScheme.outline
-        }
+    val statusTone = kanbanStatusTone(task.status)
 
     val arcState = KanbanRuntimeHelper.arcState(task, defaultAssignee, nowSeconds)
     val isWontRun = KanbanRuntimeHelper.isWontRun(task, defaultAssignee)

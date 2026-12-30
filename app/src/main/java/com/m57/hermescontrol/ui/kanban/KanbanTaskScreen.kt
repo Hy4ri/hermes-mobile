@@ -75,6 +75,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.model.KanbanAttachment
 import com.m57.hermescontrol.data.model.KanbanProfile
+import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.data.model.KanbanTaskFull
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
@@ -231,7 +232,7 @@ fun KanbanTaskScreen(
                         1 -> {
                             TaskDiscussionTab(
                                 comments = detail.comments,
-                                isRunning = task.status.equals("running", ignoreCase = true),
+                                isRunning = task.status.equals(KanbanStatus.RUNNING, ignoreCase = true),
                                 isSubmitting = state.isSubmittingComment,
                                 onAddComment = { body ->
                                     viewModel.addComment(boardSlug, taskId, body)
@@ -328,7 +329,7 @@ fun KanbanTaskScreen(
             },
             confirmButton = {
                 if (selectedRun.endedAt == null && selectedRun.status == "running" &&
-                    state.detail?.task?.status == "running"
+                    state.detail?.task?.status == KanbanStatus.RUNNING
                 ) {
                     TextButton(onClick = { runToTerminate = selectedRun.id }, enabled = !state.isTerminatingRun) {
                         Text(stringResource(R.string.kanban_terminate_run))
@@ -613,7 +614,7 @@ private fun TaskOverviewTab(
             }
 
             // Effort Estimation Section
-            if (task.status == "triage") {
+            if (task.status == KanbanStatus.TRIAGE) {
                 OutlinedButton(
                     onClick = onSpecify,
                     enabled = !isSpecifying,

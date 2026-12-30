@@ -139,7 +139,12 @@ internal class SessionReplyCoalescer(
         raw: String,
         genericPlaceholders: Set<String>,
     ): String {
-        val collapsed = raw.trim().replace(WHITESPACE_REGEX, " ").lowercase()
+        // Live copies are already flattened, pushed ones may not be. Flattening until nothing changes gives both the
+        // same text, even for syntax inside a code span, such as `> 5`.
+        val collapsed =
+            generateSequence(notificationText(raw)) { text -> notificationText(text).takeIf { it != text } }
+                .last()
+                .lowercase()
         if (collapsed.isEmpty() || collapsed in genericPlaceholders) return ""
         // A shortened preview ends in an ellipsis, which would keep it from being a prefix of the full reply.
         return collapsed.removeSuffix("…").trimEnd().ifEmpty { collapsed }
@@ -159,7 +164,6 @@ internal class SessionReplyCoalescer(
         private const val DEFAULT_WINDOW_MS = 30_000L
         private const val DEFAULT_MAX_ENTRIES = 64
         private const val MIN_PREFIX_MATCH_LEN = 16
-        private val WHITESPACE_REGEX = Regex("\\s+")
         internal val DEFAULT_GENERIC_PLACEHOLDERS = setOf("new message", "new reply")
 
         val process = SessionReplyCoalescer()

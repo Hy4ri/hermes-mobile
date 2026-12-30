@@ -128,11 +128,7 @@ internal fun messageCompleteNotificationPlan(
     }
 
     return MessageCompleteNotificationPlan(
-        text =
-            event.text
-                .take(100)
-                .replace("\n", " ")
-                .ifBlank { newMessageText },
+        text = notificationText(event.text).ifBlank { newMessageText },
         sessionId = targetSessionId,
         isReplyMessage = true,
         completionId = event.completionId,
@@ -465,9 +461,7 @@ internal class WsNotificationSource(
         if (allowSessionAlert && isCurrent()) {
             val failure = replyFailureFromPayload(event.rawPayload, fallback = "Unknown gateway error")
             val snippet =
-                (failure?.details ?: event.text)
-                    .take(100)
-                    .replace("\n", " ")
+                notificationText(failure?.details ?: event.text)
                     .ifBlank { context.getString(R.string.notif_new_message) }
             val body =
                 if (failure != null) {

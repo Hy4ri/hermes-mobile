@@ -1622,6 +1622,10 @@
     <string name="inbox_filter_cron">Cron</string>
     <string name="inbox_filter_finished">Finished</string>
     <string name="inbox_section_needs_action">Needs action (%1$d)</string>
+    <plurals name="inbox_attention_board_needs_input">
+        <item quantity="one">%1$d board card waits on you</item>
+        <item quantity="other">%1$d board cards wait on you</item>
+    </plurals>
     <string name="inbox_section_finished">Finished runs (%1$d)</string>
     <string name="inbox_section_cron">Cron inbox (%1$d)</string>
     <string name="inbox_empty_title">All caught up</string>

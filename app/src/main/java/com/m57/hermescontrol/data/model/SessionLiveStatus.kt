@@ -13,7 +13,10 @@ import kotlinx.serialization.Serializable
 enum class SessionLiveStatus {
     WORKING,
 
-    /** Blocked on the user, reason unknown (snapshot `waiting`, sudo, secret or vault prompts). */
+    /**
+     * Blocked on the user, reason unknown (snapshot `waiting`, sudo, secret or vault prompts), or one of the
+     * conversation's Kanban cards is blocked waiting on the user (`BoardLiveWork.withBoardNeedsInput`).
+     */
     WAITING,
 
     /** Blocked on a command approval. */

@@ -1,12 +1,16 @@
 package com.m57.hermescontrol.ui.chat
 
 import android.app.Application
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
 import com.m57.hermescontrol.data.model.ProjectFolder
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.ProjectMembershipEdit
 import com.m57.hermescontrol.data.model.SessionDetailResponse
+import com.m57.hermescontrol.data.model.SessionMutationSnapshot
+import com.m57.hermescontrol.data.model.SessionRenameRequest
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
@@ -24,6 +28,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.unmockkAll
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
@@ -38,8 +43,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -325,6 +332,200 @@ class ChatViewModelMoveProjectTest {
             advanceUntilIdle()
 
             assertTrue(moveRequests().isEmpty())
+        }
+
+    private fun answerMove() {
+        every { HermesWsClient.request(WsMethods.SESSION_WORKSPACE_MOVE, any(), any(), any()) } answers {
+            sentRequests.add(Triple(arg(0), arg<Any?>(1), "move"))
+            CompletableDeferred<Any?>(buildJsonObject { put("cwd", "/work/alpha") })
+        }
+    }
+
+    private fun answerFence() {
+        coEvery { mockApi.getSessionMutationSnapshot(any()) } returns
+            Response.success(
+                SessionMutationSnapshot(runtimeRevision = JsonPrimitive(7), runtimeGeneration = JsonPrimitive(2)),
+            )
+    }
+
+    @Test
+    fun move_assignsTheProjectAfterTheFolder() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            // Another project, "" for a chat removed from its project, null for one that only had a folder.
+            for (stored in listOf("p_old", "", null)) {
+                val (vm, storageId) = createViewModelWithActiveSession()
+                vm.onSessionProjectChanged(scope, storageId, stored)
+                sentRequests.clear()
+                answerMove()
+                answerFence()
+                val body = slot<SessionRenameRequest>()
+                coEvery { mockApi.setSessionProject(storageId, capture(body)) } answers {
+                    assertEquals(1, moveRequests().size)
+                    Response.success(Unit)
+                }
+
+                vm.moveSessionToProject(project)
+                advanceUntilIdle()
+
+                assertEquals(ProjectMembershipEdit.assigned("p1"), body.captured.projectMembership)
+                assertEquals(7, body.captured.expectedRevision)
+                assertEquals(2, body.captured.expectedGeneration)
+                assertEquals("default", body.captured.profile)
+                assertEquals("p1", vm.uiState.value.explicitProjectId)
+                assertFalse(vm.uiState.value.isMovingProject)
+            }
+        }
+
+    @Test
+    fun move_finishedAfterAServerSwitch_doesNotTouchTheNewServer() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+            vm.onSessionProjectChanged(scope, storageId, "p_old")
+            answerFence()
+            val reply = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.SESSION_WORKSPACE_MOVE, any(), any(), any()) } returns reply
+
+            vm.moveSessionToProject(project)
+            runCurrent()
+            every { AuthManager.currentDataScope() } returns DataScope("srv-2", "http://other.local/", "default")
+            reply.complete(buildJsonObject { put("cwd", "/work/alpha") })
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+        }
+
+    @Test
+    fun move_profileSwitchedWhileReadingTheRevision_doesNotWrite() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+            vm.onSessionProjectChanged(scope, storageId, "p_old")
+            answerMove()
+            coEvery { mockApi.getSessionMutationSnapshot(any()) } answers {
+                every { AuthManager.currentDataScope() } returns scope.copy(activeProfileId = "work")
+                Response.success(SessionMutationSnapshot(runtimeRevision = JsonPrimitive(7)))
+            }
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { mockApi.getSessionMutationSnapshot(any()) }
+            coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+            assertFalse(vm.uiState.value.isMovingProject)
+        }
+
+    @Test
+    fun move_membershipFailureAfterOpeningAnotherChat_staysSilentThere() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, _) = createViewModelWithActiveSession()
+            every {
+                app.getString(R.string.chat_project_move_membership_failed, any())
+            } returns "folder only"
+            answerMove()
+            answerFence()
+            val reply = CompletableDeferred<Response<Unit>>()
+            coEvery { mockApi.setSessionProject(any(), any()) } coAnswers { reply.await() }
+
+            vm.moveSessionToProject(project)
+            runCurrent()
+            vm.switchSession("stored-other")
+            advanceUntilIdle()
+            reply.complete(Response.error(409, "{}".toResponseBody(null)))
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { mockApi.setSessionProject(any(), any()) }
+            assertEquals("stored-other", vm.uiState.value.currentSessionId)
+            assertFalse(vm.uiState.value.errorMessage == "folder only")
+        }
+
+    @Test
+    fun move_withoutFence_stillUpdatesAKnownStoredProject() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+            vm.onSessionProjectChanged(scope, storageId, "p_old")
+            answerMove()
+            coEvery { mockApi.getSessionMutationSnapshot(any()) } returns
+                Response.error(404, "{}".toResponseBody(null))
+            coEvery { mockApi.setSessionProject(any(), any()) } returns Response.success(Unit)
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            // Same as "Attach to project": without a revision to quote, the write goes unfenced.
+            coVerify(exactly = 1) { mockApi.setSessionProject(storageId, match { it.expectedRevision == null }) }
+            assertEquals("p1", vm.uiState.value.explicitProjectId)
+        }
+
+    @Test
+    fun move_onOlderGatewayWithoutFence_changesOnlyTheFolder() =
+        runTest {
+            val (vm, _) = createViewModelWithActiveSession()
+            answerMove()
+            coEvery { mockApi.getSessionMutationSnapshot(any()) } returns
+                Response.error(404, "{}".toResponseBody(null))
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            assertEquals("p1", vm.uiState.value.sessionProjectId)
+            assertNull(vm.uiState.value.errorMessage)
+            coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+        }
+
+    @Test
+    fun move_refusedByGateway_leavesMembershipAlone() =
+        runTest {
+            val (vm, _) = createViewModelWithActiveSession()
+            answerFence()
+            every { HermesWsClient.request(WsMethods.SESSION_WORKSPACE_MOVE, any(), any(), any()) } answers {
+                CompletableDeferred<Any?>().apply {
+                    completeExceptionally(HermesWsClient.HermesRpcException("session_busy", 4009))
+                }
+            }
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+        }
+
+    @Test
+    fun move_membershipFailure_keepsOldProjectAndCanBeRetried() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+            vm.onSessionProjectChanged(scope, storageId, "p_old")
+            every {
+                app.getString(R.string.chat_project_move_membership_failed, any())
+            } returns "folder only"
+            answerMove()
+            answerFence()
+            coEvery { mockApi.setSessionProject(any(), any()) } returns
+                Response.error(409, "{}".toResponseBody(null)) andThen Response.success(Unit)
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            assertEquals("p1", vm.uiState.value.sessionProjectId)
+            assertEquals("p_old", vm.uiState.value.explicitProjectId)
+            assertEquals("folder only", vm.uiState.value.errorMessage)
+            assertFalse(vm.uiState.value.isMovingProject)
+
+            // The folder already matches, but the chat is still filed under the old project.
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            assertEquals("p1", vm.uiState.value.explicitProjectId)
         }
 
     @Test

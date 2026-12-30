@@ -22,8 +22,10 @@ import com.m57.hermescontrol.data.model.PickerFallbackRoute
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.data.model.ProjectInfo
+import com.m57.hermescontrol.data.model.ProjectMembershipEdit
 import com.m57.hermescontrol.data.model.SessionCompressResponse
 import com.m57.hermescontrol.data.model.SessionMessagesResponse
+import com.m57.hermescontrol.data.model.SessionRenameRequest
 import com.m57.hermescontrol.data.model.SessionTimelineEntry
 import com.m57.hermescontrol.data.model.Toolset
 import com.m57.hermescontrol.data.model.TtsMode
@@ -41,6 +43,7 @@ import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.model.startable
 import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.GatewayFileClient
+import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.safeApiCall
@@ -51,6 +54,7 @@ import com.m57.hermescontrol.data.repository.VoiceNoteRepository
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.session.DeletedSessionEvents
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
+import com.m57.hermescontrol.data.session.fenceSessionPatch
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.CommandBlocklist
 import com.m57.hermescontrol.data.ws.CommandCatalog
@@ -7598,18 +7602,22 @@ class ChatViewModel(
     /**
      * Re-homes the open chat into [project]'s folder via `session.workspace.move` (the stored session id is the
      * gateway's `session_key`). Refused while a turn runs: the agent's cwd would change under a live tool call.
+     * The folder moves first, so a refused move leaves the chat's project alone.
      */
     fun moveSessionToProject(project: ProjectInfo) {
         val state = _uiState.value
         val storageId = state.currentSessionId ?: return
         val cwd = project.launchCwd ?: return
-        if (state.isMovingProject || state.sessionProjectId == project.id) return
+        val isExplicitElsewhere = state.explicitProjectId != null && state.explicitProjectId != project.id
+        if (state.isMovingProject || (state.sessionProjectId == project.id && !isExplicitElsewhere)) return
         val app = getApplication<Application>()
         if (state.isMainTurnBusy || mainTurnBusy) {
             _uiState.update { it.copy(errorMessage = app.getString(R.string.chat_project_move_busy)) }
             return
         }
         val currentGen = scopeGeneration
+        val owner = AuthManager.currentDataScope()
+        val api = ApiClient.hermesApi
         _uiState.update { it.copy(isMovingProject = true) }
         viewModelScope.launch(ioDispatcher) {
             try {
@@ -7619,7 +7627,14 @@ class ChatViewModel(
                     suppressErrorEvent = true,
                 )
                 if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
-                    _uiState.update { it.copy(sessionProjectId = project.id, isMovingProject = false) }
+                    _uiState.update { it.copy(sessionProjectId = project.id) }
+                }
+                // A server switch rebuilds the API client before scopeGeneration moves, so compare the owner too.
+                if (scopeGeneration == currentGen && AuthManager.currentDataScope() == owner) {
+                    assignMovedSession(api, owner, storageId, project.id, state.explicitProjectId, currentGen)
+                }
+                if (scopeGeneration == currentGen && _uiState.value.currentSessionId == storageId) {
+                    _uiState.update { it.copy(isMovingProject = false) }
                 }
                 coalescedSilentLoadSessions()
             } catch (e: CancellationException) {
@@ -7632,6 +7647,48 @@ class ChatViewModel(
                         errorMessage = app.getString(R.string.chat_project_move_failed, reason),
                     )
                 }
+            }
+        }
+    }
+
+    /** Files the chat under [projectId], as Desktop does after a move; a stored project outranks the folder. */
+    private suspend fun assignMovedSession(
+        api: HermesApiService,
+        owner: DataScope?,
+        storageId: String,
+        projectId: String,
+        previousExplicitId: String?,
+        capturedGen: Long,
+    ) {
+        val edit =
+            SessionRenameRequest(
+                projectMembership = ProjectMembershipEdit.assigned(projectId),
+                profile = owner?.activeProfileId ?: AuthManager.activeProfileId.value,
+            )
+        val body = fenceSessionPatch(api, storageId, edit)
+        // The user may have switched server or profile while the revision was being read.
+        if (scopeGeneration != capturedGen || AuthManager.currentDataScope() != owner) return
+        // Older gateways have no fence and no stored project: there the folder alone decides.
+        if (body.requestId == null && previousExplicitId == null) return
+        val result = safeApiCall { api.setSessionProject(storageId, body) }
+        if (scopeGeneration != capturedGen || _uiState.value.currentSessionId != storageId) return
+
+        // Checked inside the update, so opening another chat at this moment never changes that one.
+        fun updateIfOpen(change: (ChatUiState) -> ChatUiState) =
+            _uiState.update { if (it.currentSessionId == storageId) change(it) else it }
+        when (result) {
+            is NetworkResult.Success -> {
+                projectMembershipRevision++
+                updateIfOpen { it.copy(explicitProjectId = projectId) }
+            }
+
+            is NetworkResult.Failure -> {
+                val message =
+                    getApplication<Application>().getString(
+                        R.string.chat_project_move_membership_failed,
+                        result.error.message,
+                    )
+                updateIfOpen { it.copy(errorMessage = message) }
             }
         }
     }

@@ -1623,9 +1623,6 @@
     <string name="inbox_empty_title">All caught up</string>
     <string name="inbox_empty_desc">Approvals, input requests, finished runs, and cron inbox deliveries will appear here.</string>
     <string name="inbox_load_failed">Failed to load inbox</string>
-    <string name="inbox_status_waiting">Waiting</string>
-    <string name="inbox_status_finished">Finished</string>
-    <string name="inbox_status_failed">Failed</string>
     <string name="inbox_agents_section_sessions">Active sessions (%1$d)</string>
     <string name="inbox_agents_section_processes">Background processes (%1$d)</string>
     <plurals name="inbox_agents_subagent_count">

@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
-import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -42,6 +41,7 @@ import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.sessions.components.SessionLiveStatusIndicator
 
 @Composable
 internal fun AgentsMonitorContent(
@@ -149,7 +149,6 @@ private fun ActiveAgentCard(
     onClick: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    val (statusLabel, badgeType) = sessionStatusLabelAndType(agent.status)
 
     Card(
         modifier =
@@ -173,7 +172,7 @@ private fun ActiveAgentCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                StatusBadge(text = statusLabel, status = badgeType)
+                SessionLiveStatusIndicator(liveStatus = agent.status, sessionId = agent.sessionId)
             }
 
             Spacer(modifier = Modifier.height(spacing.xs))
@@ -339,34 +338,6 @@ private fun BackgroundProcessCard(
         }
     }
 }
-
-@Composable
-internal fun sessionStatusLabelAndType(status: SessionLiveStatus): Pair<String, StatusBadgeType> =
-    when (status) {
-        SessionLiveStatus.WAITING_APPROVAL -> {
-            stringResource(R.string.sessions_live_status_approval) to StatusBadgeType.WARNING
-        }
-
-        SessionLiveStatus.WAITING_CLARIFY -> {
-            stringResource(R.string.sessions_live_status_clarify) to StatusBadgeType.WARNING
-        }
-
-        SessionLiveStatus.WAITING -> {
-            stringResource(R.string.inbox_status_waiting) to StatusBadgeType.WARNING
-        }
-
-        SessionLiveStatus.WORKING -> {
-            stringResource(R.string.sessions_live_status_running) to StatusBadgeType.INFO
-        }
-
-        SessionLiveStatus.DONE -> {
-            stringResource(R.string.inbox_status_finished) to StatusBadgeType.SUCCESS
-        }
-
-        SessionLiveStatus.FAILED -> {
-            stringResource(R.string.inbox_status_failed) to StatusBadgeType.ERROR
-        }
-    }
 
 internal fun formatUptimeSeconds(uptimeSeconds: Long): String {
     val safe = uptimeSeconds.coerceAtLeast(0L)

@@ -81,6 +81,7 @@ class RpcChannelTest {
         detachedAdmissions: DetachedReplyAdmissions? = null,
         detachedAdmissionOwner: () -> DataScope? = { null },
     ) {
+        var gatewayMessages = 0
         val sentRequests = mutableListOf<SentRequestRecord>()
         val sentFrames = mutableListOf<String>()
         val removedQueuedIds = mutableListOf<String>()
@@ -123,6 +124,7 @@ class RpcChannelTest {
                 createSourceHost = createSourceHost,
                 detachedAdmissions = detachedAdmissions,
                 detachedAdmissionOwner = detachedAdmissionOwner,
+                onGatewayMessage = { gatewayMessages++ },
             )
 
         data class SentRequestRecord(
@@ -1078,6 +1080,30 @@ class RpcChannelTest {
             val after = archive()
             assertNotEquals(next.param("request_id"), after.param("request_id"))
             assertEquals("11", after.param("expected_revision"))
+        }
+
+    @Test
+    fun onlyDecodedRpcMessagesCountForHeartbeat() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val tracker =
+                ReplayTracker(
+                    scope = this,
+                    fetchEventsSince = { SessionEventsSinceResult() },
+                    emitEvent = {},
+                )
+
+            fun frame(text: String) = gateway.channel.handleIncomingFrame(text, tracker) {}
+
+            frame("{")
+            frame("{}")
+            frame("""{"id":"1"}""")
+            assertEquals(0, gateway.gatewayMessages)
+            frame("""{"method":"event","params":{"type":"gateway.ready"}}""")
+            frame("""{"id":"1","result":{}}""")
+            frame("""{"id":"2","error":{"code":-32603,"message":"Internal error"}}""")
+            frame("""{"id":"srq-1","method":"clarify","params":{"text":"Confirm?"}}""")
+            assertEquals(4, gateway.gatewayMessages)
         }
 
     @Test

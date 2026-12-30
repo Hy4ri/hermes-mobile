@@ -23,6 +23,8 @@ class ConnectionHealthTest {
         var pingShouldFail: Boolean = false,
         var pendingReplyState: Boolean = false,
         var initialTimeMs: Long = 100_000L,
+        val clock: (() -> Long)? = null,
+        val failAfterTimeout: Boolean = false,
     ) {
         var currentTimeMs: Long = initialTimeMs
         val pingCalls = mutableListOf<Long>()
@@ -37,6 +39,7 @@ class ConnectionHealthTest {
                 pingRequest = { timeoutMs ->
                     pingCalls.add(timeoutMs)
                     if (pingShouldFail) {
+                        if (failAfterTimeout) delay(timeoutMs)
                         throw IllegalStateException("Timed out after ${timeoutMs}ms")
                     }
                     if (pingDelayMs > 0) {
@@ -48,7 +51,7 @@ class ConnectionHealthTest {
                     cancelCalls.incrementAndGet()
                 },
                 pendingReply = { pendingReplyState },
-                nowMs = { currentTimeMs },
+                nowMs = { clock?.invoke() ?: currentTimeMs },
                 log = { logs.add(it) },
                 debugLog = { debugLogs.add(it) },
             )
@@ -232,6 +235,142 @@ class ConnectionHealthTest {
             } finally {
                 fixture.health.stop()
             }
+        }
+
+    @Test
+    fun periodicHeartbeatSkipsRecentInboundTrafficAndResumesAfterSilence() =
+        runTest {
+            val fixture =
+                Fixture(scope = backgroundScope, pingDelayMs = 0L, clock = { testScheduler.currentTime })
+            val interval = ConnectionHealth.HEARTBEAT_INTERVAL_MS
+            fixture.health.start()
+            runCurrent()
+            repeat(3) {
+                advanceTimeBy(interval - 1)
+                fixture.health.onInboundFrame()
+                fixture.health.onGatewayMessage()
+                advanceTimeBy(1)
+                runCurrent()
+                assertTrue(fixture.pingCalls.isEmpty())
+                assertNull(fixture.health.lastLatencyMs.value)
+            }
+            // A raw frame without a decoded RPC must not suppress the next ping.
+            advanceTimeBy(interval - 1)
+            fixture.health.onInboundFrame()
+            assertTrue(fixture.pingCalls.isEmpty())
+            runCurrent()
+            assertEquals(listOf(ConnectionHealth.LIVENESS_PROBE_TIMEOUT_MS), fixture.pingCalls)
+        }
+
+    @Test
+    fun stalledSocketAfterTrafficIsPingedOneIntervalLaterAndThenCancelled() =
+        runTest {
+            val fixture =
+                Fixture(
+                    scope = backgroundScope,
+                    pingShouldFail = true,
+                    clock = { testScheduler.currentTime },
+                    failAfterTimeout = true,
+                )
+            val interval = ConnectionHealth.HEARTBEAT_INTERVAL_MS
+            val attempt = interval + ConnectionHealth.LIVENESS_PROBE_TIMEOUT_MS
+            fixture.health.start()
+            runCurrent()
+            // Traffic just after start must not push the first ping out to the second interval tick.
+            advanceTimeBy(100L)
+            fixture.health.onInboundFrame()
+            fixture.health.onGatewayMessage()
+            advanceTimeBy(interval)
+            assertTrue(fixture.pingCalls.isEmpty())
+            runCurrent()
+            assertEquals(1, fixture.pingCalls.size)
+
+            // Unanswered pings take the full timeout. The third ends exactly at the stale limit, which is allowed.
+            advanceTimeBy(3 * attempt - interval)
+            runCurrent()
+            assertEquals(3, fixture.pingCalls.size)
+            assertEquals(0, fixture.cancelCalls.get())
+
+            advanceTimeBy(attempt)
+            runCurrent()
+            assertEquals(4, fixture.pingCalls.size)
+            assertEquals(1, fixture.cancelCalls.get())
+        }
+
+    @Test
+    fun steadyInboundTrafficStillGetsAPingEveryMinuteAndRetriesAFailedOne() =
+        runTest {
+            val fixture =
+                Fixture(
+                    scope = backgroundScope,
+                    pingShouldFail = true,
+                    clock = { testScheduler.currentTime },
+                    failAfterTimeout = true,
+                )
+            fixture.health.start()
+            runCurrent()
+
+            fun receiveFor(durationMs: Long) =
+                repeat((durationMs / 1_000L).toInt()) {
+                    advanceTimeBy(1_000L)
+                    fixture.health.onInboundFrame()
+                    fixture.health.onGatewayMessage()
+                    runCurrent()
+                }
+
+            // Events keep arriving, but the gateway never answers requests.
+            receiveFor(ConnectionHealth.MAX_PING_GAP_MS - 1_000L)
+            assertTrue(fixture.pingCalls.isEmpty())
+            receiveFor(1_000L)
+            assertEquals(1, fixture.pingCalls.size)
+            receiveFor(ConnectionHealth.LIVENESS_PROBE_TIMEOUT_MS)
+            assertEquals(1, fixture.logs.count { "Health check ping failed" in it })
+
+            // The failed ping is retried on the next heartbeat instead of a minute later.
+            fixture.pingShouldFail = false
+            fixture.pingDelayMs = 0L
+            receiveFor(ConnectionHealth.HEARTBEAT_INTERVAL_MS - 1_000L)
+            assertEquals(1, fixture.pingCalls.size)
+            receiveFor(1_000L)
+            assertEquals(2, fixture.pingCalls.size)
+
+            // Once a ping is answered, the next one is a minute away again.
+            receiveFor(ConnectionHealth.MAX_PING_GAP_MS - 1_000L)
+            assertEquals(2, fixture.pingCalls.size)
+            receiveFor(1_000L)
+            assertEquals(3, fixture.pingCalls.size)
+            assertEquals(0, fixture.cancelCalls.get())
+        }
+
+    @Test
+    fun reconnectStartsAFreshHeartbeatWindow() =
+        runTest {
+            val fixture =
+                Fixture(scope = backgroundScope, pingDelayMs = 0L, clock = { testScheduler.currentTime })
+            val interval = ConnectionHealth.HEARTBEAT_INTERVAL_MS
+            fixture.health.start()
+            runCurrent()
+            advanceTimeBy(interval - 1_000L)
+            fixture.health.onInboundFrame()
+            fixture.health.onGatewayMessage()
+
+            fixture.connected = false
+            fixture.health.stop()
+            advanceTimeBy(500L)
+            fixture.connected = true
+            fixture.health.start()
+            runCurrent()
+
+            // Neither the old connection's timer nor its traffic may set the new connection's schedule.
+            // Steady traffic leaves only the one-minute limit, counted from the reconnect.
+            repeat((ConnectionHealth.MAX_PING_GAP_MS / 1_000L).toInt()) {
+                assertTrue(fixture.pingCalls.isEmpty())
+                advanceTimeBy(1_000L)
+                fixture.health.onInboundFrame()
+                fixture.health.onGatewayMessage()
+                runCurrent()
+            }
+            assertEquals(1, fixture.pingCalls.size)
         }
 
     @Test

@@ -22,6 +22,9 @@ internal class ConnectionHealth(
     companion object {
         internal const val HEARTBEAT_INTERVAL_MS = 15_000L
 
+        /** Inbound traffic cannot prove that requests still reach the gateway, so ping at least this often. */
+        internal const val MAX_PING_GAP_MS = 60_000L
+
         /**
          * Longest silence (no complete inbound frame, no pong) before the socket is declared dead.
          * OkHttp's ping interval uses the same value. Issue #1701: on a slow relay, one large server
@@ -41,6 +44,18 @@ internal class ConnectionHealth(
     val isHealthy: Boolean
         get() = isConnected() && (nowMs() - lastPongTimestamp < STALE_THRESHOLD_MS)
 
+    // Raw frames still count for stale-socket detection, but only decoded RPCs replace a heartbeat.
+    @Volatile
+    private var lastGatewayMessageMs = 0L
+
+    // Only answered pings count, so a failed once-a-minute ping is retried on the next heartbeat.
+    @Volatile
+    private var lastSuccessfulPingMs = 0L
+
+    fun onGatewayMessage() {
+        lastGatewayMessageMs = nowMs()
+    }
+
     private var healthJob: Job? = null
     private var foregroundProbeJob: Job? = null
     private var transportProbeJob: Job? = null
@@ -48,11 +63,24 @@ internal class ConnectionHealth(
     fun start() {
         healthJob?.cancel()
         lastPongTimestamp = nowMs()
+        lastGatewayMessageMs = lastPongTimestamp
+        lastSuccessfulPingMs = lastPongTimestamp
         healthJob =
             scope.launch {
+                var waitMs = HEARTBEAT_INTERVAL_MS
                 while (isConnected()) {
-                    delay(HEARTBEAT_INTERVAL_MS)
-                    if (isConnected()) {
+                    delay(waitMs)
+                    waitMs = HEARTBEAT_INTERVAL_MS
+                    val now = nowMs()
+                    val pingDueInMs =
+                        minOf(
+                            lastGatewayMessageMs + HEARTBEAT_INTERVAL_MS - now,
+                            lastSuccessfulPingMs + MAX_PING_GAP_MS - now,
+                        )
+                    if (pingDueInMs > 0) {
+                        // Wake when the ping is due, so a skipped ping never stretches the idle bound.
+                        waitMs = pingDueInMs
+                    } else if (isConnected()) {
                         try {
                             ping(timeoutMs = LIVENESS_PROBE_TIMEOUT_MS)
                         } catch (e: Exception) {
@@ -67,6 +95,7 @@ internal class ConnectionHealth(
     fun stop() {
         healthJob?.cancel()
         healthJob = null
+        lastSuccessfulPingMs = 0L
         _lastLatencyMs.value = null
     }
 
@@ -79,6 +108,7 @@ internal class ConnectionHealth(
         pingRequest(timeoutMs)
         val latency = (nowMs() - start).coerceAtLeast(0L)
         lastPongTimestamp = nowMs()
+        lastSuccessfulPingMs = lastPongTimestamp
         _lastLatencyMs.value = latency
         return latency
     }

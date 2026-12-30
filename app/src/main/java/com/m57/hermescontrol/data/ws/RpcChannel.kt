@@ -54,6 +54,7 @@ internal class RpcChannel(
     private val logQuietRefusal: (String) -> Unit = {},
     private val detachedAdmissions: DetachedReplyAdmissions? = null,
     private val detachedAdmissionOwner: () -> DataScope? = { null },
+    private val onGatewayMessage: () -> Unit = {},
 ) {
     /** A single in-flight [request] awaiting its RPC result/error. */
     private data class PendingCall(
@@ -642,6 +643,10 @@ internal class RpcChannel(
         val event =
             try {
                 val decoded = json.decodeFromString<JsonRpcResponse>(text)
+                val isResponse = decoded.id != null && (decoded.result != null || decoded.error != null)
+                if (!decoded.method.isNullOrBlank() || isResponse) {
+                    onGatewayMessage()
+                }
                 val rpc =
                     if (decoded.id != null && decoded.error == null) {
                         recordSnapshotFences(decoded.result)

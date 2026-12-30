@@ -52,12 +52,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.ProjectsScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalSpacing
 import com.m57.hermescontrol.theme.parseProjectColor
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
 private fun ProjectInfo.displayName(): String = name.trim().ifEmpty { slug ?: id }
 
@@ -211,6 +214,10 @@ fun ProjectMembershipSheet(
                 onDismiss()
                 onRemoveProject()
             },
+            onOpenProjects = {
+                onDismiss()
+                NavigationController.navigateTo(ProjectsScreen)
+            },
         )
     }
 }
@@ -222,6 +229,7 @@ internal fun ProjectMembershipSheetContent(
     hasAttachedProject: Boolean,
     onSelectProject: (ProjectInfo) -> Unit,
     onRemoveProject: () -> Unit,
+    onOpenProjects: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
     val transparentRowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -263,6 +271,12 @@ internal fun ProjectMembershipSheetContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
             )
+            TextButton(
+                onClick = onOpenProjects,
+                modifier = Modifier.padding(horizontal = spacing.md).testTag("project_membership_open_projects"),
+            ) {
+                Text(stringResource(R.string.screen_projects))
+            }
         } else {
             projects.forEach { project ->
                 val isSelected = selectedProjectId == project.id
@@ -364,6 +378,7 @@ private fun ProjectMembershipSheetPreview() {
                     hasAttachedProject = true,
                     onSelectProject = {},
                     onRemoveProject = {},
+                    onOpenProjects = {},
                 )
             }
         }
@@ -386,6 +401,7 @@ private fun ProjectMembershipSheetUnattachedPreview() {
                 hasAttachedProject = false,
                 onSelectProject = {},
                 onRemoveProject = {},
+                onOpenProjects = {},
             )
         }
     }

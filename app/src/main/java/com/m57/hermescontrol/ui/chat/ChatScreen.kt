@@ -170,6 +170,7 @@ import com.m57.hermescontrol.ui.chat.components.VoiceLiveSheet
 import com.m57.hermescontrol.ui.chat.components.activeConnectionProfile
 import com.m57.hermescontrol.ui.chat.components.appendSharedComposerDraft
 import com.m57.hermescontrol.ui.chat.components.connectionDisplayName
+import com.m57.hermescontrol.ui.chat.components.isChipWorkRunning
 import com.m57.hermescontrol.ui.chat.components.pinchToChatFontScale
 import com.m57.hermescontrol.ui.chat.components.rememberChatImagePaste
 import com.m57.hermescontrol.ui.chat.components.rememberChatMediaLaunchers
@@ -1091,6 +1092,7 @@ fun ChatScreen(
             val workActive = shouldShowProgressChip(state.todos, state.subagentIndicators, state.backgroundProcesses)
             TaskProgressChip(
                 visible = workActive,
+                running = isChipWorkRunning(state, streamingState),
                 todos = state.todos,
                 indicators = state.subagentIndicators,
                 processes = state.backgroundProcesses,

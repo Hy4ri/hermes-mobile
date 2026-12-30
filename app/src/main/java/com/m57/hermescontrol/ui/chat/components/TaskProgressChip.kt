@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,8 +36,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.ProcessInfo
+import com.m57.hermescontrol.ui.chat.ChatUiState
+import com.m57.hermescontrol.ui.chat.StreamingState
 import com.m57.hermescontrol.ui.chat.SubagentIndicator
 import com.m57.hermescontrol.ui.chat.TodoItem
+import com.m57.hermescontrol.ui.chat.isUserTurnBoundary
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 
 /**
@@ -50,10 +54,15 @@ import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as Ci
  * Visibility is driven by [visible]; the caller keeps it true only while at least
  * one todo is incomplete or a subagent is running, and hides it automatically when
  * all work completes or is cancelled.
+ *
+ * The spinner shows only while [running]. A plan the agent left unfinished when its turn
+ * ended (for example while a Kanban card waits on the user) keeps the chip, with a static
+ * plan icon, so it never reads as work in progress.
  */
 @Composable
 internal fun TaskProgressChip(
     visible: Boolean,
+    running: Boolean,
     todos: List<TodoItem>,
     indicators: List<SubagentIndicator>,
     processes: List<ProcessInfo>,
@@ -126,11 +135,20 @@ internal fun TaskProgressChip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(16.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (running) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.FormatListBulleted,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelMedium,
@@ -216,3 +234,41 @@ internal fun shouldShowProgressChip(
     todos.any { !it.isCompleted && !it.isCancelled } ||
         indicators.any { it.isRunning } ||
         processes.any { it.isRunning }
+
+/**
+ * Whether the chip's work is actually running: the main turn, a subagent or a background process. Unfinished
+ * todos alone are not running work: the agent may have ended its turn with them open (for example while its
+ * Kanban card waits on the user). A turn that waits on the user's answer (approval, clarify, sudo, secret or vault
+ * prompt) is not running either, although the gateway keeps it busy.
+ */
+internal fun isChipWorkRunning(
+    state: ChatUiState,
+    streaming: StreamingState,
+): Boolean {
+    val turnBusy =
+        state.isMainTurnBusy ||
+            state.isAgentTyping ||
+            state.isSending ||
+            streaming.streamingMessage != null ||
+            streaming.isThinking ||
+            streaming.isReasoning
+    return (turnBusy && !state.isWaitingOnUserPrompt()) ||
+        state.subagentIndicators.any { it.isRunning } ||
+        state.backgroundProcesses.any { it.isRunning }
+}
+
+/**
+ * A prompt card waits on the user: clarify, sudo, secret, vault, or an unanswered approval in the current turn.
+ * Scans back from the newest message and stops at the turn boundary, because this runs on every streamed token.
+ */
+private fun ChatUiState.isWaitingOnUserPrompt(): Boolean {
+    if (clarifyRequest != null || sudoPrompt != null || secretPrompt != null) return true
+    if (vaultUnlockPrompt != null || vaultSaveLoginPrompt != null || vaultCodePrompt != null) return true
+    for (i in messages.indices.reversed()) {
+        val message = messages[i]
+        if (message.isUserTurnBoundary()) return false
+        // An expired approval only keeps its card for the rule proposal; nothing waits on it.
+        if (message.approvalInfo?.expired == false) return true
+    }
+    return false
+}

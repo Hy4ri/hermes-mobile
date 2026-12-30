@@ -137,6 +137,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -202,6 +203,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          # Keep main cache writes in android-main-smoke.yml so manual runs
+          # on main never pin workflow-scoped caches that shadow newer ones.
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -247,6 +251,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -291,6 +296,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -350,6 +356,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -394,6 +401,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew
@@ -431,6 +439,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
         with:
           validate-wrappers: true
+          cache-read-only: true
           cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
 
       - name: Grant Execute Permission for Gradlew

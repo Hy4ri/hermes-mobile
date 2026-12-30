@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 
 /**
@@ -153,7 +154,8 @@ internal object CronSnapshotReducer {
     private fun parseUtcInstant(value: String?): Instant? {
         val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return try {
-            Instant.parse(raw)
+            // The gateway stamps runs with a UTC offset. Instant.parse rejects those on older Android versions.
+            OffsetDateTime.parse(raw).toInstant()
         } catch (_: DateTimeParseException) {
             null
         }
@@ -199,7 +201,9 @@ internal data class CronSnapshotReduction(
  * Compact, versioned JSON codec for persisting [CronSnapshotState] in a Room checkpoint.
  */
 internal object CronSnapshotStateCodec {
-    private const val CURRENT_VERSION = 1
+    // Version 1 may lack runs skipped for their offset. Discarding it takes a new silent baseline instead of
+    // announcing all of them at once, at the cost of runs finished since the last refresh.
+    private const val CURRENT_VERSION = 2
 
     private val json =
         Json {

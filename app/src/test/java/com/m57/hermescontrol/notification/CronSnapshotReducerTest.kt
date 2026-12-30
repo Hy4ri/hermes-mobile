@@ -201,6 +201,8 @@ class CronSnapshotReducerTest {
         assertNull(CronSnapshotStateCodec.decode("   "))
         assertNull(CronSnapshotStateCodec.decode("{not json"))
         assertNull(CronSnapshotStateCodec.decode("""{"v":999,"jobs":{}}"""))
+        // Version 1 may lack runs that older Android versions skipped, so it must be baselined again.
+        assertNull(CronSnapshotStateCodec.decode("""{"v":1,"jobs":{}}"""))
     }
 
     private fun job(

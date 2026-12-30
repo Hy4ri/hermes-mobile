@@ -15,6 +15,8 @@ internal object ServerTrust {
     val state get() = policy.state
     val active get() = policy.active
     val manager get() = policy.manager
+    val activeOrFalse get() = ::policy.isInitialized && policy.active
+    val enabledOrFalse get() = ::policy.isInitialized && policy.state.value
 
     fun initialize(context: Context) {
         check(!::policy.isInitialized)

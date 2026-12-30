@@ -85,6 +85,10 @@ internal fun SettingsConnectionPage(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val providerAuthHealth by viewModel.providerAuthHealth.collectAsStateWithLifecycle()
+    val profileLocked =
+        ProfileLock.state
+            .collectAsStateWithLifecycle()
+            .value.locked
     androidx.compose.runtime.LaunchedEffect(Unit) {
         viewModel.loadProviderAuthHealth()
     }
@@ -125,6 +129,10 @@ internal fun SettingsConnectionPage(
             ) {
                 SettingsGroupHeader(title = stringResource(R.string.settings_connection_group_transport))
                 SshTunnelButton(baseUrl = state.baseUrl, onSaved = {})
+            }
+
+            if (!profileLocked) {
+                CertificatesAndTrustGroup()
             }
 
             if (providerAuthHealth.isNotEmpty()) {
@@ -228,26 +236,31 @@ internal fun SettingsSecurityPage(onBack: () -> Unit) {
             }
 
             if (!profileLocked) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    SettingsGroupHeader(title = stringResource(R.string.settings_security_group_network))
-                    SettingsCategoryCard(
-                        items =
-                            listOf(
-                                SettingsRow(
-                                    icon = Icons.Filled.VerifiedUser,
-                                    label = stringResource(R.string.tls_mtls_title),
-                                    summary = stringResource(R.string.settings_security_certs_summary),
-                                    onClick = { NavigationController.navigateTo(ClientCertificatesScreen) },
-                                ),
-                            ),
-                    )
-                    ServerTrustSection()
-                }
+                CertificatesAndTrustGroup()
             }
         }
+    }
+}
+
+@Composable
+private fun CertificatesAndTrustGroup() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SettingsGroupHeader(title = stringResource(R.string.settings_security_group_network))
+        SettingsCategoryCard(
+            items =
+                listOf(
+                    SettingsRow(
+                        icon = Icons.Filled.VerifiedUser,
+                        label = stringResource(R.string.tls_mtls_title),
+                        summary = stringResource(R.string.settings_security_certs_summary),
+                        onClick = { NavigationController.navigateTo(ClientCertificatesScreen) },
+                    ),
+                ),
+        )
+        ServerTrustSection()
     }
 }
 

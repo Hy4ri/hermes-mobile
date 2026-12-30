@@ -83,6 +83,7 @@ fun AuthLoginScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     addGateway: Boolean = false,
+    onOpenConnections: (() -> Unit)? = null,
     viewModel: AuthLoginViewModel =
         viewModel(
             key = if (addGateway) "add_gateway" else null,
@@ -178,6 +179,7 @@ fun AuthLoginScreen(
             onProviderSelected = viewModel::onProviderSelected,
             onExistingProfileClick = { profileId -> viewModel.requestExistingProfile(context, profileId) },
             onConnectionOptionsSaved = reprobeAfterConnectionOptionsChange,
+            onOpenConnections = onOpenConnections,
             onPrimaryAction = {
                 if (addGateway) keyboard?.hide()
                 confirmHttp {
@@ -268,6 +270,7 @@ internal fun AuthLoginContent(
     onPrimaryAction: () -> Unit,
     onCancelBrowser: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenConnections: (() -> Unit)? = null,
     sshTunnelButton: @Composable (enabled: Boolean) -> Unit = { enabled ->
         SshTunnelButton(
             baseUrl = state.baseUrl,
@@ -671,13 +674,26 @@ internal fun AuthLoginContent(
                 exit = fadeOut(),
             ) {
                 state.errorMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        style =
-                            MaterialTheme.typography.bodySmall.copy(
-                                color = MaterialTheme.colorScheme.error,
-                            ),
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = msg,
+                            style =
+                                MaterialTheme.typography.bodySmall.copy(
+                                    color = MaterialTheme.colorScheme.error,
+                                ),
+                        )
+                        if (state.serverCertificateError && onOpenConnections != null) {
+                            OutlinedButton(
+                                onClick = onOpenConnections,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.auth_login_action_open_connections))
+                            }
+                        }
+                    }
                 }
             }
 

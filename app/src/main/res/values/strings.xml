@@ -1788,6 +1788,10 @@
     <string name="auth_login_error_username_required">Username is required</string>
     <string name="auth_login_error_password_required">Password is required</string>
     <string name="auth_login_error_unreachable">Dashboard unreachable — check IP and port</string>
+    <string name="auth_login_error_certificate_untrusted">Server certificate not trusted. If your server uses a private CA, enable \"Trust user-installed CAs\" in Connections and restart the app.</string>
+    <string name="auth_login_error_certificate_restart">Server certificate not trusted. Restart the app to apply \"Trust user-installed CAs\".</string>
+    <string name="auth_login_error_certificate_failed">Server certificate verification failed. Check the server certificate, hostname, or installed CA.</string>
+    <string name="auth_login_action_open_connections">Open Connections</string>
     <string name="auth_login_action_browser">Sign in with %1$s</string>
     <string name="auth_login_browser_desc">This dashboard signs in with %1$s. A browser tab opens for the sign-in, then returns here.</string>
     <string name="auth_login_browser_waiting">Finish signing in in the browser, then return to Hermes Mobile…</string>

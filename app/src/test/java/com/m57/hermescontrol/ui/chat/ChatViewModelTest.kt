@@ -2926,6 +2926,81 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun sendMessage_authorityLargeVideoSubmitsTheHttpUploadRefWithoutLegacyAttach() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            val uri = "content://large/authority-clip"
+            val path = "/srv/hermes/cache/images/dashboard_clip.mp4"
+            stubOversizedStream(uri)
+            fakeStager.result = {
+                GatewayStageResult.Staged(GatewayStagedAttachment(path, cleanupPath = null, mimeType = "video/mp4"))
+            }
+            // What the gateway answers: media.attach only knows legacy sessions.
+            val notFound = CompletableDeferred<Any?>()
+            notFound.completeExceptionally(HermesWsClient.HermesRpcException("session not found", 4001))
+            every { HermesWsClient.request(WsMethods.MEDIA_ATTACH, any(), any()) } returns notFound
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } returns
+                "prompt-video"
+
+            viewModel.addAttachment(uri, "clip.mp4", "video/mp4", MAX_CHAT_ATTACHMENT_BYTES + 1)
+            assertTrue(viewModel.sendMessage("Summarize this"))
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.errorMessage)
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.MEDIA_ATTACH, any(), any()) }
+            verify(exactly = 1) {
+                HermesWsClient.sendMessageWithImages(
+                    sessionId,
+                    "Summarize this",
+                    listOf(PromptImageRef(path, "video/mp4")),
+                    any(),
+                    false,
+                    any(),
+                )
+            }
+        }
+
+    @Test
+    fun sendMessage_authorityImageAndInlineAudioSubmitBothRefs() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            val uri = "content://inline/mixed"
+            stubContentStream(uri) { "media".byteInputStream() }
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(
+                    mapOf("attached" to true, "path" to "/srv/images/upload.png", "mime" to "image/png"),
+                )
+            every { HermesWsClient.request(WsMethods.MEDIA_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(
+                    mapOf("attached" to true, "path" to "/srv/images/clip.mp3", "mime" to "audio/mpeg"),
+                )
+            every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } returns
+                "prompt-mixed"
+
+            viewModel.addAttachment(uri, "photo.webp", "image/webp", 5)
+            viewModel.addAttachment(uri, "note.mp3", "audio/mpeg", 5)
+            assertTrue(viewModel.sendMessage("Compare"))
+            advanceUntilIdle()
+
+            // The gateway ignores staged media once a prompt carries explicit attachments.
+            verify(exactly = 1) {
+                HermesWsClient.sendMessageWithImages(
+                    sessionId,
+                    "Compare",
+                    listOf(
+                        PromptImageRef("/srv/images/upload.png", "image/png"),
+                        PromptImageRef("/srv/images/clip.mp3", "audio/mpeg"),
+                    ),
+                    any(),
+                    false,
+                    any(),
+                )
+            }
+        }
+
+    @Test
     fun sendMessage_authorityInlineImageWaitsForRefBeforeSubmittingImageOnlyTurn() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()

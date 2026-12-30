@@ -1,8 +1,11 @@
 package com.m57.hermescontrol.ui.chat
 
+import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.ui.chat.components.buildTodoTree
 import com.m57.hermescontrol.ui.chat.components.computeChipDisplay
 import com.m57.hermescontrol.ui.chat.components.flattenTodoTree
+import com.m57.hermescontrol.ui.chat.components.isChipWorkRunning
+import com.m57.hermescontrol.ui.chat.components.shouldShowProgressChip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -126,5 +129,69 @@ class TaskProgressChipTest {
         assertTrue(collapsedRows[0].hasChildren)
         assertFalse(collapsedRows[0].isExpanded)
         assertEquals("2", collapsedRows[1].todo.id)
+    }
+
+    @Test
+    fun `a plan left unfinished when the turn ended keeps the chip but does not spin`() {
+        // Live repro: the agent ended its turn with plan item 1/4 in progress while its Kanban card waits on the
+        // user. The chip stays (the plan is still open) but nothing is running.
+        val idle = ChatUiState(todos = listOf(todo("goal", "in_progress"), todo("b", "pending")))
+        assertTrue(shouldShowProgressChip(idle.todos, idle.subagentIndicators))
+        assertFalse(isChipWorkRunning(idle, StreamingState()))
+    }
+
+    @Test
+    fun `any live sign of the main turn spins the chip`() {
+        val idle = ChatUiState()
+        assertTrue(isChipWorkRunning(idle.copy(isMainTurnBusy = true), StreamingState()))
+        assertTrue(isChipWorkRunning(idle.copy(isSending = true), StreamingState()))
+        assertTrue(isChipWorkRunning(idle, StreamingState(isThinking = true)))
+        assertTrue(
+            isChipWorkRunning(
+                idle,
+                StreamingState(streamingMessage = ChatMessage(id = "s", role = MessageRole.ASSISTANT, content = "")),
+            ),
+        )
+    }
+
+    @Test
+    fun `a busy turn waiting on the user's approval or answer does not spin`() {
+        val busy = ChatUiState(isMainTurnBusy = true)
+        val approval =
+            ChatMessage(
+                id = "a",
+                role = MessageRole.SYSTEM,
+                content = "",
+                approvalInfo = ApprovalInfo(command = "rm -rf build", description = null, patternKeys = null),
+            )
+        assertFalse(isChipWorkRunning(busy.copy(messages = listOf(approval)), StreamingState()))
+        val clarify = ClarifyUi(text = "", questions = listOf(ClarifyQuestionUi(qid = "q0", question = "Which?")))
+        assertFalse(isChipWorkRunning(busy.copy(clarifyRequest = clarify), StreamingState()))
+        // An expired approval kept only for its rule proposal does not wait on anyone.
+        val expired = approval.copy(approvalInfo = approval.approvalInfo?.copy(expired = true))
+        assertTrue(isChipWorkRunning(busy.copy(messages = listOf(expired)), StreamingState()))
+        // An approval from an earlier turn is behind the user's last message, so it is not this turn's wait.
+        val userTurn = ChatMessage(id = "u", role = MessageRole.USER, content = "next")
+        assertTrue(isChipWorkRunning(busy.copy(messages = listOf(approval, userTurn)), StreamingState()))
+        // Answered approvals clear approvalInfo, so the turn reads as running again.
+        assertTrue(
+            isChipWorkRunning(busy.copy(messages = listOf(approval.copy(approvalInfo = null))), StreamingState()),
+        )
+    }
+
+    @Test
+    fun `a running subagent or process spins the chip after the main turn ended`() {
+        val running = SubagentIndicator(type = "subagent.progress", status = "running", subagentId = "c1")
+        val finished = SubagentIndicator(type = "subagent.complete", status = "completed", subagentId = "c2")
+        assertTrue(isChipWorkRunning(ChatUiState(subagentIndicators = listOf(running)), StreamingState()))
+        assertFalse(isChipWorkRunning(ChatUiState(subagentIndicators = listOf(finished)), StreamingState()))
+        val process = ProcessInfo(sessionId = "proc-1", command = "make", status = "running")
+        assertTrue(isChipWorkRunning(ChatUiState(backgroundProcesses = listOf(process)), StreamingState()))
+        assertFalse(
+            isChipWorkRunning(
+                ChatUiState(backgroundProcesses = listOf(process.copy(status = "exited"))),
+                StreamingState(),
+            ),
+        )
     }
 }

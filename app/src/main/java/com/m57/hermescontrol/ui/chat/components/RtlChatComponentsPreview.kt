@@ -48,6 +48,16 @@ private fun RtlProgressAndSearchPreview() {
     RtlPreviewColumn {
         TaskProgressChip(
             visible = true,
+            running = true,
+            todos = listOf(TodoItem(id = "1", content = "مراجعة ملفات RTL", status = "in_progress")),
+            indicators = emptyList(),
+            processes = emptyList(),
+            onClick = {},
+        )
+        // Idle: the plan is still open but nothing runs, so a static plan icon replaces the spinner.
+        TaskProgressChip(
+            visible = true,
+            running = false,
             todos = listOf(TodoItem(id = "1", content = "مراجعة ملفات RTL", status = "in_progress")),
             indicators = emptyList(),
             processes = emptyList(),

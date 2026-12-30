@@ -67,3 +67,29 @@ jobs:
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 30
+
+  # Keeps Detekt green on main and warms the main-branch Gradle cache for
+  # dev.detekt:detekt-cli (matched by job ID `detekt` from android.yml PR runs).
+  detekt:
+    name: Detekt Kotlin Analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          validate-wrappers: true
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTED_KEY }}
+
+      - name: Run Detekt
+        run: ./gradlew :app:detekt --no-daemon

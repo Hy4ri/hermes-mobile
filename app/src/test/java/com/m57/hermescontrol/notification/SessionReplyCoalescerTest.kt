@@ -72,6 +72,86 @@ class SessionReplyCoalescerTest {
     }
 
     @Test
+    fun markdownReplyMatchesItsPushedCopy() {
+        val reply = "## Done\n\n- **Build** passed on `main`\n- _Lint_ passed\n\n1. Ship it\n2. Tell the others"
+        val cleaned = "Done\n\n• Build passed on main\n• Lint passed\n\n1. Ship it\n2. Tell the others"
+
+        listOf(reply, cleaned, cleaned.dropLast(6) + "…").forEach { pushed ->
+            val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+            coalescer.evaluate("scope-1", "sess-1", notificationText(reply), ReplyAlertTransport.WS_REPLY)
+            assertEquals(
+                ReplyCoalesceDecision.SUPPRESS,
+                coalescer.evaluate("scope-1", "sess-1", pushed, ReplyAlertTransport.PUSH),
+            )
+        }
+    }
+
+    @Test
+    fun syntaxInsideCodeStillMatchesThePushedCopy() {
+        listOf("`> 5`", "`# alert`", "`- **a**`", "``a `b` c``", "![](photo.jpg)").forEach { reply ->
+            val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+            coalescer.evaluate("scope-1", "sess-1", notificationText(reply), ReplyAlertTransport.WS_REPLY)
+            assertEquals(
+                reply,
+                ReplyCoalesceDecision.SUPPRESS,
+                coalescer.evaluate("scope-1", "sess-1", reply, ReplyAlertTransport.PUSH),
+            )
+        }
+    }
+
+    @Test
+    fun liveReplyMatchesTheTextThePushConnectorCleaned() {
+        // What the connector makes of each reply: it takes one quote marker per line and "__" inside words.
+        mapOf(
+            "Set foo__bar__baz first" to "Set foobarbaz first",
+            "Before the build, set foo__bar__baz" to "Before the build, set foo__bar…",
+            "abcdefghij__klmnop" to "abcdefghij__klmn…",
+            "x".repeat(399) + "__bar__baz" to "x".repeat(399) + "barbaz",
+            "> # Title\n>\n> > inner\n>> deep" to "# Title\n\n> inner\n> deep",
+            "Use ``a `b` c`` now" to "Use `a b c` now",
+            "```kotlin title=\"app.kt\"\nval a = 1\n```" to "val a = 1",
+        ).forEach { (reply, pushed) ->
+            val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+            coalescer.evaluate("scope-1", "sess-1", notificationText(reply), ReplyAlertTransport.WS_REPLY)
+            assertEquals(
+                reply,
+                ReplyCoalesceDecision.SUPPRESS,
+                coalescer.evaluate("scope-1", "sess-1", pushed, ReplyAlertTransport.PUSH),
+            )
+        }
+    }
+
+    @Test
+    fun shortRepliesThatDifferInOneFinalUnderscoreBothAlert() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        coalescer.evaluate("scope-1", "sess-1", "Set ENV_", ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.ALERT,
+            coalescer.evaluate("scope-1", "sess-1", "Set ENV", ReplyAlertTransport.PUSH),
+        )
+    }
+
+    @Test
+    fun liveRepliesThatDifferOnlyInDoubleUnderscoresBothAlert() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        coalescer.evaluate("scope-1", "sess-1", "Set foo__bar", ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.ALERT,
+            coalescer.evaluate("scope-1", "sess-1", "Set foobar", ReplyAlertTransport.WS_REPLY),
+        )
+    }
+
+    @Test
+    fun replyWithOnlyAnImageDoesNotMatchEveryBody() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        coalescer.evaluate("scope-1", "sess-1", notificationText("![](photo.jpg)"), ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.ALERT,
+            coalescer.evaluate("scope-1", "sess-1", "Another reply", ReplyAlertTransport.PUSH),
+        )
+    }
+
+    @Test
     fun silentlyUpgradesWhenRicherTransportArrivesForSameReply() {
         var now = 1_000L
         val coalescer = SessionReplyCoalescer(nowMs = { now })

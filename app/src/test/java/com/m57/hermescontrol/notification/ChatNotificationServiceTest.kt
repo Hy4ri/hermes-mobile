@@ -53,6 +53,88 @@ class ChatNotificationServiceTest {
     }
 
     @Test
+    fun `reply text is flattened and not cut at 100 characters`() {
+        val sentence = "Every check on the list finished without a single warning today. "
+        val plan =
+            messageCompleteNotificationPlan(
+                event = WsEvent.MessageComplete(text = "**Done.** " + sentence.repeat(10), sessionId = "runtime-1"),
+                targetSessionId = "stored-1",
+                newMessageText = "New message",
+                failureText = "Hermes couldn't finish this reply",
+            )
+
+        assertEquals(("Done. " + sentence.repeat(10)).take(400), plan.text)
+    }
+
+    @Test
+    fun `markdown becomes one plain paragraph`() {
+        assertEquals(
+            "Done • Build passed on main • Lint failed passed 1. Ship it See the log",
+            notificationText(
+                "## Done\n\n- **Build** passed on `main`\n* _Lint_ ~~failed~~ passed\n\n---\n1. Ship it\n\n" +
+                    "> See [the log](https://example.org/a_b)",
+            ),
+        )
+        assertEquals("Run this: make test then wait", notificationText("Run this:\n```sh\nmake test\n```\nthen wait"))
+        // The gateway sends some previews already joined into one line.
+        assertEquals(">5 seconds, quoted", notificationText(">5 seconds,\n> quoted"))
+        assertEquals("json { \"ok\": true }", notificationText("```json { \"ok\": true } ```"))
+    }
+
+    @Test
+    fun `a reply that is only syntax or starts with a long gap keeps its text`() {
+        fun shown(text: String) =
+            messageCompleteNotificationPlan(
+                event = WsEvent.MessageComplete(text = text, sessionId = "runtime-1"),
+                targetSessionId = "stored-1",
+                newMessageText = "New message",
+                failureText = "Hermes couldn't finish this reply",
+            ).text
+
+        assertEquals("![](photo.jpg)", shown("![](photo.jpg)"))
+        assertEquals("![](a.jpg) ![](b.jpg)", shown("![](a.jpg)\n\n![](b.jpg)\n"))
+        assertEquals("Done", shown(" \n".repeat(5_000) + "**Done**"))
+        assertEquals("New message", shown(" \n"))
+    }
+
+    @Test
+    fun `fence lines with more than a language name disappear`() {
+        assertEquals("Run: val a = 1 done", notificationText("Run:\n```kotlin title=\"app.kt\"\nval a = 1\n```\ndone"))
+        assertEquals("Run: make test done", notificationText("Run:\r\n~~~sh -c\r\nmake test\r\n~~~\r\ndone"))
+        assertEquals("make test done", notificationText("```make test```\ndone"))
+        // Already joined into one line, so the fence line cannot be told from the code.
+        assertEquals("sh make test", notificationText("```sh make test"))
+        assertEquals("~~~sh make test", notificationText("~~~sh make test"))
+    }
+
+    @Test
+    fun `quotes lose every marker and what they hold is flattened`() {
+        assertEquals("one two", notificationText("> one\n>\n> two"))
+        assertEquals("Title • item inner deep", notificationText("> # Title\n> - item\n> > inner\n>> deep"))
+        assertEquals("make test", notificationText("> ```sh\n> make test\n> ```"))
+        assertEquals("a > b >5 >>5", notificationText("a > b\n>5\n>>5"))
+    }
+
+    @Test
+    fun `double backticks leave no stray backticks`() {
+        assertEquals("Use a b c now", notificationText("Use ``a `b` c`` now"))
+        assertEquals("a and b", notificationText("``a`` and `b`"))
+    }
+
+    @Test
+    fun `double underscores inside words stay`() {
+        assertEquals("foo__bar__baz is bold", notificationText("foo__bar__baz is __bold__"))
+        assertEquals("unbelievable", notificationText("un**believ**able"))
+    }
+
+    @Test
+    fun `ordinary symbols survive flattening`() {
+        listOf("snake_case_name and _config", "2 * 3 * 4", "a*b*c", "+$100, #42, 5 > 3", "*.kt").forEach {
+            assertEquals(it, notificationText(it))
+        }
+    }
+
+    @Test
     fun `successful completion keeps reply correlation and inline reply`() {
         val plan =
             messageCompleteNotificationPlan(

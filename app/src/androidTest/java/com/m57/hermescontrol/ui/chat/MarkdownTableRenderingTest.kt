@@ -62,4 +62,46 @@ class MarkdownTableRenderingTest {
         assertEquals(idHeader.right - idHeader.left, idCell.right - idCell.left)
         assertEquals(descHeader.right - descHeader.left, descCell.right - descCell.left)
     }
+
+    @Test
+    fun tableInsideBlockquoteRendersWithoutCrashing() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(280.dp)) {
+                    MarkdownText(
+                        text = "> | a | b |\n> |---|---|\n> | 1 | 2 |",
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("a").assertIsDisplayed()
+        composeTestRule.onNodeWithText("b").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("2").assertIsDisplayed()
+        val header0 = composeTestRule.onNodeWithTag("markdown_table_header_0").getUnclippedBoundsInRoot()
+        val cell0 = composeTestRule.onNodeWithTag("markdown_table_cell_0_0").getUnclippedBoundsInRoot()
+        assertEquals(header0.right - header0.left, cell0.right - cell0.left)
+    }
+
+    @Test
+    fun mixedAndNestedBlockquoteWithTableRendersWithoutCrashing() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(280.dp)) {
+                    MarkdownText(
+                        text = "> Summary\n>\n> > | Key | Val |\n> > | --- | --- |\n> > | x | y |",
+                        textColor = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("Summary").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Key").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Val").assertIsDisplayed()
+        composeTestRule.onNodeWithText("x").assertIsDisplayed()
+        composeTestRule.onNodeWithText("y").assertIsDisplayed()
+    }
 }

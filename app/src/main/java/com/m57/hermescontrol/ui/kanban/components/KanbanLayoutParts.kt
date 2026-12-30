@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.model.KanbanBlockKind
 import com.m57.hermescontrol.data.model.KanbanStatus
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 
@@ -49,6 +50,58 @@ internal fun kanbanStatusTone(status: String): Color {
         KanbanStatus.REVIEW -> statusColors.warning
         KanbanStatus.DONE -> statusColors.success
         else -> MaterialTheme.colorScheme.outline
+    }
+}
+
+/**
+ * A card's status label: a blocked card names why it is blocked, the same "Needs input" History and Agents show;
+ * any other card shows its status.
+ */
+@Composable
+internal fun kanbanCardStatusLabel(
+    status: String,
+    blockKind: String?,
+): String =
+    when (KanbanBlockKind.of(status, blockKind)) {
+        KanbanBlockKind.NEEDS_INPUT -> stringResource(R.string.sessions_live_status_waiting)
+        KanbanBlockKind.CAPABILITY -> stringResource(R.string.kanban_block_capability)
+        KanbanBlockKind.TRANSIENT -> stringResource(R.string.sessions_live_status_failed)
+        KanbanBlockKind.UNKNOWN, null -> status
+    }.uppercase()
+
+/**
+ * The detail screen's status: the server status, then the block reason when there is one ("BLOCKED · NEEDS INPUT"),
+ * so the screen that offers Unblock still says the card is blocked.
+ */
+@Composable
+internal fun kanbanDetailStatusLabel(
+    status: String,
+    blockKind: String?,
+): String {
+    val kind = KanbanBlockKind.of(status, blockKind)
+    return if (kind == null || kind == KanbanBlockKind.UNKNOWN) {
+        status.uppercase()
+    } else {
+        stringResource(
+            R.string.kanban_status_with_reason,
+            kanbanColumnLabel(status).uppercase(),
+            kanbanCardStatusLabel(status, blockKind),
+        )
+    }
+}
+
+/** A card's status color: waiting on the user is the warning color History uses for "Needs input". */
+@Composable
+internal fun kanbanCardStatusTone(
+    status: String,
+    blockKind: String?,
+): Color {
+    val kind = KanbanBlockKind.of(status, blockKind)
+    val statusColors = LocalHermesStatusColors.current
+    return when {
+        kind?.needsUser == true -> statusColors.warning
+        kind == KanbanBlockKind.TRANSIENT -> statusColors.error
+        else -> kanbanStatusTone(status)
     }
 }
 

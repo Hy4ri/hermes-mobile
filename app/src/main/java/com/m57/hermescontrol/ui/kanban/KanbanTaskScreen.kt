@@ -92,6 +92,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.kanban.components.KanbanModelOverrideEditor
+import com.m57.hermescontrol.ui.kanban.components.kanbanDetailStatusLabel
 import com.m57.hermescontrol.util.StreamingUriRequestBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -467,7 +468,7 @@ private fun TaskOverviewTab(
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    MetaRow(label = "Status", value = task.status.uppercase())
+                    MetaRow(label = "Status", value = kanbanDetailStatusLabel(task.status, task.blockKind))
 
                     // Editable Assignee
                     Row(

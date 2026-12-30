@@ -337,4 +337,41 @@ class KanbanMutationTest {
             assertEquals(setOf("t_1", "t_2"), reportedFailed)
             assertEquals("Completion summary is required", vm.uiState.value.toastMessage)
         }
+
+    @Test
+    fun `blocking a card drops a stale block kind and a failed block restores it`() =
+        runTest(testDispatcher) {
+            val board = KanbanBoard(id = "dev", name = "Dev")
+            // Unblocked earlier: the gateway keeps the old needs_input kind on the ready card.
+            val task = KanbanTask(id = "t_1", title = "Task 1", status = "ready", blockKind = "needs_input")
+            val deferred = CompletableDeferred<NetworkResult<UpdateTaskResponse>>()
+            coEvery { mockRepository.getBoard("dev") } returns
+                NetworkResult.Success(
+                    KanbanBoardResponse(
+                        columns = listOf(KanbanColumn("ready", listOf(task)), KanbanColumn("blocked", emptyList())),
+                    ),
+                )
+            coEvery { mockRepository.updateTask("t_1", "dev", any()) } coAnswers { deferred.await() }
+
+            val vm = createViewModel()
+            vm.selectBoard(board)
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            vm.moveTask(task, KanbanTaskAction.BLOCK)
+            // A manual block is untyped, so the card must not read "Needs input" while the PATCH is in flight.
+            val blocked =
+                vm.uiState.value.tasks
+                    .first { it.id == "t_1" }
+            assertEquals("blocked", blocked.status)
+            assertEquals(null, blocked.blockKind)
+
+            deferred.complete(NetworkResult.Failure(NetworkError.Http(409, "Conflict")))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            val reverted =
+                vm.uiState.value.tasks
+                    .first { it.id == "t_1" }
+            assertEquals("ready", reverted.status)
+            assertEquals("needs_input", reverted.blockKind)
+        }
 }

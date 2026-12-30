@@ -907,12 +907,20 @@ class KanbanViewModel(
         val board = _uiState.value.selectedBoard ?: return
         if (task.id in _uiState.value.operatingTaskIds) return
         val originalStatus = task.status
+        val originalBlockKind = task.blockKind
 
-        // Optimistically update both tasks and columns, desktop-style
+        // Optimistically update both tasks and columns, desktop-style. A manual block is untyped on the gateway,
+        // so drop the kind a previous block left behind instead of showing its reason until the PATCH returns.
         _uiState.update { state ->
             val updatedTasks =
                 state.tasks.map {
-                    if (it.id == task.id) it.copy(status = action.targetStatus) else it
+                    if (it.id != task.id) {
+                        it
+                    } else if (action.targetStatus == KanbanStatus.BLOCKED) {
+                        it.copy(status = action.targetStatus, blockKind = null)
+                    } else {
+                        it.copy(status = action.targetStatus)
+                    }
                 }
             val updatedColumns =
                 state.columns.map { col ->
@@ -983,7 +991,7 @@ class KanbanViewModel(
                         } else {
                             "Move failed: ${result.error.message}"
                         }
-                    revertTaskMove(task.id, originalStatus, message)
+                    revertTaskMove(task.id, originalStatus, originalBlockKind, message)
                 }
             }
         }
@@ -992,12 +1000,13 @@ class KanbanViewModel(
     private fun revertTaskMove(
         taskId: String,
         originalStatus: String,
+        originalBlockKind: String?,
         errorMsg: String,
     ) {
         _uiState.update { state ->
             val updatedTasks =
                 state.tasks.map {
-                    if (it.id == taskId) it.copy(status = originalStatus) else it
+                    if (it.id == taskId) it.copy(status = originalStatus, blockKind = originalBlockKind) else it
                 }
             val updatedColumns =
                 state.columns.map { col ->

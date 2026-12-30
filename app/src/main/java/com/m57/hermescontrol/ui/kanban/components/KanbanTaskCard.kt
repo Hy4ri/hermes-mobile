@@ -54,7 +54,7 @@ fun KanbanTaskCard(
     onActionClick: ((KanbanTask) -> Unit)? = null,
 ) {
     val statusColors = LocalHermesStatusColors.current
-    val statusTone = kanbanStatusTone(task.status)
+    val statusTone = kanbanCardStatusTone(task.status, task.blockKind)
 
     val arcState = KanbanRuntimeHelper.arcState(task, defaultAssignee, nowSeconds)
     val isWontRun = KanbanRuntimeHelper.isWontRun(task, defaultAssignee)
@@ -90,7 +90,7 @@ fun KanbanTaskCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = task.status.uppercase(),
+                        text = kanbanCardStatusLabel(task.status, task.blockKind),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = statusTone,

@@ -1527,6 +1527,7 @@
     <!-- CronJobs Screen -->
     <string name="cron_empty_title">No cron jobs</string>
     <string name="cron_empty_desc">Scheduled tasks from Hermes will appear here.</string>
+    <string name="cron_alerts_blocked">Android is blocking cron job alerts, so finished jobs will not notify you.</string>
     <string name="cron_status_scheduled">Scheduled</string>
     <string name="cron_status_paused">Paused</string>
     <string name="cron_status_completed">Completed</string>

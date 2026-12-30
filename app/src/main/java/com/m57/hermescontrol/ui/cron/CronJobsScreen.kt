@@ -93,6 +93,7 @@ fun CronJobsScreen(
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
     val wsStatus by HermesWsClient.connectionStatus.collectAsStateWithLifecycle()
     val spacing = LocalSpacing.current
+    val alertsBlocked = rememberCronAlertsBlocked()
     var selectedJobScopeId by remember { mutableStateOf<Pair<DataScope?, String>?>(null) }
     val selectedJob =
         remember(state.jobs, selectedJobScopeId, dataScope) {
@@ -158,6 +159,9 @@ fun CronJobsScreen(
                     contentPadding = listContentPadding,
                     verticalArrangement = listItemSpacing,
                 ) {
+                    if (alertsBlocked) {
+                        item(key = "cron_alerts_blocked") { CronAlertsBlockedNotice() }
+                    }
                     items(state.jobs, key = { it.id }) { job ->
                         Card(
                             modifier =

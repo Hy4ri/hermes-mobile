@@ -247,6 +247,7 @@ private suspend fun watchPendingReply(
                                     sessionId = key.sessionId,
                                     body = messageText,
                                     transport = ReplyAlertTransport.DETACHED,
+                                    genericPlaceholders = genericReplyTexts(context),
                                 )
                             if (decision == ReplyCoalesceDecision.SUPPRESS) {
                                 false

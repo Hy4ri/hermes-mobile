@@ -74,6 +74,7 @@ internal class NotificationHub(
                                 sessionId = event.sessionId,
                                 body = event.body,
                                 transport = event.replyTransport,
+                                genericPlaceholders = genericReplyTexts(context),
                             )
                         } else {
                             ReplyCoalesceDecision.ALERT

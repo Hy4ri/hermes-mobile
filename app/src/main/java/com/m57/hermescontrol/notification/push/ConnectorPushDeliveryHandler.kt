@@ -20,6 +20,7 @@ import com.m57.hermescontrol.notification.NotificationPresenter
 import com.m57.hermescontrol.notification.ReplyAlertTransport
 import com.m57.hermescontrol.notification.ReplyCoalesceDecision
 import com.m57.hermescontrol.notification.SessionReplyCoalescer
+import com.m57.hermescontrol.notification.genericReplyTexts
 import com.m57.hermescontrol.notification.markNotificationEnrollment
 import com.m57.hermescontrol.notification.replyNotificationScopeId
 import com.m57.hermescontrol.notification.sharedSessionReplyTag
@@ -218,6 +219,7 @@ internal class ConnectorPushDeliveryHandler(
                                 sessionId = sessionId,
                                 body = body,
                                 transport = ReplyAlertTransport.PUSH,
+                                genericPlaceholders = genericReplyTexts(context),
                             )
                         } else {
                             ReplyCoalesceDecision.ALERT

@@ -382,6 +382,7 @@ internal class WsNotificationSource(
                         sessionId = destination,
                         body = plan.text,
                         transport = ReplyAlertTransport.WS_REPLY,
+                        genericPlaceholders = genericReplyTexts(context),
                     )
                 } else {
                     ReplyCoalesceDecision.ALERT
@@ -484,6 +485,7 @@ internal class WsNotificationSource(
                     sessionId = ref.storedId,
                     body = snippet,
                     transport = ReplyAlertTransport.WS_FOREIGN,
+                    genericPlaceholders = genericReplyTexts(context),
                 )
             if (decision != ReplyCoalesceDecision.SUPPRESS) {
                 showSessionCompleteNotification(

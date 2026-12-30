@@ -1,6 +1,8 @@
 package com.m57.hermescontrol.notification
 
+import android.content.Context
 import androidx.annotation.VisibleForTesting
+import com.m57.hermescontrol.R
 
 /**
  * Shared deterministic notification tag for all reply notifications targeting
@@ -12,6 +14,11 @@ internal fun sharedSessionReplyTag(
     scopeId: String,
     sessionId: String,
 ): String = "chat-reply:${scopeId.length}:$scopeId:$sessionId"
+
+/** Texts that only announce a reply, in English and in the app's language. They match any body. */
+internal fun genericReplyTexts(context: Context): Set<String> =
+    SessionReplyCoalescer.DEFAULT_GENERIC_PLACEHOLDERS +
+        context.getString(R.string.notif_new_message).trim().lowercase()
 
 internal enum class ReplyAlertTransport(
     val richness: Int,
@@ -130,7 +137,8 @@ internal class SessionReplyCoalescer(
     ): String {
         val collapsed = raw.trim().replace(WHITESPACE_REGEX, " ").lowercase()
         if (collapsed.isEmpty() || collapsed in genericPlaceholders) return ""
-        return collapsed.take(COMPARE_PREFIX_LEN)
+        // A shortened preview ends in an ellipsis, which would keep it from being a prefix of the full reply.
+        return collapsed.removeSuffix("…").trimEnd().ifEmpty { collapsed }
     }
 
     private fun bodiesMatch(
@@ -146,10 +154,9 @@ internal class SessionReplyCoalescer(
     companion object {
         private const val DEFAULT_WINDOW_MS = 30_000L
         private const val DEFAULT_MAX_ENTRIES = 64
-        private const val COMPARE_PREFIX_LEN = 80
         private const val MIN_PREFIX_MATCH_LEN = 16
         private val WHITESPACE_REGEX = Regex("\\s+")
-        private val DEFAULT_GENERIC_PLACEHOLDERS = setOf("new message", "new reply")
+        internal val DEFAULT_GENERIC_PLACEHOLDERS = setOf("new message", "new reply")
 
         val process = SessionReplyCoalescer()
     }

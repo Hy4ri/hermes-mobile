@@ -1,5 +1,9 @@
 package com.m57.hermescontrol.notification
 
+import android.content.Context
+import com.m57.hermescontrol.R
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,6 +25,49 @@ class SessionReplyCoalescerTest {
         assertEquals(
             ReplyCoalesceDecision.SUPPRESS,
             coalescer.evaluate("scope-1", "sess-1", "New message", ReplyAlertTransport.DETACHED),
+        )
+    }
+
+    @Test
+    fun localizedPlaceholderMatchesTheFullReplyInEitherOrder() {
+        val context = mockk<Context> { every { getString(R.string.notif_new_message) } returns "Nova mensagem" }
+        val generic = genericReplyTexts(context)
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+
+        coalescer.evaluate("scope-1", "live-first", "O teste passou.", ReplyAlertTransport.WS_REPLY, generic)
+        assertEquals(
+            ReplyCoalesceDecision.SUPPRESS,
+            coalescer.evaluate("scope-1", "live-first", "Nova mensagem", ReplyAlertTransport.PUSH, generic),
+        )
+        coalescer.evaluate("scope-1", "push-first", "Nova mensagem", ReplyAlertTransport.PUSH, generic)
+        assertEquals(
+            ReplyCoalesceDecision.UPDATE_SILENT,
+            coalescer.evaluate("scope-1", "push-first", "O teste passou.", ReplyAlertTransport.WS_REPLY, generic),
+        )
+    }
+
+    @Test
+    fun repliesThatDifferOnlyAfterTheFirst80CharactersBothAlert() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        val opening = "I went through the whole list again and checked every single item you asked for. "
+
+        coalescer.evaluate("scope-1", "sess-1", opening + "All fine.", ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.ALERT,
+            coalescer.evaluate("scope-1", "sess-1", opening + "Two are missing.", ReplyAlertTransport.PUSH),
+        )
+    }
+
+    @Test
+    fun shortenedPreviewStillMatchesTheLongerCopy() {
+        val coalescer = SessionReplyCoalescer(nowMs = { 1_000L })
+        val reply = "The build passed on main. " + "Every check finished without warnings. ".repeat(5)
+        val preview = reply.take(120).trimEnd() + "…"
+
+        coalescer.evaluate("scope-1", "sess-1", reply, ReplyAlertTransport.WS_REPLY)
+        assertEquals(
+            ReplyCoalesceDecision.SUPPRESS,
+            coalescer.evaluate("scope-1", "sess-1", preview, ReplyAlertTransport.PUSH),
         )
     }
 

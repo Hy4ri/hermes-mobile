@@ -180,6 +180,35 @@ class ConnectorPushDeliveryHandlerTest {
         }
 
     @Test
+    fun pushWithoutPreviewInATranslatedAppDoesNotReplaceTheLiveReply() =
+        runBlocking {
+            every { context.getString(R.string.notif_new_message) } returns "Nova mensagem"
+            val store = makeStore()
+            val coalescer = SessionReplyCoalescer()
+            coalescer.evaluate(scopeId, "sess-1", "O teste passou.", ReplyAlertTransport.WS_REPLY)
+            var pushPosts = 0
+            val handler =
+                ConnectorPushDeliveryHandler(
+                    storeProvider = { store },
+                    coordinator = coordinator,
+                    currentEnrollment = { activeEpoch },
+                    isConnectionValid = { connectionValid },
+                    isReplyAlertsEnabled = { true },
+                    isViewingSessionInForeground = { _, _ -> false },
+                    coalescer = coalescer,
+                    postAlert = { _, _ ->
+                        pushPosts++
+                        true
+                    },
+                )
+
+            val outcome = handler.handleIncoming(context, "up-inst-1", encryptedEnvelopeBytes(body = ""))
+
+            assertEquals(ConnectorPushOutcome.DEDUPED, outcome)
+            assertEquals(0, pushPosts)
+        }
+
+    @Test
     fun pushFirstThenWebsocketSilentlyUpgradesSameTurn() =
         runBlocking {
             val store = makeStore()

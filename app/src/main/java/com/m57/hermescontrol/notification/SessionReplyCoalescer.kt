@@ -40,7 +40,7 @@ internal enum class ReplyCoalesceDecision {
     /** Distinct or first-seen reply: post normally with sound/alerting. */
     ALERT,
 
-    /** Same reply from a richer transport within the coalesce window: update silently. */
+    /** Same reply from a richer transport, or repeated on the same one, within the coalesce window: update silently. */
     UPDATE_SILENT,
 
     /** Same reply already posted by an equal-or-richer transport: suppress. */
@@ -100,12 +100,16 @@ internal class SessionReplyCoalescer(
             }
             return ReplyCoalesceDecision.SUPPRESS
         }
+        val isRepeat =
+            existing != null && existing.transport == transport &&
+                normalized.isNotEmpty() && existing.normalizedBody == normalized
         entries.remove(key)
         entries[key] = Entry(normalizedBody = normalized, transport = transport, postedAtMs = now)
         while (entries.size > maxEntries) {
             entries.remove(entries.keys.first())
         }
-        return ReplyCoalesceDecision.ALERT
+        // The same text again on the same transport is most likely a replay: refresh the card, but do not ring twice.
+        return if (isRepeat) ReplyCoalesceDecision.UPDATE_SILENT else ReplyCoalesceDecision.ALERT
     }
 
     @Synchronized

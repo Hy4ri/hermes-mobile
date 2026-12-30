@@ -43,6 +43,9 @@ private const val READ_TIMEOUT_MS = 10_000L
 private const val RECHECK_DELAY_MS = 500L
 private const val INBOX_LOOKUP_LIMIT = 20
 
+/** Older results only get a silent card. Must stay above the 15-minute retry pause for other gateways. */
+private const val LATE_SILENT_SECONDS = 6 * 60 * 60L
+
 /** The gateway queues an Inbox delivery and files it after stamping `last_run_at`; a slow queue gets ten minutes. */
 internal const val INBOX_MATCH_WINDOW_S = 600.0
 
@@ -250,6 +253,12 @@ internal fun inboxSessionForRun(
         ?.takeIf(String::isNotBlank)
 }
 
+/** An old result still gets its card, but without sound. */
+internal fun isCronAlertSilent(
+    lastRunAt: Instant,
+    now: Instant,
+): Boolean = lastRunAt.isBefore(now.minusSeconds(LATE_SILENT_SECONDS))
+
 internal fun postCronAlert(
     context: Context,
     owner: DataScope,
@@ -302,7 +311,7 @@ internal fun postCronAlert(
             .markNotificationEnrollment(enrollment)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .setSilent(alert.lastRunAt.isBefore(Instant.now().minusSeconds(300)))
+            .setSilent(isCronAlertSilent(alert.lastRunAt, Instant.now()))
             .setContentIntent(openIntent)
             .build()
     return AndroidNotificationSink.post(

@@ -141,6 +141,14 @@ class CronBackgroundAlertMonitorTest {
         }
 
     @Test
+    fun `a run found after a retry pause or hours offline still rings, yesterday's does not`() {
+        val now = Instant.parse("2026-12-28T14:31:20Z")
+        // Other gateways are retried after up to 15 minutes, plus a few seconds of jitter.
+        listOf(16 * 60L, 5 * 3_600L).forEach { assertFalse(isCronAlertSilent(now.minusSeconds(it), now)) }
+        assertTrue(isCronAlertSilent(now.minusSeconds(24 * 3_600L), now))
+    }
+
+    @Test
     fun `a finished run opens its own Inbox item, not an older one or another job's`() {
         val runAt = Instant.parse("2026-12-28T14:31:20Z")
         val alert = CronRunAlert("report", "Triage", CronRunOutcome.Completed, runAt)

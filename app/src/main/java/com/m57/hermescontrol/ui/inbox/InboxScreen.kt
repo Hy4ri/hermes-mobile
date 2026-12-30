@@ -71,6 +71,7 @@ import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.sessions.components.SessionLiveStatusIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -429,7 +430,6 @@ private fun AttentionSessionCard(
     onDismiss: () -> Unit,
 ) {
     val spacing = LocalSpacing.current
-    val (statusLabel, badgeType) = sessionStatusLabelAndType(item.status)
     val containerColor =
         if (item.status.isWaiting) {
             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -463,7 +463,7 @@ private fun AttentionSessionCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
-                    StatusBadge(text = statusLabel, status = badgeType)
+                    SessionLiveStatusIndicator(liveStatus = item.status, sessionId = item.sessionId)
                     item.source?.takeIf { it.isNotBlank() }?.let { source ->
                         Text(
                             text = source,

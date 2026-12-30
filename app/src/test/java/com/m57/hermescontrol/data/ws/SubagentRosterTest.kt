@@ -43,7 +43,7 @@ class SubagentRosterTest {
     fun `board work counts open cards per conversation`() =
         runBlocking {
             assertEquals(
-                mapOf("chat" to LiveWorkCounts(boardCards = 1)),
+                mapOf("chat" to LiveWorkCounts(boardCards = 1, boardWorking = 1)),
                 source(board = boardWithOpenCard) { error("roster not read") }.fetchBoardWork(),
             )
         }
@@ -54,7 +54,7 @@ class SubagentRosterTest {
             val source =
                 source(board = boardWithOpenCard) { throw HermesWsClient.HermesRpcException("x", code = -32601) }
             assertEquals(LiveWorkRoster.Unsupported, source.fetchLiveWorkRoster())
-            assertEquals(mapOf("chat" to LiveWorkCounts(boardCards = 1)), source.fetchBoardWork())
+            assertEquals(mapOf("chat" to LiveWorkCounts(boardCards = 1, boardWorking = 1)), source.fetchBoardWork())
         }
 
     @Test

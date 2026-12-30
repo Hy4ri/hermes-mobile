@@ -385,9 +385,10 @@ class InboxViewModelTest {
             FakeLiveStatusSource(
                 board =
                     mapOf(
-                        "chat-board" to LiveWorkCounts(boardCards = 3, boardBlocked = 1),
-                        "chat-done" to LiveWorkCounts(boardCards = 1),
-                        "other-profile" to LiveWorkCounts(boardCards = 2),
+                        "chat-board" to LiveWorkCounts(boardCards = 3, boardNeedsInput = 1),
+                        "chat-done" to LiveWorkCounts(boardCards = 1, boardWorking = 1),
+                        "chat-idle" to LiveWorkCounts(boardCards = 2),
+                        "other-profile" to LiveWorkCounts(boardCards = 2, boardWorking = 1),
                     ),
             )
         val vm =
@@ -398,6 +399,7 @@ class InboxViewModelTest {
                     listOf(
                         SessionInfo(id = "chat-board", title = "Finance plan"),
                         SessionInfo(id = "chat-done", title = "Research"),
+                        SessionInfo(id = "chat-idle", title = "Backlog"),
                     ),
             )
 
@@ -409,11 +411,66 @@ class InboxViewModelTest {
         assertTrue(state.attentionItems.isEmpty())
 
         val agents = state.activeAgents.associateBy { it.sessionId }
+        // chat-idle only has todo cards: nothing runs and nothing waits on the user, so it is not "Running".
         assertEquals(setOf("chat-board", "chat-done"), agents.keys)
         assertEquals("Finance plan", agents.getValue("chat-board").title)
         assertEquals(SessionLiveStatus.WAITING, agents.getValue("chat-board").status)
         assertEquals(3, agents.getValue("chat-board").boardCards)
         assertEquals(SessionLiveStatus.WORKING, agents.getValue("chat-done").status)
+    }
+
+    @Test
+    fun `a card waiting on the user shows needs input even while the conversation itself runs`() {
+        val liveSource =
+            FakeLiveStatusSource(
+                snapshot =
+                    LiveSessionSnapshot(
+                        statusByStoredId = mapOf("chat-live" to SessionLiveStatus.WORKING),
+                        sessionsByStoredId =
+                            mapOf(
+                                "chat-live" to
+                                    ActiveSessionItem(id = "rt-1", sessionKey = "chat-live", status = "working"),
+                            ),
+                    ),
+                board = mapOf("chat-live" to LiveWorkCounts(boardCards = 2, boardNeedsInput = 1, boardWorking = 1)),
+            )
+        val vm = createVm(liveSource = liveSource)
+
+        vm.refresh()
+        settle()
+
+        val agent =
+            vm.uiState.value.activeAgents
+                .single()
+        assertEquals("chat-live", agent.sessionId)
+        assertEquals(SessionLiveStatus.WAITING, agent.status)
+        // The Inbox lists it too, as needing input, although its own status is still running.
+        val item =
+            vm.uiState.value.attentionItems
+                .single()
+        assertEquals("chat-live", item.sessionId)
+        assertEquals(SessionLiveStatus.WAITING, item.status)
+    }
+
+    @Test
+    fun `a finished conversation whose card then waits on the user is listed as needing input, not done`() {
+        val liveSource =
+            FakeLiveStatusSource(board = mapOf("chat-done" to LiveWorkCounts(boardCards = 1, boardNeedsInput = 1)))
+        val vm =
+            createVm(
+                liveSource = liveSource,
+                attentionMarks = mutableMapOf("chat-done" to SessionLiveStatus.DONE),
+                cachedSessions = listOf(SessionInfo(id = "chat-done", title = "Research")),
+            )
+
+        vm.refresh()
+        settle()
+
+        val item =
+            vm.uiState.value.attentionItems
+                .single()
+        assertEquals("chat-done", item.sessionId)
+        assertEquals(SessionLiveStatus.WAITING, item.status)
     }
 
     @Test
@@ -430,7 +487,7 @@ class InboxViewModelTest {
                             ),
                     ),
                 roster = LiveWorkRoster.Unsupported,
-                board = mapOf("chat-board" to LiveWorkCounts(boardCards = 1)),
+                board = mapOf("chat-board" to LiveWorkCounts(boardCards = 1, boardWorking = 1)),
             )
         val polled = mutableListOf<String>()
         val agentsSource =

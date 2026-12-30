@@ -553,38 +553,42 @@ class InboxViewModel(
         // Live waiting sessions first, then unseen finished/failed marks (live status always wins).
         val attention =
             ranked
-                .filter { it.status != SessionLiveStatus.WORKING }
-                // Same rule as the History row: a conversation with open board cards has not finished yet.
-                .filter { BoardLiveWork.statusShownWith(it.status, liveWorkByStoredId[it.sessionId]) != null }
-                .map { item ->
+                // Same rule as the History row: a card waiting on the user reads "Needs input" even while the
+                // conversation runs, and a conversation with open board cards has not finished yet.
+                .mapNotNull { item ->
+                    val shown =
+                        BoardLiveWork
+                            .statusShownWith(item.status, liveWorkByStoredId[item.sessionId])
+                            ?.takeIf { it != SessionLiveStatus.WORKING }
+                            ?: return@mapNotNull null
                     AttentionSessionItem(
                         sessionId = item.sessionId,
                         title = item.title ?: item.sessionId,
-                        status = item.status,
+                        status = shown,
                         source = item.source,
                         lastActive = item.lastActive,
                         liveWork = liveWorkByStoredId[item.sessionId],
                     )
                 }
 
-        // 3. Global active agents: every live WORKING/WAITING session + any session with live work or open cards.
+        // 3. Global active agents: every live WORKING/WAITING session + any session with something running or
+        // waiting on the user. Open cards that only wait their turn (triage, todo, scheduled, ready) are not live work.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
         val activeAgents =
             activeSessionIds
                 .mapNotNull { storedId ->
                     val status = liveStatuses[storedId]
                     val work = liveWorkByStoredId[storedId]
-                    val hasWork = work != null && !work.isEmpty
+                    val hasWork = work?.isLive == true
                     if (status == null && !hasWork) return@mapNotNull null
                     val meta = sessionMetaByStoredId[storedId]
                     val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
                     // The board is gateway-wide: list a board-only conversation only when this profile knows it.
                     if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
-                    val boardWaits = (work?.boardBlocked ?: 0) > 0
                     ActiveAgentItem(
                         sessionId = storedId,
                         title = title ?: storedId,
-                        status = status ?: if (boardWaits) SessionLiveStatus.WAITING else SessionLiveStatus.WORKING,
+                        status = BoardLiveWork.withBoardNeedsInput(status, work) ?: SessionLiveStatus.WORKING,
                         source = meta?.source,
                         subagents = work?.subagents ?: 0,
                         backgroundProcesses = work?.background ?: 0,

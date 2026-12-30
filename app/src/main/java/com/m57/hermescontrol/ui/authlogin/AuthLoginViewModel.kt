@@ -20,8 +20,11 @@ import com.m57.hermescontrol.data.remote.ClientCertificates
 import com.m57.hermescontrol.data.remote.NativeSessionStore
 import com.m57.hermescontrol.data.remote.NativeTokens
 import com.m57.hermescontrol.data.remote.OkHttpProvider
+import com.m57.hermescontrol.data.remote.ServerCertificateFailure
 import com.m57.hermescontrol.data.remote.ServerEndpoint
+import com.m57.hermescontrol.data.remote.ServerTrust
 import com.m57.hermescontrol.data.remote.await
+import com.m57.hermescontrol.data.remote.classifyServerCertificateFailure
 import com.m57.hermescontrol.data.remote.isClientCertificateAuthenticationFailure
 import com.m57.hermescontrol.data.remote.requiresLocalNetworkPermission
 import com.m57.hermescontrol.data.remote.safeApiCall
@@ -87,6 +90,7 @@ data class AuthLoginUiState(
     val browserWaiting: Boolean = false,
     val connectionSuccess: Boolean = false,
     val errorMessage: String? = null,
+    val serverCertificateError: Boolean = false,
     val loggedInProfiles: List<ConnectionProfile> = emptyList(),
 )
 
@@ -225,7 +229,7 @@ class AuthLoginViewModel(
         certificatePrompt.save(viewModelScope, ClientCertificates::verifyCandidate) { url, alias ->
             val previous = url.takeIf { CertificateOrigin.from(it)!!.storageKey in expected }
             ClientCertificates.save(previous, url, alias, expected)
-            _uiState.update { it.copy(errorMessage = null) }
+            _uiState.update { it.copy(errorMessage = null, serverCertificateError = false) }
         }
     }
 
@@ -253,6 +257,7 @@ class AuthLoginViewModel(
                 transportWarning = endpoint?.securityWarning,
                 canEditTransportOptions = !addGateway || !sharesTransport,
                 errorMessage = null,
+                serverCertificateError = false,
                 authMode = null,
                 providers = emptyList(),
                 selectedProvider = null,
@@ -287,7 +292,12 @@ class AuthLoginViewModel(
         }
         // A browser sign-in keeps running (and keeps its spinner) while the user is away in the browser.
         _uiState.update {
-            it.copy(connectionSuccess = false, errorMessage = null, isLoading = it.browserWaiting)
+            it.copy(
+                connectionSuccess = false,
+                errorMessage = null,
+                serverCertificateError = false,
+                isLoading = it.browserWaiting,
+            )
         }
     }
 
@@ -470,20 +480,30 @@ class AuthLoginViewModel(
         val endpoint =
             runCatching { ServerEndpoint.parseForBuild(state.baseUrl) }.getOrNull()
         if (endpoint == null) {
-            _uiState.update { it.copy(errorMessage = app.getString(R.string.connect_error_url_invalid)) }
+            _uiState.update {
+                it.copy(
+                    errorMessage = app.getString(R.string.connect_error_url_invalid),
+                    serverCertificateError = false,
+                )
+            }
             return
         }
 
         val draft = candidateFor(endpoint)
-        _uiState.update { it.copy(probing = true, errorMessage = null, authMode = null) }
+        _uiState.update {
+            it.copy(probing = true, errorMessage = null, serverCertificateError = false, authMode = null)
+        }
 
         probeJob =
             viewModelScope.launch {
-                var certificateFailure = false
+                var probeFailure: ProbeFailure? = null
                 val result =
                     withContext(Dispatchers.IO) {
-                        probeDashboardInternal(endpoint, draft?.client ?: probeClient) { certificateFailure = true }
+                        probeDashboardInternal(endpoint, draft?.client ?: probeClient) { probeFailure = it }
                     }
+                val clientCertificateFailure = probeFailure == ProbeFailure.CLIENT_CERTIFICATE
+                val untrustedServerCert = probeFailure == ProbeFailure.SERVER_CERTIFICATE_UNTRUSTED
+                val serverCertVerificationFailed = probeFailure == ProbeFailure.SERVER_CERTIFICATE_VERIFICATION
                 _uiState.update {
                     it.copy(
                         probing = false,
@@ -492,16 +512,25 @@ class AuthLoginViewModel(
                         selectedProvider = result?.selectedProvider,
                         browserSupported = result?.browserSupported ?: true,
                         token = result?.extractedToken ?: it.token,
+                        serverCertificateError = result == null && untrustedServerCert,
                         errorMessage =
                             if (result == null) {
                                 app.getString(
                                     when {
-                                        certificateFailure && !state.canEditTransportOptions -> {
+                                        clientCertificateFailure && !state.canEditTransportOptions -> {
                                             R.string.add_gateway_transport_in_use
                                         }
 
-                                        certificateFailure -> {
+                                        clientCertificateFailure -> {
                                             R.string.mtls_prompt_connection_error
+                                        }
+
+                                        untrustedServerCert -> {
+                                            serverCertificateErrorResId()
+                                        }
+
+                                        serverCertVerificationFailed -> {
+                                            R.string.auth_login_error_certificate_failed
                                         }
 
                                         else -> {
@@ -515,7 +544,7 @@ class AuthLoginViewModel(
                     )
                 }
                 // Publish the failed probe state before offering the dialog so a fast save cannot be overwritten by it.
-                if (certificateFailure && state.canEditTransportOptions) {
+                if (clientCertificateFailure && state.canEditTransportOptions) {
                     certificatePrompt.offer(certificateAttempt, endpoint.baseUrl)
                 }
                 if (addGateway && result?.authMode == DashboardAuthMode.TOKEN_ONLY &&
@@ -529,6 +558,19 @@ class AuthLoginViewModel(
     /**
      * Result of probing the dashboard.
      */
+    private enum class ProbeFailure {
+        CLIENT_CERTIFICATE,
+        SERVER_CERTIFICATE_UNTRUSTED,
+        SERVER_CERTIFICATE_VERIFICATION,
+    }
+
+    private fun serverCertificateErrorResId(): Int =
+        when {
+            ServerTrust.activeOrFalse -> R.string.auth_login_error_certificate_failed
+            ServerTrust.enabledOrFalse -> R.string.auth_login_error_certificate_restart
+            else -> R.string.auth_login_error_certificate_untrusted
+        }
+
     private data class ProbeResult(
         val authMode: DashboardAuthMode,
         val extractedToken: String? = null,
@@ -577,7 +619,7 @@ class AuthLoginViewModel(
     private suspend fun probeDashboardInternal(
         endpoint: ServerEndpoint,
         client: OkHttpClient,
-        onCertificateFailure: () -> Unit,
+        onFailure: (ProbeFailure) -> Unit,
     ): ProbeResult? {
         // Step 1: reachability + sign-in options from the public status endpoint.
         val info =
@@ -587,7 +629,19 @@ class AuthLoginViewModel(
                 throw e
             } catch (e: Exception) {
                 if (isClientCertificateAuthenticationFailure(endpoint.baseUrl, e)) {
-                    onCertificateFailure()
+                    onFailure(ProbeFailure.CLIENT_CERTIFICATE)
+                } else {
+                    when (classifyServerCertificateFailure(endpoint.baseUrl, e)) {
+                        ServerCertificateFailure.UNTRUSTED_CHAIN -> {
+                            onFailure(ProbeFailure.SERVER_CERTIFICATE_UNTRUSTED)
+                        }
+
+                        ServerCertificateFailure.VERIFICATION_FAILED -> {
+                            onFailure(ProbeFailure.SERVER_CERTIFICATE_VERIFICATION)
+                        }
+
+                        null -> {}
+                    }
                 }
                 Log.w(TAG, "Status probe failed: ${e.message}")
                 null

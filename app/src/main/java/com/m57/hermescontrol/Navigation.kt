@@ -179,6 +179,9 @@ private fun appEntryProvider(
             onBack = {
                 NavigationController.goBack()
             },
+            onOpenConnections = {
+                NavigationController.navigateTo(ConnectionsScreen)
+            },
         )
         DisableDrawerGestures()
     }

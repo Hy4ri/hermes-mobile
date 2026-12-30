@@ -1,11 +1,14 @@
 package com.m57.hermescontrol.ui.authlogin
 
 import android.content.res.Configuration
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.theme.HermesControlTheme
 
 @Preview(widthDp = 360, heightDp = 640)
@@ -65,6 +68,36 @@ private fun AddGatewayPreview(state: AuthLoginUiState) {
                 onPrimaryAction = {},
                 onCancelBrowser = {},
                 modifier = modifier,
+            )
+        }
+    }
+}
+
+@Preview(name = "AuthLogin Cert Error Dark", widthDp = 360, heightDp = 640, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "AuthLogin Cert Error Light Large", widthDp = 320, heightDp = 700, fontScale = 1.5f)
+@Composable
+private fun AuthLoginServerCertErrorPreview() {
+    HermesControlTheme {
+        Surface {
+            AuthLoginContent(
+                state =
+                    AuthLoginUiState(
+                        baseUrl = "https://hermes.home.arpa:9119",
+                        errorMessage = stringResource(R.string.auth_login_error_certificate_untrusted),
+                        serverCertificateError = true,
+                    ),
+                savedCertificateOrigin = null,
+                addGateway = false,
+                onBaseUrlChange = {},
+                onTokenChange = {},
+                onUsernameChange = {},
+                onPasswordChange = {},
+                onProviderSelected = {},
+                onExistingProfileClick = {},
+                onConnectionOptionsSaved = {},
+                onPrimaryAction = {},
+                onCancelBrowser = {},
+                onOpenConnections = {},
             )
         }
     }

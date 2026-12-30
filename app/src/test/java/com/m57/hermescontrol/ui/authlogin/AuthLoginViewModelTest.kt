@@ -14,6 +14,7 @@ import com.m57.hermescontrol.data.remote.ClientCertificates
 import com.m57.hermescontrol.data.remote.HermesApiService
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.ServerEndpoint
+import com.m57.hermescontrol.data.remote.ServerTrust
 import com.m57.hermescontrol.data.remote.await
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import io.mockk.Runs
@@ -73,6 +74,9 @@ class AuthLoginViewModelTest {
         every { android.util.Log.d(any(), any()) } returns 0
 
         every { app.getString(R.string.auth_login_error_unreachable) } returns "Dashboard unreachable"
+        every { app.getString(R.string.auth_login_error_certificate_untrusted) } returns "Untrusted server certificate"
+        every { app.getString(R.string.auth_login_error_certificate_restart) } returns "Restart required for user CAs"
+        every { app.getString(R.string.auth_login_error_certificate_failed) } returns "Server certificate failed"
         every { app.getString(R.string.mtls_prompt_connection_error) } returns "mTLS client certificate required"
         every { app.getString(R.string.connect_error_lan_permission_denied) } returns "LAN denied"
 
@@ -309,13 +313,78 @@ class AuthLoginViewModelTest {
         }
 
     @Test
-    fun `ordinary TLS error retains original unreachable path without certificate dialog`() {
+    fun `server certificate verification failure reports untrusted certificate without mTLS dialog`() {
+        mockkObject(ServerTrust)
+        every { ServerTrust.activeOrFalse } returns false
+        every { ServerTrust.enabledOrFalse } returns false
         val call = mockk<okhttp3.Call>()
         every { mockProbeClient.newCall(any()) } returns call
         coEvery { call.await() } throws javax.net.ssl.SSLHandshakeException("CERTIFICATE_VERIFY_FAILED")
         viewModel.probe()
         val state = runBlocking { viewModel.uiState.first { !it.probing } }
+        assertEquals("Untrusted server certificate", state.errorMessage)
+        assertEquals(true, state.serverCertificateError)
+        assertNull(viewModel.certificatePrompt.state.value.origin)
+
+        viewModel.onBaseUrlChange("https://127.0.0.1:9120/")
+        assertFalse(viewModel.uiState.value.serverCertificateError)
+    }
+
+    @Test
+    fun `server certificate failure prompts restart when user CAs are saved but not yet active`() {
+        mockkObject(ServerTrust)
+        every { ServerTrust.activeOrFalse } returns false
+        every { ServerTrust.enabledOrFalse } returns true
+        val call = mockk<okhttp3.Call>()
+        every { mockProbeClient.newCall(any()) } returns call
+        coEvery { call.await() } throws
+            javax.net.ssl.SSLHandshakeException("Trust anchor for certification path not found")
+        viewModel.probe()
+        val state = runBlocking { viewModel.uiState.first { !it.probing } }
+        assertEquals("Restart required for user CAs", state.errorMessage)
+        assertEquals(true, state.serverCertificateError)
+        assertNull(viewModel.certificatePrompt.state.value.origin)
+    }
+
+    @Test
+    fun `untrusted server cert reports verification failure when user CAs are already active`() {
+        mockkObject(ServerTrust)
+        every { ServerTrust.activeOrFalse } returns true
+        every { ServerTrust.enabledOrFalse } returns true
+        val call = mockk<okhttp3.Call>()
+        every { mockProbeClient.newCall(any()) } returns call
+        coEvery { call.await() } throws javax.net.ssl.SSLHandshakeException("CERTIFICATE_VERIFY_FAILED")
+        viewModel.probe()
+        val state = runBlocking { viewModel.uiState.first { !it.probing } }
+        assertEquals("Server certificate failed", state.errorMessage)
+        assertEquals(true, state.serverCertificateError)
+        assertNull(viewModel.certificatePrompt.state.value.origin)
+    }
+
+    @Test
+    fun `hostname mismatch reports verification failure without suggesting user CA toggle`() {
+        mockkObject(ServerTrust)
+        every { ServerTrust.activeOrFalse } returns false
+        every { ServerTrust.enabledOrFalse } returns false
+        val call = mockk<okhttp3.Call>()
+        every { mockProbeClient.newCall(any()) } returns call
+        coEvery { call.await() } throws javax.net.ssl.SSLPeerUnverifiedException("Hostname 127.0.0.1 not verified")
+        viewModel.probe()
+        val state = runBlocking { viewModel.uiState.first { !it.probing } }
+        assertEquals("Server certificate failed", state.errorMessage)
+        assertFalse(state.serverCertificateError)
+        assertNull(viewModel.certificatePrompt.state.value.origin)
+    }
+
+    @Test
+    fun `non-certificate TLS transport error retains unreachable path without certificate dialog`() {
+        val call = mockk<okhttp3.Call>()
+        every { mockProbeClient.newCall(any()) } returns call
+        coEvery { call.await() } throws javax.net.ssl.SSLHandshakeException("Connection closed by peer")
+        viewModel.probe()
+        val state = runBlocking { viewModel.uiState.first { !it.probing } }
         assertEquals("Dashboard unreachable", state.errorMessage)
+        assertFalse(state.serverCertificateError)
         assertNull(viewModel.certificatePrompt.state.value.origin)
     }
 

@@ -77,6 +77,7 @@ class ChatViewModelPromptSuggestionTest {
         every { AuthManager.dataScopeFlow } returns mockDataScopeFlow
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
+        every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns VoiceInputMode.GATEWAY
         every { AuthManager.getTtsMode() } returns TtsMode.GATEWAY
@@ -266,5 +267,22 @@ class ChatViewModelPromptSuggestionTest {
             vm.startNewChat(project = null)
             advanceUntilIdle()
             assertNull(vm.uiState.value.promptSuggestion)
+        }
+
+    @Test
+    fun refreshSettingsPropagatesPromptHistorySuggestionsPreference() =
+        runTest(testDispatcher) {
+            val vm = createBoundViewModel("runtime-1")
+            assertEquals(true, vm.uiState.value.promptHistorySuggestionsEnabled)
+
+            every { AuthManager.isPromptHistorySuggestionsEnabled() } returns false
+            vm.refreshSettings()
+            advanceUntilIdle()
+            assertEquals(false, vm.uiState.value.promptHistorySuggestionsEnabled)
+
+            every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
+            vm.refreshSettings()
+            advanceUntilIdle()
+            assertEquals(true, vm.uiState.value.promptHistorySuggestionsEnabled)
         }
 }

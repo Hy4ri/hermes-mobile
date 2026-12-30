@@ -31,6 +31,7 @@ data class ServerStoreState(
     val wsAuthParam: String = "token",
     val typingEffectEnabled: Boolean = true,
     val promptSuggestionsEnabled: Boolean = true,
+    val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
     // What the Android digital-assistant gesture opens: Live Voice (listening),

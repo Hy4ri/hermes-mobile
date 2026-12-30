@@ -83,6 +83,8 @@ class SettingsViewModelTest {
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.setPromptSuggestionsEnabled(any()) } returns Unit
+        every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
+        every { AuthManager.setPromptHistorySuggestionsEnabled(any()) } returns Unit
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.setVoiceInputMode(any()) } returns Unit
@@ -400,5 +402,16 @@ class SettingsViewModelTest {
 
         assertEquals(true, viewModel.uiState.value.autoSpeakReplies)
         verify { AuthManager.setAutoSpeakRepliesEnabled(true) }
+    }
+
+    @Test
+    fun onPromptHistorySuggestionsEnabledChangePersistsAndUpdatesState() {
+        val viewModel = createViewModel()
+        assertEquals(true, viewModel.uiState.value.promptHistorySuggestionsEnabled)
+
+        viewModel.onPromptHistorySuggestionsEnabledChange(false)
+
+        assertEquals(false, viewModel.uiState.value.promptHistorySuggestionsEnabled)
+        verify { AuthManager.setPromptHistorySuggestionsEnabled(false) }
     }
 }

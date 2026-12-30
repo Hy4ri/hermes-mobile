@@ -1579,6 +1579,7 @@ fun ChatScreen(
                     commandCatalog = state.commandCatalog,
                     slashUsageCounts = state.slashUsageCounts,
                     promptHistory = state.promptHistory,
+                    promptHistorySuggestionsEnabled = state.promptHistorySuggestionsEnabled,
                     promptSuggestion = state.promptSuggestion,
                     onDismissPromptSuggestion = viewModel::dismissPromptSuggestion,
                     replyTarget = state.replyTarget,

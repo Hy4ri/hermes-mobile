@@ -80,6 +80,7 @@ class ChatCompressRpcTest {
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
         every { AuthManager.isTypingEffectEnabled() } returns true
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
+        every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         every { AuthManager.isMessageStatsEnabled() } returns false
         every { AuthManager.isUserMessageTokensEnabled() } returns true

@@ -366,6 +366,8 @@ internal fun SettingsChatPage(
                 onTypingEffectEnabledChange = viewModel::onTypingEffectEnabledChange,
                 promptSuggestionsEnabled = state.promptSuggestionsEnabled,
                 onPromptSuggestionsEnabledChange = viewModel::onPromptSuggestionsEnabledChange,
+                promptHistorySuggestionsEnabled = state.promptHistorySuggestionsEnabled,
+                onPromptHistorySuggestionsEnabledChange = viewModel::onPromptHistorySuggestionsEnabledChange,
                 typingEffectDelayMs = state.typingEffectDelayMs,
                 onTypingEffectDelayMsChange = viewModel::onTypingEffectDelayMsChange,
                 chatFontScale = chatFontScale,

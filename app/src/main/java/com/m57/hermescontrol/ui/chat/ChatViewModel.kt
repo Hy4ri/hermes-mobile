@@ -274,6 +274,7 @@ data class ChatUiState(
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
     val promptSuggestionsEnabled: Boolean = true,
+    val promptHistorySuggestionsEnabled: Boolean = true,
     val pendingSends: List<PendingSend> = emptyList(),
     /** The owner's shared queue is held after a Stop; a Resume or a new prompt releases it. */
     val queueHeld: Boolean = false,
@@ -7900,6 +7901,7 @@ class ChatViewModel(
                 ttsMode = AuthManager.getTtsMode(),
                 autoSpeakReplies = AuthManager.isAutoSpeakRepliesEnabled(),
                 promptSuggestionsEnabled = AuthManager.isPromptSuggestionsEnabled(),
+                promptHistorySuggestionsEnabled = AuthManager.isPromptHistorySuggestionsEnabled(),
                 promptSuggestion =
                     if (AuthManager.isPromptSuggestionsEnabled()) state.promptSuggestion else null,
                 typingEffectDelayMs = AuthManager.getTypingEffectDelayMs(),

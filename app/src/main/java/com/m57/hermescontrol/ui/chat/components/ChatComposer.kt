@@ -111,6 +111,7 @@ fun ChatInputBar(
     sessionPreparationFailed: Boolean = false,
     slashUsageCounts: Map<String, Int> = emptyMap(),
     promptHistory: List<String> = emptyList(),
+    promptHistorySuggestionsEnabled: Boolean = true,
     pendingAttachments: List<Attachment> = emptyList(),
     onCameraTap: () -> Unit = {},
     onImageTap: () -> Unit = {},
@@ -341,7 +342,12 @@ fun ChatInputBar(
 
                     // Prompt-history autocomplete: shared typed prompts from other surfaces
                     // (prompt.history.list) matching the current draft prefix.
-                    val historyMatches = promptHistorySuggestions(promptHistory, inputText)
+                    val historyMatches =
+                        promptHistorySuggestions(
+                            history = promptHistory,
+                            draft = inputText,
+                            enabled = promptHistorySuggestionsEnabled,
+                        )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = historyMatches.isNotEmpty(),
                         enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
@@ -950,7 +956,9 @@ private const val PROMPT_HISTORY_SUGGESTION_LIMIT = 5
 internal fun promptHistorySuggestions(
     history: List<String>,
     draft: String,
+    enabled: Boolean = true,
 ): List<String> {
+    if (!enabled) return emptyList()
     val prefix = draft.trimStart()
     if (prefix.isEmpty() || prefix.startsWith("/")) return emptyList()
     return history

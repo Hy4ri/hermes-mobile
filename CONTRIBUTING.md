@@ -24,7 +24,7 @@ Every change must go through a pull request (PR) targeting the `main` branch. Do
 
 **Keep PRs focused: one feature or one fix per PR.** Unrelated changes belong in separate PRs so each one stays easy to review, test, and revert.
 
-1. **Pick or open an issue** to discuss the changes you want to make.
+1. **Open a PR directly** for bug fixes, small features, and minor UI tweaks. You do not need to open an issue or ask first. For large changes or big UI changes (new screens, major redesigns, or broad refactors), open an issue to discuss the approach first.
 2. **Create a branch** off `main` using the following naming convention:
    - Features: `feat/short-description` (optionally `feat/issue-N-description`)
    - Bug fixes: `fix/short-description` (optionally `fix/issue-N-description`)

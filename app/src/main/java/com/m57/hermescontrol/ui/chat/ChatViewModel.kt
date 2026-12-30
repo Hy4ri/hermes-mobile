@@ -5000,9 +5000,10 @@ class ChatViewModel(
             val fileRefs = mutableListOf<String>()
             val imageRefs = mutableListOf<PromptImageRef>()
             val correctionAttachments = mutableListOf<CanonicalAttachment>()
-            val hasImages = attachments.any { it.isImage }
+            val hasNativeMedia = attachments.any { it.isImage || it.isAudio || it.isVideo }
             val isCorrection = wasStreaming && mode != BusySendMode.QUEUE && mode != BusySendMode.INTERRUPT && !queued
-            val authorityImages = hasImages && wsClient.sessionAuthority && !isCorrection
+            // The session authority has no media.attach: images, audio and video all travel as prompt attachments.
+            val authorityMedia = hasNativeMedia && wsClient.sessionAuthority && !isCorrection
             val preparedAttachments = mutableListOf<PreparedAttachment>()
             val keptStagingPaths = mutableSetOf<String>()
             var receiptCommitted = outboundAlreadyStarted
@@ -5146,7 +5147,7 @@ class ChatViewModel(
                                 staged.cleanupPath?.let(keptStagingPaths::add)
                                 continue
                             }
-                            if (authorityImages) {
+                            if (authorityMedia) {
                                 imageRefs += requireImageRef(staged.path, staged.mimeType)
                                 continue
                             }
@@ -5169,6 +5170,14 @@ class ChatViewModel(
                             if (isCorrection) {
                                 correctionAttachments +=
                                     CanonicalAttachment(
+                                        staged.path,
+                                        staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
+                                    )
+                                continue
+                            }
+                            if (authorityMedia) {
+                                imageRefs +=
+                                    requireImageRef(
                                         staged.path,
                                         staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
                                     )
@@ -5243,7 +5252,7 @@ class ChatViewModel(
                                 val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() } ?: attachment.mimeType
                                 if (path.isNullOrBlank()) error("Gateway returned no image path")
                                 correctionAttachments += CanonicalAttachment(path, mime)
-                            } else if (authorityImages) {
+                            } else if (authorityMedia) {
                                 imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
                             }
                         } else if (isMedia) {
@@ -5273,6 +5282,10 @@ class ChatViewModel(
                                                 ?: attachment.mimeType
                                         if (path.isNullOrBlank()) error("Gateway returned no media path")
                                         correctionAttachments += CanonicalAttachment(path, mime)
+                                    } else if (authorityMedia) {
+                                        val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() }
+                                        imageRefs +=
+                                            requireImageRef(reply["path"] as? String, mime ?: attachment.mimeType)
                                     }
                                     true
                                 } catch (e: HermesWsClient.HermesRpcException) {
@@ -5386,7 +5399,7 @@ class ChatViewModel(
                     if (!queued) prepareTurnCorrelation(owner.storageSessionId)
                     val sent =
                         enqueueOwned {
-                            if (hasImages && authorityImages != wsClient.sessionAuthority) {
+                            if (hasNativeMedia && authorityMedia != wsClient.sessionAuthority) {
                                 // Don't submit a text-only turn if the socket changed routes after staging.
                                 failOutgoingBeforeSubmit(
                                     msgToPersist.id,

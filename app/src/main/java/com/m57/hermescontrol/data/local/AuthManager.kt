@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import com.m57.hermescontrol.ScreenRegistry
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.DefaultStartScreen
@@ -991,6 +992,7 @@ object AuthManager {
         id: String,
         hidden: Boolean,
     ) {
+        if (hidden && id == ScreenRegistry.CHAT_SCREEN_ID) return
         serverStore.update { state ->
             val current = state.hiddenSidebarEntries
             val updated =

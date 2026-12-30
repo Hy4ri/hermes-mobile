@@ -36,6 +36,28 @@ class StartScreenAndSidebarTogglesTest {
         // Only drawer entries are listed; non-sidebar destinations stay out.
         assertFalse("settings" in hideable)
         assertFalse("profiles" in hideable)
+
+        // Corrupt persisted preferences containing "chat" must still keep Chat visible.
+        val visible =
+            ScreenRegistry
+                .drawerScreens(
+                    section = DrawerSection.CONVERSE,
+                    hasToken = true,
+                    locked = false,
+                    hiddenIds = setOf("chat", "history"),
+                ).map { it.id }
+        assertTrue("chat" in visible)
+        assertFalse("history" in visible)
+    }
+
+    @Test
+    fun `hideable sidebar list drops locked-out screens when profile lock is active`() {
+        val lockedIds = ScreenRegistry.hideableSidebarIds(locked = true)
+        assertTrue("history" in lockedIds)
+        assertFalse("chat" in lockedIds)
+        assertFalse("kanban" in lockedIds)
+        assertFalse("cron" in lockedIds)
+        assertTrue(ScreenRegistry.hideableSidebarScreens(DrawerSection.AUTOMATE, locked = true).isEmpty())
     }
 
     @Test

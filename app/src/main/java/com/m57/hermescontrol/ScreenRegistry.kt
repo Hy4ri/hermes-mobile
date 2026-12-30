@@ -66,13 +66,35 @@ data class ScreenDefinition(
 )
 
 object ScreenRegistry {
+    internal const val CHAT_SCREEN_ID = "chat"
+
     /** Screen ids that a sidebar toggle may hide. Chat stays pinned — it is the root. */
     val HIDEABLE_SIDEBAR_IDS: List<String>
-        get() = ALL_SCREENS.filter { it.drawerSection != null && it.id != "chat" }.map { it.id }
+        get() = hideableSidebarIds(locked = false)
+
+    /** Hideable sidebar screen ids, respecting [ProfileLock] when [locked] is true. */
+    fun hideableSidebarIds(locked: Boolean = false): List<String> =
+        ALL_SCREENS
+            .filter { screen ->
+                screen.drawerSection != null &&
+                    screen.id != CHAT_SCREEN_ID &&
+                    (!locked || ProfileLock.isAllowedWhileLocked(screen.key))
+            }.map { it.id }
+
+    /** Hideable sidebar screens in [section], respecting [ProfileLock] when [locked] is true. */
+    fun hideableSidebarScreens(
+        section: DrawerSection,
+        locked: Boolean = false,
+    ): List<ScreenDefinition> =
+        ALL_SCREENS.filter { screen ->
+            screen.drawerSection == section &&
+                screen.id != CHAT_SCREEN_ID &&
+                (!locked || ProfileLock.isAllowedWhileLocked(screen.key))
+        }
 
     /**
      * Drawer / rail entries for [section] after auth, profile-lock and the user's
-     * hidden-sidebar-entry preferences are applied.
+     * hidden-sidebar-entry preferences are applied. Chat is always pinned.
      */
     fun drawerScreens(
         section: DrawerSection,
@@ -84,7 +106,7 @@ object ScreenRegistry {
             screen.drawerSection == section &&
                 hasToken &&
                 (!locked || ProfileLock.isAllowedWhileLocked(screen.key)) &&
-                screen.id !in hiddenIds
+                (screen.id == CHAT_SCREEN_ID || screen.id !in hiddenIds)
         }
 
     val ALL_SCREENS =

@@ -102,6 +102,7 @@ import com.m57.hermescontrol.data.ws.WsCronInboxSource
 import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockEnforcer
+import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.shortcuts.LauncherShortcutNavigationEffect
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
@@ -353,10 +354,30 @@ fun MainNavigation(sessionId: String? = null) {
 
     val backStack = remember(startScreen) { NavBackStack(startScreen) }
     NavigationController.backStack = backStack
+    NavigationController.rootScreen = if (startScreen == LandingScreen) ChatScreen else startScreen
     LauncherShortcutNavigationEffect(hasToken)
     NewChatWidgetNavigation()
     ProfileLockEnforcer(hasToken)
     CronInboxBadgeEffect(hasToken)
+
+    // Cold-start chat notifications queue pendingChatNavigation before MainNavigation
+    // binds backStack. When the start screen is History, bring Chat forward once ready.
+    // Guard on lastOrNull() != ChatScreen so warm openChatSession() calls keep chatReturnScreen.
+    val pendingChat = NavigationController.pendingChatNavigation
+    LaunchedEffect(pendingChat, hasToken) {
+        if (pendingChat != null && hasToken && backStack.lastOrNull() != ChatScreen) {
+            NavigationController.navigateTo(ChatScreen)
+        }
+    }
+
+    // Incoming Android Share intents park in ShareInbox; ChatScreen consumes them.
+    // Ensure Chat is opened when the user starts on History or shares while on another screen.
+    val pendingShare = ShareInbox.pending
+    LaunchedEffect(pendingShare, hasToken) {
+        if (pendingShare != null && hasToken && backStack.lastOrNull() != ChatScreen) {
+            NavigationController.navigateTo(ChatScreen)
+        }
+    }
 
     val pendingNewChat = NavigationController.pendingNewChatNavigation
     LaunchedEffect(pendingNewChat, hasToken) {
@@ -447,11 +468,17 @@ fun MainNavigation(sessionId: String? = null) {
     var lastBackPressTime by remember { mutableLongStateOf(0L) }
     val backToastText = stringResource(R.string.press_back_again_to_exit)
 
-    // Double-back to exit on root ChatScreen — unless the chat was opened from
-    // a list (History, Bots): then the first back returns to that list (Telegram
-    // chat-list parity) and only a further double-back exits.
-    BackHandler(enabled = currentScreen == ChatScreen && backStack.size == 1) {
-        val pendingReturn = NavigationController.chatReturnScreen
+    // Double-back to exit on the signed-in root screen (Chat or History) — unless
+    // a root Chat was opened from a list (History, Bots): then the first back returns
+    // to that list (Telegram chat-list parity) and only a further double-back exits.
+    val isSignedInRoot = currentScreen == startScreen && startScreen != LandingScreen
+    BackHandler(enabled = isSignedInRoot && backStack.size == 1) {
+        val pendingReturn =
+            if (currentScreen == ChatScreen) {
+                NavigationController.chatReturnScreen
+            } else {
+                null
+            }
         if (pendingReturn != null) {
             NavigationController.consumeChatReturnScreen()
             NavigationController.navigateTo(pendingReturn)
@@ -466,9 +493,9 @@ fun MainNavigation(sessionId: String? = null) {
         }
     }
 
-    // Safety fallback: if a non-chat screen somehow sits alone on stack, swipe back returns to ChatScreen
+    // Safety fallback: if a non-root screen somehow sits alone on stack, swipe back returns to root
     BackHandler(
-        enabled = currentScreen != ChatScreen && currentScreen != LandingScreen && backStack.size == 1,
+        enabled = currentScreen != startScreen && currentScreen != LandingScreen && backStack.size == 1,
     ) {
         NavigationController.goBack()
     }

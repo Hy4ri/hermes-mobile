@@ -340,7 +340,7 @@ private fun SettingsAppearanceCustomSubPagePreview() {
     }
 }
 
-@Preview(name = "Chat Dark", widthDp = 360, heightDp = 1280, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Chat Dark", widthDp = 360, heightDp = 1600, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun SettingsChatSubPagePreview() {
     HermesControlTheme {
@@ -355,6 +355,7 @@ private fun SettingsChatSubPagePreview() {
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 ChatSection(
                     busySendMode = BusySendMode.QUEUE,
@@ -386,6 +387,15 @@ private fun SettingsChatSubPagePreview() {
                     groupConsecutiveTools = true,
                     onGroupConsecutiveToolsChange = {},
                 )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
+                    ChatTopBarSection(
+                        showArtifactsButton = true,
+                        onShowArtifactsButtonChange = {},
+                        showActivityBell = false,
+                        onShowActivityBellChange = {},
+                    )
+                }
             }
         }
     }
@@ -469,19 +479,17 @@ private fun SettingsGeneralSubPagePreview() {
                     )
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
-                    ChatTopBarSection(
-                        showArtifactsButton = true,
-                        onShowArtifactsButtonChange = {},
-                        showActivityBell = false,
-                        onShowActivityBellChange = {},
-                    )
-                }
-                Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_start_screen))
                     StartScreenSection(
                         defaultStartScreen = DefaultStartScreen.HISTORY,
                         onDefaultStartScreenChange = {},
+                    )
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_sidebar_title))
+                    SettingsSidebarRow(
+                        hiddenSidebarEntries = listOf("kanban"),
+                        onClick = {},
                     )
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {

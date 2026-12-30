@@ -548,6 +548,7 @@ class InboxViewModel(
                 liveStatuses = liveStatuses,
                 attentionMarks = attentionMarks,
                 meta = sessionMetaByStoredId,
+                cachedTitles = cachedTitlesByStoredId,
             )
 
         // Live waiting sessions first, then unseen finished/failed marks (live status always wins).

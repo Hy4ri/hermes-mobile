@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.model.ActiveSessionItem
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
+import com.m57.hermescontrol.data.session.SessionMeta
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.SessionLiveStatusSource
@@ -79,6 +80,7 @@ class SessionActivityViewModelTest {
         marksFlow: MutableStateFlow<Map<String, Map<String, SessionLiveStatus>>> = MutableStateFlow(emptyMap()),
         cachedSessions: (DataScope) -> List<SessionInfo> = { emptyList() },
         onRemoteMarkRead: (String) -> Unit = {},
+        metaFetcher: suspend (DataScope, String) -> SessionMeta? = { _, _ -> null },
     ): SessionActivityViewModel =
         SessionActivityViewModel(mockApp).apply {
             ioDispatcher = testDispatcher
@@ -96,6 +98,7 @@ class SessionActivityViewModelTest {
             }
             markSessionReadRemote = onRemoteMarkRead
             cachedSessionsProvider = cachedSessions
+            sessionMetaFetcher = metaFetcher
         }
 
     private fun settle() {
@@ -307,6 +310,59 @@ class SessionActivityViewModelTest {
                 .map { it.sessionId },
         )
         assertEquals(0, vm.uiState.value.unreadFinishedCount)
+    }
+
+    @Test
+    fun `finished mark without live or cached title fetches its title from the session API`() {
+        val workKey = requireNotNull(sessionAttentionScopeKey(workScope))
+        val marksFlow = MutableStateFlow(mapOf(workKey to mapOf("sess-old" to SessionLiveStatus.DONE)))
+        val lookups = mutableListOf<String>()
+        val vm =
+            createVm(
+                liveSource = FakeLiveStatusSource(snapshotProvider = { LiveSessionSnapshot() }),
+                marksFlow = marksFlow,
+                metaFetcher = { _, id ->
+                    lookups += id
+                    SessionMeta(title = "Inbox opruimen", lastActive = 1_700_000_000.0)
+                },
+            )
+        vm.startObserving()
+        settle()
+
+        val item =
+            vm.uiState.value.items
+                .single()
+        assertEquals("Inbox opruimen", item.title)
+        assertEquals(
+            1_700_000_000.0,
+            item.lastActive ?: 0.0,
+            0.0,
+        )
+        assertEquals(listOf("sess-old"), lookups)
+    }
+
+    @Test
+    fun `failed title lookup is not retried on every rebuild, only after refresh`() {
+        val workKey = requireNotNull(sessionAttentionScopeKey(workScope))
+        val marksFlow = MutableStateFlow(mapOf(workKey to mapOf("sess-gone" to SessionLiveStatus.DONE)))
+        val lookups = mutableListOf<String>()
+        val vm =
+            createVm(
+                liveSource = FakeLiveStatusSource(snapshotProvider = { LiveSessionSnapshot() }),
+                marksFlow = marksFlow,
+                metaFetcher = { _, id ->
+                    lookups += id
+                    null
+                },
+            )
+        vm.startObserving()
+        settle()
+        assertEquals(listOf("sess-gone"), lookups)
+
+        // A live snapshot arriving again rebuilds the rows without asking the API a second time.
+        vm.refresh()
+        settle()
+        assertEquals(listOf("sess-gone", "sess-gone"), lookups)
     }
 
     @Test

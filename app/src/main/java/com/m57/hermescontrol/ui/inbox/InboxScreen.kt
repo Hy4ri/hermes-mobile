@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.model.LiveWorkCounts
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.ws.contract.InboxItem
 import com.m57.hermescontrol.theme.HermesControlTheme
@@ -474,6 +477,33 @@ private fun AttentionSessionCard(
                         )
                     }
                 }
+                val boardNeedsInput = item.liveWork?.boardNeedsInput ?: 0
+                if (boardNeedsInput > 0) {
+                    Spacer(modifier = Modifier.height(spacing.xs))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ViewKanban,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text =
+                                pluralStringResource(
+                                    R.plurals.inbox_attention_board_needs_input,
+                                    boardNeedsInput,
+                                    boardNeedsInput,
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             if (canDismiss) {
                 HermesTooltip(label = stringResource(R.string.inbox_action_dismiss)) {
@@ -664,6 +694,13 @@ private val previewInboxState =
                     status = SessionLiveStatus.WAITING_CLARIFY,
                     source = "chat",
                     lastActive = previewNow - 240.0,
+                ),
+                AttentionSessionItem(
+                    sessionId = "sess-board",
+                    title = "Finance plan",
+                    status = SessionLiveStatus.WAITING,
+                    lastActive = previewNow - 480.0,
+                    liveWork = LiveWorkCounts(boardCards = 3, boardNeedsInput = 1),
                 ),
                 AttentionSessionItem(
                     sessionId = "sess-tests",

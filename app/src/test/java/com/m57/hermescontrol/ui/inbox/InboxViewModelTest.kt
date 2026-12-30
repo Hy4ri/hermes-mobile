@@ -380,7 +380,7 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun `board work lists known conversations as agents and keeps finished marks off while cards are open`() {
+    fun `board work lists known conversations as agents, surfaces waiting cards in inbox, and hides finished marks`() {
         val liveSource =
             FakeLiveStatusSource(
                 board =
@@ -388,7 +388,7 @@ class InboxViewModelTest {
                         "chat-board" to LiveWorkCounts(boardCards = 3, boardNeedsInput = 1),
                         "chat-done" to LiveWorkCounts(boardCards = 1, boardWorking = 1),
                         "chat-idle" to LiveWorkCounts(boardCards = 2),
-                        "other-profile" to LiveWorkCounts(boardCards = 2, boardWorking = 1),
+                        "other-profile" to LiveWorkCounts(boardCards = 2, boardNeedsInput = 1, boardWorking = 1),
                     ),
             )
         val vm =
@@ -407,8 +407,15 @@ class InboxViewModelTest {
         settle()
 
         val state = vm.uiState.value
-        // The filing turn's finished mark would read as done while the board still works on it.
-        assertTrue(state.attentionItems.isEmpty())
+        // chat-board waits on the user (#2229); chat-done's finished mark stays hidden while cards run;
+        // other-profile is unknown to this profile and must not leak into Needs action or the Inbox badge.
+        val attention = state.attentionItems.single()
+        assertEquals("chat-board", attention.sessionId)
+        assertEquals("Finance plan", attention.title)
+        assertEquals(SessionLiveStatus.WAITING, attention.status)
+        assertEquals(1, attention.liveWork?.boardNeedsInput)
+        assertEquals(1, state.actionItems.size)
+        assertEquals(1, state.totalInboxBadgeCount)
 
         val agents = state.activeAgents.associateBy { it.sessionId }
         // chat-idle only has todo cards: nothing runs and nothing waits on the user, so it is not "Running".
@@ -453,7 +460,7 @@ class InboxViewModelTest {
     }
 
     @Test
-    fun `a finished conversation whose card then waits on the user is listed as needing input, not done`() {
+    fun `a finished conversation whose card then waits on the user stays in needs action after clearing the mark`() {
         val liveSource =
             FakeLiveStatusSource(board = mapOf("chat-done" to LiveWorkCounts(boardCards = 1, boardNeedsInput = 1)))
         val vm =
@@ -466,11 +473,88 @@ class InboxViewModelTest {
         vm.refresh()
         settle()
 
-        val item =
+        val beforeClear =
             vm.uiState.value.attentionItems
                 .single()
-        assertEquals("chat-done", item.sessionId)
-        assertEquals(SessionLiveStatus.WAITING, item.status)
+        assertEquals("chat-done", beforeClear.sessionId)
+        assertEquals("Research", beforeClear.title)
+        assertEquals(SessionLiveStatus.WAITING, beforeClear.status)
+
+        // Opening the conversation clears its unseen mark, but the blocked card still keeps it in Needs action.
+        vm.dismissAttention("chat-done")
+        val afterClear =
+            vm.uiState.value.attentionItems
+                .single()
+        assertEquals("chat-done", afterClear.sessionId)
+        assertEquals("Research", afterClear.title)
+        assertEquals(SessionLiveStatus.WAITING, afterClear.status)
+        assertEquals(1, vm.uiState.value.actionItems.size)
+        assertEquals(1, vm.uiState.value.totalInboxBadgeCount)
+    }
+
+    @Test
+    fun `board waiting items rank with other waiting sessions by urgency and recency without duplicates`() {
+        val liveSource =
+            FakeLiveStatusSource(
+                snapshot =
+                    LiveSessionSnapshot(
+                        statusByStoredId =
+                            mapOf(
+                                "sess-approval" to SessionLiveStatus.WAITING_APPROVAL,
+                                "sess-working" to SessionLiveStatus.WORKING,
+                            ),
+                        sessionsByStoredId =
+                            mapOf(
+                                "sess-approval" to
+                                    ActiveSessionItem(
+                                        id = "rt-1",
+                                        sessionKey = "sess-approval",
+                                        status = "waiting_approval",
+                                        title = "Deploy prod",
+                                        lastActive = 100.0,
+                                    ),
+                                "sess-working" to
+                                    ActiveSessionItem(
+                                        id = "rt-2",
+                                        sessionKey = "sess-working",
+                                        status = "working",
+                                        title = "Live with card",
+                                        lastActive = 200.0,
+                                    ),
+                            ),
+                    ),
+                board =
+                    mapOf(
+                        "sess-approval" to LiveWorkCounts(boardCards = 1, boardNeedsInput = 1),
+                        "sess-working" to LiveWorkCounts(boardCards = 2, boardNeedsInput = 1, boardWorking = 1),
+                        "chat-newer" to LiveWorkCounts(boardCards = 2, boardNeedsInput = 2),
+                        "chat-older" to LiveWorkCounts(boardCards = 1, boardNeedsInput = 1),
+                    ),
+            )
+        val vm =
+            createVm(
+                liveSource = liveSource,
+                attentionMarks = mutableMapOf("sess-failed" to SessionLiveStatus.FAILED),
+                cachedSessions =
+                    listOf(
+                        SessionInfo(id = "chat-newer", title = "Newer board chat", last_active = 300.0),
+                        SessionInfo(id = "chat-older", title = "Older board chat", last_active = 150.0),
+                        SessionInfo(id = "sess-failed", title = "Failed chat", last_active = 400.0),
+                    ),
+            )
+
+        vm.refresh()
+        settle()
+
+        val state = vm.uiState.value
+        assertEquals(
+            listOf("sess-approval", "chat-newer", "sess-working", "chat-older", "sess-failed"),
+            state.attentionItems.map { it.sessionId },
+        )
+        assertEquals(SessionLiveStatus.WAITING_APPROVAL, state.attentionItems[0].status)
+        assertEquals(2, state.attentionItems[1].liveWork?.boardNeedsInput)
+        assertEquals(4, state.actionItems.size)
+        assertEquals(5, state.totalInboxBadgeCount)
     }
 
     @Test

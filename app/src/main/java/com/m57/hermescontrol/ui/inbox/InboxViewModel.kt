@@ -31,6 +31,7 @@ import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
 import com.m57.hermescontrol.ui.sessions.SessionActivityRanker
 import com.m57.hermescontrol.ui.sessions.SessionLiveStatusReducer
 import com.m57.hermescontrol.ui.sessions.SessionLiveTrackingState
+import com.m57.hermescontrol.ui.sessions.activityEpochSeconds
 import com.m57.hermescontrol.ui.sessions.bestTitle
 import com.m57.hermescontrol.ui.sessions.loadCachedSessions
 import kotlinx.coroutines.CancellationException
@@ -167,6 +168,7 @@ class InboxViewModel(
 
     /** History titles by stored id, read on [ioDispatcher] at refresh: board-only work has no live snapshot title. */
     private var cachedTitlesByStoredId: Map<String, String> = emptyMap()
+    private var cachedLastActiveByStoredId: Map<String, Double> = emptyMap()
     private var liveObserversStarted = false
 
     fun startObserving() {
@@ -226,6 +228,7 @@ class InboxViewModel(
         rosterWorkByStoredId = emptyMap()
         boardWorkByStoredId = emptyMap()
         cachedTitlesByStoredId = emptyMap()
+        cachedLastActiveByStoredId = emptyMap()
         _uiState.update {
             InboxUiState(
                 activeTab = it.activeTab,
@@ -307,6 +310,7 @@ class InboxViewModel(
                                         .map { sid ->
                                             sid to async { runCatching { agentsSource.listProcesses(sid) } }
                                         }.map { (sid, deferred) -> sid to deferred.await() }
+                                val cachedSessions = cachedSessionsProvider(requestScope)
                                 RefreshOutcome(
                                     cron = cronDeferred.await(),
                                     processResults = processResults,
@@ -314,9 +318,14 @@ class InboxViewModel(
                                     roster = roster,
                                     board = boardDeferred.await().getOrNull(),
                                     cachedTitles =
-                                        cachedSessionsProvider(requestScope)
+                                        cachedSessions
                                             .mapNotNull { session -> session.bestTitle()?.let { session.id to it } }
                                             .toMap(),
+                                    cachedLastActive =
+                                        cachedSessions
+                                            .mapNotNull { session ->
+                                                session.activityEpochSeconds()?.let { session.id to it }
+                                            }.toMap(),
                                 )
                             }
                         }
@@ -334,6 +343,7 @@ class InboxViewModel(
                     }
                     outcome.board?.let { boardWorkByStoredId = it }
                     cachedTitlesByStoredId = outcome.cachedTitles
+                    cachedLastActiveByStoredId = outcome.cachedLastActive
 
                     val cronResult = outcome.cron
                     val cronSupported: Boolean
@@ -543,15 +553,28 @@ class InboxViewModel(
         val liveStatuses = liveTracking.liveStatuses
         val liveWorkByStoredId = BoardLiveWork.merge(rosterWorkByStoredId, boardWorkByStoredId)
         val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
+        return DerivedLists(
+            attentionItems = buildAttentionItems(liveStatuses, attentionMarks, liveWorkByStoredId),
+            activeAgents = buildActiveAgents(liveStatuses, liveWorkByStoredId),
+        )
+    }
+
+    private fun buildAttentionItems(
+        liveStatuses: Map<String, SessionLiveStatus>,
+        attentionMarks: Map<String, SessionLiveStatus>,
+        liveWorkByStoredId: Map<String, LiveWorkCounts>,
+    ): List<AttentionSessionItem> {
         val ranked =
             SessionActivityRanker.rank(
                 liveStatuses = liveStatuses,
                 attentionMarks = attentionMarks,
                 meta = sessionMetaByStoredId,
+                cachedTitles = cachedTitlesByStoredId,
+                cachedLastActive = cachedLastActiveByStoredId,
             )
 
         // Live waiting sessions first, then unseen finished/failed marks (live status always wins).
-        val attention =
+        val rankedAttention =
             ranked
                 // Same rule as the History row: a card waiting on the user reads "Needs input" even while the
                 // conversation runs, and a conversation with open board cards has not finished yet.
@@ -571,44 +594,68 @@ class InboxViewModel(
                     )
                 }
 
+        // Idle conversations whose Kanban card waits on the user (#2229): neither live nor marked finished,
+        // so SessionActivityRanker does not include them. Apply the same profile guard as Agents.
+        val listedAttentionIds = rankedAttention.mapTo(HashSet()) { it.sessionId }
+        val boardWaitingAttention =
+            liveWorkByStoredId.entries.mapNotNull { (storedId, work) ->
+                if (work.boardNeedsInput <= 0 || storedId in listedAttentionIds) return@mapNotNull null
+                val meta = sessionMetaByStoredId[storedId]
+                val title = meta?.title?.trim()?.takeIf { it.isNotEmpty() } ?: cachedTitlesByStoredId[storedId]
+                if (meta == null && title == null && work.boardOnly) return@mapNotNull null
+                AttentionSessionItem(
+                    sessionId = storedId,
+                    title = title ?: storedId,
+                    status = SessionLiveStatus.WAITING,
+                    source = meta?.source,
+                    lastActive = meta?.lastActive?.takeIf { it > 0.0 } ?: cachedLastActiveByStoredId[storedId],
+                    liveWork = work,
+                )
+            }
+
+        return (rankedAttention + boardWaitingAttention).sortedWith(
+            compareBy<AttentionSessionItem> { SessionActivityRanker.statusPriority(it.status) }
+                .thenByDescending { it.lastActive ?: 0.0 }
+                .thenBy { it.sessionId },
+        )
+    }
+
+    private fun buildActiveAgents(
+        liveStatuses: Map<String, SessionLiveStatus>,
+        liveWorkByStoredId: Map<String, LiveWorkCounts>,
+    ): List<ActiveAgentItem> {
         // 3. Global active agents: every live WORKING/WAITING session + any session with something running or
         // waiting on the user. Open cards that only wait their turn (triage, todo, scheduled, ready) are not live work.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
-        val activeAgents =
-            activeSessionIds
-                .mapNotNull { storedId ->
-                    val status = liveStatuses[storedId]
-                    val work = liveWorkByStoredId[storedId]
-                    val hasWork = work?.isLive == true
-                    if (status == null && !hasWork) return@mapNotNull null
-                    val meta = sessionMetaByStoredId[storedId]
-                    val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
-                    // The board is gateway-wide: list a board-only conversation only when this profile knows it.
-                    if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
-                    ActiveAgentItem(
-                        sessionId = storedId,
-                        title = title ?: storedId,
-                        status = BoardLiveWork.withBoardNeedsInput(status, work) ?: SessionLiveStatus.WORKING,
-                        source = meta?.source,
-                        subagents = work?.subagents ?: 0,
-                        backgroundProcesses = work?.background ?: 0,
-                        boardCards = work?.boardCards ?: 0,
-                    )
-                }.sortedWith(
-                    compareBy<ActiveAgentItem> {
-                        when {
-                            it.status.isWaiting -> 0
-                            it.status == SessionLiveStatus.WORKING -> 1
-                            else -> 2
-                        }
-                    }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
-                        .thenBy { it.title },
+        return activeSessionIds
+            .mapNotNull { storedId ->
+                val status = liveStatuses[storedId]
+                val work = liveWorkByStoredId[storedId]
+                val hasWork = work?.isLive == true
+                if (status == null && !hasWork) return@mapNotNull null
+                val meta = sessionMetaByStoredId[storedId]
+                val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
+                // The board is gateway-wide: list a board-only conversation only when this profile knows it.
+                if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
+                ActiveAgentItem(
+                    sessionId = storedId,
+                    title = title ?: storedId,
+                    status = BoardLiveWork.withBoardNeedsInput(status, work) ?: SessionLiveStatus.WORKING,
+                    source = meta?.source,
+                    subagents = work?.subagents ?: 0,
+                    backgroundProcesses = work?.background ?: 0,
+                    boardCards = work?.boardCards ?: 0,
                 )
-
-        return DerivedLists(
-            attentionItems = attention,
-            activeAgents = activeAgents,
-        )
+            }.sortedWith(
+                compareBy<ActiveAgentItem> {
+                    when {
+                        it.status.isWaiting -> 0
+                        it.status == SessionLiveStatus.WORKING -> 1
+                        else -> 2
+                    }
+                }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
+                    .thenBy { it.title },
+            )
     }
 
     private data class DerivedLists(
@@ -624,6 +671,7 @@ class InboxViewModel(
         /** Null when the board read failed: the last board counts stay, as the last roster does on Unavailable. */
         val board: Map<String, LiveWorkCounts>?,
         val cachedTitles: Map<String, String>,
+        val cachedLastActive: Map<String, Double>,
     )
 
     private companion object {

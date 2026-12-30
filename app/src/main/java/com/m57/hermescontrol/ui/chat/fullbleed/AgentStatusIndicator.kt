@@ -33,6 +33,8 @@ internal sealed interface AgentStatus {
 
     data object Thinking : AgentStatus
 
+    data object Finishing : AgentStatus
+
     data class Tool(
         val name: String?,
     ) : AgentStatus
@@ -82,6 +84,7 @@ internal fun deriveAgentStatus(
     val fallback = if (activityOrb) AgentStatus.Activity else null
     return when {
         activeTool != null -> if (activeTool.isHiddenTool()) AgentStatus.Tool(activeTool.toolName) else fallback
+        streamingState.isFinishing -> AgentStatus.Finishing
         hasVisibleStreamingContent -> fallback
         (streamingState.isThinking || streamingState.isReasoning) && hasVisibleReasoningCard -> fallback
         streamingState.isThinking || streamingState.isReasoning -> AgentStatus.Thinking
@@ -139,6 +142,7 @@ internal fun AgentStatusIndicator(
     val tag =
         when (status) {
             AgentStatus.Thinking -> "agent_status_thinking"
+            AgentStatus.Finishing -> "agent_status_finishing"
             is AgentStatus.Tool -> "agent_status_tool"
             else -> "agent_status_activity"
         }
@@ -150,6 +154,7 @@ internal fun AgentStatusIndicator(
         val label =
             when (status) {
                 AgentStatus.Thinking -> R.string.chat_agent_status_thinking
+                AgentStatus.Finishing -> R.string.chat_agent_status_finishing
                 is AgentStatus.Tool -> toolStatusLabelRes(status.name)
                 else -> null
             }

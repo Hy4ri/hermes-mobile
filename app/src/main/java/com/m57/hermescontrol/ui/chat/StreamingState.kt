@@ -10,6 +10,8 @@ data class StreamingState(
     val thinkingText: String = "",
     val isReasoning: Boolean = false,
     val reasoningText: String = "",
+    /** True after `turn.finishing` while end-of-turn hooks/saving run before `message.complete`. */
+    val isFinishing: Boolean = false,
     /**
      * Ids of assistant messages sealed at tool.start during the CURRENT turn
      * (interim commentary before a tool call). Consumed by

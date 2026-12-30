@@ -45,6 +45,7 @@ internal object RequestNotifications {
                 ApprovalKind.NETWORK -> context.getString(R.string.notif_site_access_needed)
                 ApprovalKind.SCHEDULE -> context.getString(R.string.notif_schedule_approval_needed)
                 ApprovalKind.SCHEDULE_EDIT -> context.getString(R.string.notif_schedule_edit_approval_needed)
+                ApprovalKind.SPEND -> context.getString(R.string.notif_spend_approval_needed)
                 else -> null
             }
         val builder =

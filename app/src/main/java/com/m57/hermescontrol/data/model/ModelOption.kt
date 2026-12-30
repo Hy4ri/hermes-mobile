@@ -28,6 +28,7 @@ data class ModelProvider(
     val authenticated: Boolean? = null,
     val auth_type: String? = null,
     val warning: String? = null,
+    val selection_warnings: Map<String, String>? = null,
     val capabilities: Map<String, ModelCapabilities>? = null,
     val usage: ProviderUsage? = null,
     val limit: ProviderLimit? = null,

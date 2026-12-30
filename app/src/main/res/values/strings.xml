@@ -508,6 +508,7 @@
     <string name="settings_desc_show_model_provider">Show the provider before the model name in the chat composer.</string>
     <string name="chat_agent_status_typing">Agent is typing</string>
     <string name="chat_agent_status_thinking">Thinking…</string>
+    <string name="chat_agent_status_finishing">Finishing…</string>
     <string name="chat_agent_status_searching">Searching…</string>
     <string name="chat_agent_status_reading">Reading file…</string>
     <string name="chat_agent_status_browsing">Browsing…</string>
@@ -2983,6 +2984,7 @@
     <string name="notif_site_access_needed">Website access needed</string>
     <string name="notif_schedule_approval_needed">Scheduled job approval needed</string>
     <string name="notif_schedule_edit_approval_needed">Scheduled job edit approval needed</string>
+    <string name="notif_spend_approval_needed">Paid action approval needed</string>
     <string name="notif_action_allow">Allow</string>
     <string name="notif_allow_sent">Allow sent to Hermes</string>
     <string name="approval_folder_title">Folder access</string>

@@ -369,6 +369,10 @@ object EventParser {
                 WsEvent.ServerRequestCancelled(requestId, requestMethod, reason, sessionId)
             }
 
+            "turn.finishing" -> {
+                WsEvent.TurnFinishing(sessionId = sessionId)
+            }
+
             "status.update" -> {
                 val status = payload?.get("status") as? String
                 val outcome =
@@ -549,7 +553,7 @@ object EventParser {
                 // smart-denied → once/deny only; else once + session? + always? + deny.
                 val choices =
                     rawChoices ?: run {
-                        if (smartDenied == true) {
+                        if (smartDenied == true || kindFields?.kind?.isOnceOrDenyOnly == true) {
                             listOf("once", "deny")
                         } else {
                             buildList {

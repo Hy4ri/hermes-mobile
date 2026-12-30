@@ -302,4 +302,16 @@ class FullBleedTurnsTest {
         )
         assertEquals(emptyList<SearchMatch>(), ChatSearchController().findMatches(messages.take(2), "react").matches)
     }
+
+    @Test
+    fun `turn finishing surfaces Finishing status even over visible streaming prose`() {
+        val finishing =
+            StreamingState(
+                streamingMessage = msg("a1", MessageRole.ASSISTANT).copy(content = "Final answer", isStreaming = true),
+                isFinishing = true,
+            )
+        assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList()))
+        assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList(), activityOrb = true))
+        assertNull(deriveAgentStatus(false, finishing, emptyList()))
+    }
 }

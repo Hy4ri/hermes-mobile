@@ -114,6 +114,7 @@ class ChatStreamingController(
                             reasoningText = currentReasoning,
                         ),
                     isThinking = false,
+                    isFinishing = false,
                 )
             } else {
                 // Fallback: no MessageStart was received — create one now
@@ -127,6 +128,7 @@ class ChatStreamingController(
                 state.copy(
                     streamingMessage = msg,
                     isThinking = false,
+                    isFinishing = false,
                 )
             }
         }

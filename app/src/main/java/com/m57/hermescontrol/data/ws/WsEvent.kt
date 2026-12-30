@@ -129,6 +129,14 @@ sealed class WsEvent {
         val sessionId: String?,
     ) : WsEvent()
 
+    /**
+     * The model has answered; only end-of-turn work (hooks, saving) remains before
+     * `message.complete` (#2207).
+     */
+    data class TurnFinishing(
+        val sessionId: String? = null,
+    ) : WsEvent()
+
     // ── Tool execution ───────────────────────────────────────────────────
 
     data class ToolStart(

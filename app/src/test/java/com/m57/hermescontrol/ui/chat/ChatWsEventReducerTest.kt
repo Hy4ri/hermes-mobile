@@ -2171,4 +2171,51 @@ class ChatWsEventReducerTest {
         assertFalse(skipped.state.isCompressing)
         assertNull(skipped.state.errorMessage)
     }
+
+    @Test
+    fun `turn finishing sets finishing state while typing and clears on completion`() {
+        val parsed =
+            com.m57.hermescontrol.data.ws.EventParser.parseParams(
+                mapOf("type" to "turn.finishing", "session_id" to "s1", "payload" to emptyMap<String, Any?>()),
+            )
+        assertEquals(WsEvent.TurnFinishing(sessionId = "s1"), parsed)
+
+        val typing = ChatUiState(currentSessionId = "s1", isAgentTyping = true)
+        val streaming =
+            StreamingState(
+                streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "Done", isStreaming = true),
+                isThinking = true,
+                isReasoning = true,
+            )
+        val finishing =
+            ChatWsEventReducer.reduce(
+                state = typing,
+                streamingState = streaming,
+                event = WsEvent.TurnFinishing(sessionId = "s1"),
+                currentSessionId = "s1",
+            )
+        assertTrue(finishing.streamingState.isFinishing)
+        assertFalse(finishing.streamingState.isThinking)
+        assertFalse(finishing.streamingState.isReasoning)
+
+        // Idle sessions ignore stray turn.finishing events.
+        val idle =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "s1", isAgentTyping = false),
+                streamingState = StreamingState(),
+                event = WsEvent.TurnFinishing(sessionId = "s1"),
+                currentSessionId = "s1",
+            )
+        assertFalse(idle.streamingState.isFinishing)
+
+        // Completion resets finishing back to false.
+        val completed =
+            ChatWsEventReducer.reduce(
+                state = finishing.state,
+                streamingState = finishing.streamingState,
+                event = WsEvent.MessageComplete(text = "Done", sessionId = "s1"),
+                currentSessionId = "s1",
+            )
+        assertFalse(completed.streamingState.isFinishing)
+    }
 }

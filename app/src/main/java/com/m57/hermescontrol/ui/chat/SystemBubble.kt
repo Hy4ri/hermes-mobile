@@ -249,8 +249,9 @@ internal fun SystemBubble(
                 val rawChoices = approvalInfo.choices ?: listOf("once", "deny")
                 val visibleChoices =
                     rawChoices.filter { choice ->
-                        when (choice) {
-                            "always" -> approvalInfo.allowPermanent != false
+                        when {
+                            approvalInfo.kind.isOnceOrDenyOnly -> choice in setOf("once", "approve", "deny")
+                            choice == "always" -> approvalInfo.allowPermanent != false
                             else -> true
                         }
                     }
@@ -351,7 +352,7 @@ internal fun SystemBubble(
                                     Text(
                                         when {
                                             choice == "approve" -> "Approve"
-                                            isScheduleKind -> "Allow"
+                                            isScheduleKind || approvalInfo.kind == ApprovalKind.SPEND -> "Allow"
                                             else -> "Run"
                                         },
                                     )

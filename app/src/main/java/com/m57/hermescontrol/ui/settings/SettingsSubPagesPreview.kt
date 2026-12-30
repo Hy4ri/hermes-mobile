@@ -25,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VaultItem
@@ -41,11 +42,13 @@ import com.m57.hermescontrol.ui.settings.components.AppearanceSection
 import com.m57.hermescontrol.ui.settings.components.AssistantLaunchSection
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
+import com.m57.hermescontrol.ui.settings.components.ChatTopBarSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
 import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.SavedProfileRow
 import com.m57.hermescontrol.ui.settings.components.ServerTrustContent
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
+import com.m57.hermescontrol.ui.settings.components.StartScreenSection
 import com.m57.hermescontrol.ui.settings.components.TestConnectionButton
 import com.m57.hermescontrol.ui.settings.components.VaultItemsSection
 import com.m57.hermescontrol.ui.settings.components.VaultSourcesSection
@@ -466,6 +469,22 @@ private fun SettingsGeneralSubPagePreview() {
                     )
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
+                    ChatTopBarSection(
+                        showArtifactsButton = true,
+                        onShowArtifactsButtonChange = {},
+                        showActivityBell = false,
+                        onShowActivityBellChange = {},
+                    )
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_start_screen))
+                    StartScreenSection(
+                        defaultStartScreen = DefaultStartScreen.HISTORY,
+                        onDefaultStartScreenChange = {},
+                    )
+                }
+                Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_assistant))
                     AssistantLaunchSection(
                         assistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
@@ -473,6 +492,20 @@ private fun SettingsGeneralSubPagePreview() {
                     )
                 }
             }
+        }
+    }
+}
+
+@Preview(name = "Sidebar Dark", widthDp = 360, heightDp = 1600, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SettingsSidebarSubPagePreview() {
+    HermesControlTheme {
+        HermesScaffold(
+            title = { Text(stringResource(R.string.settings_sidebar_title)) },
+            navigationIcon = NavIcon.Back {},
+            drawerGesturesEnabled = false,
+        ) {
+            SettingsSidebarContent(hidden = setOf("kanban"), onHiddenChange = { _, _ -> })
         }
     }
 }

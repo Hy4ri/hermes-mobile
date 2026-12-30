@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Dns
@@ -47,6 +48,7 @@ import com.m57.hermescontrol.AchievementsScreen
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.ScreenRegistry
 import com.m57.hermescontrol.SettingsAbout
 import com.m57.hermescontrol.SettingsAppearance
 import com.m57.hermescontrol.SettingsBehavior
@@ -54,6 +56,7 @@ import com.m57.hermescontrol.SettingsChat
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsSecurity
+import com.m57.hermescontrol.SettingsSidebar
 import com.m57.hermescontrol.SettingsVault
 import com.m57.hermescontrol.applock.LocalAppLockController
 import com.m57.hermescontrol.data.local.AuthManager
@@ -345,6 +348,16 @@ private fun behaviorSummary(state: SettingsUiState): String {
 }
 
 @Composable
+private fun sidebarSummary(state: SettingsUiState): String {
+    val hiddenCount = state.hiddenSidebarEntries.count { id -> id in ScreenRegistry.HIDEABLE_SIDEBAR_IDS }
+    return if (hiddenCount == 0) {
+        stringResource(R.string.settings_summary_sidebar_all_shown)
+    } else {
+        stringResource(R.string.settings_summary_sidebar_hidden_count, hiddenCount)
+    }
+}
+
+@Composable
 internal fun settingsSections(
     state: SettingsUiState,
     profileLocked: Boolean,
@@ -400,6 +413,12 @@ internal fun settingsSections(
                 label = stringResource(R.string.settings_sec_general),
                 summary = behaviorSummary(state),
                 onClick = { NavigationController.navigateTo(SettingsBehavior) },
+            ),
+            SettingsRow(
+                icon = Icons.AutoMirrored.Filled.ViewSidebar,
+                label = stringResource(R.string.settings_sidebar_title),
+                summary = sidebarSummary(state),
+                onClick = { NavigationController.navigateTo(SettingsSidebar) },
             ),
         )
 

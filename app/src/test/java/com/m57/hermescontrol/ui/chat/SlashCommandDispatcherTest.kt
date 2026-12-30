@@ -1,6 +1,8 @@
 package com.m57.hermescontrol.ui.chat
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SlashCommandDispatcherTest {
@@ -188,6 +190,51 @@ class SlashCommandDispatcherTest {
             listOf("/reload-mcp", "/reload-skills"),
             com.m57.hermescontrol.data.ws.CommandBlocklist
                 .visibleCatalogCommands(legacyCatalog),
+        )
+    }
+
+    @Test
+    fun `desktop_bare_only catalog metadata allows bare command and blocks argument forms`() {
+        val catalog =
+            com.m57.hermescontrol.data.ws.CommandCatalog(
+                pairs = listOf(listOf("/suggestions", "Suggestions")),
+                sub = mapOf("/suggestions" to listOf("accept", "catalog", "dismiss")),
+                canon = mapOf("/suggest" to "/suggestions"),
+                meta =
+                    mapOf(
+                        "/suggestions" to
+                            com.m57.hermescontrol.data.ws.CommandCatalogMeta(
+                                desktop = true,
+                                desktopBareOnly = true,
+                                slashExec = "read",
+                            ),
+                    ),
+            )
+        assertEquals(
+            listOf("/suggestions"),
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .visibleCatalogCommands(catalog),
+        )
+        assertFalse(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .isBlockedByCatalog("/suggestions", catalog),
+        )
+        assertFalse(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .isBlockedByCatalog("/suggest", catalog),
+        )
+        assertTrue(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .isBlockedByCatalog("/suggestions accept 1", catalog),
+        )
+        assertTrue(
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .isBlockedByCatalog("/suggest catalog", catalog),
+        )
+        assertEquals(
+            "/suggestions accept",
+            com.m57.hermescontrol.data.ws.CommandBlocklist
+                .blockedLabel("/suggestions accept 1", catalog),
         )
     }
 

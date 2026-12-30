@@ -12507,6 +12507,75 @@ class ChatViewModelTest {
 
             collectorJob.cancel()
         }
+
+    @Test
+    fun `draft model pick with selection_warnings confirms before staging and keeps previous model on dismiss`() =
+        runTest {
+            val warningText = "This free model may train on prompts."
+            val testScope =
+                DataScope(
+                    connectionProfileId = "selection-warn-test",
+                    baseUrl = "http://selection-warn.test/",
+                    activeProfileId = AuthManager.DEFAULT_PROFILE_ID,
+                )
+            every { AuthManager.currentDataScope() } returns testScope
+            every { AuthManager.dataScopeFlow } returns MutableStateFlow<DataScope?>(testScope)
+            val responsePayload =
+                com.m57.hermescontrol.data.model.ModelOptionsResponse(
+                    providers =
+                        listOf(
+                            com.m57.hermescontrol.data.model.ModelProvider(
+                                slug = "openrouter",
+                                name = "OpenRouter",
+                                models = listOf("free-train-model", "standard-model"),
+                                selection_warnings = mapOf("free-train-model" to warningText),
+                            ),
+                        ),
+                    model = "standard-model",
+                    provider = "openrouter",
+                )
+            coEvery { HermesWsClient.call(RpcMethods.MODEL_OPTIONS, any(), any(), any()) } returns
+                com.m57.hermescontrol.data.remote.OkHttpProvider.json
+                    .encodeToJsonElement(
+                        com.m57.hermescontrol.data.model.ModelOptionsResponse
+                            .serializer(),
+                        responsePayload,
+                    )
+            coEvery { ApiClient.hermesApi.getModelOptions(any(), any(), any()) } returns
+                retrofit2.Response.success(responsePayload)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+            mockConnectionStatus.value = ConnectionStatus.CONNECTED
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+
+            vm.refreshModelOptions()
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isDraftSession)
+            val beforeModel = vm.uiState.value.currentSessionModel
+
+            // Picking the flagged model on a draft prompts before changing the draft model.
+            vm.sendSlashModel("openrouter", "free-train-model")
+            advanceUntilIdle()
+            assertEquals(warningText, vm.uiState.value.modelSwitchConfirmMessage)
+            assertEquals(beforeModel, vm.uiState.value.currentSessionModel)
+
+            // Dismissing keeps the previous model.
+            vm.dismissModelSwitchConfirm()
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.modelSwitchConfirmMessage)
+            assertEquals(beforeModel, vm.uiState.value.currentSessionModel)
+
+            // Re-picking and confirming stages the flagged model on the draft.
+            vm.sendSlashModel("openrouter", "free-train-model")
+            advanceUntilIdle()
+            assertEquals(warningText, vm.uiState.value.modelSwitchConfirmMessage)
+            vm.confirmModelSwitchExpensive()
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.modelSwitchConfirmMessage)
+            assertEquals("openrouter/free-train-model", vm.uiState.value.currentSessionModel)
+        }
 }
 
 private class FakeAttachmentStager : ChatAttachmentStager {

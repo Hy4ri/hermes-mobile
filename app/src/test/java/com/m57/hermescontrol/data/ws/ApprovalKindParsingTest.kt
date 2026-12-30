@@ -174,4 +174,30 @@ class ApprovalKindParsingTest {
         assertEquals(ApprovalKind.SCHEDULE, noticeSchedule!!.approvalKind)
         assertEquals(ApprovalKind.SCHEDULE_EDIT, noticeEdit!!.approvalKind)
     }
+
+    @Test
+    fun spendKindParsesAndRestrictsChoicesToOnceOrDeny() {
+        val event =
+            live(
+                mapOf(
+                    "kind" to "spend",
+                    "description" to "Generate 5s video ($0.40)",
+                ),
+            ) as WsEvent.ApprovalRequest
+        assertEquals(ApprovalKind.SPEND, event.kind)
+        assertFalse(event.kind.isSandbox)
+        assertTrue(event.kind.isOnceOrDenyOnly)
+        assertEquals(listOf("once", "deny"), event.choices)
+
+        val reqSpend =
+            WsEvent.ServerRequest(
+                "srq-spend",
+                "approval",
+                mapOf("kind" to "spend", "description" to "Generate 5s video ($0.40)"),
+            )
+        assertFalse(isMalformedApprovalRequest(reqSpend))
+        val notice = requestNoticeFor(reqSpend, "default")
+        assertNotNull(notice)
+        assertEquals(ApprovalKind.SPEND, notice!!.approvalKind)
+    }
 }

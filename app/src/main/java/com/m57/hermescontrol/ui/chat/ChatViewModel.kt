@@ -1566,6 +1566,7 @@ class ChatViewModel(
                     isSyncingMessages = false
                     resetTimelineState()
                     cancelResumeRetry()
+                    pendingDraftModelPick = null
                     modelSwitchDelegate.resetTransientOperations()
                     _uiState.update {
                         it.copy(isSessionReady = false, isLoadingOlder = false, isResumeRetrying = false)
@@ -5746,9 +5747,10 @@ class ChatViewModel(
             return
         }
 
-        if (CommandBlocklist.contains(command)) {
+        val activeCatalog = _uiState.value.commandCatalog
+        if (CommandBlocklist.contains(command) || CommandBlocklist.isBlockedByCatalog(command, activeCatalog)) {
             addAssistantMessage(
-                "${CommandBlocklist.blockedLabel(command)} is not supported on mobile",
+                "${CommandBlocklist.blockedLabel(command, activeCatalog)} is not supported on mobile",
             )
             return
         }
@@ -7722,7 +7724,13 @@ class ChatViewModel(
      * refuses itself (blocklist, profile lock). They must not create the draft's session.
      */
     private fun slashNeedsSession(command: String): Boolean {
-        if (!ProfileLock.allowsSlashCommand(command) || CommandBlocklist.contains(command)) return false
+        if (
+            !ProfileLock.allowsSlashCommand(command) ||
+            CommandBlocklist.contains(command) ||
+            CommandBlocklist.isBlockedByCatalog(command, _uiState.value.commandCatalog)
+        ) {
+            return false
+        }
         return when (slashDispatcher.dispatch(command)) {
             SlashResult.NewSession,
             SlashResult.Update,
@@ -7963,15 +7971,30 @@ class ChatViewModel(
         conversation = draft.copy(settings = transform(draft.settings))
     }
 
-    fun sendSlashModel(
+    private data class PendingDraftModelPick(
+        val provider: String,
+        val model: String,
+        val sessionGeneration: Long,
+    )
+
+    private var pendingDraftModelPick: PendingDraftModelPick? = null
+
+    private fun lookupDraftModelSelectionWarning(
+        provider: String,
+        model: String,
+    ): String? =
+        _uiState.value.modelPickerProviders
+            .firstOrNull { it.slug.equals(provider, ignoreCase = true) }
+            ?.selection_warnings
+            ?.get(model)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+
+    private fun applyDraftModelPick(
+        draft: ActiveConversation.Draft,
         provider: String,
         model: String,
     ) {
-        val draft = conversation as? ActiveConversation.Draft
-        if (draft == null) {
-            modelSwitchDelegate.sendSlashModel(provider, model)
-            return
-        }
         // Draft: there is no session yet, so session.create sets the model (model and provider)
         // instead of a separate switch. A pick alone never creates an empty session.
         val labelBeforePick = draft.settings.modelPick?.labelBeforePick ?: _uiState.value.currentSessionModel
@@ -7984,6 +8007,32 @@ class ChatViewModel(
             )
         }
         dropUnsupportedDraftSettings()
+    }
+
+    fun sendSlashModel(
+        provider: String,
+        model: String,
+    ) {
+        val draft = conversation as? ActiveConversation.Draft
+        if (draft == null) {
+            pendingDraftModelPick = null
+            modelSwitchDelegate.sendSlashModel(provider, model)
+            return
+        }
+        val selectionWarning = lookupDraftModelSelectionWarning(provider, model)
+        if (selectionWarning != null) {
+            pendingDraftModelPick = PendingDraftModelPick(provider, model, sessionGeneration)
+            _uiState.update {
+                it.copy(
+                    showModelPicker = false,
+                    modelPickerLoading = false,
+                    modelSwitchConfirmMessage = selectionWarning,
+                )
+            }
+            return
+        }
+        pendingDraftModelPick = null
+        applyDraftModelPick(draft, provider, model)
     }
 
     /**
@@ -8015,15 +8064,35 @@ class ChatViewModel(
         }
         // Draft: there is no session to reset. Forget the staged pick and show the model the
         // draft had before it. No request is sent.
+        pendingDraftModelPick = null
         val pick = draft.settings.modelPick ?: return
         updateDraftSettings { it.copy(modelPick = null) }
         _uiState.update { it.copy(currentSessionModel = pick.labelBeforePick) }
         dropUnsupportedDraftSettings()
     }
 
-    fun dismissModelSwitchConfirm() = modelSwitchDelegate.dismissModelSwitchConfirm()
+    fun dismissModelSwitchConfirm() {
+        if (pendingDraftModelPick != null) {
+            pendingDraftModelPick = null
+            _uiState.update { it.copy(modelSwitchConfirmMessage = null) }
+            return
+        }
+        modelSwitchDelegate.dismissModelSwitchConfirm()
+    }
 
-    fun confirmModelSwitchExpensive() = modelSwitchDelegate.confirmModelSwitchExpensive()
+    fun confirmModelSwitchExpensive() {
+        val pending = pendingDraftModelPick
+        if (pending != null) {
+            pendingDraftModelPick = null
+            _uiState.update { it.copy(modelSwitchConfirmMessage = null) }
+            val draft = conversation as? ActiveConversation.Draft
+            if (draft != null && pending.sessionGeneration == sessionGeneration) {
+                applyDraftModelPick(draft, pending.provider, pending.model)
+            }
+            return
+        }
+        modelSwitchDelegate.confirmModelSwitchExpensive()
+    }
 
     // In a draft, reasoning and fast mode are only staged and sent in session.create,
     // like the model. Picking them never creates an empty session.
@@ -8979,6 +9048,7 @@ class ChatViewModel(
         contextDetailOwner = null
         cancelAccountUsageRefresh()
         lastConfirmedSessionModel = null
+        pendingDraftModelPick = null
         modelSwitchDelegate.reset()
         resumedGeneration = -1L
         hydratedGeneration = -1L

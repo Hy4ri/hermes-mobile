@@ -13,10 +13,14 @@ enum class ApprovalKind(
     NETWORK("network"),
     SCHEDULE("schedule"),
     SCHEDULE_EDIT("schedule_edit"),
+    SPEND("spend"),
     ;
 
     /** Folder and site cards outlive their turn: the sandbox still waits for the answer. */
     val isSandbox: Boolean get() = this == ACCESS || this == NETWORK
+
+    /** Kinds whose backend contract only permits `once` or `deny` (never `session` / `always`). */
+    val isOnceOrDenyOnly: Boolean get() = this == SCHEDULE_EDIT || this == SPEND
 }
 
 /** One job of a batched `schedule` approval card (`ApprovalJob`). `index` is 1-based. */

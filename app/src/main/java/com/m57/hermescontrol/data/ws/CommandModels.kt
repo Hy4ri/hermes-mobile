@@ -1,10 +1,23 @@
 package com.m57.hermescontrol.data.ws
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
+ * Per-command catalog metadata from `commands.catalog` (`CommandCatalogMeta`).
+ */
+@Serializable
+data class CommandCatalogMeta(
+    @SerialName("argument_mode") val argumentMode: String? = null,
+    val desktop: Boolean? = null,
+    @SerialName("desktop_subcommands") val desktopSubcommands: List<String>? = null,
+    @SerialName("desktop_bare_only") val desktopBareOnly: Boolean? = null,
+    @SerialName("slash_exec") val slashExec: String? = null,
+)
+
+/**
  * Response from `commands.catalog` RPC — full catalog of available
- * slash commands, subcommands, and alias mappings.
+ * slash commands, subcommands, alias mappings, and per-command metadata.
  */
 @Serializable
 data class CommandCatalog(
@@ -12,9 +25,33 @@ data class CommandCatalog(
     val sub: Map<String, List<String>> = emptyMap(),
     val canon: Map<String, String> = emptyMap(),
     val categories: List<CommandCategory> = emptyList(),
+    val meta: Map<String, CommandCatalogMeta> = emptyMap(),
     val skillCount: Double = 0.0,
     val warning: String = "",
-)
+) {
+    /** Looks up [CommandCatalogMeta] for [command] (resolving aliases via [canon]). */
+    fun metaFor(command: String): CommandCatalogMeta? {
+        val raw =
+            command
+                .trim()
+                .split(Regex("\\s+"), limit = 2)
+                .firstOrNull()
+                ?.lowercase() ?: return null
+        val canonical = canon[raw]?.lowercase() ?: raw
+        return meta[canonical]
+            ?: meta[canonical.removePrefix("/")]
+            ?: meta[raw]
+            ?: meta[raw.removePrefix("/")]
+    }
+
+    /** True when the gateway restricts [command] to its bare form on local/desktop clients (#2207). */
+    fun isDesktopBareOnly(command: String): Boolean {
+        val entry = metaFor(command) ?: return false
+        if (entry.desktopBareOnly == true) return true
+        val allowed = entry.desktopSubcommands ?: return false
+        return allowed.isNotEmpty() && allowed.all { it.isEmpty() }
+    }
+}
 
 /**
  * A named category within the command catalog.
@@ -113,12 +150,35 @@ object CommandBlocklist {
         return name in UNSUPPORTED
     }
 
+    /**
+     * True when [command] passes static [contains] but its argument form is refused by the
+     * gateway catalog's `desktop_bare_only` metadata (e.g. `/suggestions accept 1`).
+     */
+    fun isBlockedByCatalog(
+        command: String,
+        catalog: CommandCatalog,
+    ): Boolean {
+        val tokens = command.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val name = tokens.firstOrNull() ?: return false
+        return tokens.size > 1 && catalog.isDesktopBareOnly(name)
+    }
+
     /** Human-readable command label for blocklist refusal messages. */
-    fun blockedLabel(command: String): String {
+    fun blockedLabel(
+        command: String,
+        catalog: CommandCatalog? = null,
+    ): String {
         val tokens = command.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         val name = tokens.firstOrNull() ?: return command
         val sub = tokens.getOrNull(1)
-        return if (name.equals("/reload", ignoreCase = true) && sub != null) "$name $sub" else name
+        return if (
+            sub != null &&
+            (name.equals("/reload", ignoreCase = true) || catalog?.isDesktopBareOnly(name) == true)
+        ) {
+            "$name $sub"
+        } else {
+            name
+        }
     }
 
     /**

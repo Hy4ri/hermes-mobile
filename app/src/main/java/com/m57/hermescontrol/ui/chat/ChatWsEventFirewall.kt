@@ -67,6 +67,8 @@ internal object ChatWsEventFirewall {
 
             is WsEvent.MessageDone -> EventScope.Session(event.sessionId)
 
+            is WsEvent.TurnFinishing -> EventScope.Session(event.sessionId)
+
             is WsEvent.ToolStart -> EventScope.Session(event.sessionId)
 
             is WsEvent.ToolComplete -> EventScope.Session(event.sessionId)

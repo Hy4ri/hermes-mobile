@@ -211,6 +211,7 @@ object ChatWsEventReducer {
                 is WsEvent.ReasoningAvailable -> event.sessionId
                 is WsEvent.MessageComplete -> event.sessionId
                 is WsEvent.MessageDone -> event.sessionId
+                is WsEvent.TurnFinishing -> event.sessionId
                 is WsEvent.ToolStart -> event.sessionId
                 is WsEvent.ToolComplete -> event.sessionId
                 is WsEvent.ToolOutputRisk -> event.sessionId
@@ -291,6 +292,8 @@ object ChatWsEventReducer {
             is WsEvent.MessageComplete -> onMessageComplete(state, streamingState, event, mediaUrl, allowModelUpdate)
 
             is WsEvent.MessageDone -> onMessageDone(state, streamingState, mediaUrl)
+
+            is WsEvent.TurnFinishing -> onTurnFinishing(state, streamingState)
 
             is WsEvent.ToolStart -> onToolStart(state, streamingState, event, mediaUrl)
 
@@ -1125,6 +1128,26 @@ object ChatWsEventReducer {
         )
     }
 
+    // ── TurnFinishing ─────────────────────────────────────────────────
+
+    private fun onTurnFinishing(
+        state: ChatUiState,
+        streamingState: StreamingState,
+    ): ReducerResult {
+        if (!state.isAgentTyping) {
+            return ReducerResult(state = state, streamingState = streamingState)
+        }
+        return ReducerResult(
+            state = state,
+            streamingState =
+                streamingState.copy(
+                    isFinishing = true,
+                    isThinking = false,
+                    isReasoning = false,
+                ),
+        )
+    }
+
     // ── ToolStart ─────────────────────────────────────────────────────
 
     private fun onToolStart(
@@ -1205,6 +1228,7 @@ object ChatWsEventReducer {
                     streamingMessage = null,
                     isReasoning = false,
                     reasoningText = "",
+                    isFinishing = false,
                     sealedReasoning =
                         orphanToPersist.reasoningText
                             .takeIf { it.isNotBlank() }
@@ -1218,7 +1242,7 @@ object ChatWsEventReducer {
                         },
                 )
             } else {
-                streamingState
+                streamingState.copy(isFinishing = false)
             }
 
         val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null

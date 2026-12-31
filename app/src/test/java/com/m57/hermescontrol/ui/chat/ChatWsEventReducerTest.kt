@@ -2185,6 +2185,7 @@ class ChatWsEventReducerTest {
             StreamingState(
                 streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "Done", isStreaming = true),
                 isThinking = true,
+                localModelProgress = LocalModelProgress.ProcessingPrompt(percent = 75),
                 isReasoning = true,
             )
         val finishing =
@@ -2196,6 +2197,7 @@ class ChatWsEventReducerTest {
             )
         assertTrue(finishing.streamingState.isFinishing)
         assertFalse(finishing.streamingState.isThinking)
+        assertNull(finishing.streamingState.localModelProgress)
         assertFalse(finishing.streamingState.isReasoning)
 
         // Idle sessions ignore stray turn.finishing events.

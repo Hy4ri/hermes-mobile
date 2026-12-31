@@ -3090,6 +3090,16 @@ class ChatViewModel(
                 val running = resultMap["running"] as? Boolean
                 mainTurnBusy = running ?: false
                 if (running != null && !isAwaitingUserInput(resultMap)) reconcileServerRunState(running)
+                if (resultMap.containsKey("wait_notice")) {
+                    val waitNotice = if (running == false) null else resultMap["wait_notice"] as? String
+                    val progress = waitNotice?.let(::parseLocalModelProgress)
+                    _streamingState.update { state ->
+                        state.copy(
+                            localModelProgress = progress,
+                            isThinking = if (progress != null) true else state.isThinking,
+                        )
+                    }
+                }
 
                 // Parse session info from backend — model, provider, reasoning_effort
                 val infoMap = resultMap["info"] as? Map<String, Any?>

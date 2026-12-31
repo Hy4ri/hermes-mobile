@@ -511,6 +511,9 @@
     <string name="chat_agent_status_typing">Agent is typing</string>
     <string name="chat_agent_status_thinking">Thinking…</string>
     <string name="chat_agent_status_finishing">Finishing…</string>
+    <string name="chat_agent_status_loading_model">Loading %1$s into memory…</string>
+    <string name="chat_agent_status_processing_prompt">Processing prompt…</string>
+    <string name="chat_agent_status_progress_percent">%1$d%%</string>
     <string name="chat_agent_status_searching">Searching…</string>
     <string name="chat_agent_status_reading">Reading file…</string>
     <string name="chat_agent_status_browsing">Browsing…</string>

@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.m57.hermescontrol.CronJobsScreen
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.applock.AppLockStore
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.CronJob
@@ -52,6 +53,9 @@ internal const val INBOX_MATCH_WINDOW_S = 600.0
 /** Absorbs `last_run_at` cut to whole seconds here; far shorter than any job interval, so never an earlier run. */
 internal const val INBOX_MATCH_SLACK_S = 5.0
 
+/** Text with nothing to read: blank, bare markers, or images and links without a description. */
+private val ONLY_SYNTAX = Regex("""(?:!?\[]\([^)]*\)|[\s>#*_~`|•+-])*""")
+
 internal enum class CronRunOutcome { Completed, Failed, DeliveryFailed }
 
 internal data class CronRunAlert(
@@ -61,6 +65,8 @@ internal data class CronRunAlert(
     val lastRunAt: Instant,
     /** The run's Inbox item (`deliver: inbox`), which the alert opens instead of the Cron list. */
     val inboxSessionId: String? = null,
+    /** What the run said, as kept by that item. */
+    val preview: String? = null,
 )
 
 /** last_run_at is the scheduler's terminal timestamp, not the job's current state or next run. */
@@ -152,7 +158,7 @@ internal fun startCronBackgroundAlerts(
                             }
                         postCronAlert(context, owner, alert, label)
                     },
-                    inboxSessionFor = { alert ->
+                    inboxItemFor = { alert ->
                         if (alert.jobId !in inboxJobIds) {
                             null
                         } else {
@@ -160,7 +166,7 @@ internal fun startCronBackgroundAlerts(
                                 inboxItems = loadInboxItems(owner)
                                 inboxRead = true
                             }
-                            inboxItems?.let { inboxSessionForRun(it, alert) }
+                            inboxItems?.let { inboxItemForRun(it, alert) }
                         }
                     },
                 )
@@ -238,19 +244,18 @@ private suspend fun loadInboxItems(
 /**
  * The newest finished Inbox item of [alert]'s job filed from the run (less [INBOX_MATCH_SLACK_S]) up to
  * [INBOX_MATCH_WINDOW_S] after it, else null. An item filed before the run belongs to an earlier run, even for a job
- * that runs every few minutes.
+ * that runs every few minutes. With several candidates the text could be the next run's, so it is left out.
  */
-internal fun inboxSessionForRun(
+internal fun inboxItemForRun(
     items: List<InboxItem>,
     alert: CronRunAlert,
-): String? {
+): InboxItem? {
     val runAt = alert.lastRunAt.epochSecond.toDouble()
-    return items
-        .filter { it.jobId == alert.jobId && !it.running }
-        .filter { it.deliveredAt >= runAt - INBOX_MATCH_SLACK_S && it.deliveredAt <= runAt + INBOX_MATCH_WINDOW_S }
-        .maxByOrNull { it.deliveredAt }
-        ?.sessionId
-        ?.takeIf(String::isNotBlank)
+    val candidates =
+        items
+            .filter { it.jobId == alert.jobId && !it.running }
+            .filter { it.deliveredAt >= runAt - INBOX_MATCH_SLACK_S && it.deliveredAt <= runAt + INBOX_MATCH_WINDOW_S }
+    return candidates.singleOrNull() ?: candidates.maxByOrNull { it.deliveredAt }?.copy(preview = "")
 }
 
 /** An old result still gets its card, but without sound. */
@@ -258,6 +263,22 @@ internal fun isCronAlertSilent(
     lastRunAt: Instant,
     now: Instant,
 ): Boolean = lastRunAt.isBefore(now.minusSeconds(LATE_SILENT_SECONDS))
+
+/** What the run said, or its status when that is empty, only Markdown syntax, or the app lock is on. */
+internal fun cronAlertBody(
+    context: Context,
+    alert: CronRunAlert,
+): String =
+    alert.preview
+        ?.let(::notificationText)
+        ?.takeUnless { ONLY_SYNTAX.matches(it) || AppLockStore.blocksNotificationReplies(context) }
+        ?: context.getString(
+            when (alert.outcome) {
+                CronRunOutcome.Completed -> R.string.notif_cron_completed
+                CronRunOutcome.Failed -> R.string.notif_cron_failed
+                CronRunOutcome.DeliveryFailed -> R.string.notif_cron_delivery_failed
+            },
+        )
 
 internal fun postCronAlert(
     context: Context,
@@ -288,14 +309,7 @@ internal fun postCronAlert(
             NotificationDestination.Cron(gateway, alert.inboxSessionId).toIntent(context),
             PendingIntent.FLAG_IMMUTABLE,
         )
-    val body =
-        context.getString(
-            when (alert.outcome) {
-                CronRunOutcome.Completed -> R.string.notif_cron_completed
-                CronRunOutcome.Failed -> R.string.notif_cron_failed
-                CronRunOutcome.DeliveryFailed -> R.string.notif_cron_delivery_failed
-            },
-        )
+    val body = cronAlertBody(context, alert)
     val notification =
         NotificationCompat
             .Builder(context, NotificationChannels.AUTOMATIONS)
@@ -306,6 +320,7 @@ internal fun postCronAlert(
                     .first()
                     .take(120),
             ).setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setSubText(gatewayLabel?.lineSequence()?.firstOrNull()?.take(80))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .markNotificationEnrollment(enrollment)

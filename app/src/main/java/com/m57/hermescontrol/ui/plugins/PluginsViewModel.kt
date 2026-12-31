@@ -27,6 +27,8 @@ import com.m57.hermescontrol.data.ws.PluginSettingField
 import com.m57.hermescontrol.data.ws.PluginSettingFieldType
 import com.m57.hermescontrol.data.ws.PluginUpdateAllResult
 import com.m57.hermescontrol.data.ws.contract.PluginCapabilityConsent
+import com.m57.hermescontrol.plugins.PluginHostRuntime
+import com.m57.hermescontrol.plugins.PluginInstallDeepLink
 import com.m57.hermescontrol.ui.common.ToastHost
 import com.m57.hermescontrol.ui.common.safeLaunchAction
 import com.m57.hermescontrol.ui.common.safeLaunchLoad
@@ -52,6 +54,12 @@ enum class PluginsTab {
 }
 
 data class PluginUpdateConsent(
+    val name: String,
+    val result: PluginUpdateResult,
+    val scope: DataScope?,
+)
+
+data class PluginScanBlocked(
     val name: String,
     val result: PluginUpdateResult,
     val scope: DataScope?,
@@ -108,9 +116,12 @@ data class PluginsUiState(
     // Confirm remove dialog
     val removeConfirmPlugin: String? = null,
     val updateConsent: PluginUpdateConsent? = null,
+    val scanBlocked: PluginScanBlocked? = null,
     val installConsent: PluginInstallConsent? = null,
     // Update all sweep + the profile's auto-update switch
     val updateAllBusy: Boolean = false,
+    val checkUpdatesBusy: Boolean = false,
+    val reconcileDesktopBusy: Boolean = false,
     val updateAllSummary: PluginUpdateAllSummary? = null,
     val autoUpdate: PluginAutoUpdateState? = null,
     val autoUpdateBusy: Boolean = false,
@@ -782,17 +793,183 @@ class PluginsViewModel(
         _uiState.update { it.copy(updateConsent = null) }
     }
 
+    fun dismissScanBlocked() {
+        _uiState.update { it.copy(scanBlocked = null) }
+    }
+
+    fun confirmForceScanUpdate() {
+        val blocked = _uiState.value.scanBlocked ?: return
+        if (!blocked.result.canForceCautionScan) return
+        if (_uiState.value.rowBusy != null) return
+        dismissScanBlocked()
+        if (blocked.scope != runCatching { AuthManager.currentDataScope() }.getOrNull()) return
+        performPluginUpdate(blocked.name, acceptCapabilities = true, force = true)
+    }
+
     fun confirmPluginUpdate() {
         val consent = _uiState.value.updateConsent ?: return
         if (_uiState.value.rowBusy != null) return
         cancelPluginUpdate()
         if (consent.scope != runCatching { AuthManager.currentDataScope() }.getOrNull()) return
-        performPluginUpdate(consent.name, acceptCapabilities = true)
+        performPluginUpdate(consent.name, acceptCapabilities = true, force = false)
+    }
+
+    fun checkUpdates() {
+        if (_uiState.value.checkUpdatesBusy) return
+        val generation = scopeGeneration
+        val profile = AuthManager.activeProfileId.value
+        _uiState.update { it.copy(checkUpdatesBusy = true, toastMessage = null) }
+        viewModelScope.launch {
+            try {
+                val rows = withContext(Dispatchers.IO) { pluginManage.checkUpdates(profile) }
+                if (generation != scopeGeneration) return@launch
+                val availableCount = rows.count { it.updateAvailable == true }
+                _uiState.update {
+                    it.copy(
+                        toastMessage =
+                            if (availableCount > 0) {
+                                "$availableCount plugin update(s) available"
+                            } else {
+                                "All installed plugins are up to date"
+                            },
+                    )
+                }
+                if (availableCount > 0) loadPlugins(forceRefresh = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == scopeGeneration) {
+                    _uiState.update { it.copy(toastMessage = "Update check failed: ${e.message ?: "Unavailable"}") }
+                }
+            } finally {
+                if (generation == scopeGeneration) {
+                    _uiState.update { it.copy(checkUpdatesBusy = false) }
+                }
+            }
+        }
+    }
+
+    fun reconcileDesktopUis() {
+        if (_uiState.value.reconcileDesktopBusy) return
+        _uiState.update { it.copy(reconcileDesktopBusy = true, toastMessage = null) }
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) { safeApiCall { ApiClient.hermesApi.reconcileDesktopPlugins() } }
+            PluginHostRuntime.refreshForCurrentScope(force = true)
+            _uiState.update {
+                it.copy(
+                    reconcileDesktopBusy = false,
+                    toastMessage =
+                        when (res) {
+                            is NetworkResult.Success -> "Desktop plugin UIs synced"
+                            is NetworkResult.Failure -> "Desktop UI sync: ${res.error.message}"
+                        },
+                )
+            }
+        }
+    }
+
+    /**
+     * Handles an incoming `hermes://plugin/install?...` deep link interactively:
+     * inspects the target plugin and ALWAYS surfaces an explicit consent confirmation dialog
+     * (never auto-installs without user approval).
+     */
+    fun handleInstallDeepLink(link: PluginInstallDeepLink) {
+        val generation = scopeGeneration
+        val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
+        val profile = AuthManager.activeProfileId.value
+        val displayLabel = link.catalogName ?: link.repo ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(installBusy = true, toastMessage = null) }
+            try {
+                val resolvedBody =
+                    if (link.catalogName != null) {
+                        val lookup =
+                            withContext(Dispatchers.IO) {
+                                runCatching { pluginManage.lookupCatalogEntry(link.catalogName, profile) }.getOrNull()
+                            }
+                        if (lookup != null &&
+                            (lookup.entry == null || lookup.status.equals("not_found", ignoreCase = true))
+                        ) {
+                            _uiState.update {
+                                it.copy(
+                                    installBusy = false,
+                                    toastMessage = "Plugin \"${link.catalogName}\" was not found in the catalog.",
+                                )
+                            }
+                            return@launch
+                        }
+                        AgentPluginInstallBody(
+                            catalogName = link.catalogName,
+                            enable = link.enableAfterInstall,
+                            force = link.force,
+                        )
+                    } else {
+                        AgentPluginInstallBody(
+                            identifier = link.repo.orEmpty(),
+                            enable = link.enableAfterInstall,
+                            force = link.force,
+                        )
+                    }
+                val inspect =
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            pluginManage.inspectPlugin(
+                                identifier = resolvedBody.identifier,
+                                catalogName = resolvedBody.catalogName,
+                                ref = resolvedBody.ref,
+                                profile = profile,
+                            )
+                        }.getOrNull()
+                    }
+                if (generation != scopeGeneration ||
+                    requestScope != runCatching { AuthManager.currentDataScope() }.getOrNull()
+                ) {
+                    return@launch
+                }
+                val disclosure = inspect?.capabilities ?: PluginCapabilityDisclosure()
+                val sha = inspect?.sha.orEmpty()
+                val warnings =
+                    buildList {
+                        addAll(inspect?.warnings.orEmpty())
+                        if (link.desktopOnly || inspect?.desktop == true) {
+                            add("Includes desktop UI bundle (${inspect?.desktopName ?: displayLabel})")
+                        }
+                    }
+                _uiState.update {
+                    it.copy(
+                        installBusy = false,
+                        installConsent =
+                            PluginInstallConsent(
+                                displayName = inspect?.agentName?.takeIf { n -> n.isNotBlank() } ?: displayLabel,
+                                body = resolvedBody,
+                                sha = sha,
+                                disclosure = disclosure,
+                                warnings = warnings,
+                                isCatalog = link.catalogName != null,
+                                catalogName = link.catalogName,
+                                scope = requestScope,
+                            ),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (generation == scopeGeneration) {
+                    _uiState.update {
+                        it.copy(
+                            installBusy = false,
+                            toastMessage = "Could not inspect plugin link: ${e.message ?: "Unavailable"}",
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun performPluginUpdate(
         name: String,
         acceptCapabilities: Boolean,
+        force: Boolean = false,
     ) {
         if (_uiState.value.rowBusy != null) return
         val generation = scopeGeneration
@@ -802,7 +979,7 @@ class PluginsViewModel(
         _uiState.update { it.copy(toastMessage = null) }
         viewModelScope.launch {
             try {
-                val result = safeApiCall { api.updatePlugin(name, PluginUpdateRequest(acceptCapabilities)) }
+                val result = safeApiCall { api.updatePlugin(name, PluginUpdateRequest(acceptCapabilities, force)) }
                 if (generation != scopeGeneration ||
                     requestScope != runCatching { AuthManager.currentDataScope() }.getOrNull()
                 ) {
@@ -811,11 +988,19 @@ class PluginsViewModel(
                 when (result) {
                     is NetworkResult.Success -> {
                         val update = result.data
-                        // #1282: HTTP success is not update success; consent must be explicit.
+                        // #1282: HTTP success is not update success; consent & scan blocks must be explicit.
                         when {
                             update.consentRequired -> {
                                 _uiState.update {
                                     it.copy(updateConsent = PluginUpdateConsent(name, update, requestScope))
+                                }
+                            }
+
+                            update.scanBlocked ||
+                                update.scanVerdict.equals("dangerous", ignoreCase = true) ||
+                                update.scanVerdict.equals("caution", ignoreCase = true) -> {
+                                _uiState.update {
+                                    it.copy(scanBlocked = PluginScanBlocked(name, update, requestScope))
                                 }
                             }
 
@@ -850,6 +1035,7 @@ class PluginsViewModel(
                                     )
                                 }
                                 loadPlugins(forceRefresh = true)
+                                PluginHostRuntime.refreshForCurrentScope(force = true)
                             }
                         }
                     }

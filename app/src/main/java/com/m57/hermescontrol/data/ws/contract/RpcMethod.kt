@@ -575,6 +575,34 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val PLUGINS_CATALOG_LOOKUP: RpcMethod<PluginCatalogLookupParams, JsonElement> =
+        RpcMethod(
+            WsMethods.PLUGINS_CATALOG_LOOKUP,
+            PluginCatalogLookupParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val I18N_LANGUAGES: RpcMethod<I18nLanguagesParams, JsonElement> =
+        RpcMethod(
+            WsMethods.I18N_LANGUAGES,
+            I18nLanguagesParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val I18N_CATALOG: RpcMethod<I18nCatalogParams, JsonElement> =
+        RpcMethod(
+            WsMethods.I18N_CATALOG,
+            I18nCatalogParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val COMPLETE_PATH: RpcMethod<CompletePathParams, JsonElement> =
+        RpcMethod(
+            WsMethods.COMPLETE_PATH,
+            CompletePathParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy decoders.
     val PROJECTS_LIST: RpcMethod<ProjectsListParams, JsonElement> =
         RpcMethod(
@@ -1165,6 +1193,10 @@ object RpcMethods {
             PROCESS_KILL,
             PROCESS_STOP,
             PLUGINS_MANAGE,
+            PLUGINS_CATALOG_LOOKUP,
+            I18N_LANGUAGES,
+            I18N_CATALOG,
+            COMPLETE_PATH,
             PROJECTS_LIST,
             PROJECTS_CREATE,
             PROJECTS_UPDATE,

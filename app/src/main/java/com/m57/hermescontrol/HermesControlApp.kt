@@ -30,6 +30,7 @@ import com.m57.hermescontrol.notification.TurnCorrelationTracker
 import com.m57.hermescontrol.notification.push.ConnectorPushManager
 import com.m57.hermescontrol.notification.startCronBackgroundAlerts
 import com.m57.hermescontrol.notification.startDetachedReplyAlerts
+import com.m57.hermescontrol.plugins.PluginHostRuntime
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.SHARE_INBOX_DIRECTORY
 import com.m57.hermescontrol.shortcuts.LauncherShortcuts
@@ -78,6 +79,7 @@ class HermesControlApp :
         ConnectorPushManager.warmRegisteredEndpoints(this, appScope)
         startDetachedReplyAlerts(this, appScope)
         startCronBackgroundAlerts(this, appScope)
+        PluginHostRuntime.initialize(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =

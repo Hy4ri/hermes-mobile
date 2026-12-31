@@ -721,6 +721,17 @@ object EventParser {
             }
 
             else -> {
+                if (eventType.startsWith("plugin.") && eventType.count { it == '.' } >= 2) {
+                    val pluginId = eventType.substringAfter("plugin.").substringBefore(".")
+                    if (pluginId.isNotBlank()) {
+                        return WsEvent.PluginEvent(
+                            sessionId = sessionId,
+                            pluginId = pluginId,
+                            eventType = eventType,
+                            payloadJson = rawJson,
+                        )
+                    }
+                }
                 Log.w(TAG, "Unknown event type: $eventType")
                 WsEvent.Unknown(rawJson)
             }

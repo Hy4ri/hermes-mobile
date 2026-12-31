@@ -68,6 +68,12 @@ sealed interface MdBlock {
     data class Footnotes(
         val notes: List<FnNote>,
     ) : MdBlock
+
+    data class Directive(
+        val name: String,
+        val attrs: Map<String, String>,
+        val raw: String,
+    ) : MdBlock
 }
 
 data class DefItem(

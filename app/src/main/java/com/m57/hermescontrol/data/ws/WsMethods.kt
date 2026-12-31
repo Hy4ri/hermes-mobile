@@ -220,6 +220,12 @@ object WsMethods {
 
     // ── Plugins ───────────────────────────────────────────────────────────
     const val PLUGINS_MANAGE = "plugins.manage"
+    const val PLUGINS_CATALOG_LOOKUP = "plugins.catalog.lookup"
+
+    // ── Plugin i18n & @ context reference completion ──────────────────────
+    const val I18N_LANGUAGES = "i18n.languages"
+    const val I18N_CATALOG = "i18n.catalog"
+    const val COMPLETE_PATH = "complete.path"
 
     // ── Billing / subscription (issue #628) ─────────────────────────────
     // Adopted from the backend release audit (hermes-agent 0bf44d557..614dc194e).
@@ -348,6 +354,10 @@ object WsMethods {
             PROJECTS_DISCOVER_REPOS,
             FREE_TIER_STATUS,
             PLUGINS_MANAGE, // methods_tools.py: @_scoped_rpc
+            PLUGINS_CATALOG_LOOKUP,
+            I18N_LANGUAGES,
+            I18N_CATALOG,
+            COMPLETE_PATH,
             SUBAGENT_ROSTER, // methods_subagents.py: _profile_db(scope) limits rows to the profile's state.db
             MCP_SERVERS_STATUS, // methods_tools.py: @_scoped_rpc("status") — profile-scoped runtime rows (#419)
             PET_INFO,

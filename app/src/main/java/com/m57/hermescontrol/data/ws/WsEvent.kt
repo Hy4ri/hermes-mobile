@@ -685,6 +685,17 @@ sealed class WsEvent {
         val health: com.m57.hermescontrol.data.ws.contract.ProviderAuthHealth,
     ) : WsEvent()
 
+    /**
+     * `plugin.<id>.*`: custom notification pushed by a plugin's Python half (`ctx.emit_to_session` /
+     * `broadcast_event`) for its frontend half (`ctx.onEvent`).
+     */
+    data class PluginEvent(
+        val sessionId: String?,
+        val pluginId: String,
+        val eventType: String,
+        val payloadJson: String,
+    ) : WsEvent()
+
     // ── Fallback ─────────────────────────────────────────────────────────
 
     data class Unknown(

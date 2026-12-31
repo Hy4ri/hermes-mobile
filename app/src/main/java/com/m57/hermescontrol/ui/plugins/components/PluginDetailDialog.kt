@@ -242,6 +242,14 @@ private fun PluginServerDiagnosticRow(server: PluginServerRow) {
                 )
             }
 
+            PluginServerState.HERMES_NOT_CONNECTED -> {
+                Triple(
+                    stringResource(R.string.plugins_server_state_hermes_not_connected),
+                    statusColors.warning,
+                    StatusBadgeType.WARNING,
+                )
+            }
+
             PluginServerState.ENDPOINT_UNAVAILABLE -> {
                 Triple(
                     stringResource(R.string.plugins_server_state_endpoint_unavailable),
@@ -269,6 +277,14 @@ private fun PluginServerDiagnosticRow(server: PluginServerRow) {
             PluginServerState.MISSING_APP -> {
                 Triple(
                     stringResource(R.string.plugins_server_state_missing_app),
+                    statusColors.error,
+                    StatusBadgeType.ERROR,
+                )
+            }
+
+            PluginServerState.UNSUPPORTED_GPU -> {
+                Triple(
+                    stringResource(R.string.plugins_server_state_unsupported_gpu),
                     statusColors.error,
                     StatusBadgeType.ERROR,
                 )

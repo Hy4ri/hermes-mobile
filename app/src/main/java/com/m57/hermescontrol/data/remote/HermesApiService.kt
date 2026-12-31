@@ -829,6 +829,40 @@ interface HermesApiService : KanbanApiService {
         @Body body: Map<String, Boolean>,
     ): Response<Unit>
 
+    @GET("api/dashboard/plugins")
+    suspend fun getDashboardPlugins(): Response<kotlinx.serialization.json.JsonElement>
+
+    @GET("api/dashboard/themes")
+    suspend fun getDashboardThemes(): Response<com.m57.hermescontrol.data.model.DashboardThemesResponse>
+
+    @GET("api/desktop-plugins/root")
+    suspend fun getDesktopPluginsRoot(): Response<com.m57.hermescontrol.data.model.DesktopPluginsRootResponse>
+
+    @GET("api/desktop-plugins/list")
+    suspend fun listDesktopPlugins(
+        @Query("path") path: String,
+    ): Response<com.m57.hermescontrol.data.model.DesktopPluginsListResponse>
+
+    @GET("api/desktop-plugins/read")
+    suspend fun readDesktopPluginFile(
+        @Query("path") path: String,
+    ): Response<com.m57.hermescontrol.data.model.DesktopPluginsReadResponse>
+
+    @POST("api/desktop-plugins/reconcile")
+    suspend fun reconcileDesktopPlugins(): Response<com.m57.hermescontrol.data.model.DesktopPluginsReconcileResponse>
+
+    @POST("api/desktop-plugins/adopt")
+    suspend fun adoptDesktopPluginHalf(
+        @Body body: com.m57.hermescontrol.data.model.DesktopPluginsAdoptRequest,
+    ): Response<com.m57.hermescontrol.data.model.DesktopPluginsAdoptResponse>
+
+    @POST("api/webapp/socket-ticket")
+    suspend fun mintPluginSocketTicket(
+        @Query("socket") socket: String = "plugin",
+        @Query("plugin") plugin: String,
+        @Query("profile") profile: String? = null,
+    ): Response<com.m57.hermescontrol.data.model.PluginSocketTicketResponse>
+
     @GET("api/messaging/platforms")
     suspend fun getMessagingPlatforms(
         @Query("profile") profile: String? = null,

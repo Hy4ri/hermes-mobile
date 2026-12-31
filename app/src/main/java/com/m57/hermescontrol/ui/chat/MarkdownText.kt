@@ -59,6 +59,7 @@ import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.GatewayFileClient
+import com.m57.hermescontrol.plugins.PluginDirectiveBlock
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.SearchHighlightColors
 import com.m57.hermescontrol.theme.searchHighlightColors
@@ -128,6 +129,7 @@ fun MarkdownText(
             MarkdownBlockList(
                 blocks = settledBlocks,
                 textColor = textColor,
+                isStreaming = false,
                 latexMeasurer = latexMeasurer,
                 searchQuery = searchQuery,
                 isCurrentMatch = isCurrentMatch,
@@ -141,6 +143,7 @@ fun MarkdownText(
             MarkdownBlockList(
                 blocks = activeBlocks,
                 textColor = textColor,
+                isStreaming = isStreaming,
                 latexMeasurer = latexMeasurer,
                 searchQuery = searchQuery,
                 isCurrentMatch = isCurrentMatch,
@@ -157,6 +160,7 @@ fun MarkdownText(
 private fun MarkdownBlockList(
     blocks: List<MdBlock>,
     textColor: Color,
+    isStreaming: Boolean,
     latexMeasurer: LatexMeasurerState,
     searchQuery: String,
     isCurrentMatch: Boolean,
@@ -640,6 +644,14 @@ private fun MarkdownBlockList(
                         }
                     }
                 }
+            }
+
+            is MdBlock.Directive -> {
+                PluginDirectiveBlock(
+                    name = block.name,
+                    attrs = block.attrs,
+                    isStreaming = isStreaming,
+                )
             }
 
             is MdBlock.Paragraph -> {

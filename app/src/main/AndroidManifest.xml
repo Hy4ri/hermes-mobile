@@ -40,7 +40,19 @@
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop"
-            android:exported="true" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="hermes" android:host="plugin" />
+                <data android:scheme="hermes" android:host="plugin-agent" />
+                <data android:scheme="hermes" android:host="plugin-desktop" />
+                <data android:scheme="hermes-dev" android:host="plugin" />
+                <data android:scheme="hermes-dev" android:host="plugin-agent" />
+                <data android:scheme="hermes-dev" android:host="plugin-desktop" />
+            </intent-filter>
+        </activity>
 
         <!-- The active alias owns the LAUNCHER entry and static shortcuts. MainActivity
              stays enabled as the target for notifications, widgets and explicit intents. -->

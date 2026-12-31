@@ -133,6 +133,8 @@ internal object ChatWsEventFirewall {
 
             is WsEvent.PluginCard -> EventScope.Session(event.sessionId)
 
+            is WsEvent.PluginEvent -> EventScope.Global
+
             is WsEvent.TranscriptResyncRequired -> EventScope.Session(event.sessionId.ifEmpty { null })
         }
 

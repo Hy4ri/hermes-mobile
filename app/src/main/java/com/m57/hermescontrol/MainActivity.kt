@@ -137,7 +137,10 @@ class MainActivity : ComponentActivity() {
         consumeTileIntent(intent)
         consumeNotificationIntent(intent)
         // A recreated activity (rotation, process restore) still holds the original intent.
-        if (savedInstanceState == null) consumeShareIntent(intent)
+        if (savedInstanceState == null) {
+            consumeShareIntent(intent)
+            consumePluginDeepLinkIntent(intent)
+        }
 
         if (!BuildConfig.PLAY_DISTRIBUTION) {
             lifecycleScope.launch {
@@ -413,6 +416,7 @@ class MainActivity : ComponentActivity() {
         consumeTileIntent(intent)
         consumeNotificationIntent(intent)
         consumeShareIntent(intent)
+        consumePluginDeepLinkIntent(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -481,6 +485,17 @@ class MainActivity : ComponentActivity() {
         ShareInbox.ingest(this, intent)
         // Parked once: a later recreate or setIntent replay must not stage it a second time.
         intent.action = null
+    }
+
+    private fun consumePluginDeepLinkIntent(intent: Intent?) {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (intent.action != Intent.ACTION_VIEW) return
+        if (com.m57.hermescontrol.plugins.PluginDeepLinkInbox
+                .offer(intent.data)
+        ) {
+            intent.data = null
+            intent.action = null
+        }
     }
 
     private fun consumeNotificationIntent(intent: Intent?) {

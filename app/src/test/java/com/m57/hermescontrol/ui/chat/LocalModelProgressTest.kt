@@ -65,4 +65,19 @@ class LocalModelProgressTest {
         assertNull(parseLocalModelProgress("◉_◉ cogitating..."))
         assertNull(parseLocalModelProgress(""))
     }
+
+    @Test
+    fun parseNetworkWaitHost_extractsHostAndIgnoresOtherFrames() {
+        assertEquals(
+            "api.example.com:443",
+            parseNetworkWaitHost("🌐 Waiting for network — can't reach api.example.com:443. The turn continues"),
+        )
+        assertEquals(
+            "localhost:11434",
+            parseNetworkWaitHost("🌐 Waiting for network — can't reach localhost:11434."),
+        )
+        assertNull(parseNetworkWaitHost("⏳ waiting on qwen3-coder — 30s with no output yet"))
+        assertNull(parseNetworkWaitHost("🌐 Network back after 9s — continuing."))
+        assertNull(parseNetworkWaitHost(""))
+    }
 }

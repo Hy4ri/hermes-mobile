@@ -81,6 +81,7 @@ object WsMethods {
     const val PROMPT_RESUME_QUEUE = "prompt.resume_queue"
     const val CLARIFY_RESPOND = "clarify.respond"
     const val CLARIFY_LOCK = "clarify.lock"
+    const val CLARIFY_ACTIVITY = "clarify.activity"
     const val APPROVAL_RESPOND = "approval.respond"
 
     /** Ack that the client rendered a pending approval (desktop parity). */
@@ -196,6 +197,7 @@ object WsMethods {
     // ── Connectors (issue #1091) ───────────────────────────────────────────
 
     const val CONNECTION_RESPOND = "connection.respond"
+    const val CONNECTION_SIGN_IN = "connection.sign_in"
     const val CONNECTORS_OPERATION_WAKE = "connectors.operation.wake"
     const val CONNECTORS_OPERATION_STATUS = "connectors.operation.status"
 
@@ -396,6 +398,7 @@ object WsMethods {
             DELEGATION_PAUSE,
             CLARIFY_RESPOND,
             CLARIFY_LOCK,
+            CLARIFY_ACTIVITY,
             APPROVAL_RESPOND,
             APPROVAL_RECEIVED,
             APPROVAL_PENDING,

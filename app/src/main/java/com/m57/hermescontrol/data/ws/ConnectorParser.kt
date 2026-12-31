@@ -272,6 +272,10 @@ object ConnectorParser {
                 ConnectorError.UnsupportedRuntime()
             }
 
+            reason == "NO_PUBLIC_ADDRESS" -> {
+                ConnectorError.NoPublicAddress()
+            }
+
             code == 5034 && reason == "INVALID_CONNECTOR_RESPONSE" -> {
                 ConnectorError.InvalidResponse()
             }

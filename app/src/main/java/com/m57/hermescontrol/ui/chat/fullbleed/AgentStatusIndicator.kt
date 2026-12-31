@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -55,6 +56,10 @@ internal sealed interface AgentStatus {
 
     data class ModelProgress(
         val progress: LocalModelProgress,
+    ) : AgentStatus
+
+    data class NetworkWait(
+        val host: String,
     ) : AgentStatus
 
     data class Tool(
@@ -109,6 +114,7 @@ internal fun deriveAgentStatus(
         streamingState.isFinishing -> AgentStatus.Finishing
         hasVisibleStreamingContent -> fallback
         streamingState.localModelProgress != null -> AgentStatus.ModelProgress(streamingState.localModelProgress)
+        streamingState.networkWaitHost != null -> AgentStatus.NetworkWait(streamingState.networkWaitHost)
         (streamingState.isThinking || streamingState.isReasoning) && hasVisibleReasoningCard -> fallback
         streamingState.isThinking || streamingState.isReasoning -> AgentStatus.Thinking
         else -> fallback ?: AgentStatus.Typing
@@ -170,6 +176,10 @@ private fun statusTestTag(status: AgentStatus): String =
             }
         }
 
+        is AgentStatus.NetworkWait -> {
+            "agent_status_network_wait"
+        }
+
         is AgentStatus.Tool -> {
             "agent_status_tool"
         }
@@ -185,6 +195,7 @@ private fun statusLabel(status: AgentStatus): String? =
         AgentStatus.Thinking -> stringResource(R.string.chat_agent_status_thinking)
         AgentStatus.Finishing -> stringResource(R.string.chat_agent_status_finishing)
         is AgentStatus.ModelProgress -> modelProgressLabel(status.progress)
+        is AgentStatus.NetworkWait -> stringResource(R.string.chat_agent_status_waiting_for_network, status.host)
         is AgentStatus.Tool -> stringResource(toolStatusLabelRes(status.name))
         else -> null
     }
@@ -229,6 +240,10 @@ private fun StatusLeadingVisual(
                 }
             }
 
+            is AgentStatus.NetworkWait -> {
+                Icons.Outlined.CloudOff
+            }
+
             else -> {
                 null
             }
@@ -269,6 +284,7 @@ internal fun AgentStatusIndicator(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = if (status is AgentStatus.NetworkWait) Modifier.weight(1f) else Modifier,
             )
         }
     }
@@ -360,6 +376,10 @@ private fun AgentStatusLocalModelProgressPreview() {
                             AgentStatus.ModelProgress(
                                 LocalModelProgress.ProcessingPrompt(percent = null),
                             ),
+                        orbListState = null,
+                    )
+                    AgentStatusIndicator(
+                        status = AgentStatus.NetworkWait(host = "api.example.com:443"),
                         orbListState = null,
                     )
                 }

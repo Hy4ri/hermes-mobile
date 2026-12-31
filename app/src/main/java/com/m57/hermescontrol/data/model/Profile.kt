@@ -97,6 +97,8 @@ data class CanonicalSessionInfo(
     val started_at: Double? = null,
     val last_active: Double? = null,
     val message_count: Int? = null,
+    val unread: Boolean = false,
+    val last_read_at: Double? = null,
 ) {
     /** Every stored id this canonical Bot Chat has used, including pre-compaction/reset ids. */
     fun allSessionIds(): Set<String> =

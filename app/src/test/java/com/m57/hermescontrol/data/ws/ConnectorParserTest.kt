@@ -755,4 +755,27 @@ class ConnectorParserTest {
         assertTrue(success.needsNousAuth)
         assertEquals(ConnectorListResult.REASON_NEEDS_NOUS_AUTH, success.reason)
     }
+
+    @Test
+    fun `maps NO_PUBLIC_ADDRESS reason without conflating other 4002 refusals`() {
+        val noPublic =
+            ConnectorParser.mapRpcError(
+                code = 4002,
+                data =
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("reason", kotlinx.serialization.json.JsonPrimitive("NO_PUBLIC_ADDRESS"))
+                    },
+            )
+        assertTrue(noPublic is ConnectorError.NoPublicAddress)
+
+        val otherRefusal =
+            ConnectorParser.mapRpcError(
+                code = 4002,
+                data =
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("reason", kotlinx.serialization.json.JsonPrimitive("REISSUE_REFUSED"))
+                    },
+            )
+        assertTrue(otherRefusal is ConnectorError.Other)
+    }
 }

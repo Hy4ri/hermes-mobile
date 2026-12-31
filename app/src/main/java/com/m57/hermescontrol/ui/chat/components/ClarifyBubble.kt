@@ -55,6 +55,7 @@ fun ClarifyBubble(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onShowMessage: (String) -> Unit = {},
+    onUserActivity: () -> Unit = {},
 ) {
     val questions = clarifyRequest.resolvedQuestions
     val isBatch = questions.size > 1
@@ -171,6 +172,7 @@ fun ClarifyBubble(
                                     selected = isSelected,
                                     onClick = {
                                         if (q.multiSelect) {
+                                            onUserActivity()
                                             val updated = if (isSelected) selectedSet - choice else selectedSet + choice
                                             selectedChoicesByQid = selectedChoicesByQid + (q.qid to updated)
                                         } else {
@@ -178,6 +180,7 @@ fun ClarifyBubble(
                                                 // Fast 1-tap respond for lone single-select question when no custom text is entered
                                                 onRespondSingle(choice)
                                             } else {
+                                                onUserActivity()
                                                 val updated = if (isSelected) emptySet() else setOf(choice)
                                                 selectedChoicesByQid = selectedChoicesByQid + (q.qid to updated)
                                             }
@@ -206,6 +209,7 @@ fun ClarifyBubble(
                     OutlinedTextField(
                         value = typed,
                         onValueChange = { newText ->
+                            onUserActivity()
                             customTextByQid = customTextByQid + (q.qid to newText)
                         },
                         label = {
@@ -219,6 +223,7 @@ fun ClarifyBubble(
                         },
                         trailingIcon = {
                             ClarifyDictationButton(onShowMessage) {
+                                onUserActivity()
                                 customTextByQid =
                                     customTextByQid.withDictation(q.qid, it)
                             }

@@ -1234,6 +1234,7 @@ fun ChatScreen(
                             onRespondClarify = viewModel::respondToClarify,
                             onRespondClarifyBatch = viewModel::respondToClarifyBatch,
                             onDismissClarify = viewModel::dismissClarify,
+                            onClarifyActivity = viewModel::reportClarifyActivity,
                             onShowMessage = { message ->
                                 scrollScope.launch { snackbarHostState.showSnackbar(message) }
                             },
@@ -1619,6 +1620,7 @@ fun ChatScreen(
                     canDisableReasoning = state.currentModelCapabilities?.can_disable_reasoning,
                     supportsReasoning = state.currentModelCapabilities?.reasoningSupport,
                     reasoningEfforts = state.currentModelCapabilities?.reasoning_efforts,
+                    configuredEffort = state.currentModelCapabilities?.configured_effort,
                     fastMode = state.fastMode,
                     fastSupported = state.currentModelCapabilities?.fast == true,
                     isFastModeChanging = state.isFastModeChanging,
@@ -1880,26 +1882,30 @@ fun ChatScreen(
         }
 
         if (connectionOperationState.operation != null) {
+            val openConnectionBrowser: (String, String) -> Unit = { operationId, url ->
+                if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
+                    try {
+                        launchExternalActivity {
+                            viewModel.connectionBrowserLaunched(operationId)
+                            val intent =
+                                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            context.startActivity(intent)
+                        }
+                    } catch (_: Exception) {
+                        viewModel.connectionBrowserLaunchFailed()
+                        scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
+                    }
+                }
+            }
             ConnectionSetupSheet(
                 state = connectionOperationState,
                 onRespond = viewModel::respondToConnection,
                 onContinue = viewModel::continueConnectionOperation,
-                onOpenBrowser = { operationId, url ->
-                    if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
-                        try {
-                            launchExternalActivity {
-                                viewModel.connectionBrowserLaunched(operationId)
-                                val intent =
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                context.startActivity(intent)
-                            }
-                        } catch (_: Exception) {
-                            viewModel.connectionBrowserLaunchFailed()
-                            scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
-                        }
-                    }
+                onOpenBrowser = openConnectionBrowser,
+                onSignIn = { targetName, fallbackUrl ->
+                    viewModel.signInConnection(targetName, fallbackUrl, openConnectionBrowser)
                 },
                 onDismiss = viewModel::continueConnectionOperation,
                 locked = profileLocked,

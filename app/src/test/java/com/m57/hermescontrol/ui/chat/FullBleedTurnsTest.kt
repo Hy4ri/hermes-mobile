@@ -335,4 +335,27 @@ class FullBleedTurnsTest {
         val finishing = loadingState.copy(isFinishing = true)
         assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList()))
     }
+
+    @Test
+    fun `network wait surfaces NetworkWait until local model progress, prose, or finishing`() {
+        val waitState = StreamingState(isThinking = true, networkWaitHost = "api.example.com:443")
+        assertEquals(
+            AgentStatus.NetworkWait("api.example.com:443"),
+            deriveAgentStatus(true, waitState, emptyList()),
+        )
+        assertEquals(
+            AgentStatus.NetworkWait("api.example.com:443"),
+            deriveAgentStatus(true, waitState, emptyList(), activityOrb = true),
+        )
+        assertNull(deriveAgentStatus(false, waitState, emptyList()))
+
+        val withProse =
+            waitState.copy(
+                streamingMessage = msg("a1", MessageRole.ASSISTANT).copy(content = "Back online", isStreaming = true),
+            )
+        assertNull(deriveAgentStatus(true, withProse, emptyList()))
+
+        val finishing = waitState.copy(isFinishing = true)
+        assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList()))
+    }
 }

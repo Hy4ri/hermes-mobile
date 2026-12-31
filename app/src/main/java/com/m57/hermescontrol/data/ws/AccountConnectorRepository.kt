@@ -8,6 +8,8 @@ import com.m57.hermescontrol.data.model.ConnectorError
 import com.m57.hermescontrol.data.model.ConnectorPolicy
 import com.m57.hermescontrol.data.model.ConnectorTool
 import com.m57.hermescontrol.data.ws.contract.ConnectionRespondParams
+import com.m57.hermescontrol.data.ws.contract.ConnectionSignInParams
+import com.m57.hermescontrol.data.ws.contract.ConnectionSignInResult
 import com.m57.hermescontrol.data.ws.contract.ConnectorOwner
 import com.m57.hermescontrol.data.ws.contract.ConnectorsAccountsParams
 import com.m57.hermescontrol.data.ws.contract.ConnectorsAccountsRemoveParams
@@ -73,6 +75,8 @@ interface AccountConnectorRepository {
     suspend fun operationRespond(params: ConnectionRespondParams): Any?
 
     suspend fun operationWake(params: ConnectorsOperationStatusParams): Any?
+
+    suspend fun operationSignIn(params: ConnectionSignInParams): ConnectionSignInResult? = null
 
     suspend fun operationStatus(
         opId: String,
@@ -169,6 +173,15 @@ class HermesAccountConnectorRepository(
     override suspend fun operationWake(params: ConnectorsOperationStatusParams): Any? =
         caller.call(
             RpcMethods.CONNECTORS_OPERATION_WAKE,
+            params.copy(
+                owner = ConnectorOwner.account(),
+                profile = AuthManager.activeProfileId.value,
+            ),
+        )
+
+    override suspend fun operationSignIn(params: ConnectionSignInParams): ConnectionSignInResult =
+        caller.call(
+            RpcMethods.CONNECTION_SIGN_IN,
             params.copy(
                 owner = ConnectorOwner.account(),
                 profile = AuthManager.activeProfileId.value,

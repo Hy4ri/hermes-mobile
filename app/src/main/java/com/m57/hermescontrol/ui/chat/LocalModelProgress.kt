@@ -28,6 +28,25 @@ private val LOAD_MODEL_REGEX =
 private val PROCESS_PROMPT_REGEX =
     Regex("""^⚙\uFE0F?\s*processing prompt(?:\s+—\s+(\d{1,3})%)?""", RegexOption.IGNORE_CASE)
 
+private val NETWORK_WAIT_REGEX =
+    Regex("""^🌐\s*waiting for network\s+—\s+can't reach (\S+?)\.(?:\s|$)""", RegexOption.IGNORE_CASE)
+
+/**
+ * Extracts the unreachable host from a `🌐 Waiting for network` frame
+ * (`agent/turn_recovery_autorecover._announce_wait`), or returns null for every other frame.
+ *
+ * Mirrors Desktop's `parseNetworkWait` (`apps/desktop/src/store/provider-wait.ts`).
+ */
+fun parseNetworkWaitHost(text: String): String? {
+    val value = text.trim()
+    if (value.isEmpty()) return null
+    return NETWORK_WAIT_REGEX
+        .find(value)
+        ?.groupValues
+        ?.getOrNull(1)
+        ?.takeIf { it.isNotEmpty() }
+}
+
 /**
  * Parses a managed-local model load or prompt prefill wait frame into structured
  * progress, or returns null for every other `thinking.delta` frame (kawaii spinner

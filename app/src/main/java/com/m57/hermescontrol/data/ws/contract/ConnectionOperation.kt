@@ -24,3 +24,18 @@ data class ConnectionRespondParams(
     @SerialName("result") val result: ConnectionAnswer,
     @SerialName("profile") val profile: String? = null,
 )
+
+@Serializable
+data class ConnectionSignInParams(
+    @SerialName("owner") val owner: ConnectorOwner,
+    @SerialName("op_id") val opId: String,
+    @SerialName("name") val name: String,
+    @SerialName("client_redirect_uri") val clientRedirectUri: String? = null,
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class ConnectionSignInResult(
+    @SerialName("connect_url") val connectUrl: String? = null,
+    @SerialName("flow_id") val flowId: String? = null,
+)

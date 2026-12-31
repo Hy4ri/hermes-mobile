@@ -440,16 +440,32 @@ internal fun SettingsNotificationsPage(
     val testAlertSentMsg = stringResource(R.string.settings_notifications_test_alert_sent)
     val testAlertBlockedMsg = stringResource(R.string.settings_notifications_test_alert_blocked)
 
-    fun refreshConnector() {
+    fun refreshConnector(retryUnifiedPush: Boolean = false) {
         val currentOwner = AuthManager.currentDataScope() ?: return
         scope.launch {
             connectorStatus = connectorStatus.copy(isBusy = true, errorMessage = null)
-            val inspected = ConnectorPushManager.inspectStatus(context, currentOwner)
+            val inspected =
+                ConnectorPushManager.inspectStatus(
+                    context = context,
+                    owner = currentOwner,
+                    retryUnifiedPush = retryUnifiedPush,
+                    forceRetryUnifiedPush = retryUnifiedPush,
+                )
             connectorStatus = inspected
             if (relayUrlInput.isBlank() && !inspected.relayUrl.isNullOrBlank()) {
                 relayUrlInput = inspected.relayUrl
             }
         }
+    }
+
+    androidx.lifecycle.compose.LifecycleResumeEffect(dataScope) {
+        val currentOwner = dataScope
+        if (currentOwner != null) {
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ConnectorPushManager.ensureUnifiedPushRegistered(context, currentOwner)
+            }
+        }
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(dataScope, statusTick) {
@@ -564,10 +580,10 @@ internal fun SettingsNotificationsPage(
                             )
                     }
                 },
-                onRefresh = ::refreshConnector,
+                onRefresh = { refreshConnector(retryUnifiedPush = true) },
                 onSelectDistributor = { pkg ->
                     ConnectorPushManager.selectDistributor(context, AuthManager.currentDataScope(), pkg)
-                    refreshConnector()
+                    refreshConnector(retryUnifiedPush = false)
                 },
             )
         }

@@ -4622,6 +4622,11 @@ class ChatViewModel(
                     BusySendMode.QUEUE
                 }
 
+                // A turn may end before reading a correction. Keep files for a separate prompt.
+                wasStreaming && attachments.isNotEmpty() && selectedMode != BusySendMode.INTERRUPT -> {
+                    BusySendMode.QUEUE
+                }
+
                 selectedMode == BusySendMode.INTERRUPT && !wasStreaming && hasOutstandingDelivery -> {
                     BusySendMode.QUEUE
                 }

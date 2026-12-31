@@ -7,6 +7,8 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.ConnectionAnswer
 import com.m57.hermescontrol.data.ws.contract.ConnectionAnswerTarget
 import com.m57.hermescontrol.data.ws.contract.ConnectionRespondParams
+import com.m57.hermescontrol.data.ws.contract.ConnectionSignInParams
+import com.m57.hermescontrol.data.ws.contract.ConnectionSignInResult
 import com.m57.hermescontrol.data.ws.contract.ConnectorOwner
 import com.m57.hermescontrol.data.ws.contract.ConnectorsOperationStatusParams
 import kotlinx.coroutines.CancellationException
@@ -21,6 +23,10 @@ sealed interface ConnectionOperationRequest {
 
     data class Wake(
         val params: ConnectorsOperationStatusParams,
+    ) : ConnectionOperationRequest
+
+    data class SignIn(
+        val params: ConnectionSignInParams,
     ) : ConnectionOperationRequest
 }
 
@@ -42,6 +48,12 @@ sealed class ConnectionPendingAction {
 
     data class Wake(
         override val opId: String,
+        override val observedSeq: Long,
+    ) : ConnectionPendingAction()
+
+    data class SignIn(
+        override val opId: String,
+        val target: String,
         override val observedSeq: Long,
     ) : ConnectionPendingAction()
 }
@@ -222,6 +234,57 @@ class ChatConnectionOperationDelegate(
         )
     }
 
+    /**
+     * Re-mints an open MCP row's sign-in link via `connection.sign_in` so its OAuth redirect
+     * returns through the gateway's public address instead of gateway loopback.
+     * Falls back to [fallbackUrl] on older gateways that do not serve `connection.sign_in`.
+     */
+    suspend fun signIn(
+        targetName: String,
+        fallbackUrl: String? = null,
+    ): String? {
+        val snapshot = begin(ConnectionPendingAction.SignIn(currentOp(), targetName, currentSeq())) ?: return null
+        val pending = _state.value.pendingAction
+        val actionGeneration = generation
+        return try {
+            val raw =
+                requester.request(
+                    ConnectionOperationRequest.SignIn(
+                        ConnectionSignInParams(
+                            owner = owner(),
+                            opId = snapshot.opId,
+                            name = targetName,
+                        ),
+                    ),
+                )
+            if (generation == actionGeneration && _state.value.pendingAction == pending) {
+                _state.value = _state.value.copy(pendingAction = null)
+            }
+            val result = raw as? ConnectionSignInResult
+            result?.connectUrl?.takeIf { it.isNotBlank() } ?: fallbackUrl
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val rpc = error as? HermesWsClient.HermesRpcException
+            val mapped = rpc?.let { ConnectorParser.mapRpcError(code = it.code, data = it.data) }
+            if (mapped is ConnectorError.UnsupportedBackend && !fallbackUrl.isNullOrBlank()) {
+                if (generation == actionGeneration && _state.value.pendingAction == pending) {
+                    _state.value = _state.value.copy(pendingAction = null, error = null)
+                }
+                fallbackUrl
+            } else {
+                if (generation == actionGeneration && _state.value.pendingAction == pending) {
+                    _state.value =
+                        _state.value.copy(
+                            pendingAction = null,
+                            error = operationError(error),
+                        )
+                }
+                null
+            }
+        }
+    }
+
     private suspend fun dispatch(
         action: ConnectionOperationRequest,
         clearOnSuccess: Boolean = false,
@@ -273,6 +336,7 @@ class ChatConnectionOperationDelegate(
         return when (ConnectorParser.mapRpcError(code = rpc.code, data = rpc.data)) {
             is ConnectorError.NotOwner -> ConnectionOperationError(NOT_OWNER, retryable = false)
             is ConnectorError.UnsupportedRuntime -> ConnectionOperationError(UNSUPPORTED_RUNTIME, retryable = false)
+            is ConnectorError.NoPublicAddress -> ConnectionOperationError(NO_PUBLIC_ADDRESS, retryable = false)
             else -> ConnectionOperationError(REQUEST_FAILED)
         }
     }
@@ -306,5 +370,6 @@ class ChatConnectionOperationDelegate(
         const val REQUEST_FAILED = "request_failed"
         const val NOT_OWNER = "not_owner"
         const val UNSUPPORTED_RUNTIME = "unsupported_runtime"
+        const val NO_PUBLIC_ADDRESS = "no_public_address"
     }
 }

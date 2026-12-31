@@ -122,6 +122,7 @@
     <string name="bots_empty_description">Create an agent profile to start using Bot Mode.</string>
     <string name="bots_search_placeholder">Search bots…</string>
     <string name="bots_hidden_badge">Hidden</string>
+    <string name="bots_unread_desc">Unread messages</string>
     <string name="bots_show_hidden">Show hidden bots</string>
     <string name="bots_hide_hidden">Hide hidden bots</string>
     <string name="bots_action_create">Create Bot</string>
@@ -512,6 +513,7 @@
     <string name="chat_agent_status_thinking">Thinking…</string>
     <string name="chat_agent_status_finishing">Finishing…</string>
     <string name="chat_agent_status_loading_model">Loading %1$s into memory…</string>
+    <string name="chat_agent_status_waiting_for_network">Waiting for network: can\'t reach %1$s. The turn continues when it\'s back.</string>
     <string name="chat_agent_status_processing_prompt">Processing prompt…</string>
     <string name="chat_agent_status_progress_percent">%1$d%%</string>
     <string name="chat_agent_status_searching">Searching…</string>
@@ -2568,6 +2570,7 @@
     <string name="session_integrations_err_unavailable">Integrations are not available in this session</string>
     <string name="session_integrations_err_needs_nous_auth">Sign in to Nous Portal on this gateway to use connected apps</string>
     <string name="session_integrations_err_unsupported_runtime">Integrations must be managed on the session compute host</string>
+    <string name="session_integrations_err_no_public_address">This gateway has no public address for remote browser sign-in</string>
     <string name="session_integrations_err_unsupported_backend">Integrations are not supported by this backend</string>
     <string name="session_integrations_err_request_failed">Connector request failed. Please try again.</string>
     <string name="session_integrations_err_invalid_response">Invalid response from connector service</string>
@@ -2616,6 +2619,7 @@
     <string name="connection_setup_open_browser">Open in browser</string>
     <string name="connection_setup_required">%1$s is required</string>
     <string name="connection_setup_request_failed">Couldn’t send the setup response. Try again.</string>
+    <string name="connection_setup_err_no_public_address">This gateway has no public address a browser on another device can return to.</string>
     <string name="connection_setup_pending">Waiting for Hermes…</string>
     <string name="connection_catalog_title">Install %1$s</string>
     <string name="connection_catalog_kind_plugin">Plugin</string>

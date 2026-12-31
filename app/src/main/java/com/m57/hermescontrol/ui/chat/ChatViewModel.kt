@@ -672,6 +672,10 @@ class ChatViewModel(
                 is ConnectionOperationRequest.Wake -> {
                     HermesWsClient.call(RpcMethods.CONNECTORS_OPERATION_WAKE, action.params)
                 }
+
+                is ConnectionOperationRequest.SignIn -> {
+                    HermesWsClient.call(RpcMethods.CONNECTION_SIGN_IN, action.params, suppressErrorEvent = true)
+                }
             }
         }
 
@@ -2501,6 +2505,12 @@ class ChatViewModel(
                         )
                     }
                 }
+
+                is ReducerEffect.FollowContinuedSession -> {
+                    if (effect.sessionId != _uiState.value.currentSessionId) {
+                        switchSession(effect.sessionId)
+                    }
+                }
             }
         }
     }
@@ -3172,6 +3182,19 @@ class ChatViewModel(
                 modelSwitchDelegate.syncCurrentModelCapabilities()
                 // Mirror the active runtime session id app-wide (issue #532).
                 ActiveSessionHolder.set(runtimeSessionId ?: sessionId, sessionId)
+                // Adopt `CanonicalSnapshot.wait_notice` so "Waiting for network" / local-model
+                // progress survives reconnects; older gateways omit the key, so keep current state.
+                if (resultMap.containsKey("wait_notice")) {
+                    val waitNotice = (resultMap["wait_notice"] as? String)?.trim().orEmpty()
+                    val progress = parseLocalModelProgress(waitNotice)
+                    val waitHost = if (progress == null) parseNetworkWaitHost(waitNotice) else null
+                    _streamingState.update {
+                        it.copy(
+                            localModelProgress = progress,
+                            networkWaitHost = waitHost,
+                        )
+                    }
+                }
                 fetchContextUsage()
                 projectRetainedReplyFailure(resultMap["inflight"] as? Map<String, Any?>, runtimeId)
                 val generation = resumeRequest.generation
@@ -10437,6 +10460,8 @@ class ChatViewModel(
         singleFallbackAnswer: String? = null,
     ) = clarifyDelegate.respondToClarifyBatch(answers, singleFallbackAnswer)
 
+    fun reportClarifyActivity() = clarifyDelegate.reportActivity()
+
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
     }
@@ -10688,6 +10713,23 @@ class ChatViewModel(
 
     fun wakeConnectionOperation(operationId: String) {
         viewModelScope.launch { connectionOperationDelegate.wake(operationId) }
+    }
+
+    fun signInConnection(
+        targetName: String,
+        fallbackUrl: String?,
+        onUrlReady: (operationId: String, url: String) -> Unit,
+    ) {
+        val opId =
+            connectionOperationDelegate.state.value.operation
+                ?.opId
+                ?: return
+        viewModelScope.launch {
+            val url = connectionOperationDelegate.signIn(targetName, fallbackUrl)
+            if (!url.isNullOrBlank()) {
+                onUrlReady(opId, url)
+            }
+        }
     }
 
     override fun onCleared() {

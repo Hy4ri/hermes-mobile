@@ -123,6 +123,8 @@ sealed class WsEvent {
         val silent: Boolean = false,
         /** Optional `display.runtime_footer` rendered under the reply outside its text. */
         val runtimeFooter: String? = null,
+        /** New ordinary session id when a reply typed into a scheduled job's chat continued elsewhere. */
+        val continuedSessionId: String? = null,
     ) : WsEvent()
 
     data class MessageDone(

@@ -169,4 +169,27 @@ class ModelCapabilitiesSerializationTest {
             normalizeAdvertisedReasoningEfforts(listOf(" XHIGH ", "low", "unknown", "NONE", "High", "low")),
         )
     }
+
+    @Test
+    fun configuredEffort_decodesAndMergesAcrossCatalogAndCanonical() {
+        val value =
+            json.decodeFromString<ModelOptionsResponse>(
+                """
+                {"providers":[{"slug":"custom","name":"Custom","capabilities":{
+                  "preset":{"reasoning":true,"configured_effort":"high"},
+                  "legacy":{"reasoning":true}
+                }}]}
+                """.trimIndent(),
+            )
+        val caps = value.providers.single().capabilities
+        assertEquals("high", caps?.get("preset")?.configured_effort)
+        assertNull(caps?.get("legacy")?.configured_effort)
+
+        val catalog = ModelCapabilities(reasoning = true, configured_effort = "medium")
+        val canonicalWithout = ModelCapabilities(supports_vision = true)
+        assertEquals("medium", catalog.mergedWithCanonical(canonicalWithout)?.configured_effort)
+
+        val canonicalWith = ModelCapabilities(configured_effort = "xhigh")
+        assertEquals("xhigh", catalog.mergedWithCanonical(canonicalWith)?.configured_effort)
+    }
 }

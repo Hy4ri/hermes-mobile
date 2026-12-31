@@ -1,9 +1,11 @@
 package com.m57.hermescontrol.ui.chat
 
+import android.os.SystemClock
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsMethods
+import com.m57.hermescontrol.data.ws.contract.ClarifyActivityParams
 import com.m57.hermescontrol.data.ws.contract.ClarifyLockParams
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import kotlinx.coroutines.CancellationException
@@ -89,6 +91,7 @@ class ChatClarifyDelegate(
     private val markClarifySettled: (Collection<String>) -> Unit = {},
     /** True when a request id is already answered or closed (#1815). */
     private val isClarifySettled: (String) -> Boolean = { false },
+    private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     /**
      * Single-flight tracking for canonical clarify batch submissions keyed by
@@ -107,6 +110,56 @@ class ChatClarifyDelegate(
 
     /** True while this request's answers are in flight: a replay of it must not show the card again. */
     fun isSubmitting(id: String): Boolean = id in submittingIds
+
+    @Volatile
+    private var lastActivityKey: Pair<String, String>? = null
+
+    @Volatile
+    private var lastActivityAtMs: Long = 0L
+
+    /**
+     * Tell the clarify question's owner that the user is interacting with the card
+     * so its wait timeout restarts (throttled to at most once per 5s). Older gateways
+     * without `clarify.activity` refuse the call, which is ignored silently.
+     */
+    fun reportActivity() {
+        val state = uiState.value
+        val clarify = state.clarifyRequest ?: return
+        val sessionId =
+            (clarify.sessionId ?: state.currentSessionId)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return
+        val requestId =
+            (clarify.serverRequestId ?: clarify.clarifyId ?: clarify.requestIds.firstOrNull())
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: return
+        if (!wsClient.sessionAuthority) return
+        val now = clockMs()
+        val key = sessionId to requestId
+        val previousKey = lastActivityKey
+        if (previousKey == key && now - lastActivityAtMs < ACTIVITY_THROTTLE_MS) return
+        lastActivityKey = key
+        lastActivityAtMs = now
+        scope.launch(ioDispatcher) {
+            try {
+                wsClient.call(
+                    RpcMethods.CLARIFY_ACTIVITY,
+                    ClarifyActivityParams(sessionId = sessionId, requestId = requestId),
+                    suppressErrorEvent = true,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Best-effort heartbeat; older gateways refuse with -32601.
+            }
+        }
+    }
+
+    private companion object {
+        const val ACTIVITY_THROTTLE_MS = 5_000L
+    }
 
     fun respondToClarify(option: String) {
         val clarify = uiState.value.clarifyRequest

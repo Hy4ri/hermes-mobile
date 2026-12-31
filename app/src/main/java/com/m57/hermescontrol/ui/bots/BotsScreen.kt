@@ -63,6 +63,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -556,18 +558,38 @@ internal fun BotCard(
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val hasUnread = profile.canonical_session?.unread == true
+                val unreadDesc = stringResource(R.string.bots_unread_desc)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = profile.effectiveTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(
+                            text = profile.effectiveTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (hasUnread) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                        .semantics { contentDescription = unreadDesc }
+                                        .testTag("bot_unread_dot_${profile.name}"),
+                            )
+                        }
+                    }
                     if (isHidden) {
                         Surface(
                             shape = CircleShape,
@@ -1047,6 +1069,60 @@ private fun BotsGroupsUnifiedDarkLargePreview() {
                 onHostedRoomClick = {},
                 onHostedRoomDisbandClick = {},
             )
+        }
+    }
+}
+
+@Preview(name = "Light", showBackground = true, widthDp = 360)
+@Preview(
+    name = "Dark",
+    showBackground = true,
+    widthDp = 360,
+    uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES,
+)
+@Preview(
+    name = "Narrow RTL large",
+    showBackground = true,
+    widthDp = 320,
+    fontScale = 1.5f,
+    locale = "ar",
+)
+@Composable
+private fun BotCardUnreadPreview() {
+    val unreadProfile =
+        ProfileInfo(
+            name = "research-bot",
+            display_name = "Research Assistant With A Long Name",
+            description = "Deep dives and daily summaries",
+            canonical_session =
+                com.m57.hermescontrol.data.model.CanonicalSessionInfo(
+                    id = "s-bot-1",
+                    preview = "Finished auditing the latest gateway contract snapshot.",
+                    unread = true,
+                    last_read_at = 1_790_000_000.0,
+                ),
+        )
+    HermesControlTheme {
+        Surface {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BotCard(
+                    profile = unreadProfile,
+                    isActiveProfile = false,
+                    isActiveNow = true,
+                    onClick = {},
+                    onEditClick = {},
+                )
+                BotCard(
+                    profile = unreadProfile.copy(name = "ops", display_name = "Ops Bot", canonical_session = null),
+                    isActiveProfile = true,
+                    isActiveNow = true,
+                    onClick = {},
+                    onEditClick = {},
+                )
+            }
         }
     }
 }

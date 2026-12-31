@@ -266,6 +266,7 @@ fun FullBleedChatList(
                             onRespondBatch = actions.onRespondClarifyBatch,
                             onDismiss = actions.onDismissClarify,
                             onShowMessage = actions.onShowMessage,
+                            onUserActivity = actions.onClarifyActivity,
                         )
                     }
                 }

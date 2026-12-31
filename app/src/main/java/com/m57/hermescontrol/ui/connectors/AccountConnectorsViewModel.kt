@@ -61,6 +61,7 @@ class AccountConnectorsViewModel(
                     when (action) {
                         is ConnectionOperationRequest.Respond -> repository.operationRespond(action.params)
                         is ConnectionOperationRequest.Wake -> repository.operationWake(action.params)
+                        is ConnectionOperationRequest.SignIn -> repository.operationSignIn(action.params)
                     }
                 },
             accountOwned = true,
@@ -271,6 +272,25 @@ class AccountConnectorsViewModel(
     }
 
     fun continueOperation() = operationAction { operation.continueOperation() }
+
+    fun signIn(
+        target: String,
+        fallbackUrl: String?,
+        onUrlReady: (operationId: String, url: String) -> Unit,
+    ) {
+        scopedJobs.removeAll { it.isCompleted }
+        if (!isCurrent(generation)) return
+        val epoch = generation
+        val opId = connectionState.value.operation?.opId ?: return
+        scopedJobs +=
+            viewModelScope.launch {
+                val url = operation.signIn(target, fallbackUrl)
+                if (!isCurrent(epoch)) return@launch
+                if (!url.isNullOrBlank()) {
+                    onUrlReady(opId, url)
+                }
+            }
+    }
 
     fun onBrowserReturn(opId: String) = operationAction { operation.wake(opId) }
 

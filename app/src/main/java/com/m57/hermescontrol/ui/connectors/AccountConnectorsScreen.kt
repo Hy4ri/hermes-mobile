@@ -252,25 +252,29 @@ fun AccountConnectorsBody(
             }
         }
     }
+    val openConnectionBrowser: (String, String) -> Unit = { opId, url ->
+        if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
+            try {
+                launchExternalActivityWithLease(context) {
+                    browserOperation = opId
+                    departed = false
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            } catch (_: Exception) {
+                browserOperation = null
+                ExternalActivityLifecycleGuard.externalActivityReturned()
+                vm.browserLaunchFailed()
+            }
+        }
+    }
     ConnectionSetupSheet(
         state = connection,
         onRespond = vm::respond,
         onContinue = vm::continueOperation,
         onDismiss = vm::continueOperation,
-        onOpenBrowser = { opId, url ->
-            if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
-                try {
-                    launchExternalActivityWithLease(context) {
-                        browserOperation = opId
-                        departed = false
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    }
-                } catch (_: Exception) {
-                    browserOperation = null
-                    ExternalActivityLifecycleGuard.externalActivityReturned()
-                    vm.browserLaunchFailed()
-                }
-            }
+        onOpenBrowser = openConnectionBrowser,
+        onSignIn = { targetName, fallbackUrl ->
+            vm.signIn(targetName, fallbackUrl, openConnectionBrowser)
         },
     )
     pendingRemoval?.let { account ->

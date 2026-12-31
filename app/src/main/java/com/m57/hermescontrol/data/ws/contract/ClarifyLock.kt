@@ -16,3 +16,15 @@ data class ClarifyLockResult(
     @SerialName("status") val status: String,
     @SerialName("remaining") val remaining: List<String>? = null,
 )
+
+@Serializable
+data class ClarifyActivityParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("request_id") val requestId: String,
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class ClarifyActivityResult(
+    @SerialName("status") val status: String,
+)

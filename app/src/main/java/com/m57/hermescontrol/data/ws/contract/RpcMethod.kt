@@ -130,6 +130,13 @@ object RpcMethods {
             ClarifyLockResult.serializer(),
         )
 
+    val CLARIFY_ACTIVITY: RpcMethod<ClarifyActivityParams, ClarifyActivityResult> =
+        RpcMethod(
+            WsMethods.CLARIFY_ACTIVITY,
+            ClarifyActivityParams.serializer(),
+            ClarifyActivityResult.serializer(),
+        )
+
     val SESSION_INTERRUPT: RpcMethod<SessionInterruptParams, SessionInterruptResult> =
         RpcMethod(
             WsMethods.SESSION_INTERRUPT,
@@ -474,6 +481,13 @@ object RpcMethods {
             WsMethods.CONNECTION_RESPOND,
             ConnectionRespondParams.serializer(),
             JsonElement.serializer(),
+        )
+
+    val CONNECTION_SIGN_IN: RpcMethod<ConnectionSignInParams, ConnectionSignInResult> =
+        RpcMethod(
+            WsMethods.CONNECTION_SIGN_IN,
+            ConnectionSignInParams.serializer(),
+            ConnectionSignInResult.serializer(),
         )
 
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
@@ -1091,6 +1105,7 @@ object RpcMethods {
             PROMPT_CANCEL,
             PROMPT_RECEIPT,
             CLARIFY_LOCK,
+            CLARIFY_ACTIVITY,
             SESSION_INTERRUPT,
             SESSION_CONTROL_READ,
             SESSION_CONTROL,
@@ -1138,6 +1153,7 @@ object RpcMethods {
             CONNECTORS_POLICY_SET,
             CONNECTORS_TOOLS,
             CONNECTION_RESPOND,
+            CONNECTION_SIGN_IN,
             CONNECTORS_OPERATION_WAKE,
             SUBAGENT_LIST,
             SUBAGENT_TAIL,

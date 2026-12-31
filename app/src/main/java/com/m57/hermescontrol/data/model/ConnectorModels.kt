@@ -170,6 +170,10 @@ sealed interface ConnectorError {
         override val message: String = "Connectors must be managed on the session's compute host.",
     ) : ConnectorError
 
+    data class NoPublicAddress(
+        override val message: String = "This gateway has no public address a browser on another device can return to.",
+    ) : ConnectorError
+
     data class RequestFailed(
         override val message: String = "Connector request failed. Please try again.",
     ) : ConnectorError

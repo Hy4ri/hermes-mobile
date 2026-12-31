@@ -1335,4 +1335,55 @@ class ChatPromptProtocolTest {
         assertNull(uiState.value.clarifyRequest)
         assertEquals(1, uiState.value.messages.size)
     }
+
+    @Test
+    fun clarifyActivity_throttlesEveryFiveSeconds_andIgnoresOlderGatewayRefusal() {
+        val mockWsClient = mockk<HermesWsClient>(relaxed = true)
+        every { mockWsClient.sessionAuthority } returns true
+        val pings = mutableListOf<com.m57.hermescontrol.data.ws.contract.ClarifyActivityParams>()
+        coEvery {
+            mockWsClient.call(RpcMethods.CLARIFY_ACTIVITY, any(), suppressErrorEvent = true)
+        } answers {
+            pings.add(secondArg())
+            throw HermesWsClient.HermesRpcException(message = "unknown method: clarify.activity", code = -32601)
+        }
+
+        var nowMs = 10_000L
+        val scope = TestScope(dispatcher)
+        val uiState =
+            MutableStateFlow(
+                ChatUiState(
+                    currentSessionId = "session-1",
+                    clarifyRequest =
+                        ClarifyUi(
+                            text = "Which target?",
+                            options = listOf("staging", "prod"),
+                            serverRequestId = "srq-1",
+                        ),
+                ),
+            )
+        val delegate =
+            ChatClarifyDelegate(
+                uiState = uiState,
+                scope = scope,
+                ioDispatcher = dispatcher,
+                persistMessage = { _, _ -> },
+                wsClient = mockWsClient,
+                clockMs = { nowMs },
+            )
+
+        delegate.reportActivity()
+        nowMs += 2_000L
+        delegate.reportActivity() // throttled within 5s
+        nowMs += 3_000L
+        delegate.reportActivity() // 5s elapsed -> sent again
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(2, pings.size)
+        assertEquals("session-1", pings[0].sessionId)
+        assertEquals("srq-1", pings[0].requestId)
+        // Refusal from older gateway must not clear the card or surface an error banner.
+        assertEquals("srq-1", uiState.value.clarifyRequest?.serverRequestId)
+        assertNull(uiState.value.errorMessage)
+    }
 }

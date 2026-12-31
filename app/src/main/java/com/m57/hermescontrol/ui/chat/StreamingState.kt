@@ -10,6 +10,8 @@ data class StreamingState(
     val thinkingText: String = "",
     /** Live local-model weight load or prompt prefill progress parsed from gateway wait frames. */
     val localModelProgress: LocalModelProgress? = null,
+    /** Unreachable host when the running turn is waiting for network (`thinking.delta` / `wait_notice`). */
+    val networkWaitHost: String? = null,
     val isReasoning: Boolean = false,
     val reasoningText: String = "",
     /** True after `turn.finishing` while end-of-turn hooks/saving run before `message.complete`. */

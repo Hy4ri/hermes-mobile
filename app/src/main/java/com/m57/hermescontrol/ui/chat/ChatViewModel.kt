@@ -912,6 +912,9 @@ class ChatViewModel(
     /** Resume sequence captured when Stop held the queue. Older snapshots cannot clear it. */
     private var queueHoldFence = 0L
 
+    /** Stops per send scope and chat. A resume reply older than the chat's latest Stop releases nothing. */
+    private val stopCounts = ConcurrentHashMap<Pair<String, String>, Int>()
+
     /** A host plugin paused the reply (`message.complete` `paused`) and will continue it itself. */
     private var replyPaused = false
     private var replyPauseJob: Job? = null
@@ -7355,7 +7358,9 @@ class ChatViewModel(
         if (replyPaused) endReplyPause(continued = false, drain = false)
         val sessionId = runtimeSessionId ?: return
         _uiState.value.currentSessionId?.let { storageId ->
-            sendStore.park(sendScope(), storageId)
+            val scope = sendScope()
+            stopCounts.merge(scope to storageId, 1, Int::plus)
+            sendStore.park(scope, storageId)
             publishPendingSends()
         }
         // Stop holds the owner's shared queue; send-now keeps its plain interrupt.
@@ -7385,6 +7390,9 @@ class ChatViewModel(
             setQueueHeld(false)
             return
         }
+        val scope = sendScope()
+        val storageId = _uiState.value.currentSessionId ?: return
+        val stops = stopCounts[scope to storageId]
         viewModelScope.launch(ioDispatcher) {
             try {
                 wsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, SessionIdParams(sessionId))
@@ -7397,9 +7405,12 @@ class ChatViewModel(
                 }
                 return@launch
             }
-            setQueueHeld(false)
-            _uiState.value.currentSessionId?.let { storageId ->
-                sendStore.unpark(sendScope(), storageId)
+            // On Main, so a Stop or a chat switch cannot land between the checks and the release.
+            withContext(Dispatchers.Main.immediate) {
+                if (stops != stopCounts[scope to storageId]) return@withContext
+                sendStore.unpark(scope, storageId)
+                if (scope != sendScope() || storageId != _uiState.value.currentSessionId) return@withContext
+                setQueueHeld(false)
                 publishPendingSends()
                 drainPendingQueue()
             }

@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.model.LiveWorkRoster
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.SessionMetaCache
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
 import com.m57.hermescontrol.data.ws.BoardLiveWork
@@ -166,7 +167,7 @@ class InboxViewModel(
     /** Open Kanban cards per stored id (#2184), kept apart from the roster so its fallbacks still see the raw roster. */
     private var boardWorkByStoredId: Map<String, LiveWorkCounts> = emptyMap()
 
-    /** History titles by stored id, read on [ioDispatcher] at refresh: board-only work has no live snapshot title. */
+    /** History titles and timestamps by stored id, read on [ioDispatcher] at refresh. */
     private var cachedTitlesByStoredId: Map<String, String> = emptyMap()
     private var cachedLastActiveByStoredId: Map<String, Double> = emptyMap()
     private var liveObserversStarted = false
@@ -187,6 +188,12 @@ class InboxViewModel(
 
         viewModelScope.launch {
             SessionAttentionStore.marks.collect {
+                rebuildDerivedLists()
+            }
+        }
+
+        viewModelScope.launch {
+            SessionMetaCache.entries.collect {
                 rebuildDerivedLists()
             }
         }
@@ -552,10 +559,29 @@ class InboxViewModel(
     private fun computeDerivedLists(scope: DataScope): DerivedLists {
         val liveStatuses = liveTracking.liveStatuses
         val liveWorkByStoredId = BoardLiveWork.merge(rosterWorkByStoredId, boardWorkByStoredId)
-        val attentionMarks = attentionMarksProvider(sessionAttentionScopeKey(scope))
+        val scopeKey = sessionAttentionScopeKey(scope)
+        val attentionMarks = attentionMarksProvider(scopeKey)
+        val resolvedMeta = scopeKey?.let { SessionMetaCache.forScope(it) }.orEmpty()
+        val cachedTitles = resolvedMeta.mapValues { it.value.title } + cachedTitlesByStoredId
+        val cachedLastActive =
+            resolvedMeta
+                .mapNotNull { (id, meta) -> meta.lastActive?.takeIf { it > 0.0 }?.let { id to it } }
+                .toMap() + cachedLastActiveByStoredId
         return DerivedLists(
-            attentionItems = buildAttentionItems(liveStatuses, attentionMarks, liveWorkByStoredId),
-            activeAgents = buildActiveAgents(liveStatuses, liveWorkByStoredId),
+            attentionItems =
+                buildAttentionItems(
+                    liveStatuses = liveStatuses,
+                    attentionMarks = attentionMarks,
+                    liveWorkByStoredId = liveWorkByStoredId,
+                    cachedTitles = cachedTitles,
+                    cachedLastActive = cachedLastActive,
+                ),
+            activeAgents =
+                buildActiveAgents(
+                    liveStatuses = liveStatuses,
+                    liveWorkByStoredId = liveWorkByStoredId,
+                    cachedTitles = cachedTitles,
+                ),
         )
     }
 
@@ -563,14 +589,16 @@ class InboxViewModel(
         liveStatuses: Map<String, SessionLiveStatus>,
         attentionMarks: Map<String, SessionLiveStatus>,
         liveWorkByStoredId: Map<String, LiveWorkCounts>,
+        cachedTitles: Map<String, String>,
+        cachedLastActive: Map<String, Double>,
     ): List<AttentionSessionItem> {
         val ranked =
             SessionActivityRanker.rank(
                 liveStatuses = liveStatuses,
                 attentionMarks = attentionMarks,
                 meta = sessionMetaByStoredId,
-                cachedTitles = cachedTitlesByStoredId,
-                cachedLastActive = cachedLastActiveByStoredId,
+                cachedTitles = cachedTitles,
+                cachedLastActive = cachedLastActive,
             )
 
         // Live waiting sessions first, then unseen finished/failed marks (live status always wins).
@@ -601,14 +629,14 @@ class InboxViewModel(
             liveWorkByStoredId.entries.mapNotNull { (storedId, work) ->
                 if (work.boardNeedsInput <= 0 || storedId in listedAttentionIds) return@mapNotNull null
                 val meta = sessionMetaByStoredId[storedId]
-                val title = meta?.title?.trim()?.takeIf { it.isNotEmpty() } ?: cachedTitlesByStoredId[storedId]
+                val title = meta?.title?.trim()?.takeIf { it.isNotEmpty() } ?: cachedTitles[storedId]
                 if (meta == null && title == null && work.boardOnly) return@mapNotNull null
                 AttentionSessionItem(
                     sessionId = storedId,
                     title = title ?: storedId,
                     status = SessionLiveStatus.WAITING,
                     source = meta?.source,
-                    lastActive = meta?.lastActive?.takeIf { it > 0.0 } ?: cachedLastActiveByStoredId[storedId],
+                    lastActive = meta?.lastActive?.takeIf { it > 0.0 } ?: cachedLastActive[storedId],
                     liveWork = work,
                 )
             }
@@ -623,6 +651,7 @@ class InboxViewModel(
     private fun buildActiveAgents(
         liveStatuses: Map<String, SessionLiveStatus>,
         liveWorkByStoredId: Map<String, LiveWorkCounts>,
+        cachedTitles: Map<String, String>,
     ): List<ActiveAgentItem> {
         // 3. Global active agents: every live WORKING/WAITING session + any session with something running or
         // waiting on the user. Open cards that only wait their turn (triage, todo, scheduled, ready) are not live work.
@@ -634,7 +663,7 @@ class InboxViewModel(
                 val hasWork = work?.isLive == true
                 if (status == null && !hasWork) return@mapNotNull null
                 val meta = sessionMetaByStoredId[storedId]
-                val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitlesByStoredId[storedId]
+                val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitles[storedId]
                 // The board is gateway-wide: list a board-only conversation only when this profile knows it.
                 if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
                 ActiveAgentItem(

@@ -22,6 +22,7 @@ import com.m57.hermescontrol.data.remote.ServerCaRestrictions
 import com.m57.hermescontrol.data.remote.ServerTrust
 import com.m57.hermescontrol.data.session.SessionAttentionStore
 import com.m57.hermescontrol.data.session.SessionAttentionTracker
+import com.m57.hermescontrol.data.session.SessionMetaCache
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.notification.NotificationChannels
 import com.m57.hermescontrol.notification.NotificationEnrollmentCleanup
@@ -67,6 +68,7 @@ class HermesControlApp :
         AnalyticsWidgetLifecycle.initialize(this, appScope)
         NetworkMonitor.init(this)
         SessionListCacheStore.init(this)
+        SessionMetaCache.init(this)
         // Issue #1642: "finished, not opened yet" marks for History.
         SessionAttentionStore.init(this)
         SessionAttentionTracker.start(appScope)

@@ -10,6 +10,8 @@ import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.data.model.SessionInfo
 import com.m57.hermescontrol.data.model.SessionLiveStatus
 import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.SessionMeta
+import com.m57.hermescontrol.data.session.SessionMetaCache
 import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.AgentsSource
 import com.m57.hermescontrol.data.ws.ConnectionStatus
@@ -84,10 +86,12 @@ class InboxViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         CronInboxBadgeStore.clear(null)
+        SessionMetaCache.resetForTesting()
     }
 
     @After
     fun tearDown() {
+        SessionMetaCache.resetForTesting()
         CronInboxBadgeStore.clear(null)
         Dispatchers.resetMain()
     }
@@ -653,5 +657,43 @@ class InboxViewModelTest {
         } finally {
             SessionAttentionStore.resetForTesting()
         }
+    }
+
+    @Test
+    fun `finished attention mark outside History cache uses SessionMetaCache title and lastActive`() {
+        val scopeKey = requireNotNull(sessionAttentionScopeKey(workScope))
+        SessionMetaCache.put(
+            scopeKey,
+            "sess-offpage",
+            SessionMeta(title = "Inbox opruimen", lastActive = 1_700_000_200.0),
+        )
+        SessionMetaCache.put(
+            scopeKey,
+            "sess-in-history",
+            SessionMeta(title = "Stale meta", lastActive = 1_700_000_100.0),
+        )
+        val vm =
+            createVm(
+                attentionMarks =
+                    mutableMapOf(
+                        "sess-offpage" to SessionLiveStatus.DONE,
+                        "sess-in-history" to SessionLiveStatus.DONE,
+                    ),
+                cachedSessions =
+                    listOf(
+                        SessionInfo(id = "sess-in-history", title = "History title", last_active = 1_700_000_300.0),
+                    ),
+            )
+
+        vm.refresh()
+        settle()
+
+        val items =
+            vm.uiState.value.attentionItems
+                .associateBy { it.sessionId }
+        assertEquals("Inbox opruimen", items.getValue("sess-offpage").title)
+        assertEquals(1_700_000_200.0, items.getValue("sess-offpage").lastActive ?: 0.0, 0.0)
+        assertEquals("History title", items.getValue("sess-in-history").title)
+        assertEquals(1_700_000_300.0, items.getValue("sess-in-history").lastActive ?: 0.0, 0.0)
     }
 }

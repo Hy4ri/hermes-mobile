@@ -23,6 +23,7 @@ import com.m57.hermescontrol.data.remote.nativeAuthClient
 import com.m57.hermescontrol.data.remote.safeApiCall
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
 import com.m57.hermescontrol.data.session.SessionAttentionStore
+import com.m57.hermescontrol.data.session.SessionMetaCache
 import com.m57.hermescontrol.data.tunnel.SshTunnelController
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.ProviderAuthHealthStore
@@ -653,6 +654,7 @@ class SettingsViewModel(
         AuthManager.clearLastOpenedSessionId()
         SessionListCacheStore.clear()
         SessionAttentionStore.clearAll()
+        SessionMetaCache.clearAll()
         ProviderAuthHealthStore.clear()
         HermesWsClient.disconnect(clearPendingMessages = true)
         // The tunnel only carries this dashboard's traffic; drop it with the session.

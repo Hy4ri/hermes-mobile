@@ -91,7 +91,7 @@ class SessionActivityViewModel(
     @VisibleForTesting
     internal var cachedSessionsProvider: (DataScope) -> List<SessionInfo> = ::loadCachedSessions
 
-    /** Reads a finished session's title/last-active from the gateway when no live or cached row has it (#2150). */
+    /** Reads a finished session's title/last-active from the gateway when no live or cached row has it. */
     @VisibleForTesting
     internal var sessionMetaFetcher: suspend (DataScope, String) -> SessionMeta? = ::fetchSessionMeta
 
@@ -106,7 +106,6 @@ class SessionActivityViewModel(
     private var liveTracking = SessionLiveTrackingState()
     private var sessionMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
     private var pushedTitlesByStoredId: Map<String, String> = emptyMap()
-    private var resolvedMetaByStoredId: Map<String, ActiveSessionItem> = emptyMap()
     private val titleLookupIds = mutableSetOf<String>()
     private val pendingTitleLookupIds = ArrayDeque<String>()
     private var titleLookupJob: Job? = null
@@ -123,8 +122,10 @@ class SessionActivityViewModel(
                 observedScope = scope
                 if (changed) {
                     resetScopeOwnedLiveState()
-                    rebuildItems(scope)
-                    if (scope != null && liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED) {
+                    val willRefresh =
+                        scope != null && liveStatusSource.connectionStatus.value == ConnectionStatus.CONNECTED
+                    rebuildItems(scope, allowMetaLookup = !willRefresh)
+                    if (willRefresh) {
                         refresh()
                     }
                 }
@@ -202,6 +203,7 @@ class SessionActivityViewModel(
                         null
                     }
                 if (generation != loadGeneration || dataScopeFlow.value != requestScope) return@launch
+                refreshJob = null
                 if (snapshot != null) {
                     liveTracking = SessionLiveStatusReducer.applySnapshot(liveTracking, snapshot)
                     sessionMetaByStoredId =
@@ -209,9 +211,9 @@ class SessionActivityViewModel(
                             val pushed = pushedTitlesByStoredId[id]
                             if (item.title.isNullOrBlank() && pushed != null) item.copy(title = pushed) else item
                         }
-                    rebuildItems(requestScope)
                 }
                 _uiState.update { it.copy(isRefreshing = false) }
+                rebuildItems(requestScope)
             }
     }
 
@@ -247,7 +249,6 @@ class SessionActivityViewModel(
         liveTracking = SessionLiveStatusReducer.clear()
         sessionMetaByStoredId = emptyMap()
         pushedTitlesByStoredId = emptyMap()
-        resolvedMetaByStoredId = emptyMap()
         titleLookupIds.clear()
         pendingTitleLookupIds.clear()
         titleLookupJob?.cancel()
@@ -255,7 +256,10 @@ class SessionActivityViewModel(
         _uiState.update { it.copy(isRefreshing = false) }
     }
 
-    private fun rebuildItems(scope: DataScope?) {
+    private fun rebuildItems(
+        scope: DataScope?,
+        allowMetaLookup: Boolean = true,
+    ) {
         if (scope == null) {
             _uiState.update { it.copy(items = emptyList()) }
             return
@@ -290,7 +294,7 @@ class SessionActivityViewModel(
                 }
             }
         }
-        // Meta resolved for a finished mark earlier (#2150): survives restarts and the History cache's page limit.
+        // Meta resolved for a finished mark earlier: survives restarts and the History cache's page limit.
         seedResolvedMeta(scopeKey, allIds, cachedTitles, cachedLastActive)
         for ((id, title) in pushedTitlesByStoredId) {
             cachedTitles[id] = title
@@ -300,13 +304,15 @@ class SessionActivityViewModel(
             SessionActivityRanker.rank(
                 liveStatuses = liveStatuses,
                 attentionMarks = attentionMarks,
-                meta = resolvedMetaByStoredId + sessionMetaByStoredId,
+                meta = sessionMetaByStoredId,
                 cachedTitles = cachedTitles,
                 cachedLastActive = cachedLastActive,
             )
         _uiState.update { it.copy(items = ranked) }
-        val unresolved = ranked.filter { it.title.isNullOrBlank() || it.lastActive == null }.map { it.sessionId }
-        if (unresolved.isNotEmpty()) requestSessionMeta(scope, unresolved)
+        if (allowMetaLookup) {
+            val unresolved = ranked.filter { it.title.isNullOrBlank() || it.lastActive == null }.map { it.sessionId }
+            if (unresolved.isNotEmpty()) requestSessionMeta(scope, unresolved)
+        }
     }
 
     private fun seedResolvedMeta(
@@ -316,8 +322,10 @@ class SessionActivityViewModel(
         lastActive: MutableMap<String, Double>,
     ) {
         if (scopeKey == null) return
+        val scopeCache = SessionMetaCache.forScope(scopeKey)
+        if (scopeCache.isEmpty()) return
         for (id in ids) {
-            val cached = SessionMetaCache.get(scopeKey, id) ?: continue
+            val cached = scopeCache[id] ?: continue
             titles.putIfAbsent(id, cached.title)
             val ts = cached.lastActive
             if (ts != null && ts > 0.0) lastActive.putIfAbsent(id, ts)
@@ -329,6 +337,8 @@ class SessionActivityViewModel(
         scope: DataScope,
         sessionIds: List<String>,
     ) {
+        if (liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED) return
+        if (refreshJob?.isActive == true) return
         val scopeKey = sessionAttentionScopeKey(scope) ?: return
         val fresh = sessionIds.filter { titleLookupIds.add(it) }
         if (fresh.isEmpty()) return
@@ -338,7 +348,11 @@ class SessionActivityViewModel(
             viewModelScope.launch {
                 while (pendingTitleLookupIds.isNotEmpty()) {
                     val id = pendingTitleLookupIds.removeFirst()
-                    if (dataScopeFlow.value != scope) return@launch
+                    if (dataScopeFlow.value != scope ||
+                        liveStatusSource.connectionStatus.value != ConnectionStatus.CONNECTED
+                    ) {
+                        return@launch
+                    }
                     val meta =
                         try {
                             withContext(ioDispatcher) { sessionMetaFetcher(scope, id) }
@@ -349,17 +363,10 @@ class SessionActivityViewModel(
                         }
                     if (dataScopeFlow.value != scope) return@launch
                     if (meta != null) {
-                        SessionMetaCache.put(scopeKey, id, meta)
-                        resolvedMetaByStoredId =
-                            resolvedMetaByStoredId +
-                            (
-                                id to
-                                    ActiveSessionItem(
-                                        sessionKey = id,
-                                        title = meta.title,
-                                        lastActive = meta.lastActive,
-                                    )
-                            )
+                        withContext(ioDispatcher) {
+                            SessionMetaCache.put(scopeKey, id, meta)
+                        }
+                        if (dataScopeFlow.value != scope) return@launch
                         rebuildItems(scope)
                     }
                 }

@@ -8,6 +8,11 @@ import com.m57.hermescontrol.data.remote.ApiClient
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.remote.OkHttpProvider
 import com.m57.hermescontrol.data.remote.safeApiRead
+import com.m57.hermescontrol.ui.sessions.activityEpochSeconds
+import com.m57.hermescontrol.ui.sessions.bestTitle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -20,7 +25,7 @@ data class SessionMeta(
 )
 
 /**
- * Last known meta for sessions this phone holds a Done/Failed mark for (#2150).
+ * Last known meta for sessions this phone holds a Done/Failed mark for.
  *
  * The Activity sheet and Inbox rank [SessionAttentionStore] marks, but a finished session leaves
  * the gateway's `session.active_list` snapshot and may sit on a History page the app never loaded,
@@ -36,6 +41,14 @@ object SessionMetaCache {
     @Volatile
     private var prefs: SharedPreferences? = null
 
+    @Volatile
+    private var cache: Map<String, Map<String, SessionMeta>> = emptyMap()
+
+    private val _entries = MutableStateFlow<Map<String, Map<String, SessionMeta>>>(emptyMap())
+
+    /** Emits updated per-scope cached metadata whenever [put] or [clearAll] mutates the store. */
+    val entries: StateFlow<Map<String, Map<String, SessionMeta>>> = _entries.asStateFlow()
+
     fun init(context: Context) {
         if (prefs == null) {
             synchronized(this) {
@@ -46,24 +59,40 @@ object SessionMetaCache {
         }
     }
 
+    /** Returns all cached metadata for [scopeKey], decoding from disk at most once per scope. */
+    fun forScope(scopeKey: String): Map<String, SessionMeta> {
+        cache[scopeKey]?.let { return it }
+        synchronized(this) {
+            cache[scopeKey]?.let { return it }
+            val loaded = readScopeFromPrefs(scopeKey)
+            cache = cache + (scopeKey to loaded)
+            return loaded
+        }
+    }
+
     fun get(
         scopeKey: String,
         sessionId: String,
-    ): SessionMeta? = readScope(scopeKey)[sessionId]
+    ): SessionMeta? = forScope(scopeKey)[sessionId]
 
+    @Synchronized
     fun put(
         scopeKey: String,
         sessionId: String,
         meta: SessionMeta,
     ) {
-        val p = prefs ?: return
-        val entries = readScope(scopeKey) + (sessionId to meta)
+        val current = cache[scopeKey] ?: readScopeFromPrefs(scopeKey)
+        if (current[sessionId] == meta) return
+        val updated = (current - sessionId) + (sessionId to meta)
         val trimmed =
-            if (entries.size > MAX_ENTRIES_PER_SCOPE) {
-                entries.entries.drop(entries.size - MAX_ENTRIES_PER_SCOPE).associate { it.key to it.value }
+            if (updated.size > MAX_ENTRIES_PER_SCOPE) {
+                updated.entries.drop(updated.size - MAX_ENTRIES_PER_SCOPE).associate { it.key to it.value }
             } else {
-                entries
+                updated
             }
+        cache = cache + (scopeKey to trimmed)
+        _entries.value = _entries.value + (scopeKey to trimmed)
+        val p = prefs ?: return
         try {
             p.edit().putString(scopeKey, OkHttpProvider.json.encodeToString(serializer, trimmed)).apply()
         } catch (_: Exception) {
@@ -71,11 +100,14 @@ object SessionMetaCache {
         }
     }
 
+    @Synchronized
     fun clearAll() {
+        cache = emptyMap()
+        _entries.value = emptyMap()
         prefs?.edit()?.clear()?.apply()
     }
 
-    private fun readScope(scopeKey: String): Map<String, SessionMeta> {
+    private fun readScopeFromPrefs(scopeKey: String): Map<String, SessionMeta> {
         val raw = prefs?.getString(scopeKey, null) ?: return emptyMap()
         return try {
             OkHttpProvider.json.decodeFromString(serializer, raw)
@@ -85,10 +117,11 @@ object SessionMetaCache {
     }
 
     @VisibleForTesting
+    @Synchronized
     internal fun resetForTesting(testPrefs: SharedPreferences? = null) {
-        synchronized(this) {
-            prefs = testPrefs
-        }
+        prefs = testPrefs
+        cache = emptyMap()
+        _entries.value = emptyMap()
     }
 }
 
@@ -101,23 +134,13 @@ suspend fun fetchSessionMeta(
     sessionId: String,
 ): SessionMeta? {
     val info =
-        when (val result = safeApiRead { ApiClient.hermesApi.getSessionInfo(sessionId, scope.activeProfileId) }) {
+        when (
+            val result =
+                safeApiRead(retries = 0) { ApiClient.hermesApi.getSessionInfo(sessionId, scope.activeProfileId) }
+        ) {
             is NetworkResult.Success -> result.data
             is NetworkResult.Failure -> null
         } ?: return null
-    val title =
-        info.title
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: info.display_name
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            ?: info.preview
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-                ?.take(SESSION_META_PREVIEW_MAX)
-            ?: return null
-    return SessionMeta(title = title, lastActive = info.last_active ?: info.started_at)
+    val title = info.bestTitle() ?: return null
+    return SessionMeta(title = title, lastActive = info.activityEpochSeconds())
 }
-
-private const val SESSION_META_PREVIEW_MAX = 80

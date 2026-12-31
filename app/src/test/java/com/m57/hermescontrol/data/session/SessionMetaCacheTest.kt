@@ -13,10 +13,12 @@ class SessionMetaCacheTest {
     private lateinit var mockPrefs: SharedPreferences
     private lateinit var mockEditor: SharedPreferences.Editor
     private val prefStorage = mutableMapOf<String, String>()
+    private var prefReads = 0
 
     @Before
     fun setUp() {
         prefStorage.clear()
+        prefReads = 0
         mockPrefs = mockk(relaxed = true)
         mockEditor = mockk(relaxed = true)
 
@@ -26,6 +28,7 @@ class SessionMetaCacheTest {
             mockEditor
         }
         every { mockPrefs.getString(any(), any()) } answers {
+            prefReads++
             prefStorage[firstArg()] ?: secondArg()
         }
         every { mockEditor.clear() } answers {
@@ -69,5 +72,35 @@ class SessionMetaCacheTest {
 
         assertNull(SessionMetaCache.get("scope-a", "local-1"))
         assertNull(SessionMetaCache.get("scope-b", "local-2"))
+    }
+
+    @Test
+    fun `scope is decoded once from prefs and cold-start put preserves persisted entries`() {
+        SessionMetaCache.put("scope-a", "local-1", SessionMeta("First", lastActive = 100.0))
+        // Simulate process restart with the same backing SharedPreferences.
+        SessionMetaCache.resetForTesting(mockPrefs)
+        prefReads = 0
+
+        assertEquals("First", SessionMetaCache.get("scope-a", "local-1")?.title)
+        assertEquals("First", SessionMetaCache.get("scope-a", "local-1")?.title)
+        assertEquals(1, prefReads)
+
+        SessionMetaCache.resetForTesting(mockPrefs)
+        SessionMetaCache.put("scope-a", "local-2", SessionMeta("Second", lastActive = 200.0))
+        assertEquals("First", SessionMetaCache.get("scope-a", "local-1")?.title)
+        assertEquals("Second", SessionMetaCache.get("scope-a", "local-2")?.title)
+    }
+
+    @Test
+    fun `scope cache caps entries and drops oldest items first`() {
+        repeat(205) { i ->
+            SessionMetaCache.put("scope-a", "sess-$i", SessionMeta("Title $i"))
+        }
+        val scope = SessionMetaCache.forScope("scope-a")
+        assertEquals(200, scope.size)
+        assertNull(scope["sess-0"])
+        assertNull(scope["sess-4"])
+        assertEquals("Title 5", scope["sess-5"]?.title)
+        assertEquals("Title 204", scope["sess-204"]?.title)
     }
 }

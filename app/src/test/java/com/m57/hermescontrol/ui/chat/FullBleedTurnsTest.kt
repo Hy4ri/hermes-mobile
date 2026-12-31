@@ -314,4 +314,25 @@ class FullBleedTurnsTest {
         assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList(), activityOrb = true))
         assertNull(deriveAgentStatus(false, finishing, emptyList()))
     }
+
+    @Test
+    fun `local model load and prefill progress surface ModelProgress until prose or finishing`() {
+        val loading = LocalModelProgress.LoadingModel(model = "qwen3", percent = 42)
+        val loadingState = StreamingState(isThinking = true, localModelProgress = loading)
+        assertEquals(AgentStatus.ModelProgress(loading), deriveAgentStatus(true, loadingState, emptyList()))
+        assertEquals(
+            AgentStatus.ModelProgress(loading),
+            deriveAgentStatus(true, loadingState, emptyList(), activityOrb = true),
+        )
+        assertNull(deriveAgentStatus(false, loadingState, emptyList()))
+
+        val withProse =
+            loadingState.copy(
+                streamingMessage = msg("a1", MessageRole.ASSISTANT).copy(content = "Answer", isStreaming = true),
+            )
+        assertNull(deriveAgentStatus(true, withProse, emptyList()))
+
+        val finishing = loadingState.copy(isFinishing = true)
+        assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList()))
+    }
 }

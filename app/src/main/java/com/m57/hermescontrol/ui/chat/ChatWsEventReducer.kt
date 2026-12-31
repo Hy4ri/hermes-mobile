@@ -606,6 +606,7 @@ object ChatWsEventReducer {
                 streamingMessage = null,
                 isThinking = false,
                 thinkingText = "",
+                localModelProgress = null,
                 isReasoning = false,
                 reasoningText = "",
                 sealedReasoning =
@@ -640,6 +641,19 @@ object ChatWsEventReducer {
                     streamingState.copy(
                         isThinking = false,
                         thinkingText = "",
+                        localModelProgress = null,
+                    ),
+            )
+        }
+        val progress = parseLocalModelProgress(event.token)
+        if (progress != null) {
+            return ReducerResult(
+                state = state,
+                streamingState =
+                    streamingState.copy(
+                        isThinking = true,
+                        isFinishing = false,
+                        localModelProgress = progress,
                     ),
             )
         }
@@ -650,6 +664,7 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isThinking = true,
                     thinkingText = currentContent,
+                    localModelProgress = null,
                 ),
         )
     }
@@ -667,6 +682,7 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isReasoning = true,
                     reasoningText = currentContent,
+                    localModelProgress = null,
                 ),
         )
     }
@@ -678,7 +694,11 @@ object ChatWsEventReducer {
     ): ReducerResult =
         ReducerResult(
             state = state.copy(isAgentTyping = true),
-            streamingState = streamingState.copy(isReasoning = true),
+            streamingState =
+                streamingState.copy(
+                    isReasoning = true,
+                    localModelProgress = null,
+                ),
         )
 
     // ── ReasoningAvailable ────────────────────────────────────────────
@@ -1143,6 +1163,7 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isFinishing = true,
                     isThinking = false,
+                    localModelProgress = null,
                     isReasoning = false,
                 ),
         )
@@ -1228,6 +1249,7 @@ object ChatWsEventReducer {
                     streamingMessage = null,
                     isReasoning = false,
                     reasoningText = "",
+                    localModelProgress = null,
                     isFinishing = false,
                     sealedReasoning =
                         orphanToPersist.reasoningText
@@ -1242,7 +1264,7 @@ object ChatWsEventReducer {
                         },
                 )
             } else {
-                streamingState.copy(isFinishing = false)
+                streamingState.copy(isFinishing = false, localModelProgress = null)
             }
 
         val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null

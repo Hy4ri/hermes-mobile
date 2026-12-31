@@ -49,6 +49,7 @@ class ChatStreamingController(
             it.copy(
                 isReasoning = false,
                 reasoningText = "",
+                localModelProgress = null,
                 // Issue #842: sealed-orphan tracking belongs to one turn only.
                 sealedOrphanIds = emptyList(),
                 sealedReasoning = emptyList(),
@@ -114,6 +115,7 @@ class ChatStreamingController(
                             reasoningText = currentReasoning,
                         ),
                     isThinking = false,
+                    localModelProgress = null,
                     isFinishing = false,
                 )
             } else {
@@ -128,6 +130,7 @@ class ChatStreamingController(
                 state.copy(
                     streamingMessage = msg,
                     isThinking = false,
+                    localModelProgress = null,
                     isFinishing = false,
                 )
             }
@@ -140,8 +143,29 @@ class ChatStreamingController(
 
         if (event.token.isEmpty()) {
             thinking.clear()
-            streamingState.update { it.copy(isThinking = false, thinkingText = "") }
+            streamingState.update {
+                it.copy(
+                    isThinking = false,
+                    thinkingText = "",
+                    localModelProgress = null,
+                )
+            }
             return
+        }
+        val progress = parseLocalModelProgress(event.token)
+        if (progress != null) {
+            thinking.clear()
+            streamingState.update {
+                it.copy(
+                    isThinking = true,
+                    isFinishing = false,
+                    localModelProgress = progress,
+                )
+            }
+            return
+        }
+        if (streamingState.value.localModelProgress != null) {
+            streamingState.update { it.copy(localModelProgress = null) }
         }
         thinking.append(event.token, isTestEnvironment())
     }
@@ -171,6 +195,7 @@ class ChatStreamingController(
             state.copy(
                 isReasoning = true,
                 reasoningText = currentContent,
+                localModelProgress = null,
                 streamingMessage =
                     current?.copy(reasoningText = currentContent)
                         ?: if (turnLive && currentContent.isNotBlank()) {

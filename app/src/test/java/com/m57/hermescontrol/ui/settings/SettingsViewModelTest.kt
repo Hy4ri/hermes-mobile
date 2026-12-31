@@ -3,6 +3,7 @@ package com.m57.hermescontrol.ui.settings
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.DefaultStartScreen
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.SessionStatsResponse
@@ -98,6 +99,8 @@ class SettingsViewModelTest {
         every { AuthManager.getBusySendMode() } returns com.m57.hermescontrol.data.model.BusySendMode.CORRECT
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.setVoiceInputMode(any()) } returns Unit
+        every { AuthManager.getVoiceNoteMaxDuration() } returns VoiceNoteMaxDuration.TWO_MINUTES
+        every { AuthManager.setVoiceNoteMaxDuration(any()) } returns Unit
         every { AuthManager.getAssistantLaunchMode() } returns AssistantLaunchMode.LIVE_VOICE
         every { AuthManager.setAssistantLaunchMode(any()) } returns Unit
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
@@ -380,6 +383,17 @@ class SettingsViewModelTest {
 
         assertEquals(VoiceInputMode.ON_DEVICE, viewModel.uiState.value.voiceInputMode)
         verify { AuthManager.setVoiceInputMode(VoiceInputMode.ON_DEVICE) }
+    }
+
+    @Test
+    fun onVoiceNoteMaxDurationChangePersistsAndUpdatesState() {
+        val viewModel = createViewModel()
+        assertEquals(VoiceNoteMaxDuration.TWO_MINUTES, viewModel.uiState.value.voiceNoteMaxDuration)
+
+        viewModel.onVoiceNoteMaxDurationChange(VoiceNoteMaxDuration.TEN_MINUTES)
+
+        assertEquals(VoiceNoteMaxDuration.TEN_MINUTES, viewModel.uiState.value.voiceNoteMaxDuration)
+        verify { AuthManager.setVoiceNoteMaxDuration(VoiceNoteMaxDuration.TEN_MINUTES) }
     }
 
     @Test

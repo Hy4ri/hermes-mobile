@@ -493,13 +493,69 @@ class ChatConnectionOperationDelegateTest {
 
     private class RecordingRequester(
         private val failure: Throwable? = null,
+        private val response: Any? = Unit,
     ) : ConnectionOperationRequester {
         val calls = mutableListOf<ConnectionOperationRequest>()
 
         override suspend fun request(action: ConnectionOperationRequest): Any? {
             calls += action
             failure?.let { throw it }
-            return Unit
+            return response
         }
     }
+
+    @Test
+    fun signIn_returnsRemintedConnectUrl_andFallsBackOnLegacyGateway_andMapsNoPublicAddress() =
+        kotlinx.coroutines.test.runTest {
+            val okRequester =
+                RecordingRequester(
+                    response =
+                        com.m57.hermescontrol.data.ws.contract.ConnectionSignInResult(
+                            connectUrl = "https://agent.example/oauth/start",
+                            flowId = "flow-1",
+                        ),
+                )
+            val d1 = delegate(okRequester)
+            d1.bindSession("session-a")
+            d1.acceptRequest(snapshot(state = ConnectionTargetState.INITIATED))
+            val url = d1.signIn("reports", fallbackUrl = "https://fallback.example/auth")
+            assertEquals("https://agent.example/oauth/start", url)
+            val req = okRequester.calls.single() as ConnectionOperationRequest.SignIn
+            assertEquals("reports", req.params.name)
+            assertEquals("op-a", req.params.opId)
+            assertNull(d1.state.value.pendingAction)
+
+            val legacyRequester =
+                RecordingRequester(
+                    failure = HermesWsClient.HermesRpcException(message = "Method not found", code = -32601),
+                )
+            val d2 = delegate(legacyRequester)
+            d2.bindSession("session-a")
+            d2.acceptRequest(snapshot(state = ConnectionTargetState.INITIATED))
+            assertEquals(
+                "https://fallback.example/auth",
+                d2.signIn("reports", fallbackUrl = "https://fallback.example/auth"),
+            )
+            assertNull(d2.state.value.error)
+
+            val noPublicRequester =
+                RecordingRequester(
+                    failure =
+                        HermesWsClient.HermesRpcException(
+                            code = 4002,
+                            message = "No public address",
+                            data =
+                                kotlinx.serialization.json.buildJsonObject {
+                                    put("reason", kotlinx.serialization.json.JsonPrimitive("NO_PUBLIC_ADDRESS"))
+                                },
+                        ),
+                )
+            val d3 = delegate(noPublicRequester)
+            d3.bindSession("session-a")
+            d3.acceptRequest(snapshot(state = ConnectionTargetState.INITIATED))
+            assertNull(d3.signIn("reports", fallbackUrl = "https://fallback.example/auth"))
+            val noPublicError = d3.state.value.error
+            assertEquals(ChatConnectionOperationDelegate.NO_PUBLIC_ADDRESS, noPublicError?.message)
+            assertEquals(false, noPublicError?.retryable)
+        }
 }

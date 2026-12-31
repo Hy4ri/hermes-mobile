@@ -990,7 +990,6 @@ fun SessionsScreen(
                                     remember(session.project_id, session.cwd, session.git_repo_root, state.projects) {
                                         resolveSessionProject(session, state.projects)
                                     }
-                                val canChooseProject = activeProjects.isNotEmpty() || project?.id != null
                                 BranchRow(item = item) {
                                     SessionCard(
                                         session = session,
@@ -1031,8 +1030,7 @@ fun SessionsScreen(
                                         },
                                         onTogglePin = { viewModel.togglePin(session.id) },
                                         onToggleArchive = { viewModel.toggleArchive(session.id) },
-                                        onChooseProject =
-                                            if (canChooseProject) ({ projectPickerSession = session }) else null,
+                                        onChooseProject = { projectPickerSession = session },
                                         onDelete = { viewModel.requestDeleteSession(session.id) },
                                     )
                                 }

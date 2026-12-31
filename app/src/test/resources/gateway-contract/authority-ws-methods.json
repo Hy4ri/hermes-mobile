@@ -11,6 +11,7 @@
     "bot_relay.reply",
     "bot_relay.roster.sync",
     "bot_relay.settle",
+    "clarify.activity",
     "clarify.lock",
     "clarify.respond",
     "client.activity",

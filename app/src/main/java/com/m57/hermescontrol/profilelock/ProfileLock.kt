@@ -16,6 +16,7 @@ import com.m57.hermescontrol.SettingsLanguage
 import com.m57.hermescontrol.SettingsNotifications
 import com.m57.hermescontrol.SettingsScreen
 import com.m57.hermescontrol.SettingsSecurity
+import com.m57.hermescontrol.SettingsSidebar
 import com.m57.hermescontrol.data.ws.WsMethods
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -77,6 +78,7 @@ object ProfileLock {
             SettingsBehavior,
             SettingsNotifications,
             SettingsSecurity,
+            SettingsSidebar,
             SettingsAbout,
         )
 
@@ -172,6 +174,9 @@ object ProfileLock {
 
     /** Whether [key] may be shown or navigated to now. */
     fun allows(key: NavKey): Boolean = !isLocked || key in allowedWhileLocked
+
+    /** Whether [key] stays reachable while the lock is on, independent of the current lock state. */
+    fun isAllowedWhileLocked(key: NavKey): Boolean = key in allowedWhileLocked
 
     /** Whether the active server-side profile may become [name]. */
     fun allowsActiveProfile(name: String?): Boolean {

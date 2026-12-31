@@ -16,8 +16,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -31,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
@@ -39,9 +46,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.AddGatewayScreen
 import com.m57.hermescontrol.BuildConfig
 import com.m57.hermescontrol.ClientCertificatesScreen
+import com.m57.hermescontrol.DrawerSection
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PetScreen
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.ScreenRegistry
+import com.m57.hermescontrol.SettingsSidebar
 import com.m57.hermescontrol.applock.AppLockSettingsSection
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.notification.KanbanBoardPresenceCache
@@ -57,6 +67,7 @@ import com.m57.hermescontrol.ui.settings.components.AppearanceSection
 import com.m57.hermescontrol.ui.settings.components.AssistantLaunchSection
 import com.m57.hermescontrol.ui.settings.components.BehaviorSection
 import com.m57.hermescontrol.ui.settings.components.ChatSection
+import com.m57.hermescontrol.ui.settings.components.ChatTopBarSection
 import com.m57.hermescontrol.ui.settings.components.ConnectionSection
 import com.m57.hermescontrol.ui.settings.components.ConnectorPushSection
 import com.m57.hermescontrol.ui.settings.components.LanguageSection
@@ -65,6 +76,8 @@ import com.m57.hermescontrol.ui.settings.components.NotificationsSection
 import com.m57.hermescontrol.ui.settings.components.ServerTrustSection
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 import com.m57.hermescontrol.ui.settings.components.SettingsSegmentedCard
+import com.m57.hermescontrol.ui.settings.components.SettingsSegmentedSwitchItem
+import com.m57.hermescontrol.ui.settings.components.StartScreenSection
 import com.m57.hermescontrol.ui.settings.components.TestConnectionButton
 import com.m57.hermescontrol.ui.settings.components.TestResultCard
 import com.m57.hermescontrol.ui.settings.components.VaultEditDialog
@@ -391,6 +404,15 @@ internal fun SettingsChatPage(
                 onWelcomeOrbEnabledChange = viewModel::onWelcomeOrbEnabledChange,
                 onActivityOrbChange = viewModel::onActivityOrbChange,
             )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
+                ChatTopBarSection(
+                    showArtifactsButton = state.showChatArtifactsButton,
+                    onShowArtifactsButtonChange = viewModel::onShowChatArtifactsButtonChange,
+                    showActivityBell = state.showChatActivityBellButton,
+                    onShowActivityBellChange = viewModel::onShowChatActivityBellChange,
+                )
+            }
         }
     }
 }
@@ -418,16 +440,32 @@ internal fun SettingsNotificationsPage(
     val testAlertSentMsg = stringResource(R.string.settings_notifications_test_alert_sent)
     val testAlertBlockedMsg = stringResource(R.string.settings_notifications_test_alert_blocked)
 
-    fun refreshConnector() {
+    fun refreshConnector(retryUnifiedPush: Boolean = false) {
         val currentOwner = AuthManager.currentDataScope() ?: return
         scope.launch {
             connectorStatus = connectorStatus.copy(isBusy = true, errorMessage = null)
-            val inspected = ConnectorPushManager.inspectStatus(context, currentOwner)
+            val inspected =
+                ConnectorPushManager.inspectStatus(
+                    context = context,
+                    owner = currentOwner,
+                    retryUnifiedPush = retryUnifiedPush,
+                    forceRetryUnifiedPush = retryUnifiedPush,
+                )
             connectorStatus = inspected
             if (relayUrlInput.isBlank() && !inspected.relayUrl.isNullOrBlank()) {
                 relayUrlInput = inspected.relayUrl
             }
         }
+    }
+
+    androidx.lifecycle.compose.LifecycleResumeEffect(dataScope) {
+        val currentOwner = dataScope
+        if (currentOwner != null) {
+            scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                ConnectorPushManager.ensureUnifiedPushRegistered(context, currentOwner)
+            }
+        }
+        onPauseOrDispose { }
     }
 
     LaunchedEffect(dataScope, statusTick) {
@@ -542,10 +580,10 @@ internal fun SettingsNotificationsPage(
                             )
                     }
                 },
-                onRefresh = ::refreshConnector,
+                onRefresh = { refreshConnector(retryUnifiedPush = true) },
                 onSelectDistributor = { pkg ->
                     ConnectorPushManager.selectDistributor(context, AuthManager.currentDataScope(), pkg)
-                    refreshConnector()
+                    refreshConnector(retryUnifiedPush = false)
                 },
             )
         }
@@ -558,6 +596,11 @@ internal fun SettingsBehaviorPage(
     viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveHiddenSidebarEntries by AuthManager.hiddenSidebarEntriesFlow.collectAsStateWithLifecycle()
+    val profileLocked =
+        ProfileLock.state
+            .collectAsStateWithLifecycle()
+            .value.locked
     androidx.lifecycle.compose.LifecycleResumeEffect(viewModel) {
         viewModel.refreshKeepScreenAwake()
         onPauseOrDispose { }
@@ -594,6 +637,21 @@ internal fun SettingsBehaviorPage(
                     onKeepConnectedInBackgroundChange = viewModel::onKeepConnectedInBackgroundChange,
                     restoreLastSession = state.restoreLastSession,
                     onRestoreLastSessionChange = viewModel::onRestoreLastSessionChange,
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_start_screen))
+                StartScreenSection(
+                    defaultStartScreen = state.defaultStartScreen,
+                    onDefaultStartScreenChange = viewModel::onDefaultStartScreenChange,
+                )
+            }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsGroupHeader(title = stringResource(R.string.settings_sidebar_title))
+                SettingsSidebarRow(
+                    hiddenSidebarEntries = liveHiddenSidebarEntries,
+                    profileLocked = profileLocked,
+                    onClick = { NavigationController.navigateTo(SettingsSidebar) },
                 )
             }
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -893,6 +951,134 @@ internal fun NotificationDeliverySummaryCard(
                     Text(stringResource(R.string.settings_notifications_channels))
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun sidebarSummary(
+    hiddenSidebarEntries: List<String>,
+    profileLocked: Boolean = false,
+): String {
+    val hideable = ScreenRegistry.hideableSidebarIds(locked = profileLocked).toSet()
+    val hiddenCount = hiddenSidebarEntries.count { it in hideable }
+    return if (hiddenCount == 0) {
+        stringResource(R.string.settings_summary_sidebar_all_shown)
+    } else {
+        stringResource(R.string.settings_summary_sidebar_hidden_count, hiddenCount)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsSidebarRow(
+    hiddenSidebarEntries: List<String>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    profileLocked: Boolean = false,
+) {
+    ListItem(
+        onClick = onClick,
+        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+        colors = ListItemDefaults.segmentedColors(),
+        leadingContent = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ViewSidebar,
+                contentDescription = null,
+            )
+        },
+        content = {
+            Text(
+                text = stringResource(R.string.settings_sidebar_title),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        supportingContent = {
+            Text(
+                text = sidebarSummary(hiddenSidebarEntries, profileLocked),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+            )
+        },
+        modifier = modifier.testTag("settings_general_sidebar_row"),
+    )
+}
+
+@Composable
+internal fun SettingsSidebarPage(
+    onBack: () -> Unit,
+    viewModel: SettingsViewModel = viewModel { SettingsViewModel() },
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val profileLocked =
+        ProfileLock.state
+            .collectAsStateWithLifecycle()
+            .value.locked
+
+    HermesScaffold(
+        title = { Text(stringResource(R.string.settings_sidebar_title)) },
+        navigationIcon = NavIcon.Back(onBack),
+        drawerGesturesEnabled = false,
+    ) {
+        SettingsSidebarContent(
+            hidden = state.hiddenSidebarEntries.toSet(),
+            onHiddenChange = { id, hidden -> viewModel.onSidebarEntryHiddenChange(id, hidden) },
+            profileLocked = profileLocked,
+        )
+    }
+}
+
+/** Stateless sidebar-entry list; [SettingsSidebarPage] owns the preference writes. */
+@Composable
+internal fun SettingsSidebarContent(
+    hidden: Set<String>,
+    onHiddenChange: (id: String, hidden: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    profileLocked: Boolean = false,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 24.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_sidebar_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        for (section in DrawerSection.entries) {
+            // Chat stays pinned and locked-out screens stay hidden while ProfileLock is active.
+            val entries = ScreenRegistry.hideableSidebarScreens(section, locked = profileLocked)
+            if (entries.isEmpty()) continue
+            SettingsGroupHeader(title = stringResource(section.titleRes))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
+                entries.forEachIndexed { index, entry ->
+                    val label = stringResource(entry.labelRes)
+                    SettingsSegmentedSwitchItem(
+                        title = label,
+                        subtitle = null,
+                        checked = entry.id !in hidden,
+                        onCheckedChange = { visible -> onHiddenChange(entry.id, !visible) },
+                        index = index,
+                        count = entries.size,
+                        modifier = Modifier.testTag("settings_sidebar_entry_${entry.id}"),
+                        switchContentDescription = label,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

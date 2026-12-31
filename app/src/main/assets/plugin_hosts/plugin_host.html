@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en" data-hermes-mode="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Hermes Plugin Host</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #111114;
+      --foreground: #f4f4f6;
+      --card: #1b1b20;
+      --card-foreground: #f4f4f6;
+      --popover: #222229;
+      --popover-foreground: #f4f4f6;
+      --primary: #7c6cf6;
+      --primary-foreground: #ffffff;
+      --secondary: #2a2a33;
+      --secondary-foreground: #e4e4ec;
+      --muted: #26262f;
+      --muted-foreground: #a1a1aa;
+      --accent: #7c6cf6;
+      --accent-foreground: #ffffff;
+      --destructive: #ef4444;
+      --destructive-foreground: #ffffff;
+      --border: #32323d;
+      --input: #3f3f4c;
+      --ring: #7c6cf6;
+      --ui-bg-canvas: #111114;
+      --ui-bg-surface: #18181d;
+      --ui-bg-editor: #1b1b20;
+      --ui-bg-elevated: #222229;
+      --ui-bg-subtle: #1f1f26;
+      --ui-text-primary: #f4f4f6;
+      --ui-text-secondary: #c4c4ce;
+      --ui-text-tertiary: #9494a3;
+      --ui-accent: #7c6cf6;
+      --ui-accent-foreground: #ffffff;
+      --ui-stroke-primary: #3f3f4c;
+      --ui-stroke-secondary: #32323d;
+      --ui-stroke-tertiary: #292933;
+      --ui-danger: #ef4444;
+      --font-sans: system-ui, -apple-system, Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      --host-mono: var(--font-mono);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: transparent;
+      color: var(--ui-text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body.surface-full {
+      min-height: 100vh;
+      background: var(--ui-bg-canvas);
+      padding: 12px;
+    }
+    #hermes-plugin-root {
+      width: 100%;
+      max-width: 100%;
+    }
+
+    /* SDK UI Kit primitives */
+    .hsdk-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 12px;
+      cursor: pointer;
+      background: var(--ui-accent);
+      color: var(--ui-accent-foreground);
+      min-height: 36px;
+      transition: opacity 0.12s ease;
+    }
+    .hsdk-btn:active { opacity: 0.8; }
+    .hsdk-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .hsdk-btn-outline {
+      background: transparent;
+      color: var(--ui-text-primary);
+      border-color: var(--ui-stroke-primary);
+    }
+    .hsdk-btn-ghost {
+      background: transparent;
+      color: var(--ui-text-primary);
+    }
+    .hsdk-btn-secondary {
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+    }
+    .hsdk-btn-sm { min-height: 30px; padding: 4px 10px; font-size: 12px; }
+    .hsdk-row-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: none;
+      background: transparent;
+      color: var(--ui-text-primary);
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .hsdk-row-btn-active { background: var(--secondary); }
+    .hsdk-input, .hsdk-textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--ui-stroke-primary);
+      background: var(--ui-bg-editor);
+      color: var(--ui-text-primary);
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+    }
+    .hsdk-input:focus, .hsdk-textarea:focus { border-color: var(--ui-accent); }
+    .hsdk-checkbox {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--ui-accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .hsdk-switch {
+      width: 40px;
+      height: 22px;
+      border-radius: 999px;
+      border: 1px solid var(--ui-stroke-primary);
+      background: var(--muted);
+      padding: 2px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+    }
+    .hsdk-switch-on { background: var(--ui-accent); border-color: var(--ui-accent); justify-content: flex-end; }
+    .hsdk-switch-thumb { width: 16px; height: 16px; border-radius: 999px; background: #fff; display: block; }
+    .hsdk-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--secondary);
+      color: var(--secondary-foreground);
+    }
+    .hsdk-kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--ui-stroke-secondary);
+      background: var(--ui-bg-elevated);
+    }
+    .hsdk-sep-h { height: 1px; width: 100%; background: var(--ui-stroke-tertiary); margin: 8px 0; }
+    .hsdk-sep-v { width: 1px; height: 16px; background: var(--ui-stroke-tertiary); margin: 0 6px; }
+    .hsdk-tabs-list, .hsdk-segmented {
+      display: flex;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--ui-bg-subtle);
+      overflow-x: auto;
+    }
+    .hsdk-tab, .hsdk-seg-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--ui-text-secondary);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .hsdk-tab-active, .hsdk-seg-active {
+      background: var(--ui-bg-elevated);
+      color: var(--ui-text-primary);
+    }
+    .hsdk-popover-root { position: relative; display: inline-block; }
+    .hsdk-popover {
+      margin-top: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--ui-stroke-secondary);
+      background: var(--popover);
+      color: var(--popover-foreground);
+      padding: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .hsdk-dialog-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 999;
+    }
+    .hsdk-dialog {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 16px;
+      border: 1px solid var(--ui-stroke-secondary);
+      background: var(--popover);
+      padding: 16px;
+    }
+    .hsdk-dialog-footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .hsdk-error, .hsdk-empty {
+      border-radius: 12px;
+      border: 1px solid var(--ui-stroke-secondary);
+      background: var(--ui-bg-editor);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .hsdk-error-title, .hsdk-empty-title { font-weight: 600; font-size: 13px; }
+    .hsdk-error-msg, .hsdk-empty-desc { color: var(--ui-text-secondary); font-size: 12px; }
+    .hsdk-spinner {
+      display: inline-block;
+      border: 2px solid var(--ui-stroke-primary);
+      border-top-color: var(--ui-accent);
+      border-radius: 50%;
+      animation: hsdk-spin 0.8s linear infinite;
+    }
+    @keyframes hsdk-spin { to { transform: rotate(360deg); } }
+    .hsdk-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--ui-text-tertiary);
+    }
+    .hsdk-dot-ok, .hsdk-dot-connected { background: #22c55e; }
+    .hsdk-dot-error { background: #ef4444; }
+    .hsdk-statusbar-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body>
+  <div id="hermes-plugin-root"></div>
+  <script type="module" src="./plugin_host_boot.js"></script>
+</body>
+</html>

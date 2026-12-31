@@ -2246,6 +2246,18 @@
     },
     {
       "method": "GET",
+      "path": "/api/sessions/{session_id}/library-items",
+      "normalized_path": "/api/sessions/{}/library-items",
+      "source": "hermes_cli/web_routers/library_items.py"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/sessions/{session_id}/library-items",
+      "normalized_path": "/api/sessions/{}/library-items",
+      "source": "hermes_cli/web_routers/library_items.py"
+    },
+    {
+      "method": "GET",
       "path": "/api/sessions/{session_id}/messages",
       "normalized_path": "/api/sessions/{}/messages",
       "source": "hermes_cli/web_routers/sessions.py"

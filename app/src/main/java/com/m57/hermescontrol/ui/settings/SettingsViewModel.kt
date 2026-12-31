@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.config.resolveBaseUrl
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.ComposerDraftStore
@@ -48,6 +49,10 @@ data class SettingsUiState(
     val token: String = "",
     val autoReconnect: Boolean = true,
     val restoreLastSession: Boolean = false,
+    val defaultStartScreen: DefaultStartScreen = DefaultStartScreen.CHAT,
+    val showChatArtifactsButton: Boolean = true,
+    val showChatActivityBellButton: Boolean = true,
+    val hiddenSidebarEntries: List<String> = emptyList(),
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.DEFAULT,
@@ -153,6 +158,10 @@ class SettingsViewModel(
         val token = AuthManager.getToken() ?: ""
         val autoReconnect = AuthManager.isAutoReconnect()
         val restoreLastSession = AuthManager.isRestoreLastSession()
+        val defaultStartScreen = AuthManager.getDefaultStartScreen()
+        val showChatArtifactsButton = AuthManager.isChatArtifactsButtonShown()
+        val showChatActivityBellButton = AuthManager.isChatActivityBellShown()
+        val hiddenSidebarEntries = AuthManager.getHiddenSidebarEntries()
         val themePreference = AuthManager.getThemePreference()
         val useDynamicColors = AuthManager.isUseDynamicColors()
         val themePreset = AuthManager.getThemePreset()
@@ -197,6 +206,10 @@ class SettingsViewModel(
                 token = token,
                 autoReconnect = autoReconnect,
                 restoreLastSession = restoreLastSession,
+                defaultStartScreen = defaultStartScreen,
+                showChatArtifactsButton = showChatArtifactsButton,
+                showChatActivityBellButton = showChatActivityBellButton,
+                hiddenSidebarEntries = hiddenSidebarEntries,
                 themePreference = themePreference,
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
@@ -409,6 +422,37 @@ class SettingsViewModel(
     fun onRestoreLastSessionChange(enabled: Boolean) {
         _uiState.update { it.copy(restoreLastSession = enabled, isSaved = false) }
         AuthManager.setRestoreLastSession(enabled)
+    }
+
+    fun onDefaultStartScreenChange(screen: DefaultStartScreen) {
+        _uiState.update { it.copy(defaultStartScreen = screen, isSaved = false) }
+        AuthManager.setDefaultStartScreen(screen)
+    }
+
+    fun onShowChatArtifactsButtonChange(shown: Boolean) {
+        _uiState.update { it.copy(showChatArtifactsButton = shown, isSaved = false) }
+        AuthManager.setChatArtifactsButtonShown(shown)
+    }
+
+    fun onShowChatActivityBellChange(shown: Boolean) {
+        _uiState.update { it.copy(showChatActivityBellButton = shown, isSaved = false) }
+        AuthManager.setChatActivityBellShown(shown)
+    }
+
+    fun onSidebarEntryHiddenChange(
+        id: String,
+        hidden: Boolean,
+    ) {
+        val updated =
+            _uiState.value.hiddenSidebarEntries.let { current ->
+                when {
+                    hidden && id !in current -> current + id
+                    !hidden -> current - id
+                    else -> current
+                }
+            }
+        _uiState.update { it.copy(hiddenSidebarEntries = updated, isSaved = false) }
+        AuthManager.setSidebarEntryHidden(id, hidden)
     }
 
     fun onThemeChange(theme: ThemePreference) {
@@ -629,6 +673,9 @@ class SettingsViewModel(
         AuthManager.setToken(state.token)
         AuthManager.setAutoReconnect(state.autoReconnect)
         AuthManager.setRestoreLastSession(state.restoreLastSession)
+        AuthManager.setDefaultStartScreen(state.defaultStartScreen)
+        AuthManager.setChatArtifactsButtonShown(state.showChatArtifactsButton)
+        AuthManager.setChatActivityBellShown(state.showChatActivityBellButton)
         // B6 (Jun 18 2026, kanban t_86e9be9b): persist theme choice so it
         // survives a cold start (was previously dropped on save()).
         AuthManager.setThemePreference(state.themePreference)

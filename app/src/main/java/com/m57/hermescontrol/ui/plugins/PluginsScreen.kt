@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +43,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m57.hermescontrol.MemoryProviderDetailKey
 import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.PluginSurfaceKey
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.ModalBottomSheet
 import com.m57.hermescontrol.data.model.PluginCatalogEntry
 import com.m57.hermescontrol.data.model.PluginInfo
 import com.m57.hermescontrol.data.ws.PluginAutoUpdateState
+import com.m57.hermescontrol.plugins.PluginDeepLinkInbox
+import com.m57.hermescontrol.plugins.PluginHostRuntime
+import com.m57.hermescontrol.plugins.PluginUiPreferences
 import com.m57.hermescontrol.ui.common.DetailDialog
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -147,6 +152,78 @@ fun PluginsBody(
         }
 
     ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+
+    val pendingDeepLink by PluginDeepLinkInbox.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingDeepLink) {
+        if (pendingDeepLink != null) {
+            PluginDeepLinkInbox.consume()?.let { viewModel.handleInstallDeepLink(it) }
+        }
+    }
+
+    state.scanBlocked?.let { blocked ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissScanBlocked,
+            title = { Text(stringResource(R.string.plugins_scan_blocked_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text =
+                            if (blocked.result.canForceCautionScan) {
+                                stringResource(R.string.plugins_scan_caution_text, blocked.name)
+                            } else {
+                                stringResource(R.string.plugins_scan_dangerous_text, blocked.name)
+                            },
+                    )
+                    blocked.result.scanFindings.forEach { finding ->
+                        val title =
+                            finding.patternId.ifBlank {
+                                finding.severity.ifBlank { "Finding" }
+                            }
+                        val location =
+                            finding.file.takeIf { it.isNotBlank() }?.let {
+                                if (finding.line > 0) "$it:${finding.line}" else it
+                            }
+                        val detail =
+                            listOfNotNull(
+                                location,
+                                finding.description.takeIf { it.isNotBlank() },
+                            ).joinToString(" - ")
+                        Text(
+                            text = "• $title${if (detail.isNotBlank()) ": $detail" else ""}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    val fallbackError =
+                        blocked.result.error?.takeIf {
+                            it.isNotBlank() && blocked.result.scanFindings.isEmpty()
+                        }
+                    fallbackError?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (blocked.result.canForceCautionScan) {
+                    Button(onClick = viewModel::confirmForceScanUpdate) {
+                        Text(stringResource(R.string.plugins_scan_force_continue))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissScanBlocked) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
 
     state.installConsent?.let { consent ->
         AlertDialog(
@@ -311,6 +388,11 @@ fun PluginsBody(
                                 PluginUpdatesSection(state, viewModel)
                             }
 
+                            // Desktop SDK + Legacy Dashboard UI host status, Safe Mode, and pages
+                            item(key = "plugin-ui-host") {
+                                PluginUiHostSection(state = state, viewModel = viewModel)
+                            }
+
                             // Provider selection section
                             if (state.memoryOptions.isNotEmpty() || state.contextOptions.isNotEmpty()) {
                                 item(key = "providers") {
@@ -441,29 +523,48 @@ private fun PluginUpdatesSection(
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            Button(
-                onClick = { viewModel.updateAllPlugins() },
-                enabled = !state.updateAllBusy,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.updateAllBusy) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
+                Button(
+                    onClick = { viewModel.updateAllPlugins() },
+                    enabled = !state.updateAllBusy,
+                ) {
+                    if (state.updateAllBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        stringResource(
+                            if (state.updateAllBusy) R.string.plugins_updating_all else R.string.plugins_update_all,
+                        ),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                } else {
-                    Icon(
-                        Icons.Default.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(
-                    stringResource(
-                        if (state.updateAllBusy) R.string.plugins_updating_all else R.string.plugins_update_all,
-                    ),
-                )
+
+                OutlinedButton(
+                    onClick = { viewModel.checkUpdates() },
+                    enabled = !state.checkUpdatesBusy,
+                ) {
+                    if (state.checkUpdatesBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(stringResource(R.string.plugins_check_updates))
+                }
             }
 
             // Hidden until the backend reports the real state; never show a guessed switch.
@@ -500,10 +601,191 @@ private fun PluginUpdatesSection(
 @Composable
 private fun autoUpdateHint(auto: PluginAutoUpdateState): String =
     when {
-        auto.checkHours <= 0 -> stringResource(R.string.plugins_auto_update_hint_disabled)
-        auto.autoApply -> stringResource(R.string.plugins_auto_update_hint_on, auto.checkHours)
+        auto.checkHours <= 0.0 -> stringResource(R.string.plugins_auto_update_hint_disabled)
+        auto.autoApply -> stringResource(R.string.plugins_auto_update_hint_on, auto.checkHours.toInt().coerceAtLeast(1))
         else -> stringResource(R.string.plugins_auto_update_hint_off)
     }
+
+@Composable
+private fun PluginUiHostSection(
+    state: PluginsUiState,
+    viewModel: PluginsViewModel,
+) {
+    val hostSnapshot by PluginHostRuntime.snapshot.collectAsStateWithLifecycle()
+    val safeMode by PluginUiPreferences.safeModeEnabled.collectAsStateWithLifecycle()
+    val uiOverrides by PluginUiPreferences.pluginUiOverrides.collectAsStateWithLifecycle()
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.plugins_ui_section_heading),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = stringResource(R.string.plugins_ui_section_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (hostSnapshot.desktopPluginsSupported) {
+                    OutlinedButton(
+                        onClick = { viewModel.reconcileDesktopUis() },
+                        enabled = !state.reconcileDesktopBusy,
+                    ) {
+                        if (state.reconcileDesktopBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(stringResource(R.string.plugins_desktop_reconcile))
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.plugins_safe_mode_label),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        text = stringResource(R.string.plugins_safe_mode_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Switch(
+                    checked = safeMode,
+                    onCheckedChange = { PluginUiPreferences.setSafeMode(it) },
+                )
+            }
+
+            if (hostSnapshot.discoveredDesktopPlugins.isNotEmpty()) {
+                hostSnapshot.discoveredDesktopPlugins.forEach { desktopPlugin ->
+                    val enabled =
+                        uiOverrides[desktopPlugin.id]
+                            ?: !desktopPlugin.isUnifiedPackageHalf
+                    val loadError = hostSnapshot.loadErrors[desktopPlugin.id]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = desktopPlugin.id,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                StatusBadge(
+                                    text = stringResource(R.string.plugins_desktop_half_badge),
+                                    status =
+                                        if (loadError != null) {
+                                            StatusBadgeType.ERROR
+                                        } else if (desktopPlugin.id in hostSnapshot.loadedDesktopPluginIds) {
+                                            StatusBadgeType.SUCCESS
+                                        } else {
+                                            StatusBadgeType.NEUTRAL
+                                        },
+                                )
+                            }
+                            if (loadError != null) {
+                                Text(
+                                    text = loadError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = enabled && !safeMode,
+                            enabled = !safeMode,
+                            onCheckedChange = { PluginUiPreferences.setPluginUiEnabled(desktopPlugin.id, it) },
+                        )
+                    }
+                }
+            }
+
+            val openableSurfaces =
+                buildList {
+                    hostSnapshot.routes.forEach { route ->
+                        add(Triple("desktop", route.id, route.title))
+                    }
+                    hostSnapshot.panes.forEach { pane ->
+                        add(Triple("desktop", pane.id, pane.title))
+                    }
+                    hostSnapshot.settingsPages.forEach { page ->
+                        add(Triple("desktop", page.id, page.title))
+                    }
+                    hostSnapshot.legacyDashboardTabs.forEach { tab ->
+                        add(Triple("legacy", tab.pluginName, tab.label))
+                    }
+                }
+            if (!safeMode && openableSurfaces.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.plugins_surfaces_heading),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                openableSurfaces.forEach { (kind, id, title) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (kind == "legacy") {
+                                StatusBadge(
+                                    text = stringResource(R.string.plugins_dashboard_ui_badge),
+                                    status = StatusBadgeType.NEUTRAL,
+                                )
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                NavigationController.navigateTo(
+                                    PluginSurfaceKey(
+                                        surfaceKind = kind,
+                                        surfaceId = id,
+                                        title = title,
+                                    ),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.plugins_open_ui))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

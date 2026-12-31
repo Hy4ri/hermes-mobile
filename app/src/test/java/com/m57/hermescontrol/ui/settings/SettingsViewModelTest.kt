@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.settings
 
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.SessionStatsResponse
@@ -75,6 +76,14 @@ class SettingsViewModelTest {
         every { AuthManager.isAutoReconnect() } returns true
         every { AuthManager.isRestoreLastSession() } returns false
         every { AuthManager.setRestoreLastSession(any()) } returns Unit
+        every { AuthManager.getDefaultStartScreen() } returns DefaultStartScreen.CHAT
+        every { AuthManager.setDefaultStartScreen(any()) } returns Unit
+        every { AuthManager.isChatArtifactsButtonShown() } returns true
+        every { AuthManager.setChatArtifactsButtonShown(any()) } returns Unit
+        every { AuthManager.isChatActivityBellShown() } returns true
+        every { AuthManager.setChatActivityBellShown(any()) } returns Unit
+        every { AuthManager.getHiddenSidebarEntries() } returns emptyList()
+        every { AuthManager.setSidebarEntryHidden(any(), any()) } returns Unit
         every { AuthManager.clearLastOpenedSessionIdsForConnection(any()) } returns Unit
         every { AuthManager.clearLastOpenedSessionId() } returns Unit
         every { AuthManager.getThemePreference() } returns ThemePreference.SYSTEM

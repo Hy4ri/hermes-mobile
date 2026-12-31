@@ -194,6 +194,10 @@ object EventParser {
                     (payload?.get("runtime_footer") as? String)
                         ?.trim()
                         ?.takeIf { it.isNotEmpty() }
+                val continuedSessionId =
+                    (payload?.get("continued_session_id") as? String)
+                        ?.trim()
+                        ?.takeIf { it.isNotEmpty() }
                 WsEvent.MessageComplete(
                     text,
                     sessionId,
@@ -204,6 +208,7 @@ object EventParser {
                     admissionId = payload?.get("admission_id") as? String,
                     silent = payload?.get("silent") == true,
                     runtimeFooter = runtimeFooter,
+                    continuedSessionId = continuedSessionId,
                 )
             }
 
@@ -716,6 +721,17 @@ object EventParser {
             }
 
             else -> {
+                if (eventType.startsWith("plugin.") && eventType.count { it == '.' } >= 2) {
+                    val pluginId = eventType.substringAfter("plugin.").substringBefore(".")
+                    if (pluginId.isNotBlank()) {
+                        return WsEvent.PluginEvent(
+                            sessionId = sessionId,
+                            pluginId = pluginId,
+                            eventType = eventType,
+                            payloadJson = rawJson,
+                        )
+                    }
+                }
                 Log.w(TAG, "Unknown event type: $eventType")
                 WsEvent.Unknown(rawJson)
             }

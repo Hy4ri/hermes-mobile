@@ -41,6 +41,12 @@ import kotlinx.serialization.Serializable
     val label: String? = null,
 ) : NavKey
 
+@Serializable data class PluginSurfaceKey(
+    val surfaceKind: String,
+    val surfaceId: String,
+    val title: String,
+) : NavKey
+
 @Serializable data object AchievementsScreen : NavKey
 
 @Serializable data object MemoryScreen : NavKey
@@ -83,6 +89,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object SettingsChat : NavKey
 
 @Serializable data object SettingsBehavior : NavKey
+
+@Serializable data object SettingsSidebar : NavKey
 
 @Serializable data object SettingsNotifications : NavKey
 

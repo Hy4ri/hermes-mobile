@@ -86,6 +86,7 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,6 +99,12 @@ import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelTest {
+    companion object {
+        @AfterClass
+        @JvmStatic
+        fun unmockSingletons() = unmockkAll()
+    }
+
     private val testDispatcher = StandardTestDispatcher()
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
@@ -281,7 +288,11 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
         attachmentCacheDir.deleteRecursively()
         attachmentFilesDir.deleteRecursively()
-        unmockkAll()
+        // Undo only what individual tests add. setUp() re-mocks and clears the shared singletons, and
+        // re-instrumenting those classes for every test took most of this class's run time.
+        unmockkObject(GatewayFileClient)
+        unmockkStatic(Uri::class)
+        unmockkConstructor(android.util.Base64OutputStream::class)
     }
 
     private suspend fun TestScope.refuseOwnedSend(

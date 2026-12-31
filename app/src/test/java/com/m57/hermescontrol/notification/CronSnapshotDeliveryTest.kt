@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import com.m57.hermescontrol.data.model.CronJob
+import com.m57.hermescontrol.data.ws.contract.InboxItem
 import io.mockk.coEvery
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
@@ -146,25 +147,39 @@ class CronSnapshotDeliveryTest {
                     owner = owner,
                     isEligible = { true },
                     loadJobs = { jobs.toList() },
-                    inboxSessionFor = { alert ->
+                    inboxItemFor = { alert ->
                         asked += alert.jobId
-                        "item-for-${alert.jobId}"
+                        val id = alert.jobId
+                        InboxItem("item-for-$id", id, "", 0.0, "said by $id", unread = true, running = false)
                     },
                 ) {
                     posted += it
                     true
                 }
 
-            refresh(CronJob("ok-job", "Ok", last_run_at = "2026-12-28T14:00:00Z", last_run_status = "ok"))
-            refresh(
-                CronJob("ok-job", "Ok", last_run_at = "2026-12-28T14:31:22Z", last_run_status = "ok"),
-                CronJob("bad-job", "Bad", last_run_at = "2026-12-28T14:31:22Z", last_run_status = "error"),
-            )
+            fun run(
+                id: String,
+                time: String,
+                status: String,
+            ) = CronJob(id, id, last_run_at = "2026-12-28T$time:00Z", last_run_status = status)
+
+            refresh(run("ok-job", "14:00", "ok"))
+            assertEquals(emptyList<CronRunAlert>(), posted)
+            // Several runs in one refresh, seen again by the next one, and a failure after a success.
+            repeat(2) {
+                refresh(run("ok-job", "14:31", "ok"), run("ok-2", "14:31", "ok"), run("bad-job", "14:31", "error"))
+            }
+            refresh(run("ok-job", "14:36", "error"))
 
             assertEquals(
-                mapOf("ok-job" to "item-for-ok-job", "bad-job" to null),
-                posted.associate { it.jobId to it.inboxSessionId },
+                listOf(
+                    Triple("ok-job", "item-for-ok-job", "said by ok-job"),
+                    Triple("ok-2", "item-for-ok-2", "said by ok-2"),
+                    Triple("bad-job", null, null),
+                    Triple("ok-job", null, null),
+                ),
+                posted.map { Triple(it.jobId, it.inboxSessionId, it.preview) },
             )
-            assertEquals(listOf("ok-job"), asked)
+            assertEquals(listOf("ok-job", "ok-2"), asked)
         }
 }

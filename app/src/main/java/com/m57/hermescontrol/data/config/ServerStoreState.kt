@@ -11,6 +11,16 @@ import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.theme.ThemePreset
 import kotlinx.serialization.Serializable
 
+/** Screen the app opens on after sign-in (Settings → General → Start screen). */
+@Serializable
+enum class DefaultStartScreen {
+    /** Chat is the start screen (default, upstream behavior). */
+    CHAT,
+
+    /** The History tab — the session list (`SessionsScreen`). */
+    HISTORY,
+}
+
 @Serializable
 data class ServerStoreState(
     /** Legacy host and port retained for one-time migration. */
@@ -20,6 +30,18 @@ data class ServerStoreState(
     val autoReconnect: Boolean = true,
     val restoreLastSession: Boolean = false,
     val lastOpenedSessionIds: Map<String, String> = emptyMap(),
+    // Which screen the app opens on once signed in. The History tab (the session
+    // list, SessionsScreen) when HISTORY; Chat otherwise.
+    val defaultStartScreen: DefaultStartScreen = DefaultStartScreen.CHAT,
+    // Chat top bar: show the per-chat Artifacts button (the overflow menu still
+    // carries its own Artifacts entry when this is off).
+    val showChatArtifactsButton: Boolean = true,
+    // Chat top bar: show the session-activity bell. It has no menu fallback, so
+    // turning this off removes that entry point entirely.
+    val showChatActivityBellButton: Boolean = true,
+    // Sidebar entries hidden from the navigation drawer and the wide-window
+    // rail. Values are ScreenDefinition.id (e.g. "kanban").
+    val hiddenSidebarEntries: List<String> = emptyList(),
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
     val useDynamicColors: Boolean = false,
     val themePreset: ThemePreset = ThemePreset.DEFAULT,

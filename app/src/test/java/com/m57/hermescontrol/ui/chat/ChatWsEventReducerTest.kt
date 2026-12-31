@@ -2185,6 +2185,7 @@ class ChatWsEventReducerTest {
             StreamingState(
                 streamingMessage = ChatMessage(role = MessageRole.ASSISTANT, content = "Done", isStreaming = true),
                 isThinking = true,
+                localModelProgress = LocalModelProgress.ProcessingPrompt(percent = 75),
                 isReasoning = true,
             )
         val finishing =
@@ -2196,6 +2197,7 @@ class ChatWsEventReducerTest {
             )
         assertTrue(finishing.streamingState.isFinishing)
         assertFalse(finishing.streamingState.isThinking)
+        assertNull(finishing.streamingState.localModelProgress)
         assertFalse(finishing.streamingState.isReasoning)
 
         // Idle sessions ignore stray turn.finishing events.
@@ -2217,5 +2219,78 @@ class ChatWsEventReducerTest {
                 currentSessionId = "s1",
             )
         assertFalse(completed.streamingState.isFinishing)
+    }
+
+    @Test
+    fun networkWait_setsOnThinkingDelta_survivesProcessStatus_andClearsOnLifecycleStatus() {
+        val line = "🌐 Waiting for network — can't reach localhost:11434. The turn continues by itself when it's back"
+        val waiting =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "s1", isAgentTyping = true),
+                streamingState = StreamingState(),
+                event = WsEvent.ThinkingDelta(token = line, sessionId = "s1"),
+                currentSessionId = "s1",
+            )
+        assertEquals("localhost:11434", waiting.streamingState.networkWaitHost)
+        assertNull(waiting.streamingState.localModelProgress)
+
+        val processEvent =
+            ChatWsEventReducer.reduce(
+                state = waiting.state,
+                streamingState = waiting.streamingState,
+                event =
+                    WsEvent.StatusUpdate(
+                        status = "process",
+                        data = mapOf("kind" to "process", "text" to "background job ended"),
+                        sessionId = "s1",
+                    ),
+                currentSessionId = "s1",
+            )
+        assertEquals("localhost:11434", processEvent.streamingState.networkWaitHost)
+
+        val networkBack =
+            ChatWsEventReducer.reduce(
+                state = processEvent.state,
+                streamingState = processEvent.streamingState,
+                event =
+                    WsEvent.StatusUpdate(
+                        status = "lifecycle",
+                        data = mapOf("kind" to "lifecycle", "text" to "🌐 Network back after 9s — continuing."),
+                        sessionId = "s1",
+                    ),
+                currentSessionId = "s1",
+            )
+        assertNull(networkBack.streamingState.networkWaitHost)
+    }
+
+    @Test
+    fun messageComplete_withContinuedSessionId_emitsFollowEffectWhenDifferentFromCurrent() {
+        val parsed =
+            com.m57.hermescontrol.data.ws.EventParser.parseParams(
+                mapOf(
+                    "type" to "message.complete",
+                    "session_id" to "cron-1",
+                    "payload" to mapOf("text" to "", "continued_session_id" to "chat-2"),
+                ),
+            ) as WsEvent.MessageComplete
+        assertEquals("chat-2", parsed.continuedSessionId)
+
+        val reduced =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "cron-1", isAgentTyping = true),
+                streamingState = StreamingState(),
+                event = parsed,
+                currentSessionId = "cron-1",
+            )
+        assertTrue(reduced.effects.contains(ReducerEffect.FollowContinuedSession("chat-2")))
+
+        val sameSession =
+            ChatWsEventReducer.reduce(
+                state = ChatUiState(currentSessionId = "chat-2", isAgentTyping = true),
+                streamingState = StreamingState(),
+                event = parsed.copy(sessionId = "chat-2"),
+                currentSessionId = "chat-2",
+            )
+        assertFalse(sameSession.effects.any { it is ReducerEffect.FollowContinuedSession })
     }
 }

@@ -81,6 +81,7 @@ object WsMethods {
     const val PROMPT_RESUME_QUEUE = "prompt.resume_queue"
     const val CLARIFY_RESPOND = "clarify.respond"
     const val CLARIFY_LOCK = "clarify.lock"
+    const val CLARIFY_ACTIVITY = "clarify.activity"
     const val APPROVAL_RESPOND = "approval.respond"
 
     /** Ack that the client rendered a pending approval (desktop parity). */
@@ -196,6 +197,7 @@ object WsMethods {
     // ── Connectors (issue #1091) ───────────────────────────────────────────
 
     const val CONNECTION_RESPOND = "connection.respond"
+    const val CONNECTION_SIGN_IN = "connection.sign_in"
     const val CONNECTORS_OPERATION_WAKE = "connectors.operation.wake"
     const val CONNECTORS_OPERATION_STATUS = "connectors.operation.status"
 
@@ -218,6 +220,12 @@ object WsMethods {
 
     // ── Plugins ───────────────────────────────────────────────────────────
     const val PLUGINS_MANAGE = "plugins.manage"
+    const val PLUGINS_CATALOG_LOOKUP = "plugins.catalog.lookup"
+
+    // ── Plugin i18n & @ context reference completion ──────────────────────
+    const val I18N_LANGUAGES = "i18n.languages"
+    const val I18N_CATALOG = "i18n.catalog"
+    const val COMPLETE_PATH = "complete.path"
 
     // ── Billing / subscription (issue #628) ─────────────────────────────
     // Adopted from the backend release audit (hermes-agent 0bf44d557..614dc194e).
@@ -346,6 +354,10 @@ object WsMethods {
             PROJECTS_DISCOVER_REPOS,
             FREE_TIER_STATUS,
             PLUGINS_MANAGE, // methods_tools.py: @_scoped_rpc
+            PLUGINS_CATALOG_LOOKUP,
+            I18N_LANGUAGES,
+            I18N_CATALOG,
+            COMPLETE_PATH,
             SUBAGENT_ROSTER, // methods_subagents.py: _profile_db(scope) limits rows to the profile's state.db
             MCP_SERVERS_STATUS, // methods_tools.py: @_scoped_rpc("status") — profile-scoped runtime rows (#419)
             PET_INFO,
@@ -396,6 +408,7 @@ object WsMethods {
             DELEGATION_PAUSE,
             CLARIFY_RESPOND,
             CLARIFY_LOCK,
+            CLARIFY_ACTIVITY,
             APPROVAL_RESPOND,
             APPROVAL_RECEIVED,
             APPROVAL_PENDING,

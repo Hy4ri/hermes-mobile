@@ -567,6 +567,31 @@ class InboxViewModel(
             resolvedMeta
                 .mapNotNull { (id, meta) -> meta.lastActive?.takeIf { it > 0.0 }?.let { id to it } }
                 .toMap() + cachedLastActiveByStoredId
+        return DerivedLists(
+            attentionItems =
+                buildAttentionItems(
+                    liveStatuses = liveStatuses,
+                    attentionMarks = attentionMarks,
+                    liveWorkByStoredId = liveWorkByStoredId,
+                    cachedTitles = cachedTitles,
+                    cachedLastActive = cachedLastActive,
+                ),
+            activeAgents =
+                buildActiveAgents(
+                    liveStatuses = liveStatuses,
+                    liveWorkByStoredId = liveWorkByStoredId,
+                    cachedTitles = cachedTitles,
+                ),
+        )
+    }
+
+    private fun buildAttentionItems(
+        liveStatuses: Map<String, SessionLiveStatus>,
+        attentionMarks: Map<String, SessionLiveStatus>,
+        liveWorkByStoredId: Map<String, LiveWorkCounts>,
+        cachedTitles: Map<String, String>,
+        cachedLastActive: Map<String, Double>,
+    ): List<AttentionSessionItem> {
         val ranked =
             SessionActivityRanker.rank(
                 liveStatuses = liveStatuses,
@@ -577,7 +602,7 @@ class InboxViewModel(
             )
 
         // Live waiting sessions first, then unseen finished/failed marks (live status always wins).
-        val attention =
+        val rankedAttention =
             ranked
                 // Same rule as the History row: a card waiting on the user reads "Needs input" even while the
                 // conversation runs, and a conversation with open board cards has not finished yet.
@@ -597,44 +622,69 @@ class InboxViewModel(
                     )
                 }
 
+        // Idle conversations whose Kanban card waits on the user (#2229): neither live nor marked finished,
+        // so SessionActivityRanker does not include them. Apply the same profile guard as Agents.
+        val listedAttentionIds = rankedAttention.mapTo(HashSet()) { it.sessionId }
+        val boardWaitingAttention =
+            liveWorkByStoredId.entries.mapNotNull { (storedId, work) ->
+                if (work.boardNeedsInput <= 0 || storedId in listedAttentionIds) return@mapNotNull null
+                val meta = sessionMetaByStoredId[storedId]
+                val title = meta?.title?.trim()?.takeIf { it.isNotEmpty() } ?: cachedTitles[storedId]
+                if (meta == null && title == null && work.boardOnly) return@mapNotNull null
+                AttentionSessionItem(
+                    sessionId = storedId,
+                    title = title ?: storedId,
+                    status = SessionLiveStatus.WAITING,
+                    source = meta?.source,
+                    lastActive = meta?.lastActive?.takeIf { it > 0.0 } ?: cachedLastActive[storedId],
+                    liveWork = work,
+                )
+            }
+
+        return (rankedAttention + boardWaitingAttention).sortedWith(
+            compareBy<AttentionSessionItem> { SessionActivityRanker.statusPriority(it.status) }
+                .thenByDescending { it.lastActive ?: 0.0 }
+                .thenBy { it.sessionId },
+        )
+    }
+
+    private fun buildActiveAgents(
+        liveStatuses: Map<String, SessionLiveStatus>,
+        liveWorkByStoredId: Map<String, LiveWorkCounts>,
+        cachedTitles: Map<String, String>,
+    ): List<ActiveAgentItem> {
         // 3. Global active agents: every live WORKING/WAITING session + any session with something running or
         // waiting on the user. Open cards that only wait their turn (triage, todo, scheduled, ready) are not live work.
         val activeSessionIds = (liveStatuses.keys + liveWorkByStoredId.keys).distinct()
-        val activeAgents =
-            activeSessionIds
-                .mapNotNull { storedId ->
-                    val status = liveStatuses[storedId]
-                    val work = liveWorkByStoredId[storedId]
-                    val hasWork = work?.isLive == true
-                    if (status == null && !hasWork) return@mapNotNull null
-                    val meta = sessionMetaByStoredId[storedId]
-                    val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitles[storedId]
-                    // The board is gateway-wide: list a board-only conversation only when this profile knows it.
-                    if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
-                    ActiveAgentItem(
-                        sessionId = storedId,
-                        title = title ?: storedId,
-                        status = BoardLiveWork.withBoardNeedsInput(status, work) ?: SessionLiveStatus.WORKING,
-                        source = meta?.source,
-                        subagents = work?.subagents ?: 0,
-                        backgroundProcesses = work?.background ?: 0,
-                        boardCards = work?.boardCards ?: 0,
-                    )
-                }.sortedWith(
-                    compareBy<ActiveAgentItem> {
-                        when {
-                            it.status.isWaiting -> 0
-                            it.status == SessionLiveStatus.WORKING -> 1
-                            else -> 2
-                        }
-                    }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
-                        .thenBy { it.title },
+        return activeSessionIds
+            .mapNotNull { storedId ->
+                val status = liveStatuses[storedId]
+                val work = liveWorkByStoredId[storedId]
+                val hasWork = work?.isLive == true
+                if (status == null && !hasWork) return@mapNotNull null
+                val meta = sessionMetaByStoredId[storedId]
+                val title = meta?.title?.takeIf { it.isNotBlank() } ?: cachedTitles[storedId]
+                // The board is gateway-wide: list a board-only conversation only when this profile knows it.
+                if (status == null && title == null && work?.boardOnly == true) return@mapNotNull null
+                ActiveAgentItem(
+                    sessionId = storedId,
+                    title = title ?: storedId,
+                    status = BoardLiveWork.withBoardNeedsInput(status, work) ?: SessionLiveStatus.WORKING,
+                    source = meta?.source,
+                    subagents = work?.subagents ?: 0,
+                    backgroundProcesses = work?.background ?: 0,
+                    boardCards = work?.boardCards ?: 0,
                 )
-
-        return DerivedLists(
-            attentionItems = attention,
-            activeAgents = activeAgents,
-        )
+            }.sortedWith(
+                compareBy<ActiveAgentItem> {
+                    when {
+                        it.status.isWaiting -> 0
+                        it.status == SessionLiveStatus.WORKING -> 1
+                        else -> 2
+                    }
+                }.thenByDescending { it.subagents + it.backgroundProcesses + it.boardCards }
+                    .thenBy { it.title },
+            )
     }
 
     private data class DerivedLists(

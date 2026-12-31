@@ -106,4 +106,23 @@ class ProfileSerializationTest {
         assertEquals("", profile.effectiveDescription)
         assertFalse(profile.isHidden)
     }
+
+    @Test
+    fun testCanonicalSessionInfo_decodesUnreadAndLastReadAtWithDefaults() {
+        val withUnread =
+            json.decodeFromString(
+                CanonicalSessionInfo.serializer(),
+                """{"id":"s-1","unread":true,"last_read_at":1790000123.5}""",
+            )
+        assertTrue(withUnread.unread)
+        assertEquals(1790000123.5, withUnread.last_read_at ?: 0.0, 0.001)
+
+        val legacy =
+            json.decodeFromString(
+                CanonicalSessionInfo.serializer(),
+                """{"id":"s-legacy"}""",
+            )
+        assertFalse(legacy.unread)
+        assertNull(legacy.last_read_at)
+    }
 }

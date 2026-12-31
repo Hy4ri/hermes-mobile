@@ -405,6 +405,9 @@ object ChatWsEventReducer {
             is WsEvent.TranscriptResyncRequired -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.PluginCard -> onPluginCard(state, streamingState, event)
+
+            // PluginEvent is forwarded by PluginHostRuntime; no transcript state mutation.
+            is WsEvent.PluginEvent -> ReducerResult(state = state, streamingState = streamingState)
         }
 
     private fun onProviderAuthChanged(
@@ -606,6 +609,8 @@ object ChatWsEventReducer {
                 streamingMessage = null,
                 isThinking = false,
                 thinkingText = "",
+                localModelProgress = null,
+                networkWaitHost = null,
                 isReasoning = false,
                 reasoningText = "",
                 sealedReasoning =
@@ -640,6 +645,34 @@ object ChatWsEventReducer {
                     streamingState.copy(
                         isThinking = false,
                         thinkingText = "",
+                        localModelProgress = null,
+                        networkWaitHost = null,
+                    ),
+            )
+        }
+        val progress = parseLocalModelProgress(event.token)
+        if (progress != null) {
+            return ReducerResult(
+                state = state,
+                streamingState =
+                    streamingState.copy(
+                        isThinking = true,
+                        isFinishing = false,
+                        localModelProgress = progress,
+                        networkWaitHost = null,
+                    ),
+            )
+        }
+        val waitHost = parseNetworkWaitHost(event.token)
+        if (waitHost != null) {
+            return ReducerResult(
+                state = state,
+                streamingState =
+                    streamingState.copy(
+                        isThinking = true,
+                        isFinishing = false,
+                        localModelProgress = null,
+                        networkWaitHost = waitHost,
                     ),
             )
         }
@@ -650,6 +683,8 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isThinking = true,
                     thinkingText = currentContent,
+                    localModelProgress = null,
+                    networkWaitHost = null,
                 ),
         )
     }
@@ -667,6 +702,8 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isReasoning = true,
                     reasoningText = currentContent,
+                    localModelProgress = null,
+                    networkWaitHost = null,
                 ),
         )
     }
@@ -678,7 +715,12 @@ object ChatWsEventReducer {
     ): ReducerResult =
         ReducerResult(
             state = state.copy(isAgentTyping = true),
-            streamingState = streamingState.copy(isReasoning = true),
+            streamingState =
+                streamingState.copy(
+                    isReasoning = true,
+                    localModelProgress = null,
+                    networkWaitHost = null,
+                ),
         )
 
     // ── ReasoningAvailable ────────────────────────────────────────────
@@ -839,6 +881,9 @@ object ChatWsEventReducer {
             ) {
                 effects.add(ReducerEffect.SyncCurrentSession)
             }
+            event.continuedSessionId
+                ?.takeIf { it.isNotBlank() && it != state.currentSessionId }
+                ?.let { effects.add(ReducerEffect.FollowContinuedSession(it)) }
             return ReducerResult(
                 state = usageState.copy(messages = cleanedMessages, isAgentTyping = false, clarifyRequest = null),
                 streamingState = StreamingState(),
@@ -908,6 +953,9 @@ object ChatWsEventReducer {
             ) {
                 effects.add(ReducerEffect.SyncCurrentSession)
             }
+            event.continuedSessionId
+                ?.takeIf { it.isNotBlank() && it != state.currentSessionId }
+                ?.let { effects.add(ReducerEffect.FollowContinuedSession(it)) }
             return ReducerResult(
                 // #1779: a turn that ends here cannot still wait on a clarify answer.
                 state = usageState.copy(messages = updatedMessages, isAgentTyping = false, clarifyRequest = null),
@@ -976,6 +1024,9 @@ object ChatWsEventReducer {
         ) {
             effects.add(ReducerEffect.SyncCurrentSession)
         }
+        event.continuedSessionId
+            ?.takeIf { it.isNotBlank() && it != state.currentSessionId }
+            ?.let { effects.add(ReducerEffect.FollowContinuedSession(it)) }
         // #724/#1696: `MEDIA:` directives are resolved inside the reduction via
         // withHostMedia — no async attach effect, no id lookup, no missed sites.
         return ReducerResult(
@@ -1143,6 +1194,8 @@ object ChatWsEventReducer {
                 streamingState.copy(
                     isFinishing = true,
                     isThinking = false,
+                    localModelProgress = null,
+                    networkWaitHost = null,
                     isReasoning = false,
                 ),
         )
@@ -1228,6 +1281,8 @@ object ChatWsEventReducer {
                     streamingMessage = null,
                     isReasoning = false,
                     reasoningText = "",
+                    localModelProgress = null,
+                    networkWaitHost = null,
                     isFinishing = false,
                     sealedReasoning =
                         orphanToPersist.reasoningText
@@ -1242,7 +1297,11 @@ object ChatWsEventReducer {
                         },
                 )
             } else {
-                streamingState.copy(isFinishing = false)
+                streamingState.copy(
+                    isFinishing = false,
+                    localModelProgress = null,
+                    networkWaitHost = null,
+                )
             }
 
         val parsedTodos = if (event.name == "todo") extractTodosFromMap(event.data) else null
@@ -1577,6 +1636,14 @@ object ChatWsEventReducer {
                 ReducerResult(
                     state = state.copy(isCompressing = false, compressionStatus = null),
                     streamingState = streamingState,
+                )
+            }
+
+            // A wait's own status precedes its wait frame; a lifecycle status afterwards ("Network back ...") ends it.
+            "lifecycle" -> {
+                ReducerResult(
+                    state = state,
+                    streamingState = streamingState.copy(localModelProgress = null, networkWaitHost = null),
                 )
             }
 
@@ -2033,6 +2100,11 @@ sealed class ReducerEffect {
     data class AutoSpeakReply(
         val messageId: String,
         val content: String,
+    ) : ReducerEffect()
+
+    /** Follow the new ordinary session created when replying inside a scheduled job's chat. */
+    data class FollowContinuedSession(
+        val sessionId: String,
     ) : ReducerEffect()
 }
 

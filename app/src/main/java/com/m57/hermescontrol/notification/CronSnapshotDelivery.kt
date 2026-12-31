@@ -9,6 +9,7 @@ import com.m57.hermescontrol.data.local.NotificationDeliveryDao
 import com.m57.hermescontrol.data.local.NotificationDeliveryEntity
 import com.m57.hermescontrol.data.local.NotificationDeliveryState
 import com.m57.hermescontrol.data.model.CronJob
+import com.m57.hermescontrol.data.ws.contract.InboxItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,11 +37,11 @@ internal class CronSnapshotDelivery(
         owner: DataScope,
         isEligible: () -> Boolean,
         loadJobs: suspend () -> List<CronJob>?,
-        inboxSessionFor: suspend (CronRunAlert) -> String? = { null },
+        inboxItemFor: suspend (CronRunAlert) -> InboxItem? = { null },
         postAlert: (CronRunAlert) -> Boolean,
     ): Boolean =
         try {
-            refresh(context, owner, isEligible, loadJobs, inboxSessionFor, postAlert)
+            refresh(context, owner, isEligible, loadJobs, inboxItemFor, postAlert)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -53,7 +54,7 @@ internal class CronSnapshotDelivery(
         owner: DataScope,
         isEligible: () -> Boolean,
         loadJobs: suspend () -> List<CronJob>?,
-        inboxSessionFor: suspend (CronRunAlert) -> String?,
+        inboxItemFor: suspend (CronRunAlert) -> InboxItem?,
         postAlert: (CronRunAlert) -> Boolean,
     ): Boolean {
         val currentRevision = revision()
@@ -149,9 +150,10 @@ internal class CronSnapshotDelivery(
                     outcome = outcome,
                     lastRunAt = lastRunAt,
                 )
-            // A completed run filed to the Inbox opens its item; resolved before delivery, which cannot suspend.
+            // A completed run filed to the Inbox opens and quotes its item; resolved first, as delivery cannot suspend.
+            val item = if (outcome == CronRunOutcome.Completed) inboxItemFor(run) else null
             val alert =
-                if (outcome == CronRunOutcome.Completed) run.copy(inboxSessionId = inboxSessionFor(run)) else run
+                run.copy(inboxSessionId = item?.sessionId?.takeIf(String::isNotBlank), preview = item?.preview)
             val event =
                 NotificationEvent(
                     owner = owner,

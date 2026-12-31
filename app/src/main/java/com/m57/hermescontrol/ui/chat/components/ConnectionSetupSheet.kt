@@ -48,6 +48,7 @@ fun ConnectionSetupSheet(
     onOpenBrowser: (operationId: String, url: String) -> Unit,
     onDismiss: () -> Unit,
     locked: Boolean = false,
+    onSignIn: ((targetName: String, fallbackUrl: String?) -> Unit)? = null,
 ) {
     if (state.operation == null) return
     ModalBottomSheet(
@@ -62,6 +63,7 @@ fun ConnectionSetupSheet(
             onContinue = onContinue,
             onOpenBrowser = onOpenBrowser,
             locked = locked,
+            onSignIn = onSignIn,
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -75,6 +77,7 @@ internal fun ConnectionSetupContent(
     onOpenBrowser: (operationId: String, url: String) -> Unit,
     modifier: Modifier = Modifier,
     locked: Boolean = false,
+    onSignIn: ((targetName: String, fallbackUrl: String?) -> Unit)? = null,
 ) {
     val operation = state.operation ?: return
     val target =
@@ -198,17 +201,33 @@ internal fun ConnectionSetupContent(
                 }
             }
 
-            target.state == ConnectionTargetState.INITIATED && safeUrl != null -> {
+            target.state == ConnectionTargetState.INITIATED &&
+                (
+                    safeUrl != null ||
+                        (
+                            target.kind == ConnectionTargetKind.MCP &&
+                                onSignIn != null &&
+                                !target.connectUrl.isNullOrBlank()
+                        )
+                ) -> {
                 target.detail?.takeIf { it.isNotBlank() }?.let { detail ->
                     Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(
-                    text = safeUrl,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.testTag("connection_setup_browser_url"),
-                )
+                if (safeUrl != null) {
+                    Text(
+                        text = safeUrl,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("connection_setup_browser_url"),
+                    )
+                }
                 OutlinedButton(
-                    onClick = { onOpenBrowser(operation.opId, safeUrl) },
+                    onClick = {
+                        if (target.kind == ConnectionTargetKind.MCP && onSignIn != null) {
+                            onSignIn(target.name, safeUrl)
+                        } else if (safeUrl != null) {
+                            onOpenBrowser(operation.opId, safeUrl)
+                        }
+                    },
                     enabled = !pending,
                     modifier =
                         Modifier
@@ -315,6 +334,10 @@ internal fun ConnectionSetupContent(
 
                             ChatConnectionOperationDelegate.UNSUPPORTED_RUNTIME -> {
                                 R.string.session_integrations_err_unsupported_runtime
+                            }
+
+                            ChatConnectionOperationDelegate.NO_PUBLIC_ADDRESS -> {
+                                R.string.connection_setup_err_no_public_address
                             }
 
                             else -> {

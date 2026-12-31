@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.DelegationOutcome
+import com.m57.hermescontrol.plugins.PluginHostRuntime
+import com.m57.hermescontrol.plugins.PluginSurfaceMountSpec
+import com.m57.hermescontrol.plugins.PluginSurfaceWebView
 import com.m57.hermescontrol.theme.HermesStatusColors
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.chat.tool.ToolView
@@ -65,6 +69,10 @@ import com.m57.hermescontrol.ui.chat.tool.ToolViewCache
 import com.m57.hermescontrol.ui.chat.tool.render.DelegateTaskRenderer
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 
 /**
@@ -376,6 +384,37 @@ private fun ToolExpandedCard(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
+
+            val hostSnapshot by PluginHostRuntime.snapshot.collectAsState()
+            val authorizedToolMedia =
+                remember(hostSnapshot, message.toolName) {
+                    val tool = message.toolName.orEmpty()
+                    if (!hostSnapshot.safeMode && tool.isNotBlank()) {
+                        hostSnapshot.findAuthorizedToolMediaRenderer(tool)
+                    } else {
+                        null
+                    }
+                }
+            if (!showRawJson && authorizedToolMedia != null && !message.isToolRunning) {
+                val parsedResultJson =
+                    remember(message.content) {
+                        runCatching {
+                            Json.parseToJsonElement(message.content) as? JsonObject
+                        }.getOrNull() ?: buildJsonObject { put("raw", message.content) }
+                    }
+                PluginSurfaceWebView(
+                    spec =
+                        PluginSurfaceMountSpec.ToolMedia(
+                            toolName = message.toolName.orEmpty(),
+                            resultJson = parsedResultJson,
+                            pluginId = authorizedToolMedia.source.removePrefix("plugin:").takeIf { it.isNotBlank() },
+                        ),
+                    autoHeight = true,
+                    minHeight = 72.dp,
+                    maxAutoHeight = 480.dp,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
 
             if (showRawJson) {
                 ToolRawJsonView(rawContent = message.content)

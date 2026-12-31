@@ -16,11 +16,13 @@ import com.m57.hermescontrol.notification.NotificationPresenter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,8 +58,10 @@ data class ConnectorPushUiStatus(
  */
 object ConnectorPushManager {
     private const val TAG = "ConnectorPushManager"
+    internal const val MIN_REREGISTER_COOLDOWN_MS = UnifiedPushRegistrationCoordinator.MIN_REREGISTER_COOLDOWN_MS
     private val relayClient = ConnectorRelayClient()
     internal val deliveryHandler = ConnectorPushDeliveryHandler()
+    internal val registrationCoordinator = UnifiedPushRegistrationCoordinator()
 
     private val _statusChanges = MutableStateFlow(0L)
     val statusChanges: StateFlow<Long> = _statusChanges.asStateFlow()
@@ -65,13 +69,32 @@ object ConnectorPushManager {
     private val registeredEndpointsLock = Any()
     private val relayRetryMutex = Mutex()
 
+    internal var retryScope: CoroutineScope
+        get() = registrationCoordinator.retryScope
+        set(value) {
+            registrationCoordinator.retryScope = value
+        }
+
+    internal var unifiedPushRetryDelaysMs: List<Long>
+        get() = registrationCoordinator.retryDelaysMs
+        set(value) {
+            registrationCoordinator.retryDelaysMs = value
+        }
+
     // Cached scopeKey -> notificationEnrollment for pairings with an active relay-registered endpoint.
     private val _registeredEndpoints = MutableStateFlow<Map<String, String>>(emptyMap())
     val registeredEndpoints: StateFlow<Map<String, String>> = _registeredEndpoints.asStateFlow()
 
     private fun notifyStatusChanged() {
-        _statusChanges.value = System.currentTimeMillis()
+        _statusChanges.update { it + 1L }
     }
+
+    internal fun resetRegistrationStateForTests() {
+        registrationCoordinator.reset()
+    }
+
+    internal fun lastFailureReason(instance: String): FailedReason? =
+        registrationCoordinator.lastFailureReason(instance)
 
     internal fun isRegisteredEnrollment(enrollment: ConnectorPushEnrollment): Boolean =
         enrollment.relayRegistered && !enrollment.unifiedPushEndpoint.isNullOrBlank()
@@ -105,13 +128,87 @@ object ConnectorPushManager {
             val store = ConnectorPushStore.getInstance(appContext) ?: return@launch
             refreshRegisteredEndpoints(store)
             retryPendingEndpointRegistrations(appContext)
+            retryMissingUnifiedPushRegistrations(appContext)
             NetworkMonitor.networkChanges
                 .filter { it }
                 .collect {
                     retryPendingEndpointRegistrations(appContext)
+                    retryMissingUnifiedPushRegistrations(appContext)
                 }
         }
     }
+
+    internal fun retryMissingUnifiedPushRegistrations(
+        context: Context,
+        storeOverride: ConnectorPushStore? = null,
+        currentEnrollment: (DataScope) -> String? = AuthManager::notificationEnrollment,
+        nowMs: () -> Long = System::currentTimeMillis,
+        force: Boolean = false,
+        allowTerminalRetry: Boolean = force,
+        targetOwner: DataScope? = null,
+        registerAction: (Context, String, String) -> Boolean = ::registerUnifiedPushIfAvailable,
+    ): Int {
+        val store = storeOverride ?: ConnectorPushStore.getInstance(context) ?: return 0
+        return registrationCoordinator.retryMissing(
+            context = context,
+            store = store,
+            currentEnrollment = currentEnrollment,
+            nowMs = nowMs,
+            force = force,
+            allowTerminalRetry = allowTerminalRetry,
+            targetOwner = targetOwner,
+            registerAction = registerAction,
+        )
+    }
+
+    /**
+     * Best-effort recovery hook for screen resume: if [owner] is locally paired for the
+     * current auth epoch but still has no UnifiedPush endpoint, re-triggers registration
+     * (respecting cooldown, allowing recovery after the user fixes `ACTION_REQUIRED` in
+     * their distributor) and schedules bounded follow-up retries.
+     */
+    fun ensureUnifiedPushRegistered(
+        context: Context,
+        owner: DataScope,
+    ) {
+        val store = ConnectorPushStore.getInstance(context) ?: return
+        val local = store.get(owner) ?: return
+        if (!local.unifiedPushEndpoint.isNullOrBlank()) return
+        val triggered =
+            retryMissingUnifiedPushRegistrations(
+                context = context,
+                storeOverride = store,
+                allowTerminalRetry = true,
+                targetOwner = owner,
+            )
+        if (triggered > 0) {
+            scheduleUnifiedPushFollowUpRetry(
+                context = context,
+                instance = local.unifiedPushInstance,
+                profileName = local.activeProfileId,
+                storeOverride = store,
+            )
+        }
+    }
+
+    internal fun scheduleUnifiedPushFollowUpRetry(
+        context: Context,
+        instance: String,
+        profileName: String,
+        storeOverride: ConnectorPushStore? = null,
+        currentEnrollment: (DataScope) -> String? = AuthManager::notificationEnrollment,
+        nowMs: () -> Long = System::currentTimeMillis,
+        registerAction: (Context, String, String) -> Boolean = ::registerUnifiedPushIfAvailable,
+    ): Job? =
+        registrationCoordinator.scheduleFollowUpRetry(
+            context = context,
+            instance = instance,
+            profileName = profileName,
+            storeOverride = storeOverride,
+            currentEnrollment = currentEnrollment,
+            nowMs = nowMs,
+            registerAction = registerAction,
+        )
 
     /**
      * Retries relay registration for any locally paired scope that already has a
@@ -203,11 +300,16 @@ object ConnectorPushManager {
             val store = ConnectorPushStore.getInstance(context)
             val local = owner?.let { store?.get(it) }
             if (local != null) {
+                registrationCoordinator.clearFailure(local.unifiedPushInstance)
                 UnifiedPush.register(
                     context = context,
                     instance = local.unifiedPushInstance,
                     messageForDistributor = "Hermes Mobile (${local.activeProfileId})",
                 )
+                registrationCoordinator.recordAttempt(local.unifiedPushInstance)
+                if (local.unifiedPushEndpoint.isNullOrBlank()) {
+                    scheduleUnifiedPushFollowUpRetry(context, local.unifiedPushInstance, local.activeProfileId)
+                }
             }
             notifyStatusChanged()
         } catch (e: Exception) {
@@ -241,6 +343,41 @@ object ConnectorPushManager {
 
     private const val TEST_ALERT_NOTIFICATION_ID = 10_099
 
+    private suspend fun reconcileLocalRegistration(
+        context: Context,
+        owner: DataScope,
+        store: ConnectorPushStore?,
+        distributors: List<String>,
+        retryUnifiedPush: Boolean,
+        forceRetryUnifiedPush: Boolean,
+    ) {
+        val initialLocal = store?.get(owner) ?: return
+        if (AuthManager.notificationEnrollment(owner) != initialLocal.notificationEnrollment) return
+        if (!initialLocal.relayRegistered && !initialLocal.unifiedPushEndpoint.isNullOrBlank()) {
+            retryPendingEndpointRegistrations(context, storeOverride = store)
+            return
+        }
+        if (!retryUnifiedPush || !initialLocal.unifiedPushEndpoint.isNullOrBlank() || distributors.isEmpty()) {
+            return
+        }
+        val triggered =
+            retryMissingUnifiedPushRegistrations(
+                context = context,
+                storeOverride = store,
+                force = forceRetryUnifiedPush,
+                allowTerminalRetry = forceRetryUnifiedPush,
+                targetOwner = owner,
+            )
+        if (triggered > 0) {
+            scheduleUnifiedPushFollowUpRetry(
+                context = context,
+                instance = initialLocal.unifiedPushInstance,
+                profileName = initialLocal.activeProfileId,
+                storeOverride = store,
+            )
+        }
+    }
+
     /**
      * Checks `GET /api/plugins/hermes-mobile-app-connector/setup` and `/pair` for [owner]
      * over the existing authenticated dashboard connection.
@@ -248,22 +385,30 @@ object ConnectorPushManager {
     suspend fun inspectStatus(
         context: Context,
         owner: DataScope,
+        retryUnifiedPush: Boolean = false,
+        forceRetryUnifiedPush: Boolean = false,
     ): ConnectorPushUiStatus {
         val distributors = availableDistributors(context)
         val distributor = savedDistributor(context) ?: distributors.firstOrNull()
         val store = ConnectorPushStore.getInstance(context)
-        val initialLocal = store?.get(owner)
-        if (initialLocal != null &&
-            !initialLocal.relayRegistered &&
-            !initialLocal.unifiedPushEndpoint.isNullOrBlank() &&
-            AuthManager.notificationEnrollment(owner) == initialLocal.notificationEnrollment
-        ) {
-            retryPendingEndpointRegistrations(context, storeOverride = store)
-        }
+        reconcileLocalRegistration(
+            context = context,
+            owner = owner,
+            store = store,
+            distributors = distributors,
+            retryUnifiedPush = retryUnifiedPush,
+            forceRetryUnifiedPush = forceRetryUnifiedPush,
+        )
         val local = store?.get(owner)
         val localEnrollmentValid =
             local != null && AuthManager.notificationEnrollment(owner) == local.notificationEnrollment
         val localEndpointRegistered = localEnrollmentValid && isRegisteredEnrollment(local)
+        val registrationError =
+            if (localEnrollmentValid && !localEndpointRegistered) {
+                registrationCoordinator.failureMessageFor(local.unifiedPushInstance, distributor)
+            } else {
+                null
+            }
 
         return try {
             val api = ApiClient.hermesApi
@@ -309,6 +454,7 @@ object ConnectorPushManager {
                 distributorName = distributor,
                 availableDistributors = distributors,
                 endpointRegistered = localEndpointRegistered,
+                errorMessage = registrationError,
             )
         } catch (e: CancellationException) {
             throw e
@@ -413,7 +559,14 @@ object ConnectorPushManager {
             }
         refreshRegisteredEndpoints(store)
 
-        registerUnifiedPushIfAvailable(context, upInstance, owner.activeProfileId)
+        registrationCoordinator.clearFailure(upInstance)
+        val registerDispatched = registerUnifiedPushIfAvailable(context, upInstance, owner.activeProfileId)
+        if (registerDispatched) {
+            registrationCoordinator.recordAttempt(upInstance)
+            if (finalEnrollment.unifiedPushEndpoint.isNullOrBlank()) {
+                scheduleUnifiedPushFollowUpRetry(context, upInstance, owner.activeProfileId, storeOverride = store)
+            }
+        }
         notifyStatusChanged()
         return Result.success(finalEnrollment)
     }
@@ -429,6 +582,7 @@ object ConnectorPushManager {
         val store = ConnectorPushStore.getInstance(context)
         val removed = store?.remove(owner)
         if (removed != null) {
+            registrationCoordinator.clear(removed.unifiedPushInstance)
             refreshRegisteredEndpoints(store)
             try {
                 UnifiedPush.unregister(context, removed.unifiedPushInstance)
@@ -472,6 +626,7 @@ object ConnectorPushManager {
         refreshRegisteredEndpoints(store)
         val deviceId = store.deviceId()
         for (item in retired) {
+            registrationCoordinator.clear(item.unifiedPushInstance)
             try {
                 UnifiedPush.unregister(context, item.unifiedPushInstance)
             } catch (_: Exception) {
@@ -493,6 +648,7 @@ object ConnectorPushManager {
         instance: String,
         endpointUrl: String,
     ) {
+        registrationCoordinator.clear(instance)
         val store = ConnectorPushStore.getInstance(context) ?: return
         val enrollment = store.findByUnifiedPushInstance(instance) ?: return
         val ok =
@@ -511,6 +667,7 @@ object ConnectorPushManager {
         context: Context,
         instance: String,
     ) {
+        registrationCoordinator.clear(instance)
         val store = ConnectorPushStore.getInstance(context) ?: return
         store.updateEndpoint(instance, null, false)
         refreshRegisteredEndpoints(store)
@@ -521,6 +678,7 @@ object ConnectorPushManager {
         reason: FailedReason,
         instance: String,
     ) {
+        registrationCoordinator.recordFailure(instance, reason)
         Log.w(TAG, "UnifiedPush registration failed for instance=$instance reason=$reason")
         notifyStatusChanged()
     }
@@ -529,20 +687,25 @@ object ConnectorPushManager {
         context: Context,
         instance: String,
         profileName: String,
-    ) {
+    ): Boolean =
         try {
             val saved = UnifiedPush.getSavedDistributor(context)
-            val distributor = saved ?: UnifiedPush.getDistributors(context).firstOrNull() ?: return
-            if (saved == null) {
-                UnifiedPush.saveDistributor(context, distributor)
+            val distributor = saved ?: UnifiedPush.getDistributors(context).firstOrNull()
+            if (distributor == null) {
+                false
+            } else {
+                if (saved == null) {
+                    UnifiedPush.saveDistributor(context, distributor)
+                }
+                UnifiedPush.register(
+                    context = context,
+                    instance = instance,
+                    messageForDistributor = "Hermes Mobile ($profileName)",
+                )
+                true
             }
-            UnifiedPush.register(
-                context = context,
-                instance = instance,
-                messageForDistributor = "Hermes Mobile ($profileName)",
-            )
         } catch (e: Exception) {
-            Log.w(TAG, "UnifiedPush register skipped: " + e.javaClass.simpleName)
+            Log.w(TAG, "UnifiedPush register skipped: ${e.javaClass.simpleName}", e)
+            false
         }
-    }
 }

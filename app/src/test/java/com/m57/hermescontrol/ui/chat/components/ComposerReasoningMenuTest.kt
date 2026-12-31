@@ -48,4 +48,50 @@ class ComposerReasoningMenuTest {
             ),
         )
     }
+
+    @Test
+    fun effectiveReasoningEffort_prefersPendingThenSessionThenConfiguredEffort() {
+        assertEquals(
+            "xhigh",
+            effectiveReasoningEffort(
+                pendingReasoningLevel = "xhigh",
+                reasoningLevel = "low",
+                configuredEffort = "medium",
+            ),
+        )
+        assertEquals(
+            "low",
+            effectiveReasoningEffort(
+                pendingReasoningLevel = null,
+                reasoningLevel = "low",
+                configuredEffort = "medium",
+            ),
+        )
+        assertEquals(
+            "medium",
+            effectiveReasoningEffort(
+                pendingReasoningLevel = null,
+                reasoningLevel = null,
+                configuredEffort = " MEDIUM ",
+            ),
+        )
+        assertEquals(
+            "Med",
+            buildReasoningLabel(
+                effectiveReasoningEffort(
+                    pendingReasoningLevel = null,
+                    reasoningLevel = null,
+                    configuredEffort = "MEDIUM",
+                ),
+            ),
+        )
+        assertEquals(
+            null,
+            effectiveReasoningEffort(
+                pendingReasoningLevel = null,
+                reasoningLevel = null,
+                configuredEffort = "   ",
+            ),
+        )
+    }
 }

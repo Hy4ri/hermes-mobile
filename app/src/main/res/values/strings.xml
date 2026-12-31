@@ -122,6 +122,7 @@
     <string name="bots_empty_description">Create an agent profile to start using Bot Mode.</string>
     <string name="bots_search_placeholder">Search bots…</string>
     <string name="bots_hidden_badge">Hidden</string>
+    <string name="bots_unread_desc">Unread messages</string>
     <string name="bots_show_hidden">Show hidden bots</string>
     <string name="bots_hide_hidden">Hide hidden bots</string>
     <string name="bots_action_create">Create Bot</string>
@@ -511,6 +512,10 @@
     <string name="chat_agent_status_typing">Agent is typing</string>
     <string name="chat_agent_status_thinking">Thinking…</string>
     <string name="chat_agent_status_finishing">Finishing…</string>
+    <string name="chat_agent_status_loading_model">Loading %1$s into memory…</string>
+    <string name="chat_agent_status_waiting_for_network">Waiting for network: can\'t reach %1$s. The turn continues when it\'s back.</string>
+    <string name="chat_agent_status_processing_prompt">Processing prompt…</string>
+    <string name="chat_agent_status_progress_percent">%1$d%%</string>
     <string name="chat_agent_status_searching">Searching…</string>
     <string name="chat_agent_status_reading">Reading file…</string>
     <string name="chat_agent_status_browsing">Browsing…</string>
@@ -1194,6 +1199,7 @@
     <string name="chat_project_move_title">Move chat to project</string>
     <string name="chat_project_move_action_label">Change project</string>
     <string name="chat_project_move_failed">Could not move chat: %1$s</string>
+    <string name="chat_project_move_membership_failed">The chat changed folder, but its project could not be confirmed: %1$s</string>
     <string name="chat_project_move_busy">Wait for the current turn to finish before moving this chat.</string>
     <string name="sessions_project_new_chat">New chat in %1$s</string>
     <string name="sessions_group_by_project">Group by project</string>
@@ -1622,6 +1628,10 @@
     <string name="inbox_filter_cron">Cron</string>
     <string name="inbox_filter_finished">Finished</string>
     <string name="inbox_section_needs_action">Needs action (%1$d)</string>
+    <plurals name="inbox_attention_board_needs_input">
+        <item quantity="one">%1$d board card waits on you</item>
+        <item quantity="other">%1$d board cards wait on you</item>
+    </plurals>
     <string name="inbox_section_finished">Finished runs (%1$d)</string>
     <string name="inbox_section_cron">Cron inbox (%1$d)</string>
     <string name="inbox_empty_title">All caught up</string>
@@ -2365,6 +2375,20 @@
     <string name="settings_behavior_group_language">Language</string>
     <string name="settings_behavior_group_session">Session &amp; Connectivity</string>
     <string name="settings_behavior_group_assistant">Digital assistant</string>
+    <string name="settings_behavior_group_top_bar">Chat top bar</string>
+    <string name="settings_behavior_group_start_screen">Start screen</string>
+    <string name="settings_chat_artifacts_button_title">Artifacts button</string>
+    <string name="settings_chat_artifacts_button_desc">Show the Artifacts button in the chat top bar. Artifacts stay reachable from the session menu.</string>
+    <string name="settings_chat_activity_bell_title">Session activity bell</string>
+    <string name="settings_chat_activity_bell_desc">Show the activity bell for other sessions in the chat top bar. Turning it off removes that entry point.</string>
+    <string name="settings_default_start_screen_title">Start screen</string>
+    <string name="settings_default_start_screen_desc">What opens when the app starts. History is the session list.</string>
+    <string name="settings_default_start_screen_chat">Chat</string>
+    <string name="settings_default_start_screen_history">History</string>
+    <string name="settings_sidebar_title">Sidebar</string>
+    <string name="settings_sidebar_desc">Turn an entry off to hide it from the sidebar. Chat stays pinned.</string>
+    <string name="settings_summary_sidebar_all_shown">All entries shown</string>
+    <string name="settings_summary_sidebar_hidden_count">%1$d hidden</string>
     <string name="settings_assistant_launch_title">When opened as assistant</string>
     <string name="settings_assistant_launch_live_voice">Live voice</string>
     <string name="settings_assistant_launch_new_chat">New chat + mic</string>
@@ -2546,6 +2570,7 @@
     <string name="session_integrations_err_unavailable">Integrations are not available in this session</string>
     <string name="session_integrations_err_needs_nous_auth">Sign in to Nous Portal on this gateway to use connected apps</string>
     <string name="session_integrations_err_unsupported_runtime">Integrations must be managed on the session compute host</string>
+    <string name="session_integrations_err_no_public_address">This gateway has no public address for remote browser sign-in</string>
     <string name="session_integrations_err_unsupported_backend">Integrations are not supported by this backend</string>
     <string name="session_integrations_err_request_failed">Connector request failed. Please try again.</string>
     <string name="session_integrations_err_invalid_response">Invalid response from connector service</string>
@@ -2594,6 +2619,7 @@
     <string name="connection_setup_open_browser">Open in browser</string>
     <string name="connection_setup_required">%1$s is required</string>
     <string name="connection_setup_request_failed">Couldn’t send the setup response. Try again.</string>
+    <string name="connection_setup_err_no_public_address">This gateway has no public address a browser on another device can return to.</string>
     <string name="connection_setup_pending">Waiting for Hermes…</string>
     <string name="connection_catalog_title">Install %1$s</string>
     <string name="connection_catalog_kind_plugin">Plugin</string>
@@ -3340,4 +3366,35 @@
     <string name="wrapped_2026_persona_weekend_warrior_desc">Saturdays and Sundays are your playground.</string>
     <string name="wrapped_2026_persona_daytime_builder">Daytime Builder</string>
     <string name="wrapped_2026_persona_daytime_builder_desc">Steady focus when the lights are on.</string>
+    <!-- Plugin Spec Runtime, Security Scan, Deep Links & Surfaces -->
+    <string name="plugins_server_state_hermes_not_connected">Hermes not connected</string>
+    <string name="plugins_server_state_unsupported_gpu">Unsupported GPU</string>
+    <string name="plugins_scan_blocked_title">Security scan findings</string>
+    <string name="plugins_scan_caution_text">Updating %1$s triggered caution findings. Review them before continuing.</string>
+    <string name="plugins_scan_dangerous_text">Updating %1$s was blocked because dangerous patterns were detected.</string>
+    <string name="plugins_scan_force_continue">Update anyway</string>
+    <string name="plugins_safe_mode_label">UI plugins safe mode</string>
+    <string name="plugins_safe_mode_hint">Disable all desktop and dashboard plugin UI views</string>
+    <string name="plugins_open_ui">Open Plugin UI</string>
+    <string name="plugins_ui_enabled_label">Enable plugin UI</string>
+    <string name="plugins_desktop_half_badge">Desktop UI</string>
+    <string name="plugins_dashboard_ui_badge">Dashboard UI</string>
+    <string name="plugins_host_crashed">Plugin host crashed. Tap to reload.</string>
+    <string name="plugins_host_reload">Reload</string>
+    <string name="plugins_palette_title">Plugin Commands</string>
+    <string name="plugins_palette_empty">No plugin commands registered</string>
+    <string name="plugins_surfaces_heading">Plugin Pages</string>
+    <string name="plugins_check_updates">Check Updates</string>
+    <string name="plugins_known_issues_heading">Known issues</string>
+    <string name="plugins_directive_fallback_label">Plugin widget: %1$s</string>
+    <string name="plugins_directive_loading">Loading %1$s…</string>
+    <string name="plugins_export_saved">Exported %1$s</string>
+    <string name="plugins_deeplink_title">Install plugin from link</string>
+    <string name="plugins_deeplink_not_found">Plugin \"%1$s\" was not found in the catalog.</string>
+    <string name="plugins_desktop_reconcile">Sync Desktop UIs</string>
+    <string name="plugins_safe_mode_surface_blocked">Plugin UI views are disabled while UI Safe Mode is on.</string>
+    <string name="plugins_surface_crashed">Plugin view crashed.</string>
+    <string name="plugins_surface_retry">Reload view</string>
+    <string name="plugins_ui_section_heading">Plugin UI Host</string>
+    <string name="plugins_ui_section_hint">Desktop SDK and legacy dashboard UI plugins connected to this gateway.</string>
 </resources>

@@ -130,6 +130,13 @@ object RpcMethods {
             ClarifyLockResult.serializer(),
         )
 
+    val CLARIFY_ACTIVITY: RpcMethod<ClarifyActivityParams, ClarifyActivityResult> =
+        RpcMethod(
+            WsMethods.CLARIFY_ACTIVITY,
+            ClarifyActivityParams.serializer(),
+            ClarifyActivityResult.serializer(),
+        )
+
     val SESSION_INTERRUPT: RpcMethod<SessionInterruptParams, SessionInterruptResult> =
         RpcMethod(
             WsMethods.SESSION_INTERRUPT,
@@ -476,6 +483,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val CONNECTION_SIGN_IN: RpcMethod<ConnectionSignInParams, ConnectionSignInResult> =
+        RpcMethod(
+            WsMethods.CONNECTION_SIGN_IN,
+            ConnectionSignInParams.serializer(),
+            ConnectionSignInResult.serializer(),
+        )
+
     // Passthrough JsonElement results: callers keep their existing legacy parsers.
     val CONNECTORS_OPERATION_WAKE: RpcMethod<ConnectorsOperationStatusParams, JsonElement> =
         RpcMethod(
@@ -558,6 +572,34 @@ object RpcMethods {
         RpcMethod(
             WsMethods.PLUGINS_MANAGE,
             PluginsManageParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val PLUGINS_CATALOG_LOOKUP: RpcMethod<PluginCatalogLookupParams, JsonElement> =
+        RpcMethod(
+            WsMethods.PLUGINS_CATALOG_LOOKUP,
+            PluginCatalogLookupParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val I18N_LANGUAGES: RpcMethod<I18nLanguagesParams, JsonElement> =
+        RpcMethod(
+            WsMethods.I18N_LANGUAGES,
+            I18nLanguagesParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val I18N_CATALOG: RpcMethod<I18nCatalogParams, JsonElement> =
+        RpcMethod(
+            WsMethods.I18N_CATALOG,
+            I18nCatalogParams.serializer(),
+            JsonElement.serializer(),
+        )
+
+    val COMPLETE_PATH: RpcMethod<CompletePathParams, JsonElement> =
+        RpcMethod(
+            WsMethods.COMPLETE_PATH,
+            CompletePathParams.serializer(),
             JsonElement.serializer(),
         )
 
@@ -1091,6 +1133,7 @@ object RpcMethods {
             PROMPT_CANCEL,
             PROMPT_RECEIPT,
             CLARIFY_LOCK,
+            CLARIFY_ACTIVITY,
             SESSION_INTERRUPT,
             SESSION_CONTROL_READ,
             SESSION_CONTROL,
@@ -1138,6 +1181,7 @@ object RpcMethods {
             CONNECTORS_POLICY_SET,
             CONNECTORS_TOOLS,
             CONNECTION_RESPOND,
+            CONNECTION_SIGN_IN,
             CONNECTORS_OPERATION_WAKE,
             SUBAGENT_LIST,
             SUBAGENT_TAIL,
@@ -1149,6 +1193,10 @@ object RpcMethods {
             PROCESS_KILL,
             PROCESS_STOP,
             PLUGINS_MANAGE,
+            PLUGINS_CATALOG_LOOKUP,
+            I18N_LANGUAGES,
+            I18N_CATALOG,
+            COMPLETE_PATH,
             PROJECTS_LIST,
             PROJECTS_CREATE,
             PROJECTS_UPDATE,

@@ -223,6 +223,60 @@ class ChatStreamingControllerTest {
             assertEquals("late trace", streamingState.value.reasoningText)
         }
 
+    @Test
+    fun thinkingDelta_localModelProgressReplacesAndClearsAcrossLifecycle() =
+        runTest {
+            val uiState = MutableStateFlow(ChatUiState(isAgentTyping = true))
+            val streamingState = MutableStateFlow(StreamingState())
+            val controller = controller(this, uiState, streamingState, isTestEnvironment = { true })
+
+            // Load progress frames replace each other rather than concatenating.
+            controller.handleThinkingDelta(
+                WsEvent.ThinkingDelta(
+                    "⏳ loading qwen3 into memory — 15% (responses start once the model is loaded)",
+                    "session",
+                ),
+            )
+            controller.handleThinkingDelta(
+                WsEvent.ThinkingDelta(
+                    "⏳ loading qwen3 into memory — 60% (responses start once the model is loaded)",
+                    "session",
+                ),
+            )
+            assertEquals(
+                LocalModelProgress.LoadingModel(model = "qwen3", percent = 60),
+                streamingState.value.localModelProgress,
+            )
+            assertEquals(true, streamingState.value.isThinking)
+
+            // Transitions cleanly into prompt prefill progress.
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("⚙ processing prompt — 40%", "session"))
+            assertEquals(
+                LocalModelProgress.ProcessingPrompt(percent = 40),
+                streamingState.value.localModelProgress,
+            )
+
+            // Non-progress spinner frame clears the progress bar.
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("◉_◉ cogitating...", "session"))
+            assertEquals(null, streamingState.value.localModelProgress)
+
+            // First answer token clears progress immediately.
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("⚙ processing prompt — 90%", "session"))
+            controller.handleMessageToken(WsEvent.MessageToken("Hello", "session"))
+            assertEquals(null, streamingState.value.localModelProgress)
+
+            // First reasoning delta clears progress immediately.
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("⚙ processing prompt — 50%", "session"))
+            controller.handleReasoningDelta(WsEvent.ReasoningDelta("Step 1", "session"))
+            assertEquals(null, streamingState.value.localModelProgress)
+
+            // Empty thinking frame clears progress immediately.
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("⚙ processing prompt", "session"))
+            controller.handleThinkingDelta(WsEvent.ThinkingDelta("", "session"))
+            assertEquals(null, streamingState.value.localModelProgress)
+            assertEquals(false, streamingState.value.isThinking)
+        }
+
     private fun controller(
         scope: CoroutineScope,
         uiState: MutableStateFlow<ChatUiState>,

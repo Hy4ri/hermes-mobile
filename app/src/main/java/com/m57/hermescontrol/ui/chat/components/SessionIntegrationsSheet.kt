@@ -192,6 +192,10 @@ fun mapConnectorErrorMessage(error: ConnectorError): String =
             stringResource(R.string.session_integrations_err_unsupported_runtime)
         }
 
+        is ConnectorError.NoPublicAddress -> {
+            stringResource(R.string.session_integrations_err_no_public_address)
+        }
+
         is ConnectorError.UnsupportedBackend -> {
             stringResource(R.string.session_integrations_err_unsupported_backend)
         }

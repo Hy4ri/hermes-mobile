@@ -1,7 +1,11 @@
 package com.m57.hermescontrol.notification
 
+import android.content.Context
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.CronJob
 import com.m57.hermescontrol.data.ws.contract.InboxItem
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -159,10 +163,10 @@ class CronBackgroundAlertMonitorTest {
                 item("this-run", "report", at + 2),
                 item("other-job", "digest", at + 1),
             )
-        assertEquals("this-run", inboxSessionForRun(items, alert))
+        assertEquals("this-run", inboxItemForRun(items, alert)?.sessionId)
         // Still executing, or only an earlier run filed: the alert keeps opening the Cron list.
-        assertNull(inboxSessionForRun(listOf(item("this-run", "report", at + 2, running = true)), alert))
-        assertNull(inboxSessionForRun(listOf(item("previous-run", "report", at - 86_400)), alert))
+        assertNull(inboxItemForRun(listOf(item("this-run", "report", at + 2, running = true)), alert))
+        assertNull(inboxItemForRun(listOf(item("previous-run", "report", at - 86_400)), alert))
     }
 
     @Test
@@ -171,12 +175,42 @@ class CronBackgroundAlertMonitorTest {
         val alert = CronRunAlert("every-5m", "Poller", CronRunOutcome.Completed, runAt)
         val at = runAt.epochSecond.toDouble()
         // This run is not filed yet; the run five minutes earlier is.
-        assertNull(inboxSessionForRun(listOf(item("five-min-ago", "every-5m", at - 300)), alert))
+        assertNull(inboxItemForRun(listOf(item("five-min-ago", "every-5m", at - 300)), alert))
         // The queue files the item after `last_run_at`, even minutes later when it is backed up.
-        assertEquals("queued", inboxSessionForRun(listOf(item("queued", "every-5m", at + 120)), alert))
+        assertEquals("queued", inboxItemForRun(listOf(item("queued", "every-5m", at + 120)), alert)?.sessionId)
         // A second or two early (`last_run_at` is cut to whole seconds) is tolerated, a whole minute is not.
-        assertEquals("rounded", inboxSessionForRun(listOf(item("rounded", "every-5m", at - 2)), alert))
-        assertNull(inboxSessionForRun(listOf(item("minute-early", "every-5m", at - 60)), alert))
+        assertEquals("rounded", inboxItemForRun(listOf(item("rounded", "every-5m", at - 2)), alert)?.sessionId)
+        assertNull(inboxItemForRun(listOf(item("minute-early", "every-5m", at - 60)), alert))
+        // With the next run's item there too, neither text is certain to be this run's.
+        val both = listOf(item("this-run", "every-5m", at + 2), item("next-run", "every-5m", at + 302))
+        assertEquals(both[1].copy(preview = ""), inboxItemForRun(both, alert))
+        assertEquals("said by this-run", inboxItemForRun(both.take(1), alert)?.preview)
+    }
+
+    @Test
+    fun `the alert says what the run said, but only its status with the app lock on`() {
+        var locked = false
+        val context =
+            mockk<Context>(relaxed = true) {
+                every { getString(R.string.notif_cron_completed) } returns "Cron job finished"
+                every { applicationContext } returns this@mockk
+                every { getSharedPreferences(any(), any()).getBoolean("enabled", false) } answers { locked }
+            }
+
+        fun body(preview: String?) =
+            cronAlertBody(
+                context,
+                CronRunAlert("report", "Triage", CronRunOutcome.Completed, Instant.EPOCH, preview = preview),
+            )
+
+        assertEquals("Two new issues, see the log", body("## **Two** new issues, see [the log](https://example.org)"))
+        assertEquals("✅", body("✅"))
+        // Nothing to read: no item, an empty one, or only syntax.
+        listOf(null, "", " ", "---", "``` ```", "# ---", "- -", "![](a.jpg) ![](b.jpg)").forEach {
+            assertEquals("Cron job finished", body(it))
+        }
+        locked = true
+        assertEquals("Cron job finished", body("**Two** new issues"))
     }
 
     @Test
@@ -197,7 +231,7 @@ class CronBackgroundAlertMonitorTest {
         jobId = jobId,
         jobName = jobId,
         deliveredAt = deliveredAt,
-        preview = "",
+        preview = "said by $sessionId",
         unread = true,
         running = running,
     )

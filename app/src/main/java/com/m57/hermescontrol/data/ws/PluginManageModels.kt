@@ -48,6 +48,9 @@ enum class PluginServerState {
     @SerialName("app_not_running")
     APP_NOT_RUNNING,
 
+    @SerialName("hermes_not_connected")
+    HERMES_NOT_CONNECTED,
+
     @SerialName("endpoint_unavailable")
     ENDPOINT_UNAVAILABLE,
 
@@ -59,6 +62,9 @@ enum class PluginServerState {
 
     @SerialName("missing_app")
     MISSING_APP,
+
+    @SerialName("unsupported_gpu")
+    UNSUPPORTED_GPU,
 
     @SerialName("unknown")
     UNKNOWN,
@@ -92,7 +98,9 @@ data class AgentPluginRow(
     @SerialName("catalog_sha") val catalogSha: String? = null,
     @SerialName("catalog_version") val catalogVersion: String? = null,
     @SerialName("update_available") val updateAvailable: Boolean? = null,
+    @SerialName("update_target") val updateTarget: String? = null,
     @SerialName("pinned_sha") val pinnedSha: String? = null,
+    val tools: List<String> = emptyList(),
 )
 
 @Serializable
@@ -135,9 +143,25 @@ data class PluginUpdateAllResult(
     @SerialName("platforms_restarted") val platformsRestarted: List<String>? = null,
 )
 
-/** Dashboard APIs made live by a hot reload (`live_now`). */
+@Serializable
+data class PluginLiveServer(
+    val name: String,
+    val connected: Boolean = false,
+    val tools: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+@Serializable
+data class PluginLiveSkill(
+    val name: String,
+    val description: String = "",
+)
+
+/** Dashboard APIs, MCP servers, and skills made live by a hot reload (`live_now`). */
 @Serializable
 data class PluginLiveNow(
+    @SerialName("mcp_servers") val mcpServers: List<PluginLiveServer> = emptyList(),
+    val skills: List<PluginLiveSkill> = emptyList(),
     @SerialName("dashboard_apis") val dashboardApis: List<String> = emptyList(),
 )
 
@@ -149,24 +173,99 @@ data class PluginActivation(
     @SerialName("live_now") val liveNow: PluginLiveNow? = null,
     val deferred: Map<String, List<String>> = emptyMap(),
     @SerialName("missing_dependencies") val missingDependencies: List<String> = emptyList(),
+    @SerialName("missing_in") val missingIn: List<String> = emptyList(),
     @SerialName("load_error") val loadError: String? = null,
     @SerialName("dashboard_api_failed") val dashboardApiFailed: List<String> = emptyList(),
+)
+
+/** One security-scan finding on a plugin tree the scan blocked. */
+@Serializable
+data class PluginScanFinding(
+    @SerialName("pattern_id") val patternId: String = "",
+    val severity: String = "",
+    val category: String = "",
+    val file: String = "",
+    val line: Int = 0,
+    val description: String = "",
+)
+
+/** One row from `plugins.manage` `action="check"`. */
+@Serializable
+data class PluginCheckRow(
+    val name: String,
+    @SerialName("class") val klass: String = "",
+    val current: String? = null,
+    val latest: String? = null,
+    @SerialName("update_available") val updateAvailable: Boolean? = null,
+    @SerialName("needs_fixing") val needsFixing: String? = null,
+    @SerialName("min_hermes") val minHermes: String? = null,
+    val reason: String = "",
 )
 
 /** The active profile's auto-update switch (`plugins.auto_apply`) and check cadence. */
 @Serializable
 data class PluginAutoUpdateState(
     @SerialName("auto_apply") val autoApply: Boolean = true,
-    @SerialName("check_hours") val checkHours: Int = 24,
+    @SerialName("check_hours") val checkHours: Double = 24.0,
 )
 
-/** Result of `plugins.manage` `action="inspect"`: commit SHA and declared capabilities before install. */
+/** Result of `plugins.manage` `action="inspect"`: commit SHA, halves, and declared capabilities. */
 @Serializable
 data class PluginInspectResult(
     val ok: Boolean = false,
     val sha: String? = null,
+    val agent: Boolean = false,
+    val desktop: Boolean = false,
     @SerialName("agent_name") val agentName: String? = null,
+    @SerialName("desktop_name") val desktopName: String? = null,
+    val insecure: Boolean = false,
     val warnings: List<String> = emptyList(),
     val capabilities: PluginCapabilityDisclosure? = null,
     val error: String? = null,
+)
+
+/** Result of `plugins.manage` `action="install_desktop"` or `remove_desktop`. */
+@Serializable
+data class PluginDesktopActionResult(
+    val ok: Boolean = false,
+    @SerialName("plugin_name") val pluginName: String? = null,
+    val path: String? = null,
+    val sha: String? = null,
+    @SerialName("paired_with_agent") val pairedWithAgent: Boolean = false,
+    @SerialName("unpaired_from") val unpairedFrom: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class PluginCatalogLookupEntry(
+    val name: String,
+    val repo: String,
+    val sha: String,
+    val subdir: String = "",
+    val tier: String = "community",
+)
+
+@Serializable
+data class PluginCatalogLookupResult(
+    val status: String = "unknown",
+    val entry: PluginCatalogLookupEntry? = null,
+)
+
+@Serializable
+data class I18nLanguageOption(
+    val id: String,
+    val endonym: String = "",
+    val rtl: Boolean = false,
+)
+
+@Serializable
+data class I18nLanguagesResult(
+    val languages: List<I18nLanguageOption> = emptyList(),
+)
+
+@Serializable
+data class ContextCompletionItem(
+    val text: String,
+    val display: String = "",
+    val description: String = "",
 )

@@ -1,20 +1,16 @@
 package com.m57.hermescontrol.ui.chat
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material.icons.Icons
@@ -32,7 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -60,6 +59,7 @@ import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.remote.GatewayFileClient
+import com.m57.hermescontrol.plugins.PluginDirectiveBlock
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.theme.SearchHighlightColors
 import com.m57.hermescontrol.theme.searchHighlightColors
@@ -129,6 +129,7 @@ fun MarkdownText(
             MarkdownBlockList(
                 blocks = settledBlocks,
                 textColor = textColor,
+                isStreaming = false,
                 latexMeasurer = latexMeasurer,
                 searchQuery = searchQuery,
                 isCurrentMatch = isCurrentMatch,
@@ -142,6 +143,7 @@ fun MarkdownText(
             MarkdownBlockList(
                 blocks = activeBlocks,
                 textColor = textColor,
+                isStreaming = isStreaming,
                 latexMeasurer = latexMeasurer,
                 searchQuery = searchQuery,
                 isCurrentMatch = isCurrentMatch,
@@ -158,6 +160,7 @@ fun MarkdownText(
 private fun MarkdownBlockList(
     blocks: List<MdBlock>,
     textColor: Color,
+    isStreaming: Boolean,
     latexMeasurer: LatexMeasurerState,
     searchQuery: String,
     isCurrentMatch: Boolean,
@@ -440,20 +443,29 @@ private fun MarkdownBlockList(
             is MdBlock.Quote -> {
                 val isRtl = remember(block.text) { BidiUtils.isRtlText(block.text) }
                 val blockDirection = if (isRtl) LayoutDirection.Rtl else LocalLayoutDirection.current
+                val quoteBarColor = textColor.copy(alpha = 0.35f)
                 CompositionLocalProvider(LocalLayoutDirection provides blockDirection) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp)
+                                .drawBehind {
+                                    val barWidth = 3.dp.toPx()
+                                    val barLeft =
+                                        if (layoutDirection == LayoutDirection.Rtl) {
+                                            size.width - barWidth
+                                        } else {
+                                            0f
+                                        }
+                                    drawRoundRect(
+                                        color = quoteBarColor,
+                                        topLeft = Offset(x = barLeft, y = 0f),
+                                        size = Size(width = barWidth, height = size.height),
+                                        cornerRadius = CornerRadius(2.dp.toPx()),
+                                    )
+                                }.padding(start = 11.dp),
                     ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .width(3.dp)
-                                    .fillMaxHeight()
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(textColor.copy(alpha = 0.35f)),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
                         val nestedBlocks = remember(block.text) { parseBlocks(block.text) }
                         if (nestedBlocks.size == 1 && nestedBlocks.single() is MdBlock.Paragraph) {
                             MarkdownInlineText(
@@ -470,7 +482,7 @@ private fun MarkdownBlockList(
                                 isCurrentMatch = isCurrentMatch,
                                 linkColor = linkColor,
                                 highlights = highlights,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             MarkdownText(
@@ -478,7 +490,7 @@ private fun MarkdownBlockList(
                                 textColor = textColor,
                                 searchQuery = searchQuery,
                                 isCurrentMatch = isCurrentMatch,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                                 onImageClick = onImageClick,
                                 onArtifactClick = onArtifactClick,
                             )
@@ -632,6 +644,14 @@ private fun MarkdownBlockList(
                         }
                     }
                 }
+            }
+
+            is MdBlock.Directive -> {
+                PluginDirectiveBlock(
+                    name = block.name,
+                    attrs = block.attrs,
+                    isStreaming = isStreaming,
+                )
             }
 
             is MdBlock.Paragraph -> {

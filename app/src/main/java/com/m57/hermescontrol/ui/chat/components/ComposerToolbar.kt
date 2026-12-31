@@ -121,6 +121,7 @@ fun ComposerToolbar(
     canDisableReasoning: Boolean? = null,
     supportsReasoning: Boolean? = null,
     reasoningEfforts: List<String>? = null,
+    configuredEffort: String? = null,
     fastMode: Boolean = false,
     fastSupported: Boolean = false,
     isFastModeChanging: Boolean = false,
@@ -311,8 +312,14 @@ fun ComposerToolbar(
                                 if (reasoningDisabledForModel) {
                                     stringResource(R.string.chat_reasoning_none_label)
                                 } else {
+                                    val effectiveLevel =
+                                        effectiveReasoningEffort(
+                                            pendingReasoningLevel = pendingReasoningLevel,
+                                            reasoningLevel = reasoningLevel,
+                                            configuredEffort = configuredEffort,
+                                        )
                                     buildReasoningLabel(
-                                        level = pendingReasoningLevel ?: reasoningLevel,
+                                        level = effectiveLevel,
                                         wireLevel = if (pendingReasoningLevel != null) null else reasoningWireLevel,
                                         defaultLabel = stringResource(R.string.chat_reasoning_default),
                                     )
@@ -422,7 +429,12 @@ fun ComposerToolbar(
                             )
                         }
                         val availableLevels = composerReasoningMenuLevels(reasoningEfforts)
-                        val requestedLevel = pendingReasoningLevel ?: reasoningLevel
+                        val requestedLevel =
+                            effectiveReasoningEffort(
+                                pendingReasoningLevel = pendingReasoningLevel,
+                                reasoningLevel = reasoningLevel,
+                                configuredEffort = configuredEffort,
+                            )
                         val effectiveWireLevel = if (pendingReasoningLevel != null) null else reasoningWireLevel
                         val selectedLevel =
                             checkedReasoningEffort(
@@ -1023,6 +1035,15 @@ internal fun composerReasoningMenuLevels(advertisedEfforts: List<String>?): List
     val allowedSet = allowed.toSet()
     return COMPOSER_REASONING_LEVEL_LABELS.filter { (level, _) -> level in allowedSet }
 }
+
+internal fun effectiveReasoningEffort(
+    pendingReasoningLevel: String?,
+    reasoningLevel: String?,
+    configuredEffort: String?,
+): String? =
+    pendingReasoningLevel
+        ?: reasoningLevel
+        ?: configuredEffort?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
 
 internal fun checkedReasoningEffort(
     requestedLevel: String?,

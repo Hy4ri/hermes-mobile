@@ -5,8 +5,10 @@ import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
+import com.m57.hermescontrol.ScreenRegistry
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
+import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.config.ServerStore
 import com.m57.hermescontrol.data.config.ServerStoreMigration
 import com.m57.hermescontrol.data.config.ServerStoreSerializer
@@ -100,6 +102,21 @@ object AuthManager {
 
     private val _chatPinchZoomEnabledFlow = MutableStateFlow<Boolean>(false)
     val chatPinchZoomEnabledFlow: StateFlow<Boolean> = _chatPinchZoomEnabledFlow.asStateFlow()
+
+    // Chat top-bar button visibility + start screen + hidden sidebar entries
+    // (Settings → General / Sidebar). Mirrored from serverStore so Chat and the
+    // navigation shell recompose as soon as a toggle flips.
+    private val _defaultStartScreenFlow = MutableStateFlow(DefaultStartScreen.CHAT)
+    val defaultStartScreenFlow: StateFlow<DefaultStartScreen> = _defaultStartScreenFlow.asStateFlow()
+
+    private val _chatArtifactsButtonShownFlow = MutableStateFlow(true)
+    val chatArtifactsButtonShownFlow: StateFlow<Boolean> = _chatArtifactsButtonShownFlow.asStateFlow()
+
+    private val _chatActivityBellShownFlow = MutableStateFlow(true)
+    val chatActivityBellShownFlow: StateFlow<Boolean> = _chatActivityBellShownFlow.asStateFlow()
+
+    private val _hiddenSidebarEntriesFlow = MutableStateFlow<List<String>>(emptyList())
+    val hiddenSidebarEntriesFlow: StateFlow<List<String>> = _hiddenSidebarEntriesFlow.asStateFlow()
 
     private val _tokenFlow = MutableStateFlow<String?>(null)
     val tokenFlow: StateFlow<String?> = _tokenFlow.asStateFlow()
@@ -269,6 +286,10 @@ object AuthManager {
                         _customThemeFlow.value = state.customTheme
                         _chatFontScaleFlow.value = state.chatFontScale
                         _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
+                        _defaultStartScreenFlow.value = state.defaultStartScreen
+                        _chatArtifactsButtonShownFlow.value = state.showChatArtifactsButton
+                        _chatActivityBellShownFlow.value = state.showChatActivityBellButton
+                        _hiddenSidebarEntriesFlow.value = state.hiddenSidebarEntries
                         scope.launch {
                             store.stateFlow.collect { latest ->
                                 _themePreferenceFlow.value = latest.themePreference
@@ -277,6 +298,10 @@ object AuthManager {
                                 _customThemeFlow.value = latest.customTheme
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
+                                _defaultStartScreenFlow.value = latest.defaultStartScreen
+                                _chatArtifactsButtonShownFlow.value = latest.showChatArtifactsButton
+                                _chatActivityBellShownFlow.value = latest.showChatActivityBellButton
+                                _hiddenSidebarEntriesFlow.value = latest.hiddenSidebarEntries
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
@@ -939,6 +964,45 @@ object AuthManager {
 
     fun setRestoreLastSession(enabled: Boolean) {
         serverStore.update { it.copy(restoreLastSession = enabled) }
+    }
+
+    // ── Chat top-bar buttons, start screen, hidden sidebar entries ────────
+
+    fun getDefaultStartScreen(): DefaultStartScreen = serverStore.getLatestState().defaultStartScreen
+
+    fun setDefaultStartScreen(screen: DefaultStartScreen) {
+        serverStore.update { it.copy(defaultStartScreen = screen) }
+    }
+
+    fun isChatArtifactsButtonShown(): Boolean = serverStore.getLatestState().showChatArtifactsButton
+
+    fun setChatArtifactsButtonShown(shown: Boolean) {
+        serverStore.update { it.copy(showChatArtifactsButton = shown) }
+    }
+
+    fun isChatActivityBellShown(): Boolean = serverStore.getLatestState().showChatActivityBellButton
+
+    fun setChatActivityBellShown(shown: Boolean) {
+        serverStore.update { it.copy(showChatActivityBellButton = shown) }
+    }
+
+    fun getHiddenSidebarEntries(): List<String> = serverStore.getLatestState().hiddenSidebarEntries
+
+    fun setSidebarEntryHidden(
+        id: String,
+        hidden: Boolean,
+    ) {
+        if (hidden && id == ScreenRegistry.CHAT_SCREEN_ID) return
+        serverStore.update { state ->
+            val current = state.hiddenSidebarEntries
+            val updated =
+                when {
+                    hidden && id !in current -> current + id
+                    !hidden -> current - id
+                    else -> current
+                }
+            state.copy(hiddenSidebarEntries = updated)
+        }
     }
 
     fun getLastOpenedSessionId(): String? = serverStore.getLatestState().lastOpenedSessionIds[currentSessionScopeKey()]

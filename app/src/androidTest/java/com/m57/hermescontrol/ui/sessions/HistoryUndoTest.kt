@@ -14,6 +14,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.viewModelScope
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.m57.hermescontrol.NavigationController
+import com.m57.hermescontrol.ProjectsScreen
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
@@ -134,6 +136,19 @@ class HistoryUndoTest {
         coVerify(exactly = 1) {
             api.setSessionPinned(row.id, SessionRenameRequest(pinned = false, hidden = false, profile = "test"))
         }
+    }
+
+    @Test
+    fun projectItemWithoutProjectsLeadsToProjectsScreen() {
+        mockkObject(NavigationController)
+        every { NavigationController.navigateTo(any()) } just Runs
+        showHistory()
+        compose.onNodeWithTag("session_card_${row.id}").performTouchInput { longClick() }
+        compose.onNodeWithTag("session_action_project").performClick()
+        compose.onNodeWithText(context.getString(R.string.sessions_project_empty)).assertIsDisplayed()
+        compose.onNodeWithTag("project_membership_open_projects").performClick()
+        compose.onNodeWithTag("project_membership_sheet").assertDoesNotExist()
+        verify(exactly = 1) { NavigationController.navigateTo(ProjectsScreen) }
     }
 
     @Test

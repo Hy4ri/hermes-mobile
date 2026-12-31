@@ -378,7 +378,7 @@ class PluginsViewModelTest {
     @Test
     fun `auto update write failure keeps the previous real state`() {
         val manage = mockk<PluginManageRepository>()
-        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = false, checkHours = 24)
+        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = false, checkHours = 24.0)
         coEvery { manage.setAutoUpdate(any(), any()) } throws IllegalStateException("managed by a package manager")
         val viewModel = PluginsViewModel(pluginManage = manage)
         viewModel.loadAutoUpdate()
@@ -401,7 +401,7 @@ class PluginsViewModelTest {
     @Test
     fun `scope switch discards a late auto update write`() {
         val manage = mockk<PluginManageRepository>()
-        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = false, checkHours = 24)
+        coEvery { manage.autoUpdateState(any()) } returns PluginAutoUpdateState(autoApply = false, checkHours = 24.0)
         val reply = CompletableDeferred<PluginAutoUpdateState>()
         coEvery { manage.setAutoUpdate(any(), any()) } coAnswers { reply.await() }
         val viewModel = PluginsViewModel(pluginManage = manage)
@@ -411,7 +411,7 @@ class PluginsViewModelTest {
         viewModel.setAutoUpdate(true)
         testDispatcher.scheduler.runCurrent()
         viewModel.clearScopeOwnedState()
-        reply.complete(PluginAutoUpdateState(autoApply = true, checkHours = 24))
+        reply.complete(PluginAutoUpdateState(autoApply = true, checkHours = 24.0))
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertNull(viewModel.uiState.value.autoUpdate)

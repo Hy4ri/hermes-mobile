@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>Hermes Dashboard Plugin</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --background: #111114;
+      --foreground: #f4f4f6;
+      --card: #1b1b20;
+      --border: #2c2c34;
+      --primary: #7c6cf6;
+      --muted-foreground: #a1a1aa;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-text-size-adjust: 100%;
+    }
+    #plugin-root {
+      min-height: 100vh;
+      box-sizing: border-box;
+      padding: 12px;
+    }
+    .hermes-plugin-error {
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      color: var(--foreground);
+    }
+  </style>
+</head>
+<body>
+  <div id="plugin-root"></div>
+  <script>
+    (function () {
+      const rootEl = document.getElementById('plugin-root')
+      const params = new URLSearchParams(location.search)
+      const pluginName = params.get('plugin') || ''
+      const entryFile = params.get('entry') || 'index.js'
+      const cssFile = params.get('css') || ''
+      const profile = params.get('profile') || ''
+      const slotFilter = params.get('slot') || ''
+
+      function applyTokens(tokens) {
+        if (!tokens || typeof tokens !== 'object') return
+        const doc = document.documentElement
+        for (const [k, v] of Object.entries(tokens)) {
+          if (k === '--mode') {
+            doc.dataset.hermesMode = v
+            doc.style.colorScheme = v
+          } else if (k.startsWith('--')) {
+            doc.style.setProperty(k, String(v))
+          }
+        }
+      }
+
+      window.__HERMES_APPLY_THEME__ = applyTokens
+
+      const tabs = new Map()
+      const slots = new Map()
+
+      function mountComponent(renderer, mountEl) {
+        mountEl.innerHTML = ''
+        if (typeof renderer === 'function') {
+          const out = renderer(mountEl, window.__HERMES_SDK__)
+          if (typeof out === 'string') {
+            mountEl.innerHTML = out
+          } else if (out instanceof Node) {
+            mountEl.appendChild(out)
+          }
+        } else if (renderer && typeof renderer.mount === 'function') {
+          renderer.mount(mountEl, window.__HERMES_SDK__)
+        }
+      }
+
+      window.__HERMES_SDK__ = {
+        pluginName,
+        profile,
+        version: '1.0.0-mobile',
+        registerTab(name, component) {
+          tabs.set(name, component)
+          if (!slotFilter) mountComponent(component, rootEl)
+        },
+        registerSlot(slotName, component) {
+          slots.set(slotName, component)
+          if (slotFilter && slotName === slotFilter) mountComponent(component, rootEl)
+        },
+        register(name, def) {
+          if (def && typeof def.render === 'function') {
+            mountComponent(def.render, rootEl)
+          } else if (typeof def === 'function') {
+            mountComponent(def, rootEl)
+          }
+        },
+        api(path, init) {
+          const clean = String(path || '').replace(/^\/+/, '')
+          const url = clean.startsWith('api/') ? '/' + clean : '/api/plugins/' + encodeURIComponent(pluginName) + '/' + clean
+          return fetch(url, init).then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+        },
+        fetch(path, init) {
+          const clean = String(path || '').replace(/^\/+/, '')
+          const url = clean.startsWith('api/') ? '/' + clean : '/api/plugins/' + encodeURIComponent(pluginName) + '/' + clean
+          return fetch(url, init)
+        },
+        notify(message, kind) {
+          if (window.HermesMobileBridge && window.HermesMobileBridge.postMessage) {
+            window.HermesMobileBridge.postMessage(JSON.stringify({
+              type: 'host.notify',
+              payload: { message: String(message || ''), kind: kind || 'info' }
+            }))
+          }
+        }
+      }
+
+      if (!pluginName) {
+        rootEl.innerHTML = '<div class="hermes-plugin-error">Missing dashboard plugin name.</div>'
+        return
+      }
+
+      const prefix = profile
+        ? '/dashboard-plugins/@' + encodeURIComponent(profile) + '/' + encodeURIComponent(pluginName)
+        : '/dashboard-plugins/' + encodeURIComponent(pluginName)
+
+      if (cssFile) {
+        const link = document.createElement('link')
+        link.rel = 'stylesheet'
+        link.href = prefix + '/' + cssFile.replace(/^\/+/, '')
+        document.head.appendChild(link)
+      }
+
+      const script = document.createElement('script')
+      script.type = 'module'
+      script.src = prefix + '/' + entryFile.replace(/^\/+/, '')
+      script.onerror = () => {
+        rootEl.innerHTML = '<div class="hermes-plugin-error">Failed to load dashboard plugin "' + pluginName.replace(/</g, '&lt;') + '".</div>'
+      }
+      document.head.appendChild(script)
+    })()
+  </script>
+</body>
+</html>

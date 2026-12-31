@@ -9,6 +9,10 @@ private val IMAGE_RE =
     Regex("""^\s*!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)\s*$""")
 private val INLINE_IMAGE_RE =
     Regex("""!\[([^\]]*)\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)""")
+private val DIRECTIVE_LINE_RE =
+    Regex("""^\s*::([a-zA-Z][a-zA-Z0-9_-]*)(?:\{([^}]*)\})?\s*$""")
+private val DIRECTIVE_ATTR_RE =
+    Regex("""([a-zA-Z_][a-zA-Z0-9_-]*)\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s,}]+))""")
 
 /** Splits `$…$` without treating escaped dollars or inline-code contents as math. */
 fun splitInlineMath(text: String): List<InlineMathSegment> {
@@ -306,6 +310,11 @@ fun parseBlocks(src: String): List<MdBlock> {
 
             line.isNotBlank() && tryParseImage(line) != null -> {
                 blocks.add(tryParseImage(line)!!)
+                i++
+            }
+
+            line.isNotBlank() && tryParseDirective(line) != null -> {
+                blocks.add(tryParseDirective(line)!!)
                 i++
             }
 
@@ -642,6 +651,31 @@ private fun tryParseVideo(line: String): MdBlock.Video? {
     return if (isVideoDestination(uri)) MdBlock.Video(uri = uri, alt = alt) else null
 }
 
+/**
+ * Parses a standalone plugin directive line (`::name{key="value" ...}` or `::name`).
+ * Matches the Hermes desktop directive syntax used by `hermes-next-steps` (`::nextsteps{...}`),
+ * `hermes-genui` (`::blocks{id="..."}`), and `genui` (`::genui{...}`).
+ */
+internal fun tryParseDirective(line: String): MdBlock.Directive? {
+    val match = DIRECTIVE_LINE_RE.matchEntire(line) ?: return null
+    val name = match.groupValues[1]
+    val rawAttrs = match.groupValues[2]
+    val attrs = linkedMapOf<String, String>()
+    if (rawAttrs.isNotBlank()) {
+        for (m in DIRECTIVE_ATTR_RE.findAll(rawAttrs)) {
+            val key = m.groupValues[1]
+            val value =
+                when {
+                    m.groups[2] != null -> m.groupValues[2].replace("\\\"", "\"").replace("\\\\", "\\")
+                    m.groups[3] != null -> m.groupValues[3].replace("\\'", "'").replace("\\\\", "\\")
+                    else -> m.groupValues[4]
+                }
+            attrs[key] = value
+        }
+    }
+    return MdBlock.Directive(name = name, attrs = attrs, raw = line.trim())
+}
+
 private fun fallthroughToParagraph(
     lines: List<String>,
     start: Int,
@@ -649,26 +683,35 @@ private fun fallthroughToParagraph(
 ): Int {
     var i = start
     val para = mutableListOf<String>()
-    while (
-        i < lines.size &&
-        lines[i].isNotBlank() &&
-        parseCodeFenceStart(lines[i]) == null &&
-        !isValidHeading(lines[i]) &&
-        !lines[i].startsWith(">") &&
-        !LIST_ITEM_LINE_RE.matches(lines[i]) &&
-        !isHorizontalRule(lines[i]) &&
-        !isTableStart(lines, i) &&
-        !isDefListStart(lines, i) &&
-        tryParseDisplayMath(lines, i) == null &&
-        tryParseVideo(lines[i]) == null &&
-        tryParseImage(lines[i]) == null &&
-        FN_DEF_RE.matchAt(lines[i], 0) == null
-    ) {
+    while (i < lines.size && isParagraphContinuationLine(lines, i)) {
         para.add(lines[i])
         i++
     }
     if (para.isNotEmpty()) emitParagraphWithInlineMedia(para.joinToString("\n"), blocks)
     return i
+}
+
+private fun isParagraphContinuationLine(
+    lines: List<String>,
+    index: Int,
+): Boolean {
+    val line = lines[index]
+    return when {
+        line.isBlank() -> false
+        parseCodeFenceStart(line) != null -> false
+        isValidHeading(line) -> false
+        line.startsWith(">") -> false
+        LIST_ITEM_LINE_RE.matches(line) -> false
+        isHorizontalRule(line) -> false
+        isTableStart(lines, index) -> false
+        isDefListStart(lines, index) -> false
+        tryParseDisplayMath(lines, index) != null -> false
+        tryParseVideo(line) != null -> false
+        tryParseImage(line) != null -> false
+        tryParseDirective(line) != null -> false
+        FN_DEF_RE.matchAt(line, 0) != null -> false
+        else -> true
+    }
 }
 
 /**

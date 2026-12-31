@@ -105,6 +105,7 @@ import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.AttachmentSource
+import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
@@ -116,6 +117,9 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionExportParams
 import com.m57.hermescontrol.launchExternalActivityWithLease
+import com.m57.hermescontrol.plugins.PluginComposerAction
+import com.m57.hermescontrol.plugins.PluginComposerExtras
+import com.m57.hermescontrol.plugins.PluginHostRuntime
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.theme.LocalChatFontScale
@@ -264,6 +268,10 @@ fun ChatScreen(
     val activityViewModel: SessionActivityViewModel = viewModel()
     val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
     val profileLockState by ProfileLock.state.collectAsStateWithLifecycle()
+    // Settings → General → Chat top bar: user can hide the Artifacts button and the
+    // activity bell. Read straight off the store flows so the bar reacts immediately.
+    val showArtifactsButton by AuthManager.chatArtifactsButtonShownFlow.collectAsStateWithLifecycle()
+    val showActivityBell by AuthManager.chatActivityBellShownFlow.collectAsStateWithLifecycle()
     var showActivitySheet by remember { mutableStateOf(false) }
     LaunchedEffect(activityViewModel) {
         activityViewModel.startObserving()
@@ -933,28 +941,32 @@ fun ChatScreen(
             }
         },
         actions = {
-            ChatArtifactsButton(
-                count = sessionArtifacts.size,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboard?.hide()
-                    showArtifactsSheet = true
-                },
-            )
+            if (showArtifactsButton) {
+                ChatArtifactsButton(
+                    count = sessionArtifacts.size,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        softwareKeyboard?.hide()
+                        showArtifactsSheet = true
+                    },
+                )
+            }
 
-            val activityBadgeItems =
-                remember(activityState.items, state.currentSessionId) {
-                    activityState.badgeItemsExcluding(state.currentSessionId)
-                }
-            ChatActivityBellButton(
-                badgeItems = activityBadgeItems,
-                onClick = {
-                    focusManager.clearFocus(force = true)
-                    softwareKeyboard?.hide()
-                    activityViewModel.refresh()
-                    showActivitySheet = true
-                },
-            )
+            if (showActivityBell) {
+                val activityBadgeItems =
+                    remember(activityState.items, state.currentSessionId) {
+                        activityState.badgeItemsExcluding(state.currentSessionId)
+                    }
+                ChatActivityBellButton(
+                    badgeItems = activityBadgeItems,
+                    onClick = {
+                        focusManager.clearFocus(force = true)
+                        softwareKeyboard?.hide()
+                        activityViewModel.refresh()
+                        showActivitySheet = true
+                    },
+                )
+            }
 
             HermesIconButton(
                 imageVector = Icons.Filled.Add,
@@ -1226,6 +1238,7 @@ fun ChatScreen(
                             onRespondClarify = viewModel::respondToClarify,
                             onRespondClarifyBatch = viewModel::respondToClarifyBatch,
                             onDismissClarify = viewModel::dismissClarify,
+                            onClarifyActivity = viewModel::reportClarifyActivity,
                             onShowMessage = { message ->
                                 scrollScope.launch { snackbarHostState.showSnackbar(message) }
                             },
@@ -1538,17 +1551,78 @@ fun ChatScreen(
                             },
                     )
                 }
+                PluginComposerExtras(
+                    inputState = inputState,
+                    isConnected = state.isConnected,
+                )
+                LaunchedEffect(state.currentSessionId, state.currentSessionModel) {
+                    PluginHostRuntime.patchHostState(
+                        sessionId = state.currentSessionId,
+                        model = state.currentSessionModel,
+                    )
+                }
+                LaunchedEffect(viewModel, inputState) {
+                    PluginHostRuntime.composerActions.collect { action ->
+                        when (action) {
+                            is PluginComposerAction.Submit -> {
+                                val modeOverride = if (action.steer) BusySendMode.GUIDE else null
+                                if (viewModel.sendMessage(action.text, modeOverride = modeOverride)) {
+                                    scrollController.jumpToBottom(animated = true)
+                                }
+                            }
+
+                            is PluginComposerAction.Insert -> {
+                                inputState.edit {
+                                    val sep =
+                                        if (length == 0) {
+                                            ""
+                                        } else if (action.mode == "block") {
+                                            "\n"
+                                        } else {
+                                            " "
+                                        }
+                                    append("$sep${action.text}")
+                                }
+                            }
+
+                            is PluginComposerAction.SetDraft -> {
+                                inputState.edit {
+                                    replace(0, length, action.text)
+                                }
+                            }
+
+                            PluginComposerAction.Focus -> {}
+                        }
+                    }
+                }
                 ChatInputBar(
                     inputState = inputState,
                     receiveContentListener = imagePaste,
                     isReceivingContent = imagePaste.isReceiving,
                     onSend = {
-                        if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
-                            composerDraft.accepted()
-                            focusManager.clearFocus(force = true)
-                            softwareKeyboard?.hide()
-                            // Jump only after an accepted send. A readiness race keeps the draft intact.
-                            scrollController.jumpToBottom(animated = true)
+                        if (!imagePaste.isReceiving) {
+                            val rawText = inputState.text.toString()
+                            if (PluginHostRuntime.snapshot.value.hasComposerMiddleware) {
+                                scrollScope.launch {
+                                    val transformed =
+                                        PluginHostRuntime.runComposerMiddleware(
+                                            text = rawText,
+                                            sessionId = state.currentSessionId,
+                                        )
+                                    if (viewModel.sendMessage(transformed)) {
+                                        composerDraft.accepted()
+                                        focusManager.clearFocus(force = true)
+                                        softwareKeyboard?.hide()
+                                        scrollController.jumpToBottom(animated = true)
+                                    }
+                                }
+                            } else if (viewModel.sendMessage(rawText)) {
+                                composerDraft.accepted()
+                                focusManager.clearFocus(force = true)
+                                softwareKeyboard?.hide()
+                                // Jump only after an accepted send. A readiness race keeps the draft intact.
+                                scrollController.jumpToBottom(animated = true)
+                            }
                         }
                     },
                     onMicTap = mediaLaunchers.onMicTap,
@@ -1611,6 +1685,7 @@ fun ChatScreen(
                     canDisableReasoning = state.currentModelCapabilities?.can_disable_reasoning,
                     supportsReasoning = state.currentModelCapabilities?.reasoningSupport,
                     reasoningEfforts = state.currentModelCapabilities?.reasoning_efforts,
+                    configuredEffort = state.currentModelCapabilities?.configured_effort,
                     fastMode = state.fastMode,
                     fastSupported = state.currentModelCapabilities?.fast == true,
                     isFastModeChanging = state.isFastModeChanging,
@@ -1872,26 +1947,30 @@ fun ChatScreen(
         }
 
         if (connectionOperationState.operation != null) {
+            val openConnectionBrowser: (String, String) -> Unit = { operationId, url ->
+                if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
+                    try {
+                        launchExternalActivity {
+                            viewModel.connectionBrowserLaunched(operationId)
+                            val intent =
+                                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            context.startActivity(intent)
+                        }
+                    } catch (_: Exception) {
+                        viewModel.connectionBrowserLaunchFailed()
+                        scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
+                    }
+                }
+            }
             ConnectionSetupSheet(
                 state = connectionOperationState,
                 onRespond = viewModel::respondToConnection,
                 onContinue = viewModel::continueConnectionOperation,
-                onOpenBrowser = { operationId, url ->
-                    if (ConnectorUrlValidator.isValidHttpsUrl(url)) {
-                        try {
-                            launchExternalActivity {
-                                viewModel.connectionBrowserLaunched(operationId)
-                                val intent =
-                                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    }
-                                context.startActivity(intent)
-                            }
-                        } catch (_: Exception) {
-                            viewModel.connectionBrowserLaunchFailed()
-                            scrollScope.launch { snackbarHostState.showSnackbar(browserLaunchError) }
-                        }
-                    }
+                onOpenBrowser = openConnectionBrowser,
+                onSignIn = { targetName, fallbackUrl ->
+                    viewModel.signInConnection(targetName, fallbackUrl, openConnectionBrowser)
                 },
                 onDismiss = viewModel::continueConnectionOperation,
                 locked = profileLocked,

@@ -140,7 +140,6 @@ internal fun ChatSessionActions(
                     remember(loaded, projects) {
                         resolveSessionProject(loaded, projects)?.takeIf { it.id != null }
                     }
-                val canChooseProject = projects.isNotEmpty() || namedProject != null
                 SessionActionItems(
                     title = loaded.title.orEmpty(),
                     onDismiss = onDismiss,
@@ -159,7 +158,7 @@ internal fun ChatSessionActions(
                     onToggleArchive = { actions.toggleArchive(loaded, owner) { onArchived(owner, sessionId) } },
                     projectLabel = namedProject?.label,
                     projectColor = namedProject?.color,
-                    onChooseProject = if (canChooseProject) ({ projectSheetTarget = loaded }) else null,
+                    onChooseProject = { projectSheetTarget = loaded },
                     canCloseSession = canCloseSession,
                     canCloseSessionHint = stringResource(R.string.chat_session_actions_turn_busy),
                 )

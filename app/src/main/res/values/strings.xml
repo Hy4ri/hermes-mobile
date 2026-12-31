@@ -3362,4 +3362,35 @@
     <string name="wrapped_2026_persona_weekend_warrior_desc">Saturdays and Sundays are your playground.</string>
     <string name="wrapped_2026_persona_daytime_builder">Daytime Builder</string>
     <string name="wrapped_2026_persona_daytime_builder_desc">Steady focus when the lights are on.</string>
+    <!-- Plugin Spec Runtime, Security Scan, Deep Links & Surfaces -->
+    <string name="plugins_server_state_hermes_not_connected">Hermes not connected</string>
+    <string name="plugins_server_state_unsupported_gpu">Unsupported GPU</string>
+    <string name="plugins_scan_blocked_title">Security scan findings</string>
+    <string name="plugins_scan_caution_text">Updating %1$s triggered caution findings. Review them before continuing.</string>
+    <string name="plugins_scan_dangerous_text">Updating %1$s was blocked because dangerous patterns were detected.</string>
+    <string name="plugins_scan_force_continue">Update anyway</string>
+    <string name="plugins_safe_mode_label">UI plugins safe mode</string>
+    <string name="plugins_safe_mode_hint">Disable all desktop and dashboard plugin UI views</string>
+    <string name="plugins_open_ui">Open Plugin UI</string>
+    <string name="plugins_ui_enabled_label">Enable plugin UI</string>
+    <string name="plugins_desktop_half_badge">Desktop UI</string>
+    <string name="plugins_dashboard_ui_badge">Dashboard UI</string>
+    <string name="plugins_host_crashed">Plugin host crashed. Tap to reload.</string>
+    <string name="plugins_host_reload">Reload</string>
+    <string name="plugins_palette_title">Plugin Commands</string>
+    <string name="plugins_palette_empty">No plugin commands registered</string>
+    <string name="plugins_surfaces_heading">Plugin Pages</string>
+    <string name="plugins_check_updates">Check Updates</string>
+    <string name="plugins_known_issues_heading">Known issues</string>
+    <string name="plugins_directive_fallback_label">Plugin widget: %1$s</string>
+    <string name="plugins_directive_loading">Loading %1$s…</string>
+    <string name="plugins_export_saved">Exported %1$s</string>
+    <string name="plugins_deeplink_title">Install plugin from link</string>
+    <string name="plugins_deeplink_not_found">Plugin \"%1$s\" was not found in the catalog.</string>
+    <string name="plugins_desktop_reconcile">Sync Desktop UIs</string>
+    <string name="plugins_safe_mode_surface_blocked">Plugin UI views are disabled while UI Safe Mode is on.</string>
+    <string name="plugins_surface_crashed">Plugin view crashed.</string>
+    <string name="plugins_surface_retry">Reload view</string>
+    <string name="plugins_ui_section_heading">Plugin UI Host</string>
+    <string name="plugins_ui_section_hint">Desktop SDK and legacy dashboard UI plugins connected to this gateway.</string>
 </resources>

@@ -307,7 +307,7 @@ class PluginManageRepositoryTest {
             assertEquals(WsMethods.PLUGINS_MANAGE, capturedMethod)
             assertEquals(mapOf("action" to "auto_update", "profile" to "staging"), capturedParams)
             assertTrue(state.autoApply)
-            assertEquals(6, state.checkHours)
+            assertEquals(6.0, state.checkHours, 0.001)
         }
 
     @Test
@@ -327,6 +327,6 @@ class PluginManageRepositoryTest {
                 capturedParams,
             )
             assertFalse(state.autoApply)
-            assertEquals(24, state.checkHours)
+            assertEquals(24.0, state.checkHours, 0.001)
         }
 }

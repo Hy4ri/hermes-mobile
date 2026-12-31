@@ -105,6 +105,7 @@ import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.data.model.AttachmentSource
+import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
@@ -116,6 +117,9 @@ import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
 import com.m57.hermescontrol.data.ws.contract.SessionExportParams
 import com.m57.hermescontrol.launchExternalActivityWithLease
+import com.m57.hermescontrol.plugins.PluginComposerAction
+import com.m57.hermescontrol.plugins.PluginComposerExtras
+import com.m57.hermescontrol.plugins.PluginHostRuntime
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.share.ShareInbox
 import com.m57.hermescontrol.theme.LocalChatFontScale
@@ -1546,17 +1550,78 @@ fun ChatScreen(
                             },
                     )
                 }
+                PluginComposerExtras(
+                    inputState = inputState,
+                    isConnected = state.isConnected,
+                )
+                LaunchedEffect(state.currentSessionId, state.currentSessionModel) {
+                    PluginHostRuntime.patchHostState(
+                        sessionId = state.currentSessionId,
+                        model = state.currentSessionModel,
+                    )
+                }
+                LaunchedEffect(viewModel, inputState) {
+                    PluginHostRuntime.composerActions.collect { action ->
+                        when (action) {
+                            is PluginComposerAction.Submit -> {
+                                val modeOverride = if (action.steer) BusySendMode.GUIDE else null
+                                if (viewModel.sendMessage(action.text, modeOverride = modeOverride)) {
+                                    scrollController.jumpToBottom(animated = true)
+                                }
+                            }
+
+                            is PluginComposerAction.Insert -> {
+                                inputState.edit {
+                                    val sep =
+                                        if (length == 0) {
+                                            ""
+                                        } else if (action.mode == "block") {
+                                            "\n"
+                                        } else {
+                                            " "
+                                        }
+                                    append("$sep${action.text}")
+                                }
+                            }
+
+                            is PluginComposerAction.SetDraft -> {
+                                inputState.edit {
+                                    replace(0, length, action.text)
+                                }
+                            }
+
+                            PluginComposerAction.Focus -> {}
+                        }
+                    }
+                }
                 ChatInputBar(
                     inputState = inputState,
                     receiveContentListener = imagePaste,
                     isReceivingContent = imagePaste.isReceiving,
                     onSend = {
-                        if (!imagePaste.isReceiving && viewModel.sendMessage(inputState.text.toString())) {
-                            composerDraft.accepted()
-                            focusManager.clearFocus(force = true)
-                            softwareKeyboard?.hide()
-                            // Jump only after an accepted send. A readiness race keeps the draft intact.
-                            scrollController.jumpToBottom(animated = true)
+                        if (!imagePaste.isReceiving) {
+                            val rawText = inputState.text.toString()
+                            if (PluginHostRuntime.snapshot.value.hasComposerMiddleware) {
+                                scrollScope.launch {
+                                    val transformed =
+                                        PluginHostRuntime.runComposerMiddleware(
+                                            text = rawText,
+                                            sessionId = state.currentSessionId,
+                                        )
+                                    if (viewModel.sendMessage(transformed)) {
+                                        composerDraft.accepted()
+                                        focusManager.clearFocus(force = true)
+                                        softwareKeyboard?.hide()
+                                        scrollController.jumpToBottom(animated = true)
+                                    }
+                                }
+                            } else if (viewModel.sendMessage(rawText)) {
+                                composerDraft.accepted()
+                                focusManager.clearFocus(force = true)
+                                softwareKeyboard?.hide()
+                                // Jump only after an accepted send. A readiness race keeps the draft intact.
+                                scrollController.jumpToBottom(animated = true)
+                            }
                         }
                     },
                     onMicTap = mediaLaunchers.onMicTap,

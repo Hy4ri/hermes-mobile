@@ -26,7 +26,37 @@ data class PluginsManageParams(
     @SerialName("catalog_name") val catalogName: String? = null,
     @SerialName("force") val force: Boolean? = null,
     @SerialName("ref") val ref: String? = null,
+    @SerialName("inspected_sha") val inspectedSha: String? = null,
     @SerialName("accept_capabilities") val acceptCapabilities: Boolean? = null,
     @SerialName("capability_consent") val capabilityConsent: PluginCapabilityConsent? = null,
     @SerialName("values") val values: JsonObject? = null,
+    @SerialName("names") val names: List<String>? = null,
+)
+
+@Serializable
+data class PluginCatalogLookupParams(
+    @SerialName("name") val name: String,
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class I18nLanguagesParams(
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class I18nCatalogParams(
+    @SerialName("lang") val lang: String,
+    @SerialName("surface") val surface: String? = null,
+    @SerialName("profile") val profile: String? = null,
+)
+
+@Serializable
+data class CompletePathParams(
+    @SerialName("word") val word: String? = null,
+    @SerialName("cwd") val cwd: String? = null,
+    @SerialName("session_id") val sessionId: String? = null,
+    @SerialName("draft") val draft: Boolean? = null,
+    @SerialName("cwd_explicit") val cwdExplicit: Boolean? = null,
+    @SerialName("profile") val profile: String? = null,
 )

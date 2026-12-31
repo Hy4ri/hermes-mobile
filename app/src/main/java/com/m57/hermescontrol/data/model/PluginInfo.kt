@@ -84,7 +84,8 @@ data class PluginsHubResponse(
 
 @Serializable
 data class PluginUpdateRequest(
-    @SerialName("accept_capabilities") val acceptCapabilities: Boolean,
+    @SerialName("accept_capabilities") val acceptCapabilities: Boolean = false,
+    val force: Boolean = false,
 )
 
 @Serializable
@@ -94,6 +95,9 @@ data class PluginUpdateResult(
     @SerialName("consent_required") val consentRequired: Boolean = false,
     val delta: Map<String, List<String>>? = null,
     @SerialName("delta_lines") val deltaLines: List<String>? = null,
+    @SerialName("scan_blocked") val scanBlocked: Boolean = false,
+    @SerialName("scan_verdict") val scanVerdict: String? = null,
+    @SerialName("scan_findings") val scanFindings: List<com.m57.hermescontrol.data.ws.PluginScanFinding> = emptyList(),
     val error: String? = null,
     /** Platform adapters hot-reloaded by this update. */
     @SerialName("platforms_restarted") val platformsRestarted: List<String>? = null,
@@ -104,6 +108,9 @@ data class PluginUpdateResult(
         get() =
             deltaLines?.takeIf { it.isNotEmpty() }
                 ?: delta.orEmpty().map { (surface, added) -> "$surface: ${added.joinToString() }" }
+
+    val canForceCautionScan: Boolean
+        get() = scanBlocked && scanVerdict.equals("caution", ignoreCase = true)
 }
 
 @Serializable
@@ -157,6 +164,9 @@ data class PluginCatalogEntry(
     val platforms: List<String> = emptyList(),
     val capabilities: PluginCatalogCapabilities? = null,
     @SerialName("capability_summary") val capabilitySummary: String? = null,
+    @SerialName("known_issues") val knownIssues: List<String> = emptyList(),
+    val screenshots: List<String> = emptyList(),
+    val image: String? = null,
     val installed: Boolean = false,
     @SerialName("installed_sha") val installedSha: String? = null,
     @SerialName("update_available") val updateAvailable: Boolean = false,
@@ -180,4 +190,92 @@ data class PluginCatalogResponse(
 data class PluginProvidersPutRequest(
     @SerialName("memory_provider") val memoryProvider: String? = null,
     @SerialName("context_engine") val contextEngine: String? = null,
+)
+
+@Serializable
+data class DesktopPluginsRootResponse(
+    val root: String = "",
+)
+
+@Serializable
+data class DesktopPluginsListEntry(
+    val name: String,
+    val path: String,
+    @SerialName("is_dir") val isDir: Boolean = false,
+    val isDirectory: Boolean = false,
+) {
+    val directory: Boolean get() = isDir || isDirectory
+}
+
+@Serializable
+data class DesktopPluginsListResponse(
+    val entries: List<DesktopPluginsListEntry> = emptyList(),
+)
+
+@Serializable
+data class DesktopPluginsReadResponse(
+    val path: String = "",
+    val content: String = "",
+    val truncated: Boolean = false,
+)
+
+@Serializable
+data class DesktopPluginsRefused(
+    val name: String = "",
+    val reason: String = "",
+)
+
+@Serializable
+data class DesktopPluginsReconcileResponse(
+    val touched: List<String> = emptyList(),
+    val refused: List<DesktopPluginsRefused> = emptyList(),
+)
+
+@Serializable
+data class DesktopPluginsAdoptRequest(
+    val name: String,
+    val profile: String,
+)
+
+@Serializable
+data class DesktopPluginsAdoptResponse(
+    val published: List<String> = emptyList(),
+)
+
+@Serializable
+data class PluginSocketTicketResponse(
+    val ticket: String = "",
+    val plugin: String? = null,
+    @SerialName("connection_id") val connectionId: String? = null,
+)
+
+@Serializable
+data class DashboardThemePalette(
+    val background: String? = null,
+    val surface: String? = null,
+    val card: String? = null,
+    val primary: String? = null,
+    val accent: String? = null,
+    val foreground: String? = null,
+    val text: String? = null,
+    val muted: String? = null,
+    val border: String? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class DashboardThemeEntry(
+    val name: String,
+    val label: String? = null,
+    val description: String? = null,
+    val mode: String? = null,
+    val dark: Boolean? = null,
+    val palette: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
+    val colors: Map<String, kotlinx.serialization.json.JsonElement> = emptyMap(),
+)
+
+@Serializable
+data class DashboardThemesResponse(
+    val active: String? = null,
+    val themes: List<DashboardThemeEntry> = emptyList(),
 )

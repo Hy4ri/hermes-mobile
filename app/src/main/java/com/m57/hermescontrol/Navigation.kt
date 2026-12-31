@@ -32,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
@@ -100,6 +101,10 @@ import com.m57.hermescontrol.data.ws.CronInboxBadgeStore
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.WsCronInboxSource
 import com.m57.hermescontrol.data.ws.isInboxMethodUnsupported
+import com.m57.hermescontrol.plugins.PluginDeepLinkInbox
+import com.m57.hermescontrol.plugins.PluginHostRuntime
+import com.m57.hermescontrol.plugins.PluginNavigationRequest
+import com.m57.hermescontrol.plugins.PluginSurfaceScreen
 import com.m57.hermescontrol.profilelock.ProfileLock
 import com.m57.hermescontrol.profilelock.ProfileLockEnforcer
 import com.m57.hermescontrol.share.ShareInbox
@@ -320,6 +325,16 @@ private fun appEntryProvider(
         )
     }
 
+    // ── Plugin UI Surface (Desktop SDK routes/panes/settings & legacy dashboard tabs) ──
+    entry<PluginSurfaceKey> { key ->
+        PluginSurfaceScreen(
+            surfaceKind = key.surfaceKind,
+            surfaceId = key.surfaceId,
+            title = key.title,
+            onBack = { NavigationController.goBack() },
+        )
+    }
+
     entry<HostedRoomsKey> { key ->
         com.m57.hermescontrol.ui.bots.group.HostedRoomsScreen(
             initialRoomId = key.roomId,
@@ -421,6 +436,63 @@ fun MainNavigation(sessionId: String? = null) {
             NavigationController.navigateTo(KanbanScreen)
             NavigationController.navigateTo(KanbanTaskDetailKey(pendingKanban.boardSlug, pendingKanban.taskId))
             NavigationController.consumePendingKanbanNavigation()
+        }
+    }
+
+    // Plugin install deep links (`hermes://plugin/install?...`) open the interactive Plugins
+    // inspect + consent UI; they never auto-install.
+    val pendingPluginDeepLink by PluginDeepLinkInbox.pending.collectAsState()
+    LaunchedEffect(pendingPluginDeepLink, hasToken) {
+        if (hasToken && pendingPluginDeepLink != null && backStack.lastOrNull() != CapabilitiesScreen) {
+            NavigationController.navigateTo(CapabilitiesScreen)
+        }
+    }
+
+    // Plugin UI host navigation requests (`host.navigate`, `host.openSurface`, `host.sessions.open`)
+    // and toast notifications (`host.notify`, `plugin.os.notify`).
+    val appContextForPlugins = LocalContext.current
+    LaunchedEffect(hasToken) {
+        if (!hasToken) return@LaunchedEffect
+        PluginHostRuntime.navigationRequests.collect { req ->
+            when (req) {
+                is PluginNavigationRequest.OpenDesktopSurface -> {
+                    NavigationController.navigateTo(
+                        PluginSurfaceKey(
+                            surfaceKind = "desktop",
+                            surfaceId = req.contributionId,
+                            title = req.title,
+                        ),
+                    )
+                }
+
+                is PluginNavigationRequest.OpenLegacyDashboardTab -> {
+                    NavigationController.navigateTo(
+                        PluginSurfaceKey(
+                            surfaceKind = "legacy",
+                            surfaceId = req.tab.pluginName,
+                            title = req.tab.label,
+                        ),
+                    )
+                }
+
+                is PluginNavigationRequest.OpenSession -> {
+                    NavigationController.openChatSession(req.storedSessionId)
+                }
+
+                is PluginNavigationRequest.RunAppAction -> {}
+            }
+        }
+    }
+    LaunchedEffect(hasToken) {
+        if (!hasToken) return@LaunchedEffect
+        PluginHostRuntime.notifications.collect { notice ->
+            val msg =
+                if (!notice.title.isNullOrBlank()) {
+                    "${notice.title}: ${notice.message}"
+                } else {
+                    notice.message
+                }
+            Toast.makeText(appContextForPlugins, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -851,6 +923,87 @@ private fun NavigationDrawerBody(
                         onClick = {
                             onItemClick()
                             NavigationController.navigateTo(entry.key)
+                        },
+                        colors = itemColors,
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),
+                    )
+                }
+            }
+
+            // Family B SIDEBAR_NAV_AREA + legacy dashboard plugin tabs
+            val pluginHostState by PluginHostRuntime.snapshot.collectAsState()
+            val pluginNavEntries =
+                remember(pluginHostState) {
+                    buildList {
+                        if (!pluginHostState.safeMode) {
+                            pluginHostState.sidebarNav.forEach { nav ->
+                                add(
+                                    PluginSurfaceKey(
+                                        surfaceKind = "desktop",
+                                        surfaceId = nav.path.ifBlank { nav.id },
+                                        title = nav.title,
+                                    ),
+                                )
+                            }
+                            pluginHostState.routes
+                                .filter { route -> pluginHostState.sidebarNav.none { it.path == route.path } }
+                                .forEach { route ->
+                                    add(
+                                        PluginSurfaceKey(
+                                            surfaceKind = "desktop",
+                                            surfaceId = route.id,
+                                            title = route.title,
+                                        ),
+                                    )
+                                }
+                            pluginHostState.legacyDashboardTabs
+                                .filter { !it.hidden }
+                                .forEach { tab ->
+                                    add(
+                                        PluginSurfaceKey(
+                                            surfaceKind = "legacy",
+                                            surfaceId = tab.pluginName,
+                                            title = tab.label,
+                                        ),
+                                    )
+                                }
+                        }
+                    }
+                }
+            if (hasToken && pluginNavEntries.isNotEmpty() && !lockState.locked) {
+                if (renderedSection) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.screen_plugins),
+                    modifier =
+                        Modifier.padding(
+                            start = 20.dp,
+                            top = 6.dp,
+                            bottom = 4.dp,
+                            end = 16.dp,
+                        ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                pluginNavEntries.forEach { pluginKey ->
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Filled.Extension, contentDescription = null) },
+                        label = {
+                            Text(
+                                text = pluginKey.title,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        selected = currentScreen == pluginKey,
+                        onClick = {
+                            onItemClick()
+                            NavigationController.navigateTo(pluginKey)
                         },
                         colors = itemColors,
                         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding),

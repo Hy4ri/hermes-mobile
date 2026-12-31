@@ -72,6 +72,7 @@ object ProfileScopeInterceptor : Interceptor {
             "/api/dashboard/plugins",
             "/api/dashboard/plugins/hub",
             "/api/dashboard/plugin-providers",
+            "/api/dashboard/themes",
         )
 
     private val DASHBOARD_PLUGIN_VISIBILITY_REGEX =

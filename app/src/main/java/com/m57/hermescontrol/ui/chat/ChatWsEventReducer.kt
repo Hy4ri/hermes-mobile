@@ -405,6 +405,9 @@ object ChatWsEventReducer {
             is WsEvent.TranscriptResyncRequired -> ReducerResult(state = state, streamingState = streamingState)
 
             is WsEvent.PluginCard -> onPluginCard(state, streamingState, event)
+
+            // PluginEvent is forwarded by PluginHostRuntime; no transcript state mutation.
+            is WsEvent.PluginEvent -> ReducerResult(state = state, streamingState = streamingState)
         }
 
     private fun onProviderAuthChanged(

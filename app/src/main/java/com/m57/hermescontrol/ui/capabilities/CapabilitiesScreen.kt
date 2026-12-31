@@ -35,6 +35,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
+import com.m57.hermescontrol.plugins.PluginDeepLinkInbox
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.theme.ThemePreference
 import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
@@ -90,6 +91,12 @@ fun CapabilitiesScreen(
     val tabState = rememberSaveableStateHolder()
 
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val pendingPluginDeepLink by PluginDeepLinkInbox.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingPluginDeepLink) {
+        if (pendingPluginDeepLink != null) {
+            selectedTab = CapabilitiesTab.PLUGINS
+        }
+    }
     val skillsState by skillsViewModel.uiState.collectAsStateWithLifecycle()
     val toolsetsState by toolsetsViewModel.uiState.collectAsStateWithLifecycle()
     val pluginsState by pluginsViewModel.uiState.collectAsStateWithLifecycle()

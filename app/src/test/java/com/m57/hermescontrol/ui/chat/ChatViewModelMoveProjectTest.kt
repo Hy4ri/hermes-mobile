@@ -259,6 +259,8 @@ class ChatViewModelMoveProjectTest {
     fun move_sendsStoredIdAsSessionKeyAndFirstFolderAsCwd_thenUpdatesProject() =
         runTest {
             val (vm, storageId) = createViewModelWithActiveSession()
+            coEvery { mockApi.getSessionMutationSnapshot(storageId) } returns
+                Response.error(404, "{}".toResponseBody(null))
             val deferred = CompletableDeferred<Any?>()
             every { HermesWsClient.request(WsMethods.SESSION_WORKSPACE_MOVE, any(), any(), any()) } answers {
                 sentRequests.add(Triple(arg(0), arg<Any?>(1), "move"))
@@ -466,6 +468,39 @@ class ChatViewModelMoveProjectTest {
         }
 
     @Test
+    fun move_snapshotServerError_warnsAndAllowsRetry() =
+        checkSnapshotRetry { Response.error(500, "{}".toResponseBody(null)) }
+
+    @Test
+    fun move_snapshotTimeout_warnsAndAllowsRetry() =
+        checkSnapshotRetry { throw java.net.SocketTimeoutException("timeout") }
+
+    private fun checkSnapshotRetry(firstAttempt: () -> Response<SessionMutationSnapshot>) =
+        runTest {
+            val (vm, storageId) = createViewModelWithActiveSession()
+            answerMove()
+            every { app.getString(R.string.chat_project_move_membership_failed, any()) } returns "folder only"
+            coEvery { mockApi.getSessionMutationSnapshot(storageId) } answers { firstAttempt() }
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            assertEquals("p1", vm.uiState.value.sessionProjectId)
+            assertNull(vm.uiState.value.explicitProjectId)
+            assertFalse(vm.uiState.value.isMovingProject)
+            assertEquals("folder only", vm.uiState.value.errorMessage)
+            coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+
+            answerFence()
+            coEvery { mockApi.setSessionProject(storageId, any()) } returns Response.success(Unit)
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { mockApi.setSessionProject(storageId, match { it.expectedRevision == 7 }) }
+            assertEquals("p1", vm.uiState.value.explicitProjectId)
+        }
+
+    @Test
     fun move_onOlderGatewayWithoutFence_changesOnlyTheFolder() =
         runTest {
             val (vm, _) = createViewModelWithActiveSession()
@@ -496,6 +531,53 @@ class ChatViewModelMoveProjectTest {
             advanceUntilIdle()
 
             coVerify(exactly = 0) { mockApi.setSessionProject(any(), any()) }
+        }
+
+    @Test
+    fun move_profileSwitchedDuringAssignment_ignoresSuccess() =
+        runTest {
+            val scope = DataScope("srv", "http://test.local/", "default")
+            every { AuthManager.currentDataScope() } returns scope
+            val (vm, storageId) = createViewModelWithActiveSession()
+            vm.onSessionProjectChanged(scope, storageId, "p_old")
+            answerMove()
+            answerFence()
+            coEvery { mockApi.setSessionProject(storageId, any()) } answers {
+                every { AuthManager.currentDataScope() } returns scope.copy(activeProfileId = "work")
+                Response.success(Unit)
+            }
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { mockApi.setSessionProject(storageId, any()) }
+            assertEquals("p_old", vm.uiState.value.explicitProjectId)
+            assertFalse(vm.uiState.value.isMovingProject)
+        }
+
+    @Test
+    fun move_failedAssignmentWithoutStoredProject_canRetryUntilConfirmed() =
+        runTest {
+            val (vm, storageId) = createViewModelWithActiveSession()
+            answerMove()
+            answerFence()
+            every { app.getString(R.string.chat_project_move_membership_failed, any()) } returns "folder only"
+            coEvery { mockApi.setSessionProject(storageId, any()) } returns
+                Response.error(409, "{}".toResponseBody(null)) andThen Response.success(Unit)
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+            assertEquals("p1", vm.uiState.value.sessionProjectId)
+            assertEquals(null, vm.uiState.value.explicitProjectId)
+            assertEquals("folder only", vm.uiState.value.errorMessage)
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+            assertEquals("p1", vm.uiState.value.explicitProjectId)
+
+            vm.moveSessionToProject(project)
+            advanceUntilIdle()
+            coVerify(exactly = 2) { mockApi.setSessionProject(storageId, any()) }
         }
 
     @Test

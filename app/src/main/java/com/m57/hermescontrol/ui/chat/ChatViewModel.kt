@@ -54,7 +54,7 @@ import com.m57.hermescontrol.data.repository.VoiceNoteRepository
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
 import com.m57.hermescontrol.data.session.DeletedSessionEvents
 import com.m57.hermescontrol.data.session.ProfileSwitchCoordinator
-import com.m57.hermescontrol.data.session.fenceSessionPatch
+import com.m57.hermescontrol.data.session.fenceMovedSessionPatch
 import com.m57.hermescontrol.data.ws.ChangeEvents
 import com.m57.hermescontrol.data.ws.CommandBlocklist
 import com.m57.hermescontrol.data.ws.CommandCatalog
@@ -454,6 +454,7 @@ data class ChatUiState(
     val explicitProjectId: String? = null,
     /** True while `session.workspace.move` is in flight. */
     val isMovingProject: Boolean = false,
+    val failedProjectAssignmentId: String? = null,
     val resumeError: String? = null,
     val isResumeRetrying: Boolean = false,
     /** Text staged to prefill the composer (e.g. from /undo). */
@@ -1205,6 +1206,7 @@ class ChatViewModel(
     private var accountUsageLastFetchKey: String? = null
     private var accountUsageLastFetchMs: Long = 0L
     private val accountUsageRequestSequence = AtomicLong(0L)
+    private val projectMembershipRevision = AtomicLong(0L)
 
     // ── Session persistence ──────────────────────────────────────────────
     private val repo: ChatPersistenceRepository = repo
@@ -7609,7 +7611,9 @@ class ChatViewModel(
         val storageId = state.currentSessionId ?: return
         val cwd = project.launchCwd ?: return
         val isExplicitElsewhere = state.explicitProjectId != null && state.explicitProjectId != project.id
-        if (state.isMovingProject || (state.sessionProjectId == project.id && !isExplicitElsewhere)) return
+        val retryAssignment = state.failedProjectAssignmentId == project.id && state.explicitProjectId == null
+        if (state.isMovingProject) return
+        if (state.sessionProjectId == project.id && !isExplicitElsewhere && !retryAssignment) return
         val app = getApplication<Application>()
         if (state.isMainTurnBusy || mainTurnBusy) {
             _uiState.update { it.copy(errorMessage = app.getString(R.string.chat_project_move_busy)) }
@@ -7665,21 +7669,31 @@ class ChatViewModel(
                 projectMembership = ProjectMembershipEdit.assigned(projectId),
                 profile = owner?.activeProfileId ?: AuthManager.activeProfileId.value,
             )
-        val body = fenceSessionPatch(api, storageId, edit)
+        val patch = fenceMovedSessionPatch(api, storageId, edit)
         // The user may have switched server or profile while the revision was being read.
         if (scopeGeneration != capturedGen || AuthManager.currentDataScope() != owner) return
-        // Older gateways have no fence and no stored project: there the folder alone decides.
-        if (body.requestId == null && previousExplicitId == null) return
-        val result = safeApiCall { api.setSessionProject(storageId, body) }
-        if (scopeGeneration != capturedGen || _uiState.value.currentSessionId != storageId) return
+        val result =
+            when (patch) {
+                is NetworkResult.Failure -> {
+                    patch
+                }
+
+                is NetworkResult.Success -> {
+                    // Older gateways have no fence and no stored project: there the folder alone decides.
+                    if (patch.data.requestId == null && previousExplicitId == null) return
+                    safeApiCall { api.setSessionProject(storageId, patch.data) }
+                }
+            }
+        if (scopeGeneration != capturedGen || AuthManager.currentDataScope() != owner) return
+        if (_uiState.value.currentSessionId != storageId) return
 
         // Checked inside the update, so opening another chat at this moment never changes that one.
         fun updateIfOpen(change: (ChatUiState) -> ChatUiState) =
             _uiState.update { if (it.currentSessionId == storageId) change(it) else it }
         when (result) {
             is NetworkResult.Success -> {
-                projectMembershipRevision++
-                updateIfOpen { it.copy(explicitProjectId = projectId) }
+                projectMembershipRevision.incrementAndGet()
+                updateIfOpen { it.copy(explicitProjectId = projectId, failedProjectAssignmentId = null) }
             }
 
             is NetworkResult.Failure -> {
@@ -7688,7 +7702,7 @@ class ChatViewModel(
                         R.string.chat_project_move_membership_failed,
                         result.error.message,
                     )
-                updateIfOpen { it.copy(errorMessage = message) }
+                updateIfOpen { it.copy(errorMessage = message, failedProjectAssignmentId = projectId) }
             }
         }
     }
@@ -7892,10 +7906,11 @@ class ChatViewModel(
         storedProjectId: String?,
     ) {
         if (AuthManager.currentDataScope() != owner || _uiState.value.currentSessionId != sessionId) return
-        projectMembershipRevision++
+        projectMembershipRevision.incrementAndGet()
         _uiState.update { state ->
             state.copy(
                 explicitProjectId = storedProjectId,
+                failedProjectAssignmentId = null,
                 stagedProject = if (storedProjectId != null) null else state.stagedProject,
             )
         }
@@ -9218,10 +9233,11 @@ class ChatViewModel(
                 stagedProject = null,
                 sessionProjectId = null,
                 explicitProjectId = null,
+                failedProjectAssignmentId = null,
                 isMovingProject = false,
             )
         }
-        projectMembershipRevision++
+        projectMembershipRevision.incrementAndGet()
         publishPendingSends()
         return generation
     }
@@ -9774,8 +9790,6 @@ class ChatViewModel(
             currentModel.substringAfter('/').equals(rpcModel, ignoreCase = true)
     }
 
-    private var projectMembershipRevision = 0L
-
     private data class AccountUsageDetail(
         val costUsd: Double?,
         val costStatus: String?,
@@ -9862,7 +9876,7 @@ class ChatViewModel(
         accountUsageLastFetchMs = now
         accountUsageJob?.cancel()
         val requestSequence = accountUsageRequestSequence.incrementAndGet()
-        val capturedProjectRev = projectMembershipRevision
+        val capturedProjectRev = projectMembershipRevision.get()
         if (force) {
             _uiState.update { current ->
                 if (current.currentSessionId == sessionId && sessionGeneration == capturedGeneration) {
@@ -9945,7 +9959,7 @@ class ChatViewModel(
                                     current.sessionUsage
                                 }
                             val updatedExplicitProject =
-                                if (detailInfo != null && projectMembershipRevision == capturedProjectRev) {
+                                if (detailInfo != null && projectMembershipRevision.get() == capturedProjectRev) {
                                     detailInfo.projectId
                                 } else {
                                     current.explicitProjectId

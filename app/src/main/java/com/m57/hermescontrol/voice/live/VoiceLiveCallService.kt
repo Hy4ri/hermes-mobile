@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.m57.hermescontrol.MainActivity
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.notification.ForegroundServiceLifecycle
 
 /** Abstraction over [VoiceLiveCallService] start/update/stop so unit tests stay pure JVM. */
 interface VoiceLiveCallServiceController {
@@ -49,6 +50,8 @@ object VoiceLiveCallController {
  * switches apps, with ongoing notification actions for Mute and Hang Up.
  */
 class VoiceLiveCallService : Service() {
+    private var latestStartId = 0
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(
@@ -56,20 +59,22 @@ class VoiceLiveCallService : Service() {
         flags: Int,
         startId: Int,
     ): Int {
+        latestStartId = startId
         when (intent?.action) {
             ACTION_TOGGLE_MUTE -> {
-                VoiceLiveCallController.onToggleMute?.invoke()
+                // Without a handler the call is over, and this tap may have outrun the service's own stop.
+                VoiceLiveCallController.onToggleMute?.invoke() ?: stopSelfResult(startId)
                 return START_NOT_STICKY
             }
 
             ACTION_HANG_UP -> {
                 VoiceLiveCallController.onHangUp?.invoke()
-                stopSelf()
+                stopSelfResult(startId)
                 return START_NOT_STICKY
             }
 
             ACTION_STOP -> {
-                stopSelf()
+                stopSelfResult(startId)
                 return START_NOT_STICKY
             }
         }
@@ -78,42 +83,59 @@ class VoiceLiveCallService : Service() {
         val isMuted = intent?.getBooleanExtra(EXTRA_IS_MUTED, false) == true
         ensureChannel()
         val notification = buildNotification(engineLabel, isMuted)
-        val started =
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    ServiceCompat.startForeground(
-                        this,
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-                true
-            }.getOrDefault(false)
+        var started = false
+        // A call that ends before this start is delivered must still go foreground first: Android crashes the
+        // app when a service requested with startForegroundService stops before it was promoted.
+        lifecycle.onStart(
+            owner = this,
+            promote = { started = promote(notification) },
+            stopLatest = { stopSelfResult(latestStartId) },
+        )
         if (!started) {
             stopSelf()
         }
         return START_NOT_STICKY
     }
 
+    private fun promote(notification: Notification): Boolean =
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        }.getOrDefault(false)
+
     override fun onDestroy() {
+        lifecycle.onDestroyed(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         super.onDestroy()
     }
 
     private fun ensureChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
+        // An app cannot raise the importance of a channel that exists, so the first one was replaced.
+        manager.deleteNotificationChannel(SILENT_CHANNEL_ID)
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        // Not IMPORTANCE_LOW: phones can hide silent notifications on the lock screen, and with them the only Mute
+        // and Hang up. It still makes no sound.
         val channel =
             NotificationChannel(
                 CHANNEL_ID,
                 "Live Voice Call",
-                NotificationManager.IMPORTANCE_LOW,
+                NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
                 description = "Ongoing Hermes Live Voice call controls"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
         manager.createNotificationChannel(channel)
     }
@@ -167,6 +189,8 @@ class VoiceLiveCallService : Service() {
             .setContentTitle("Hermes Live Voice")
             .setContentText(statusText)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            // The call's control while the phone is locked. It names the engine only, never the chat.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPending)
@@ -176,7 +200,8 @@ class VoiceLiveCallService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "hermes_voice_live_call"
+        const val CHANNEL_ID = "hermes_voice_live_call_controls"
+        private const val SILENT_CHANNEL_ID = "hermes_voice_live_call"
         const val NOTIFICATION_ID = 41_902
         const val ACTION_START = "com.m57.hermescontrol.voice.live.START"
         const val ACTION_UPDATE = "com.m57.hermescontrol.voice.live.UPDATE"
@@ -185,6 +210,8 @@ class VoiceLiveCallService : Service() {
         const val ACTION_HANG_UP = "com.m57.hermescontrol.voice.live.HANG_UP"
         const val EXTRA_ENGINE_LABEL = "engine_label"
         const val EXTRA_IS_MUTED = "is_muted"
+
+        internal val lifecycle = ForegroundServiceLifecycle()
     }
 }
 
@@ -205,7 +232,7 @@ class AndroidVoiceLiveCallServiceController(
                     putExtra(VoiceLiveCallService.EXTRA_ENGINE_LABEL, engineLabel)
                     putExtra(VoiceLiveCallService.EXTRA_IS_MUTED, isMuted)
                 }
-            ContextCompat.startForegroundService(appContext, intent)
+            VoiceLiveCallService.lifecycle.start { ContextCompat.startForegroundService(appContext, intent) }
             true
         }.getOrDefault(false)
 
@@ -225,8 +252,6 @@ class AndroidVoiceLiveCallServiceController(
     }
 
     override fun stop() {
-        runCatching {
-            appContext.stopService(Intent(appContext, VoiceLiveCallService::class.java))
-        }
+        runCatching { VoiceLiveCallService.lifecycle.stop() }
     }
 }

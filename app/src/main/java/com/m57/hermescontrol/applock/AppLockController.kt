@@ -22,6 +22,8 @@ import com.m57.hermescontrol.R
 /** System authentication bridge. Prompts only follow an explicit tap; cancellation never loops. */
 internal class AppLockController(
     private val activity: ComponentActivity,
+    /** Runs when the screen turns off, also while the activity is stopped. */
+    private val onScreenOff: () -> Unit = {},
 ) {
     val session = ViewModelProvider(activity)[AppLockSession::class.java]
     private val keyguard = activity.getSystemService(KeyguardManager::class.java)
@@ -46,6 +48,7 @@ internal class AppLockController(
                 if (intent.action == Intent.ACTION_SCREEN_OFF) {
                     session.screenOff()
                     biometricCancellation?.cancel()
+                    onScreenOff()
                 }
             }
         }

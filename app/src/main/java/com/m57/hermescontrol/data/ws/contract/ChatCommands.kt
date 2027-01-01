@@ -58,6 +58,13 @@ data class ImageAttachBytesParams(
     @SerialName("ext") val ext: String? = null,
 )
 
+/** Drops a queued image or audio/video clip before a turn takes it. `path` is the one its attach reply named. */
+@Serializable
+data class ImageDetachParams(
+    @SerialName("session_id") val sessionId: String,
+    @SerialName("path") val path: String,
+)
+
 /** `path` must be gateway-visible: the gateway queues the audio/video file for the next turn. */
 @Serializable
 data class MediaAttachParams(

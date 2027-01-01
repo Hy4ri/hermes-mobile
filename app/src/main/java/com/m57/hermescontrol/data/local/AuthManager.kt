@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import com.m57.hermescontrol.ScreenRegistry
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
+import com.m57.hermescontrol.assistant.panel.PanelAgentRef
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.DefaultStartScreen
 import com.m57.hermescontrol.data.config.ServerStore
@@ -1133,6 +1134,41 @@ object AuthManager {
 
     fun setAutoSpeakRepliesEnabled(enabled: Boolean) {
         serverStore.update { it.copy(autoSpeakReplies = enabled) }
+    }
+
+    fun isLiveCallNewChatEnabled(): Boolean = serverStore.getLatestState().liveCallNewChatEnabled
+
+    fun setLiveCallNewChatEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(liveCallNewChatEnabled = enabled) }
+    }
+
+    private var spokenCallConsent = Any()
+
+    fun isSpokenCallControlsEnabled(): Boolean = serverStore.getLatestState().spokenCallControlsEnabled
+
+    @Synchronized
+    fun setSpokenCallControlsEnabled(enabled: Boolean) {
+        if (enabled == isSpokenCallControlsEnabled()) return
+        spokenCallConsent = Any()
+        serverStore.update { it.copy(spokenCallControlsEnabled = enabled) }
+    }
+
+    /** An opt-in lifetime; turning the switch off invalidates even commands queued before a quick re-enable. */
+    @Synchronized
+    internal fun spokenCallControlsConsent(): Any? = spokenCallConsent.takeIf { isSpokenCallControlsEnabled() }
+
+    /** Whether the assistant gesture opens the panel over the current app instead of the full app. */
+    fun isAssistantPanelEnabled(): Boolean = serverStore.getLatestState().assistantPanelEnabled
+
+    fun setAssistantPanelEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(assistantPanelEnabled = enabled) }
+    }
+
+    /** The agent last picked in the assistant panel. */
+    internal fun getAssistantPanelAgent(): PanelAgentRef? = serverStore.getLatestState().assistantPanelAgent
+
+    internal fun setAssistantPanelAgent(agent: PanelAgentRef) {
+        serverStore.update { it.copy(assistantPanelAgent = agent) }
     }
 
     fun setTypingEffectEnabled(enabled: Boolean) {

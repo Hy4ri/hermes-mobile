@@ -1,5 +1,7 @@
 package com.m57.hermescontrol.voice.live
 
+import androidx.annotation.StringRes
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.VoiceLiveMode
 import com.m57.hermescontrol.voice.audio.CallAudioRoute
 
@@ -32,6 +34,8 @@ data class VoiceLiveUiState(
     val model: String = "",
     val voice: String = "",
     val isMuted: Boolean = false,
+    /** The agent's voice is off. Its replies still show as text. */
+    val isVoiceSilenced: Boolean = false,
     val isExpanded: Boolean = true,
     val audioRoute: CallAudioRoute = CallAudioRoute.EARPIECE,
     val availableRoutes: Set<CallAudioRoute> = setOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER),
@@ -43,7 +47,16 @@ data class VoiceLiveUiState(
     val liveHearingText: String = "",
     val errorMessage: String? = null,
     val authFallbackNotice: String? = null,
+    val transcriptRevision: Int = 0,
+    val isLimitError: Boolean = false,
+    /** A spoken command was consumed locally but not executed. This is not a call failure. */
+    @StringRes val commandRejection: Int? = null,
+    val inputRetryRequired: Boolean = false,
 ) {
+    @get:StringRes
+    val inputNotice: Int?
+        get() = if (inputRetryRequired) R.string.voice_live_input_retry else commandRejection
+
     val isActive: Boolean
         get() = phase != VoiceLivePhase.IDLE && phase != VoiceLivePhase.ERROR
 

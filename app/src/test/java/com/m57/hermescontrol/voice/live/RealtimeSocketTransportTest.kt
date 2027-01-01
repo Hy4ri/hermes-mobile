@@ -163,7 +163,9 @@ class RealtimeSocketTransportTest {
             val speakFrame = json.parseToJsonElement(requireNotNull(serverFrames.poll(5, TimeUnit.SECONDS))).jsonObject
             assertEquals("force_message", speakFrame["item"]!!.jsonObject["type"]!!.jsonPrimitive.content)
 
+            assertEquals("The output must stay open during the call", 0, audio.closeCount.get())
             transport.close()
+            assertEquals("Ending the call must release the output", 1, audio.closeCount.get())
         }
 
     @Test
@@ -317,11 +319,21 @@ class RealtimeSocketTransportTest {
 
             // Completed function call -> onDelegation + function_call_output.
             sock.send(
-                """{"type":"response.function_call_arguments.done","response_id":"resp-2","call_id":"fc-1","name":"ask_hermes","arguments":"{\"request\":\"check train times\"}"}""",
+                buildJsonObject {
+                    put("type", "response.function_call_arguments.done")
+                    put("response_id", "resp-2")
+                    put("call_id", "fc-1")
+                    put("name", "ask_hermes")
+                    put("arguments", """{"request":"check train times"}""")
+                }.toString(),
             )
             val toolOut = json.parseToJsonElement(requireNotNull(serverFrames.poll(3, TimeUnit.SECONDS))).jsonObject
             assertEquals("function_call_output", toolOut["item"]!!.jsonObject["type"]!!.jsonPrimitive.content)
             assertEquals("fc-1", toolOut["item"]!!.jsonObject["call_id"]!!.jsonPrimitive.content)
+            assertTrue(handlers.delegations.isEmpty())
+            sock.send(
+                """{"type":"input_audio_transcription.completed","item_id":"u1","transcript":"check train times"}""",
+            )
             waitUntil { handlers.delegations.size == 1 }
             assertEquals("fc-1", handlers.delegations[0].id)
             assertEquals(VoiceLiveDelegationAction.ASK, handlers.delegations[0].options?.action)
@@ -353,6 +365,223 @@ class RealtimeSocketTransportTest {
 
             transport.close()
         }
+
+    @Test
+    fun `stays speaking until playback runs out, and silence does not mute the mic`() =
+        runBlocking {
+            val serverFrames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(serverFrames, serverSocket, subprotocol = "xai-client-secret.tok"))
+            val wsUrl = server.url("/grok/realtime").toString().replace("http://", "ws://")
+            val audio = FakeLiveAudioEngine()
+            val handlers = RecordingHandlers()
+            val transport =
+                RealtimeSocketTransport(
+                    engine = VoiceLiveMode.GROK_LIVE,
+                    scope = dataScope,
+                    grantCache = null,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "grok-live",
+                                token = "tok",
+                                url = wsUrl,
+                                sessionUpdate = buildJsonObject { put("type", "session.update") },
+                            ),
+                        )
+                    },
+                    audioEngine = audio,
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                )
+
+            assertFalse(audio.voiceSilenced)
+            transport.setVoiceSilenced(true)
+            transport.start(emptyList())
+            requireNotNull(serverFrames.poll(5, TimeUnit.SECONDS))
+            val sock = withTimeout(5_000) { serverSocket.await() }
+            assertTrue(audio.voiceSilenced)
+            assertFalse(audio.micMuted)
+
+            sock.send("""{"type":"response.done","response":{"id":"empty","status":"completed","output":[]}}""")
+            Thread.sleep(40)
+            assertTrue(handlers.speakingChanges.isEmpty())
+
+            val micPcm = LivePcmCodec.encodePcm16Le(shortArrayOf(1200, -1200))
+            audio.emitMic(micPcm, 0.3f)
+            val micFrame = requireNotNull(serverFrames.poll(3, TimeUnit.SECONDS))
+            assertTrue(micFrame.contains("input_audio_buffer.append"))
+            assertFalse(audio.micMuted)
+
+            val pcm = ByteArray(200 * 48)
+            val b64 = LivePcmCodec.pcm16ToBase64(pcm)
+            sock.send("""{"type":"response.audio.delta","item_id":"item-a","content_index":0,"delta":"$b64"}""")
+            waitUntil { audio.enqueuedChunks.isNotEmpty() }
+            assertEquals(pcm.toList(), audio.enqueuedChunks.first().toList())
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+
+            sock.send("""{"type":"response.done","response":{"id":"r1","status":"completed","output":[]}}""")
+            Thread.sleep(40)
+            assertEquals(true, handlers.speakingChanges.last())
+            audio.playPartialMs(80)
+            assertEquals(80L, audio.playback.heardMs)
+            assertEquals(true, handlers.speakingChanges.last())
+            assertTrue(audio.voiceSilenced)
+
+            audio.playOutAll()
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+
+            sock.send("""{"type":"response.audio.delta","item_id":"item-b","content_index":0,"delta":"$b64"}""")
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+            transport.setMuted(true)
+            assertTrue(audio.micMuted)
+            assertTrue(audio.voiceSilenced)
+            assertEquals(true, handlers.speakingChanges.last())
+
+            sock.send("""{"type":"input_audio_buffer.speech_started"}""")
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+            assertTrue(audio.flushCount.get() >= 1)
+
+            sock.send("""{"type":"response.done","response":{"id":"r2","status":"completed","output":[]}}""")
+            Thread.sleep(40)
+            assertEquals(false, handlers.speakingChanges.last())
+
+            sock.send("""{"type":"response.audio.delta","item_id":"item-c","content_index":0,"delta":"$b64"}""")
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+            transport.close()
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+
+            val fresh = FakeLiveAudioEngine()
+            assertFalse(fresh.voiceSilenced)
+        }
+
+    @Test
+    fun `playback starting during input is flagged after speech stops and audio drains`() =
+        runBlocking {
+            val serverFrames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(serverFrames, serverSocket, subprotocol = "xai-client-secret.tok"))
+            val clock = AtomicLong(1_000L)
+            val audio = FakeLiveAudioEngine()
+            val handlers = RecordingHandlers()
+            val wsUrl = server.url("/grok/realtime").toString().replace("http://", "ws://")
+            val transport =
+                RealtimeSocketTransport(
+                    engine = VoiceLiveMode.GROK_LIVE,
+                    scope = dataScope,
+                    grantCache = null,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "grok-live",
+                                token = "tok",
+                                url = wsUrl,
+                                sessionUpdate = buildJsonObject { put("type", "session.update") },
+                            ),
+                        )
+                    },
+                    audioEngine = audio,
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                    nowMs = { clock.get() },
+                )
+
+            transport.start(emptyList())
+            try {
+                requireNotNull(serverFrames.poll(5, TimeUnit.SECONDS))
+                val sock = withTimeout(5_000) { serverSocket.await() }
+                sock.send("""{"type":"session.updated"}""")
+                waitUntil { transport.connected }
+                assertTrue(audio.isPlaybackIdle())
+                sock.send("""{"type":"input_audio_buffer.speech_started","item_id":"echo"}""")
+                waitUntil { handlers.userSpeakingChanges.toList() == listOf(true) }
+
+                val b64 = LivePcmCodec.pcm16ToBase64(ByteArray(200 * 48))
+                sock.send("""{"type":"response.audio.delta","delta":"$b64"}""")
+                waitUntil { handlers.speakingChanges.toList() == listOf(true) }
+                sock.send("""{"type":"input_audio_buffer.speech_stopped","item_id":"echo"}""")
+                waitUntil { handlers.userSpeakingChanges.toList() == listOf(true, false) }
+                audio.playOutAll()
+                waitUntil { handlers.speakingChanges.toList() == listOf(true, false) }
+                clock.addAndGet(1_000L)
+                sock.completeInput("echo", "Hang up.")
+                waitUntil { handlers.finishedInput.isNotEmpty() }
+                assertEquals(listOf("Hang up." to true), handlers.finishedInput.toList())
+
+                sock.send("""{"type":"input_audio_buffer.speech_started","item_id":"retry"}""")
+                sock.completeInput("retry", "Hang up.")
+                waitUntil { handlers.finishedInput.size == 2 }
+                assertEquals(listOf("Hang up." to true, "Hang up." to false), handlers.finishedInput.toList())
+            } finally {
+                transport.close()
+            }
+        }
+
+    @Test
+    fun `ID-less speech start does not accept a completed or abandoned input replay`() =
+        runBlocking {
+            val frames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(frames, serverSocket, subprotocol = "xai-client-secret.tok"))
+            val handlers = RecordingHandlers()
+            val transport =
+                RealtimeSocketTransport(
+                    engine = VoiceLiveMode.GROK_LIVE,
+                    scope = dataScope,
+                    grantCache = null,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "grok-live",
+                                token = "tok",
+                                url = server.url("/grok/realtime").toString().replace("http://", "ws://"),
+                                sessionUpdate = buildJsonObject { put("type", "session.update") },
+                            ),
+                        )
+                    },
+                    audioEngine = FakeLiveAudioEngine(),
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                )
+            try {
+                transport.start(emptyList())
+                requireNotNull(frames.poll(5, TimeUnit.SECONDS))
+                val socket = withTimeout(5_000) { serverSocket.await() }
+                socket.send("""{"type":"input_audio_buffer.speech_started","item_id":"completed"}""")
+                socket.completeInput("completed", "Hermes, mute me.")
+                waitUntil { handlers.finishedInput.size == 1 }
+
+                socket.send("""{"type":"input_audio_buffer.speech_started","item_id":"abandoned"}""")
+                socket.send("""{"type":"input_audio_buffer.speech_started"}""")
+                socket.completeInput("completed", "Hermes, mute me.")
+                socket.completeInput("abandoned", "Hermes, hang up.")
+                socket.completeInput("fresh", "Check the time.")
+                waitUntil { handlers.finishedInput.any { it.first == "Check the time." } }
+                assertEquals(
+                    listOf("Hermes, mute me." to false, "Check the time." to false),
+                    handlers.finishedInput.toList(),
+                )
+            } finally {
+                transport.close()
+            }
+        }
+
+    private fun WebSocket.completeInput(
+        itemId: String,
+        text: String,
+    ) = send(
+        buildJsonObject {
+            put("type", "input_audio_transcription.completed")
+            put("item_id", itemId)
+            put("transcript", text)
+        }.toString(),
+    )
 
     private fun wsUpgrade(
         received: LinkedBlockingQueue<String>,
@@ -403,6 +632,7 @@ class RealtimeSocketTransportTest {
         override val playback = PlaybackBargeInTracker()
         val enqueuedChunks = CopyOnWriteArrayList<ByteArray>()
         val flushCount = AtomicInteger(0)
+        val closeCount = AtomicInteger(0)
 
         @Volatile
         var captureRate: Int = 0
@@ -411,10 +641,21 @@ class RealtimeSocketTransportTest {
         var micMuted: Boolean = false
 
         @Volatile
+        private var silenced: Boolean = false
+
+        val voiceSilenced: Boolean get() = silenced
+
+        @Volatile
+        private var pendingBytes: Int = 0
+
+        @Volatile
         private var onChunkCallback: ((ByteArray) -> Unit)? = null
 
         @Volatile
         private var onMicLevelCallback: ((Float) -> Unit)? = null
+
+        @Volatile
+        private var idleListener: (() -> Unit)? = null
 
         override fun startCapture(
             targetSampleRate: Int,
@@ -444,20 +685,52 @@ class RealtimeSocketTransportTest {
             onLevel: (Float) -> Unit,
         ) {
             enqueuedChunks += pcmBytes
+            if (pcmBytes.isNotEmpty()) pendingBytes += pcmBytes.size
             playback.enqueueMs(LivePcmCodec.pcm16DurationMs(pcmBytes.size))
             onLevel(LivePcmCodec.rmsLevelLe(pcmBytes))
         }
 
+        /** Plays part of the queue without letting it run out. */
+        fun playPartialMs(ms: Long) {
+            val queued = playback.queuedMs
+            check(ms > 0L && ms < queued)
+            playback.advancePlayedMs(ms)
+            val consume = (pendingBytes.toLong() * ms / queued).toInt().coerceIn(1, pendingBytes - 1)
+            pendingBytes -= consume
+        }
+
+        fun playOutAll() {
+            if (pendingBytes == 0) return
+            val remaining = (playback.queuedMs - playback.playedMs).coerceAtLeast(0L)
+            if (remaining > 0L) playback.advancePlayedMs(remaining)
+            pendingBytes = 0
+            idleListener?.invoke()
+        }
+
         override fun flushPlayback() {
             flushCount.incrementAndGet()
+            val dropped = pendingBytes > 0
+            pendingBytes = 0
             playback.interruptAndReset()
+            if (dropped) idleListener?.invoke()
         }
 
         override fun setMuted(muted: Boolean) {
             this.micMuted = muted
         }
 
+        override fun setVoiceSilenced(silenced: Boolean) {
+            this.silenced = silenced
+        }
+
+        override fun isPlaybackIdle(): Boolean = pendingBytes == 0
+
+        override fun setPlaybackIdleListener(listener: (() -> Unit)?) {
+            idleListener = listener
+        }
+
         override fun close() {
+            closeCount.incrementAndGet()
             stopCapture()
         }
     }
@@ -475,6 +748,9 @@ class RealtimeSocketTransportTest {
         val transcripts = CopyOnWriteArrayList<LiveTranscriptFragment>()
         val userHearings = CopyOnWriteArrayList<String>()
         val transcriptCuts = CopyOnWriteArrayList<Pair<String, String>>()
+        val speakingChanges = CopyOnWriteArrayList<Boolean>()
+        val userSpeakingChanges = CopyOnWriteArrayList<Boolean>()
+        val finishedInput = CopyOnWriteArrayList<Pair<String, Boolean>>()
 
         override suspend fun onDelegation(
             delegationId: String,
@@ -506,11 +782,27 @@ class RealtimeSocketTransportTest {
             userHearings += text
         }
 
+        override fun onUserUtteranceFinished(
+            text: String,
+            mayBeEcho: Boolean,
+        ): Boolean {
+            finishedInput += text to mayBeEcho
+            return false
+        }
+
+        override fun onUserSpeaking(speaking: Boolean) {
+            userSpeakingChanges += speaking
+        }
+
         override fun onTranscriptCut(
             item: String,
             heard: String,
         ) {
             transcriptCuts += item to heard
+        }
+
+        override fun onSpeakingChange(speaking: Boolean) {
+            speakingChanges += speaking
         }
     }
 }

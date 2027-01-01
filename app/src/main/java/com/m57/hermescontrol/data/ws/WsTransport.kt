@@ -79,6 +79,10 @@ internal class WsTransport(
     private val appInForeground = AtomicBoolean(true)
     private val externalActivityConnectionLease = AtomicBoolean(false)
     private val backgroundConnectionLease = AtomicBoolean(false)
+
+    /** What the running live call belongs to; null while there is none. */
+    @Volatile
+    private var callOwner: DataScope? = null
     private val messageQueue = ConcurrentLinkedQueue<String>()
     private val queuedMessagesById = ConcurrentHashMap<String, String>()
 
@@ -149,15 +153,30 @@ internal class WsTransport(
 
     internal fun hasBackgroundConnectionLease(): Boolean = backgroundConnectionLease.get()
 
+    /**
+     * Keeps the socket for a live call of [owner], also with no activity on screen. It is separate from the background
+     * lease, so neither ends the other, and it stops counting once the app is on another login, gateway or agent.
+     */
+    fun holdForCall(owner: DataScope) {
+        callOwner = owner
+    }
+
+    fun releaseCallHold() {
+        callOwner = null
+        disconnectIfIdleInBackground()
+    }
+
+    private fun isHeldByCall(): Boolean = callOwner?.let { it == AuthManager.currentDataScope() } ?: false
+
+    /** A call needs its connection back whatever the auto-reconnect setting says. */
+    private fun mayReconnect(): Boolean = AuthManager.isAutoReconnect() || isHeldByCall()
+
     fun disconnectIfIdleInBackground() {
         synchronized(outboundLock) {
-            if (!appInForeground.get() &&
-                !externalActivityConnectionLease.get() &&
-                !backgroundConnectionLease.get() &&
-                !pendingReply &&
-                !rpcChannel.hasPendingCalls() &&
-                messageQueue.isEmpty()
-            ) {
+            val visibleOrCalling = appInForeground.get() || isHeldByCall()
+            val leased = externalActivityConnectionLease.get() || backgroundConnectionLease.get()
+            val idle = !pendingReply && !rpcChannel.hasPendingCalls() && messageQueue.isEmpty()
+            if (!visibleOrCalling && !leased && idle) {
                 disconnect()
             }
         }
@@ -240,7 +259,7 @@ internal class WsTransport(
             closingSocket = null
             connected.set(false)
             connectionHealth.stop()
-            shouldOpen = networkAvailable && AuthManager.isAutoReconnect()
+            shouldOpen = networkAvailable && mayReconnect()
             rpcChannel.clearCapabilityRequests()
             rpcChannel.rejectAllPending()
             replayTracker.cancelInFlightReplay()
@@ -719,7 +738,7 @@ internal class WsTransport(
             ) {
                 return
             }
-            if (!AuthManager.isAutoReconnect()) {
+            if (!mayReconnect()) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Auto-reconnect disabled")
                 _connectionStatus.value = ConnectionStatus.DISCONNECTED
                 return

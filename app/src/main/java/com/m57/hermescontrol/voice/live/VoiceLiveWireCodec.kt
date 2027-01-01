@@ -170,8 +170,14 @@ object VoiceLiveWireCodec {
         return buildJsonObject {
             put("type", liveType)
             put("delta", text)
+            item?.get("id")?.let { put("item_id", it) }
+            item?.get("status")?.let { put("status", it) }
             event["start_ms"]?.let { put("start_ms", it) }
             event["end_ms"]?.let { put("end_ms", it) }
         }
     }
 }
+
+/** Empty or malformed tool text must not become a prompt. */
+internal fun JsonObject?.toolText(key: String): String? =
+    (this?.get(key) as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull?.trim()?.ifEmpty { null }

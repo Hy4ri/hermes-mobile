@@ -107,6 +107,16 @@ class NavigationControllerTest {
     }
 
     @Test
+    fun `cold panel draft supersedes a tile without starting a new chat or selecting a saved session`() {
+        NavigationController.queueNewChatFromTile()
+        NavigationController.openPanelDraft(null)
+        assertNull(NavigationController.pendingNewChatNavigation)
+        val request = requireNotNull(NavigationController.consumePendingChatNavigation())
+        assertNull(request.sessionId)
+        assertNull(NavigationController.consumePendingChatNavigation())
+    }
+
+    @Test
     fun `cold tile request survives missing navigation and supersedes an old session link`() {
         NavigationController.openChatSessionFromNotification("old-session")
         NavigationController.queueNewChatFromTile()

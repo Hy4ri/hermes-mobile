@@ -102,6 +102,7 @@ import com.m57.hermescontrol.applock.LocalPrivateWindowsBlocked
 import com.m57.hermescontrol.assistant.AssistantLaunch
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.assistant.AssistantLauncher
+import com.m57.hermescontrol.assistant.panel.AssistantPanelPresence
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.Attachment
@@ -110,9 +111,6 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
 import com.m57.hermescontrol.data.model.reasoningSupport
 import com.m57.hermescontrol.data.session.ActiveSessionHolder
-import com.m57.hermescontrol.data.session.SessionAttentionStore
-import com.m57.hermescontrol.data.session.SessionReadMarker
-import com.m57.hermescontrol.data.session.sessionAttentionScopeKey
 import com.m57.hermescontrol.data.ws.ConnectionStatus
 import com.m57.hermescontrol.data.ws.HermesWsClient
 import com.m57.hermescontrol.data.ws.contract.RpcMethods
@@ -144,6 +142,7 @@ import com.m57.hermescontrol.ui.chat.components.ChatLoadingOverlay
 import com.m57.hermescontrol.ui.chat.components.ChatOverflowMenuContent
 import com.m57.hermescontrol.ui.chat.components.ChatResumeErrorOverlay
 import com.m57.hermescontrol.ui.chat.components.ChatScrollToBottomFab
+import com.m57.hermescontrol.ui.chat.components.ChatSeenEffect
 import com.m57.hermescontrol.ui.chat.components.ChatSessionActions
 import com.m57.hermescontrol.ui.chat.components.ChatTimelineSheet
 import com.m57.hermescontrol.ui.chat.components.ConnectionQuickSwitcherSheet
@@ -244,7 +243,7 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     onOpenDrawer: (() -> Unit)? = null,
     sessionId: String? = null,
-    viewModel: ChatViewModel = viewModel(),
+    viewModel: ChatViewModel = viewModel<ChatViewModelLease>().chat,
     onOpenPetSettings: (() -> Unit)? = null,
     onOpenPetCreate: ((initialPrompt: String) -> Unit)? = null,
 ) {
@@ -283,20 +282,9 @@ fun ChatScreen(
         settingsViewModel.refreshKeepScreenAwake()
         onPauseOrDispose { }
     }
-    // Issue #1642: the open session is "seen". Clear its Done/Failed mark and suppress new ones while it is
-    // on screen; leaving Chat or backgrounding the app lets later completions mark it again.
-    androidx.lifecycle.compose.LifecycleResumeEffect(state.currentSessionId) {
-        SessionAttentionStore.setViewing(
-            sessionAttentionScopeKey(AuthManager.currentDataScope()),
-            state.currentSessionId,
-        )
-        // Shared read watermark: mark read now and again on leaving, so every device clears the Done badge.
-        val markReadOnLeave = SessionReadMarker.shared.chatOpened(state.currentSessionId)
-        onPauseOrDispose {
-            SessionAttentionStore.setViewing(null, null)
-            markReadOnLeave()
-        }
-    }
+    ChatSeenEffect(state.currentSessionId)
+    // The assistant panel shows the same chat and call above this screen.
+    val panelShowing = AssistantPanelPresence.isShowing
     // Snapshot-backed search state — read directly so only the scopes that
     // read its fields recompose on search changes (bar, matched bubbles).
     val searchState = viewModel.searchState
@@ -529,6 +517,7 @@ fun ChatScreen(
     }
     val composerDraft =
         rememberPersistentComposerDraft(
+            owner = viewModel,
             scope = state.composerScope,
             generation = state.composerGeneration,
             // Unsaved gateway sessions disappear on restart; retain the new-chat slot until a send.
@@ -560,7 +549,8 @@ fun ChatScreen(
             viewModel.consumePendingSharedText()
         }
     }
-    LaunchedEffect(inputState, state.composerTextToRestore) {
+    LaunchedEffect(inputState, state.composerTextToRestore, panelShowing) {
+        if (panelShowing) return@LaunchedEffect
         state.composerTextToRestore?.let { text ->
             inputState.restoreRejectedComposerDraft(text)
             viewModel.consumeComposerTextRestore()
@@ -689,8 +679,19 @@ fun ChatScreen(
     )
     val currentActiveSessionId by rememberUpdatedState(activeSessionId)
     LaunchedEffect(viewModel, speechController, lifecycleOwner) {
+        var lastGeneration = AssistantPanelPresence.speech.value.generation
+
+        fun syncSpeechGate(): AssistantPanelPresence.SpeechGate {
+            val gate = AssistantPanelPresence.speech.value
+            if (gate.suppressed || gate.generation != lastGeneration) speechController.stop()
+            lastGeneration = gate.generation
+            return gate
+        }
+        launch { AssistantPanelPresence.speech.collect { syncSpeechGate() } }
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.autoSpeakEvents.collect { event ->
+                val gate = syncSpeechGate()
+                if (gate.suppressed || event.speechGeneration != gate.generation) return@collect
                 if (!currentAutoSpeak || currentVoiceLiveActive) return@collect
                 if (event.sessionId != null &&
                     currentActiveSessionId != null &&
@@ -711,7 +712,8 @@ fun ChatScreen(
             }
         }
     }
-    LaunchedEffect(voiceLiveState.errorMessage) {
+    LaunchedEffect(voiceLiveState.errorMessage, panelShowing) {
+        if (panelShowing) return@LaunchedEffect
         val err = voiceLiveState.errorMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(err)
         viewModel.dismissLiveCallError()
@@ -775,6 +777,12 @@ fun ChatScreen(
     // Live Voice is available.
     val pendingAssistantLaunch = AssistantLaunch.pending
     val privateWindowsBlocked = LocalPrivateWindowsBlocked.current
+    // Only a visible chat can take over the microphone. Resuming on History or a startup gate cannot.
+    val canReceiveCall = !privateWindowsBlocked && !reloginState.visible && !panelShowing
+    androidx.lifecycle.compose.LifecycleResumeEffect(canReceiveCall) {
+        ChatViewModelLease.handOver.setReceiverReady(canReceiveCall)
+        onPauseOrDispose { ChatViewModelLease.handOver.setReceiverReady(false) }
+    }
     LaunchedEffect(
         pendingAssistantLaunch,
         state.connectionStatus,
@@ -838,7 +846,7 @@ fun ChatScreen(
         connectionStatus = state.connectionStatus,
         currentSessionId = state.currentSessionId,
         messages = state.messages,
-        errorMessage = state.errorMessage,
+        errorMessage = state.errorMessage.takeUnless { panelShowing },
         backgroundCompleteMessage = state.backgroundCompleteMessage,
         openError = state.openError,
         clarifyRequest = state.clarifyRequest,
@@ -1503,7 +1511,7 @@ fun ChatScreen(
                 )
             }
 
-            if (voiceLiveState.isActive && !voiceLiveState.isExpanded) {
+            if (voiceLiveState.isActive && !voiceLiveState.isExpanded && !panelShowing) {
                 VoiceLiveFloatingPill(
                     state = voiceLiveState,
                     onExpand = { viewModel.setLiveCallExpanded(true) },
@@ -2023,7 +2031,7 @@ fun ChatScreen(
             )
         }
 
-        if (voiceLiveState.isActive && voiceLiveState.isExpanded) {
+        if (voiceLiveState.isActive && voiceLiveState.isExpanded && !panelShowing) {
             VoiceLiveSheet(
                 state = voiceLiveState,
                 onCollapse = { viewModel.setLiveCallExpanded(false) },

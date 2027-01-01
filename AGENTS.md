@@ -171,6 +171,10 @@ DisposableEffect(Unit) {
 The cleanup function should reset self-transitioning flags (`connectionSuccess`,
 `isLoading`, `errorMessage`) so the screen can re-enter cleanly.
 
+`ChatViewModel` is the exception: the full app and the assistant panel (`assistant/panel/`) can be alive together,
+so both take the one instance from `ChatViewModelLease`. Never create a second one; it would handle every socket
+event, queued send and call twice. `ChatViewModelLease.handOver` keeps it alive between the two activities.
+
 ### WebSocket Lifecycle
 
 `HermesWsClient` is a singleton that outlives individual screens. It must be

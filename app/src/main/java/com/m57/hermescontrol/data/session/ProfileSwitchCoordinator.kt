@@ -121,6 +121,38 @@ object ProfileSwitchCoordinator {
         }
     }
 
+    /**
+     * Selects one agent on any saved gateway as a single switch with a single dial. Selecting the agent that is
+     * already selected re-homes the app: chat and queued messages are wiped and the socket signs in again.
+     *
+     * The switch always finishes consistently, but it leaves the app disconnected when [mayDial] is false by then.
+     */
+    internal suspend fun switchAgent(
+        connectionProfileId: String,
+        profileName: String,
+        mayDial: () -> Boolean,
+    ): Boolean =
+        switchMutex.withLock {
+            val isDefaultConnection = connectionProfileId == AuthManager.DEFAULT_PROFILE_ID
+            // A lock made on the unnamed default connection stores null for it.
+            val connectionAllowed =
+                ProfileLock.allowsConnection(connectionProfileId) ||
+                    (isDefaultConnection && ProfileLock.allowsConnection(null))
+            // Both are checked first: a refusal must not leave the app half way, on the wrong agent.
+            if (!connectionAllowed || !ProfileLock.allowsActiveProfile(profileName)) return@withLock false
+            withContext(NonCancellable) {
+                HermesWsClient.disconnect(clearPendingMessages = true)
+                val selected = AuthManager.getSelectedProfileId() ?: AuthManager.DEFAULT_PROFILE_ID
+                if (selected != connectionProfileId) prepareConnectionProfileUnlocked(connectionProfileId)
+                AuthManager.setActiveProfileId(profileName)
+                _switched.emit(profileName)
+                withContext(ioDispatcher) {
+                    if (mayDial()) HermesWsClient.connect()
+                }
+            }
+            true
+        }
+
     /** Promote an authenticated draft, never exposing it as the active profile without credentials. */
     internal suspend fun addConnectionProfile(
         profile: ConnectionProfile,

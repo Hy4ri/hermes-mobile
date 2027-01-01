@@ -42,6 +42,22 @@ interface LiveAudioEngine {
 
     fun setMuted(muted: Boolean)
 
+    /**
+     * Mute assistant playout immediately. The playback clock keeps running, so barge-in, heard-so-far
+     * and the speaking phase stay on time. Does not touch the microphone, the phone volume, or audio focus.
+     * A new engine starts audible; the flag is not stored anywhere else.
+     */
+    fun setVoiceSilenced(silenced: Boolean) {}
+
+    /** True when nothing is queued and the device has played everything it was given. */
+    fun isPlaybackIdle(): Boolean = playback.playedMs >= playback.queuedMs
+
+    /**
+     * Fired when playback has really run out, and when a flush drops audio that was still in flight.
+     * May run on the playback thread. Silence does not stop it.
+     */
+    fun setPlaybackIdleListener(listener: (() -> Unit)?) {}
+
     fun close()
 }
 
@@ -59,6 +75,7 @@ class AndroidLiveAudioEngine(
     private val closed = AtomicBoolean(false)
     private val playbackLock = Any()
     private val playbackQueue = ArrayDeque<PlaybackChunk>()
+    private val drain = PlaybackDrain()
     private var flushGeneration = 0
     private var lastHeadPosition = 0L
 
@@ -72,6 +89,12 @@ class AndroidLiveAudioEngine(
 
     @Volatile
     private var muted = false
+
+    @Volatile
+    private var voiceSilenced = false
+
+    @Volatile
+    private var playbackIdleListener: (() -> Unit)? = null
 
     override val playback: PlaybackBargeInTracker = PlaybackBargeInTracker()
 
@@ -125,27 +148,12 @@ class AndroidLiveAudioEngine(
             available: Boolean,
         ) {
             if (effect != null && available) {
-                effect.setEnabled(true)
                 effects += effect
+                effect.setEnabled(true)
             } else {
                 effect?.release()
             }
         }
-        attach(AcousticEchoCanceler.create(sessionId), AcousticEchoCanceler.isAvailable())
-        attach(NoiseSuppressor.create(sessionId), NoiseSuppressor.isAvailable())
-        attach(AutomaticGainControl.create(sessionId), AutomaticGainControl.isAvailable())
-
-        try {
-            record.startRecording()
-            if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                throw IOException("Audio capture did not start")
-            }
-        } catch (e: Exception) {
-            effects.forEach { runCatching { it.release() } }
-            runCatching { record.release() }
-            throw e
-        }
-
         val chunkSamples = maxOf(captureSampleRate / 50, 256)
         val worker =
             Thread(
@@ -183,13 +191,29 @@ class AndroidLiveAudioEngine(
                 "live-audio-capture",
             ).apply { isDaemon = true }
 
-        synchronized(recordLock) {
-            audioRecord = record
-            captureEffects = effects
-            captureThread = worker
-            capturing = true
+        try {
+            attach(AcousticEchoCanceler.create(sessionId), AcousticEchoCanceler.isAvailable())
+            attach(NoiseSuppressor.create(sessionId), NoiseSuppressor.isAvailable())
+            attach(AutomaticGainControl.create(sessionId), AutomaticGainControl.isAvailable())
+            synchronized(recordLock) {
+                // Teardown either wins here before recording, or sees a fully published recorder in stopCapture.
+                check(!closed.get() && audioRecord == null) { "Cannot start live audio capture" }
+                record.startRecording()
+                if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw IOException("Audio capture did not start")
+                }
+                capturing = true
+                worker.start()
+                audioRecord = record
+                captureEffects = effects
+                captureThread = worker
+            }
+        } catch (e: Exception) {
+            runCatching { record.stop() }
+            effects.forEach { runCatching { it.release() } }
+            runCatching { record.release() }
+            throw e
         }
-        worker.start()
     }
 
     override fun stopCapture() {
@@ -228,31 +252,54 @@ class AndroidLiveAudioEngine(
         synchronized(playbackLock) {
             if (closed.get()) return
             playback.enqueueMs(durationMs)
+            drain.onEnqueued(pcmBytes.size / 2L)
             playbackQueue.addLast(chunk)
         }
     }
 
     override fun flushPlayback() {
         if (closed.get()) return
-        synchronized(playbackLock) {
-            playbackQueue.clear()
-            flushGeneration += 1
-            playback.interruptAndReset()
-            runCatching {
-                track.pause()
-                track.flush()
-                track.play()
+        val dropped =
+            synchronized(playbackLock) {
+                playbackQueue.clear()
+                flushGeneration += 1
+                playback.interruptAndReset()
+                val droppedAudio = drain.onFlush()
+                runCatching {
+                    track.pause()
+                    track.flush()
+                    track.play()
+                    applyPlaybackGain()
+                }
+                lastHeadPosition = currentHeadPosition()
+                droppedAudio
             }
-            lastHeadPosition = currentHeadPosition()
-        }
+        if (dropped) notifyPlaybackIdle()
     }
 
     override fun setMuted(muted: Boolean) {
         this.muted = muted
     }
 
+    override fun setVoiceSilenced(silenced: Boolean) {
+        voiceSilenced = silenced
+        if (closed.get()) return
+        // Flush pauses and restarts the track. Take the same lock so that restart cannot put the gain back.
+        synchronized(playbackLock) {
+            if (!closed.get()) applyPlaybackGain()
+        }
+    }
+
+    override fun isPlaybackIdle(): Boolean = synchronized(playbackLock) { playbackQueue.isEmpty() && drain.idle }
+
+    override fun setPlaybackIdleListener(listener: (() -> Unit)?) {
+        playbackIdleListener = listener
+    }
+
     override fun close() {
-        if (!closed.compareAndSet(false, true)) return
+        synchronized(recordLock) {
+            if (!closed.compareAndSet(false, true)) return
+        }
         stopCapture()
         synchronized(playbackLock) {
             playbackQueue.clear()
@@ -300,17 +347,30 @@ class AndroidLiveAudioEngine(
             throw IOException("Could not initialize live audio playback")
         }
         audioTrack.play()
+        audioTrack.setVolume(if (voiceSilenced) 0f else 1f)
         return audioTrack
+    }
+
+    /** Track gain only. Never the stream volume, and never audio focus. */
+    private fun applyPlaybackGain() {
+        val gain = if (voiceSilenced) 0f else 1f
+        runCatching { track.setVolume(gain) }
+    }
+
+    private fun notifyPlaybackIdle() {
+        playbackIdleListener?.invoke()
     }
 
     private fun playbackLoop() {
         while (!closed.get()) {
+            var drained = false
             val next =
                 synchronized(playbackLock) {
-                    pollHeadLocked()
+                    drained = pollHeadLocked()
                     val chunk = playbackQueue.removeFirstOrNull()
                     chunk?.let { it to flushGeneration }
                 }
+            if (drained) notifyPlaybackIdle()
             if (next == null) {
                 runCatching { Thread.sleep(10) }
                 continue
@@ -321,6 +381,7 @@ class AndroidLiveAudioEngine(
             var aborted = false
             while (offset < chunk.bytes.size && !aborted && !closed.get()) {
                 var idle = false
+                var drainedNow = false
                 synchronized(playbackLock) {
                     if (closed.get() || flushGeneration != generation) {
                         aborted = true
@@ -336,11 +397,15 @@ class AndroidLiveAudioEngine(
                         when {
                             written > 0 -> {
                                 offset += written
-                                pollHeadLocked()
+                                drain.onWritten(written / 2L)
+                                drainedNow = pollHeadLocked()
                             }
 
                             written < 0 -> {
                                 aborted = true
+                                // The rest of this chunk will never be written. Drop it or speaking stays up,
+                                // including after a mute, because mute only ends a turn that has nothing left.
+                                drainedNow = drain.onWriteFailed((chunk.bytes.size - offset) / 2L)
                             }
 
                             else -> {
@@ -349,6 +414,7 @@ class AndroidLiveAudioEngine(
                         }
                     }
                 }
+                if (drainedNow) notifyPlaybackIdle()
                 if (idle) runCatching { Thread.sleep(5) }
             }
             if (!aborted && !closed.get()) {
@@ -361,15 +427,18 @@ class AndroidLiveAudioEngine(
         }
     }
 
-    private fun pollHeadLocked() {
+    /** @return true when the last queued frame has now been played. */
+    private fun pollHeadLocked(): Boolean {
         val head = currentHeadPosition()
         val delta = head - lastHeadPosition
         if (delta > 0L) {
             playback.advancePlayedFrames(delta, playbackSampleRate)
             lastHeadPosition = head
+            return drain.onPlayed(delta)
         } else if (delta < 0L) {
             lastHeadPosition = head
         }
+        return false
     }
 
     private fun currentHeadPosition(): Long = track.playbackHeadPosition.toLong() and 0xffffffffL

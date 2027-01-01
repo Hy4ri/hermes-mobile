@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * otherwise its description.
  */
 @Composable
+@NonRestartableComposable
 internal fun DrawerAgentHeader(
     agentName: String,
     avatar: BotAvatarMeta?,
@@ -88,80 +90,129 @@ internal fun DrawerAgentHeader(
                 .fillMaxWidth()
                 .heightIn(min = 58.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 58.dp)
-                    .combinedClickable(
-                        enabled = true,
-                        onClick = { if (canSwitchAgent) onClick() },
-                        onClickLabel = if (canSwitchAgent) stringResource(R.string.agent_switcher_label) else null,
-                        onLongClick = onLongClick,
-                        onLongClickLabel = stringResource(R.string.agent_name_title),
-                    ).testTag("drawer_agent_name")
-                    .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-        ) {
-            BotAvatar(
-                name = agentName,
-                avatar = avatar,
-                size = 38.dp,
-                showPresence = false,
-                contentDescription = null,
-            )
-            Spacer(modifier = Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = agentName,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (canSwitchAgent) {
-                        Spacer(modifier = Modifier.width(4.dp))
-                        if (isLoading) {
-                            ExpressiveCircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowDown,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(statusColor),
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
+        DrawerAgentIdentity(
+            agentName = agentName,
+            avatar = avatar,
+            statusColor = statusColor,
+            statusText = statusText,
+            canSwitchAgent = canSwitchAgent,
+            isLoading = isLoading,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = Modifier.weight(1f),
+        )
         trailingActions()
     }
 }
 
+/**
+ * The name and status the header shows. Not restartable: the restart-group for this many parameters makes the Kotlin
+ * JVM backend run out of memory in FixStack under the 2g compile heap.
+ */
 @Composable
+@NonRestartableComposable
+private fun DrawerAgentIdentity(
+    agentName: String,
+    avatar: BotAvatarMeta?,
+    statusColor: Color,
+    statusText: String,
+    canSwitchAgent: Boolean,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .heightIn(min = 58.dp)
+                .combinedClickable(
+                    enabled = true,
+                    onClick = { if (canSwitchAgent) onClick() },
+                    onClickLabel = if (canSwitchAgent) stringResource(R.string.agent_switcher_label) else null,
+                    onLongClick = onLongClick,
+                    onLongClickLabel = stringResource(R.string.agent_name_title),
+                ).testTag("drawer_agent_name")
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        BotAvatar(
+            name = agentName,
+            avatar = avatar,
+            size = 38.dp,
+            showPresence = false,
+            contentDescription = null,
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            DrawerAgentTitle(agentName = agentName, canSwitchAgent = canSwitchAgent, isLoading = isLoading)
+            DrawerAgentStatus(statusColor = statusColor, statusText = statusText)
+        }
+    }
+}
+
+@Composable
+@NonRestartableComposable
+private fun DrawerAgentTitle(
+    agentName: String,
+    canSwitchAgent: Boolean,
+    isLoading: Boolean,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = agentName,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (canSwitchAgent) {
+            Spacer(modifier = Modifier.width(4.dp))
+            if (isLoading) {
+                ExpressiveCircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+@NonRestartableComposable
+private fun DrawerAgentStatus(
+    statusColor: Color,
+    statusText: String,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier =
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(statusColor),
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = statusText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+@NonRestartableComposable
 internal fun AgentSwitcherMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,

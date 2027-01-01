@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -39,6 +40,8 @@ interface CallAudioPlatform {
     ): Int
 
     fun abandonFocus()
+
+    fun playCommandRejected() {}
 
     fun availableRoutes(): Set<CallAudioRoute>
 
@@ -133,6 +136,10 @@ class CallAudioRouter(
         return updated
     }
 
+    fun playCommandRejected() {
+        if (isActive) platform.playCommandRejected()
+    }
+
     fun release() {
         if (!isActive && !focusHeld) return
         val restore = previousMode ?: AudioManager.MODE_NORMAL
@@ -162,6 +169,7 @@ class AndroidCallAudioPlatform(
             .build()
     private var focusRequest: AudioFocusRequest? = null
     private var focusListener: ((Int) -> Unit)? = null
+    private var commandTone: ToneGenerator? = null
 
     override fun currentMode(): Int = audioManager.mode
 
@@ -187,10 +195,23 @@ class AndroidCallAudioPlatform(
         return audioManager.requestAudioFocus(request)
     }
 
+    @Synchronized
     override fun abandonFocus() {
+        runCatching { commandTone?.release() }
+        commandTone = null
         focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
         focusRequest = null
         focusListener = null
+    }
+
+    @Synchronized
+    override fun playCommandRejected() {
+        if (focusRequest == null) return
+        // Local, non-verbal feedback: never ask the provider to speak a retry into the open mic.
+        runCatching {
+            val tone = commandTone ?: ToneGenerator(AudioManager.STREAM_VOICE_CALL, 75).also { commandTone = it }
+            tone.startTone(ToneGenerator.TONE_PROP_NACK)
+        }
     }
 
     override fun availableRoutes(): Set<CallAudioRoute> {

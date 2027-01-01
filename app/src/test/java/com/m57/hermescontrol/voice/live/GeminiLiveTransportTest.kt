@@ -160,11 +160,13 @@ class GeminiLiveTransportTest {
             sock.send(
                 """{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"$outB64"}}]}}}""",
             )
-            waitUntil { audio.enqueuedChunks.isNotEmpty() }
+            waitUntil { audio.enqueuedChunks.isNotEmpty() && handlers.speakingChanges.contains(true) }
             assertEquals(outPcm.toList(), audio.enqueuedChunks.first().toList())
             assertTrue(handlers.speakingChanges.contains(true))
 
+            assertEquals("The output must stay open during the call", 0, audio.closeCount.get())
             transport.close()
+            assertEquals("Ending the call must release the output", 1, audio.closeCount.get())
         }
 
     @Test
@@ -227,10 +229,13 @@ class GeminiLiveTransportTest {
             val askResp = askReceipt["toolResponse"]!!.jsonObject["functionResponses"]!!.jsonArray[0].jsonObject
             assertEquals("c1", askResp["id"]!!.jsonPrimitive.content)
             assertEquals("SILENT", askResp["response"]!!.jsonObject["scheduling"]!!.jsonPrimitive.content)
+            assertTrue(handlers.delegations.isEmpty())
+            sock.send("""{"serverContent":{"inputTranscription":{"finished":true}}}""")
             waitUntil { handlers.delegations.size == 1 }
             assertEquals(VoiceLiveDelegationAction.ASK, handlers.delegations[0].options?.action)
             assertEquals("check Rome", handlers.delegations[0].options?.request)
 
+            sock.send("""{"serverContent":{"inputTranscription":{"text":"Make it Naples","finished":true}}}""")
             sock.send(
                 """{"toolCall":{"functionCalls":[{"id":"c2","name":"steer_hermes","args":{"message":"make it Naples"}}]}}""",
             )
@@ -254,6 +259,141 @@ class GeminiLiveTransportTest {
             assertTrue(audio.flushCount.get() >= 1)
 
             transport.close()
+        }
+
+    @Test
+    fun `final input consumes an early delegation without trusting a partial transcript or a model turn end`() =
+        runBlocking {
+            val frames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(frames, serverSocket))
+            val audio = FakeLiveAudioEngine()
+            val handlers = RecordingHandlers()
+            val clock = AtomicInteger(1_000)
+            val transport =
+                GeminiLiveTransport(
+                    scope = dataScope,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "gemini-live",
+                                token = "tok",
+                                wsUrl = server.url("/gemini/ws").toString().replace("http://", "ws://"),
+                                model = "gemini-3.1-flash-live-preview",
+                            ),
+                        )
+                    },
+                    grantCache = null,
+                    audioEngine = audio,
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                    nowMs = { clock.get().toLong() },
+                )
+            try {
+                val socket = connectAndCompleteSetup(transport, frames, serverSocket)
+                audio.emitMic(byteArrayOf(1, 1), 0.25f)
+                requireNotNull(frames.poll(3, TimeUnit.SECONDS))
+                socket.send(
+                    """{"toolCall":{"functionCalls":[{"id":"early","name":"ask_hermes","args":{}}]}}""",
+                )
+                assertTrue(requireNotNull(frames.poll(3, TimeUnit.SECONDS)).contains("early"))
+                socket.send(
+                    """{"serverContent":{"inputTranscription":{"text":"Hermes, mute "},"turnComplete":true}}""",
+                )
+                waitUntil { handlers.transcripts.isNotEmpty() }
+                assertTrue(handlers.finalInput.isEmpty())
+                assertTrue(handlers.delegations.isEmpty())
+
+                socket.send("""{"serverContent":{"inputTranscription":{"text":"me.","finished":true}}}""")
+                waitUntil { handlers.finalInput.isNotEmpty() }
+                assertEquals(listOf("Hermes, mute me." to false), handlers.finalInput.toList())
+
+                clock.addAndGet(2_000)
+                audio.emitMic(byteArrayOf(1, 1), 0.25f)
+                requireNotNull(frames.poll(3, TimeUnit.SECONDS))
+                socket.send("""{"toolCall":{"functionCalls":[{"id":"real","name":"ask_hermes","args":{}}]}}""")
+                assertTrue(requireNotNull(frames.poll(3, TimeUnit.SECONDS)).contains("real"))
+                assertTrue(handlers.delegations.isEmpty())
+                socket.send("""{"serverContent":{"inputTranscription":{"text":"The time?","finished":true}}}""")
+                waitUntil { handlers.delegations.isNotEmpty() }
+                assertEquals(listOf("real"), handlers.delegations.map { it.id })
+                assertEquals(
+                    listOf("The time?"),
+                    handlers.delegations
+                        .single()
+                        .context
+                        .map { it.text },
+                )
+            } finally {
+                transport.close()
+            }
+        }
+
+    @Test
+    fun `playback after last input fragment is flagged at empty final even after draining`() =
+        runBlocking {
+            val frames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(frames, serverSocket))
+            val audio = FakeLiveAudioEngine()
+            val handlers = RecordingHandlers()
+            val clock = AtomicInteger(1_000)
+            val transport =
+                GeminiLiveTransport(
+                    scope = dataScope,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "gemini-live",
+                                token = "tok",
+                                wsUrl = server.url("/gemini/ws").toString().replace("http://", "ws://"),
+                                model = "gemini-3.1-flash-live-preview",
+                            ),
+                        )
+                    },
+                    grantCache = null,
+                    audioEngine = audio,
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                    nowMs = { clock.get().toLong() },
+                )
+            try {
+                val socket = connectAndCompleteSetup(transport, frames, serverSocket)
+                audio.emitMic(byteArrayOf(1, 1), 0.25f)
+                requireNotNull(frames.poll(3, TimeUnit.SECONDS))
+                socket.send("""{"serverContent":{"inputTranscription":{"text":"Hermes, mute me."}}}""")
+                waitUntil { handlers.transcripts.isNotEmpty() }
+                assertTrue(handlers.finalInput.isEmpty())
+
+                val b64 = LivePcmCodec.pcm16ToBase64(ByteArray(200 * 48))
+                socket.send(
+                    """
+                    {"serverContent":{"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm","data":"$b64"}}]}}}
+                    """.trimIndent(),
+                )
+                waitUntil { handlers.speakingChanges.toList() == listOf(true) }
+                audio.playOutAll()
+                waitUntil { handlers.speakingChanges.toList() == listOf(true, false) }
+                clock.addAndGet(1_000)
+                socket.send("""{"serverContent":{"inputTranscription":{"finished":true}}}""")
+                waitUntil { handlers.finalInput.size == 1 }
+                assertEquals(listOf("Hermes, mute me." to true), handlers.finalInput.toList())
+
+                audio.emitMic(byteArrayOf(1, 1), 0.25f)
+                requireNotNull(frames.poll(3, TimeUnit.SECONDS))
+                socket.send("""{"serverContent":{"inputTranscription":{"text":"Hermes, mute me.","finished":true}}}""")
+                waitUntil { handlers.finalInput.size == 2 }
+                assertEquals(
+                    listOf("Hermes, mute me." to true, "Hermes, mute me." to false),
+                    handlers.finalInput.toList(),
+                )
+            } finally {
+                transport.close()
+            }
         }
 
     @Test
@@ -372,207 +512,422 @@ class GeminiLiveTransportTest {
             transport.close()
         }
 
-    private suspend fun connectAndCompleteSetup(
-        transport: GeminiLiveTransport,
-        serverFrames: LinkedBlockingQueue<String>,
-        serverSocket: CompletableDeferred<WebSocket>,
-    ): WebSocket {
-        val startJob =
-            CompletableDeferred<Unit>().also { done ->
-                Thread {
-                    runCatching { runBlocking { transport.start(emptyList()) } }
-                        .onSuccess { done.complete(Unit) }
-                        .onFailure { done.completeExceptionally(it) }
-                }.start()
+    @Test
+    fun `stays speaking until playback runs out, and silence keeps that clock`() =
+        runBlocking {
+            val serverFrames = LinkedBlockingQueue<String>()
+            val serverSocket = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(serverFrames, serverSocket))
+            val wsUrl = server.url("/gemini/ws").toString().replace("http://", "ws://")
+            val audio = FakeLiveAudioEngine()
+            val handlers = RecordingHandlers()
+            val transport =
+                GeminiLiveTransport(
+                    scope = dataScope,
+                    grantCache = null,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "gemini-live",
+                                token = "tok",
+                                wsUrl = wsUrl,
+                                model = "gemini-3.1-flash-live-preview",
+                            ),
+                        )
+                    },
+                    audioEngine = audio,
+                    handlers = handlers,
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                    noticeRetryMs = 20L,
+                )
+            val sock = connectAndCompleteSetup(transport, serverFrames, serverSocket)
+            val pcm = quietPcm(ms = 200)
+
+            sock.send("""{"serverContent":{"turnComplete":true}}""")
+            Thread.sleep(40)
+            assertTrue(handlers.speakingChanges.isEmpty())
+
+            assertFalse(audio.voiceSilenced)
+            transport.setVoiceSilenced(true)
+            assertTrue(audio.voiceSilenced)
+            assertFalse(audio.micMuted)
+
+            sock.send(geminiAudioFrame(pcm))
+            waitUntil { audio.enqueuedChunks.isNotEmpty() }
+            assertEquals(pcm.toList(), audio.enqueuedChunks.first().toList())
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+            assertFalse(audio.isPlaybackIdle())
+
+            sock.send("""{"serverContent":{"turnComplete":true}}""")
+            Thread.sleep(40)
+            assertEquals(true, handlers.speakingChanges.last())
+
+            audio.playPartialMs(80)
+            assertEquals(80L, audio.playback.heardMs)
+            assertEquals(true, handlers.speakingChanges.last())
+            assertTrue(audio.voiceSilenced)
+            assertFalse(audio.micMuted)
+
+            val micPcm = LivePcmCodec.encodePcm16Le(shortArrayOf(1000, -1000))
+            audio.emitMic(micPcm, 0.2f)
+            val micFrame = requireNotNull(serverFrames.poll(3, TimeUnit.SECONDS))
+            assertTrue(micFrame.contains("realtimeInput"))
+            assertFalse(audio.micMuted)
+
+            audio.playOutAll()
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+
+            sock.send(geminiAudioFrame(pcm))
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+            transport.setMuted(true)
+            assertTrue(audio.micMuted)
+            assertTrue(audio.voiceSilenced)
+            assertEquals(true, handlers.speakingChanges.last())
+            assertFalse(audio.isPlaybackIdle())
+
+            sock.send("""{"serverContent":{"interrupted":true}}""")
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+            assertTrue(audio.flushCount.get() >= 1)
+            assertTrue(audio.isPlaybackIdle())
+
+            sock.send("""{"serverContent":{"turnComplete":true}}""")
+            Thread.sleep(40)
+            assertEquals(false, handlers.speakingChanges.last())
+
+            sock.send(geminiAudioFrame(pcm))
+            waitUntil { handlers.speakingChanges.lastOrNull() == true }
+            transport.close()
+            waitUntil { handlers.speakingChanges.lastOrNull() == false }
+        }
+
+    @Test
+    fun `voice silence survives reconnect and a new engine starts audible`() =
+        runBlocking {
+            val frames1 = LinkedBlockingQueue<String>()
+            val sock1Deferred = CompletableDeferred<WebSocket>()
+            val frames2 = LinkedBlockingQueue<String>()
+            val sock2Deferred = CompletableDeferred<WebSocket>()
+            server.enqueue(wsUpgrade(frames1, sock1Deferred))
+            server.enqueue(wsUpgrade(frames2, sock2Deferred))
+            val wsUrl = server.url("/gemini/ws").toString().replace("http://", "ws://")
+            val audio = FakeLiveAudioEngine()
+            val transport =
+                GeminiLiveTransport(
+                    scope = dataScope,
+                    grantCache = null,
+                    mintSession = {
+                        NetworkResult.Success(
+                            VoiceLiveSessionResponse(
+                                ok = true,
+                                engine = "gemini-live",
+                                token = "tok",
+                                wsUrl = wsUrl,
+                                model = "gemini-3.1-flash-live-preview",
+                            ),
+                        )
+                    },
+                    audioEngine = audio,
+                    handlers = RecordingHandlers(),
+                    okHttpClient = client,
+                    coroutineScope = scope,
+                    goAwayFallbackMs = 50L,
+                )
+
+            transport.setVoiceSilenced(true)
+            val sock1 = connectAndCompleteSetup(transport, frames1, sock1Deferred)
+            assertTrue(audio.voiceSilenced)
+            sock1.send("""{"sessionResumptionUpdate":{"resumable":true,"newHandle":"resume-1"}}""")
+            sock1.send("""{"goAway":{"timeLeft":"5s"}}""")
+            requireNotNull(frames2.poll(5, TimeUnit.SECONDS))
+            val sock2 = withTimeout(5_000) { sock2Deferred.await() }
+            sock2.send("""{"setupComplete":{}}""")
+            waitUntil { transport.connected }
+            assertTrue(audio.voiceSilenced)
+            assertFalse(audio.micMuted)
+
+            val pcm = quietPcm(ms = 200)
+            sock2.send(geminiAudioFrame(pcm))
+            waitUntil { audio.enqueuedChunks.isNotEmpty() }
+            assertEquals(pcm.toList(), audio.enqueuedChunks.first().toList())
+            assertTrue(audio.voiceSilenced)
+
+            val fresh = FakeLiveAudioEngine()
+            GeminiLiveTransport(
+                scope = dataScope,
+                grantCache = null,
+                mintSession = { error("not started") },
+                audioEngine = fresh,
+                handlers = RecordingHandlers(),
+                okHttpClient = client,
+                coroutineScope = scope,
+            )
+            assertFalse(fresh.voiceSilenced)
+            transport.close()
+        }
+}
+
+private fun quietPcm(ms: Int): ByteArray = ByteArray(ms * 48)
+
+private fun geminiAudioFrame(pcm: ByteArray): String {
+    val b64 = LivePcmCodec.pcm16ToBase64(pcm)
+    return """{"serverContent":{"modelTurn":{"parts":[{"inlineData":""" +
+        """{"mimeType":"audio/pcm;rate=24000","data":"$b64"}}]}}}"""
+}
+
+private suspend fun connectAndCompleteSetup(
+    transport: GeminiLiveTransport,
+    serverFrames: LinkedBlockingQueue<String>,
+    serverSocket: CompletableDeferred<WebSocket>,
+): WebSocket {
+    val startJob =
+        CompletableDeferred<Unit>().also { done ->
+            Thread {
+                runCatching { runBlocking { transport.start(emptyList()) } }
+                    .onSuccess { done.complete(Unit) }
+                    .onFailure { done.completeExceptionally(it) }
+            }.start()
+        }
+    requireNotNull(serverFrames.poll(5, TimeUnit.SECONDS))
+    val sock = withTimeout(5_000) { serverSocket.await() }
+    sock.send("""{"setupComplete":{}}""")
+    withTimeout(5_000) { startJob.await() }
+    return sock
+}
+
+private fun wsUpgrade(
+    received: LinkedBlockingQueue<String>,
+    socketOut: CompletableDeferred<WebSocket>,
+): MockResponse =
+    MockResponse().withWebSocketUpgrade(
+        object : WebSocketListener() {
+            override fun onOpen(
+                webSocket: WebSocket,
+                response: Response,
+            ) {
+                socketOut.complete(webSocket)
             }
-        requireNotNull(serverFrames.poll(5, TimeUnit.SECONDS))
-        val sock = withTimeout(5_000) { serverSocket.await() }
-        sock.send("""{"setupComplete":{}}""")
-        withTimeout(5_000) { startJob.await() }
-        return sock
-    }
 
-    private fun wsUpgrade(
-        received: LinkedBlockingQueue<String>,
-        socketOut: CompletableDeferred<WebSocket>,
-    ): MockResponse =
-        MockResponse().withWebSocketUpgrade(
-            object : WebSocketListener() {
-                override fun onOpen(
-                    webSocket: WebSocket,
-                    response: Response,
-                ) {
-                    socketOut.complete(webSocket)
-                }
+            override fun onMessage(
+                webSocket: WebSocket,
+                text: String,
+            ) {
+                received.offer(text)
+            }
 
-                override fun onMessage(
-                    webSocket: WebSocket,
-                    text: String,
-                ) {
-                    received.offer(text)
-                }
+            override fun onMessage(
+                webSocket: WebSocket,
+                bytes: ByteString,
+            ) {
+                received.offer(bytes.utf8())
+            }
 
-                override fun onMessage(
-                    webSocket: WebSocket,
-                    bytes: ByteString,
-                ) {
-                    received.offer(bytes.utf8())
-                }
-
-                override fun onClosing(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String,
-                ) {
-                    webSocket.close(code, reason)
-                }
-            },
-        )
-
-    private fun wsCloseOnMessage(
-        code: Int,
-        reason: String,
-    ): MockResponse =
-        MockResponse().withWebSocketUpgrade(
-            object : WebSocketListener() {
-                override fun onMessage(
-                    webSocket: WebSocket,
-                    text: String,
-                ) {
-                    webSocket.close(code, reason)
-                }
-
-                override fun onClosing(
-                    webSocket: WebSocket,
-                    code: Int,
-                    reason: String,
-                ) {
-                    webSocket.close(code, reason)
-                }
-            },
-        )
-
-    private fun waitUntil(
-        timeoutMs: Long = 3_000L,
-        predicate: () -> Boolean,
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return
-            Thread.sleep(15)
-        }
-        assertTrue("Condition not met within ${timeoutMs}ms", predicate())
-    }
-
-    private class FakeLiveAudioEngine : LiveAudioEngine {
-        override val playback = PlaybackBargeInTracker()
-        val enqueuedChunks = CopyOnWriteArrayList<ByteArray>()
-        val flushCount = AtomicInteger(0)
-
-        @Volatile
-        var captureRate: Int = 0
-
-        @Volatile
-        var micMuted: Boolean = false
-
-        @Volatile
-        private var onChunkCallback: ((ByteArray) -> Unit)? = null
-
-        @Volatile
-        private var onMicLevelCallback: ((Float) -> Unit)? = null
-
-        override fun startCapture(
-            targetSampleRate: Int,
-            onChunk: (ByteArray) -> Unit,
-            onMicLevel: (Float) -> Unit,
-        ) {
-            captureRate = targetSampleRate
-            onChunkCallback = onChunk
-            onMicLevelCallback = onMicLevel
-        }
-
-        fun emitMic(
-            pcmBytes: ByteArray,
-            level: Float,
-        ) {
-            onChunkCallback?.invoke(pcmBytes)
-            onMicLevelCallback?.invoke(level)
-        }
-
-        override fun stopCapture() {
-            onChunkCallback = null
-            onMicLevelCallback = null
-        }
-
-        override fun enqueuePlayback(
-            pcmBytes: ByteArray,
-            onLevel: (Float) -> Unit,
-        ) {
-            enqueuedChunks += pcmBytes
-            playback.enqueueMs(LivePcmCodec.pcm16DurationMs(pcmBytes.size))
-            onLevel(LivePcmCodec.rmsLevelLe(pcmBytes))
-        }
-
-        override fun flushPlayback() {
-            flushCount.incrementAndGet()
-            playback.interruptAndReset()
-        }
-
-        override fun setMuted(muted: Boolean) {
-            this.micMuted = muted
-        }
-
-        override fun close() {
-            stopCapture()
-        }
-    }
-
-    private data class RecordedDelegation(
-        val id: String,
-        val context: List<LiveTranscriptFragment>,
-        val options: VoiceLiveDelegationOptions?,
+            override fun onClosing(
+                webSocket: WebSocket,
+                code: Int,
+                reason: String,
+            ) {
+                webSocket.close(code, reason)
+            }
+        },
     )
 
-    private class RecordingHandlers : VoiceLiveHandlers {
-        val delegations = CopyOnWriteArrayList<RecordedDelegation>()
-        val errors = CopyOnWriteArrayList<Pair<String, Boolean>>()
-        val closed = CopyOnWriteArrayList<Pair<String, Long?>>()
-        val transcripts = CopyOnWriteArrayList<LiveTranscriptFragment>()
-        val speakingChanges = CopyOnWriteArrayList<Boolean>()
-        val micLevels = CopyOnWriteArrayList<Float>()
+private fun wsCloseOnMessage(
+    code: Int,
+    reason: String,
+): MockResponse =
+    MockResponse().withWebSocketUpgrade(
+        object : WebSocketListener() {
+            override fun onMessage(
+                webSocket: WebSocket,
+                text: String,
+            ) {
+                webSocket.close(code, reason)
+            }
 
-        override suspend fun onDelegation(
-            delegationId: String,
-            context: List<LiveTranscriptFragment>,
-            options: VoiceLiveDelegationOptions?,
-        ) {
-            delegations += RecordedDelegation(delegationId, context, options)
-        }
+            override fun onClosing(
+                webSocket: WebSocket,
+                code: Int,
+                reason: String,
+            ) {
+                webSocket.close(code, reason)
+            }
+        },
+    )
 
-        override fun onError(
-            message: String,
-            fatal: Boolean,
-        ) {
-            errors += message to fatal
-        }
+private fun waitUntil(
+    timeoutMs: Long = 3_000L,
+    predicate: () -> Boolean,
+) {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+        if (predicate()) return
+        Thread.sleep(15)
+    }
+    assertTrue("Condition not met within ${timeoutMs}ms", predicate())
+}
 
-        override fun onClosed(
-            reason: String,
-            usageSeconds: Long?,
-        ) {
-            closed += reason to usageSeconds
-        }
+private class FakeLiveAudioEngine : LiveAudioEngine {
+    override val playback = PlaybackBargeInTracker()
+    val enqueuedChunks = CopyOnWriteArrayList<ByteArray>()
+    val flushCount = AtomicInteger(0)
+    val closeCount = AtomicInteger(0)
 
-        override fun onTranscript(fragment: LiveTranscriptFragment) {
-            transcripts += fragment
-        }
+    @Volatile
+    var captureRate: Int = 0
 
-        override fun onSpeakingChange(speaking: Boolean) {
-            speakingChanges += speaking
-        }
+    @Volatile
+    var micMuted: Boolean = false
 
-        override fun onMicLevel(level: Float) {
-            micLevels += level
-        }
+    @Volatile
+    private var silenced: Boolean = false
+
+    val voiceSilenced: Boolean get() = silenced
+
+    private var pendingBytes: Int = 0
+
+    @Volatile
+    private var onChunkCallback: ((ByteArray) -> Unit)? = null
+
+    @Volatile
+    private var onMicLevelCallback: ((Float) -> Unit)? = null
+
+    @Volatile
+    private var idleListener: (() -> Unit)? = null
+
+    override fun startCapture(
+        targetSampleRate: Int,
+        onChunk: (ByteArray) -> Unit,
+        onMicLevel: (Float) -> Unit,
+    ) {
+        captureRate = targetSampleRate
+        onChunkCallback = onChunk
+        onMicLevelCallback = onMicLevel
+    }
+
+    fun emitMic(
+        pcmBytes: ByteArray,
+        level: Float,
+    ) {
+        onChunkCallback?.invoke(pcmBytes)
+        onMicLevelCallback?.invoke(level)
+    }
+
+    override fun stopCapture() {
+        onChunkCallback = null
+        onMicLevelCallback = null
+    }
+
+    override fun enqueuePlayback(
+        pcmBytes: ByteArray,
+        onLevel: (Float) -> Unit,
+    ) {
+        enqueuedChunks += pcmBytes
+        if (pcmBytes.isNotEmpty()) pendingBytes += pcmBytes.size
+        playback.enqueueMs(LivePcmCodec.pcm16DurationMs(pcmBytes.size))
+        onLevel(LivePcmCodec.rmsLevelLe(pcmBytes))
+    }
+
+    /** Plays part of the queue without letting it run out. */
+    fun playPartialMs(ms: Long) {
+        val queued = playback.queuedMs
+        check(ms > 0L && ms < queued)
+        playback.advancePlayedMs(ms)
+        val consume = (pendingBytes.toLong() * ms / queued).toInt().coerceIn(1, pendingBytes - 1)
+        pendingBytes -= consume
+    }
+
+    fun playOutAll() {
+        if (pendingBytes == 0) return
+        val remaining = (playback.queuedMs - playback.playedMs).coerceAtLeast(0L)
+        if (remaining > 0L) playback.advancePlayedMs(remaining)
+        pendingBytes = 0
+        idleListener?.invoke()
+    }
+
+    override fun flushPlayback() {
+        flushCount.incrementAndGet()
+        val dropped = pendingBytes > 0
+        pendingBytes = 0
+        playback.interruptAndReset()
+        if (dropped) idleListener?.invoke()
+    }
+
+    override fun setMuted(muted: Boolean) {
+        this.micMuted = muted
+    }
+
+    override fun setVoiceSilenced(silenced: Boolean) {
+        this.silenced = silenced
+    }
+
+    override fun isPlaybackIdle(): Boolean = pendingBytes == 0
+
+    override fun setPlaybackIdleListener(listener: (() -> Unit)?) {
+        idleListener = listener
+    }
+
+    override fun close() {
+        closeCount.incrementAndGet()
+        stopCapture()
+    }
+}
+
+private data class RecordedDelegation(
+    val id: String,
+    val context: List<LiveTranscriptFragment>,
+    val options: VoiceLiveDelegationOptions?,
+)
+
+private class RecordingHandlers : VoiceLiveHandlers {
+    val delegations = CopyOnWriteArrayList<RecordedDelegation>()
+    val errors = CopyOnWriteArrayList<Pair<String, Boolean>>()
+    val closed = CopyOnWriteArrayList<Pair<String, Long?>>()
+    val transcripts = CopyOnWriteArrayList<LiveTranscriptFragment>()
+    val finalInput = CopyOnWriteArrayList<Pair<String, Boolean>>()
+    val speakingChanges = CopyOnWriteArrayList<Boolean>()
+    val micLevels = CopyOnWriteArrayList<Float>()
+
+    override suspend fun onDelegation(
+        delegationId: String,
+        context: List<LiveTranscriptFragment>,
+        options: VoiceLiveDelegationOptions?,
+    ) {
+        delegations += RecordedDelegation(delegationId, context, options)
+    }
+
+    override fun onError(
+        message: String,
+        fatal: Boolean,
+    ) {
+        errors += message to fatal
+    }
+
+    override fun onClosed(
+        reason: String,
+        usageSeconds: Long?,
+    ) {
+        closed += reason to usageSeconds
+    }
+
+    override fun onTranscript(fragment: LiveTranscriptFragment) {
+        transcripts += fragment
+    }
+
+    override fun onUserUtteranceFinished(
+        text: String,
+        mayBeEcho: Boolean,
+    ): Boolean {
+        finalInput += text to mayBeEcho
+        return !mayBeEcho && VoiceCallCommand.of(text) != null
+    }
+
+    override fun onSpeakingChange(speaking: Boolean) {
+        speakingChanges += speaking
+    }
+
+    override fun onMicLevel(level: Float) {
+        micLevels += level
     }
 }

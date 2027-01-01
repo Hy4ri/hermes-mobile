@@ -2,4 +2,13 @@
 <resources>
 
     <style name="Theme.HermesControl" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Shows the app behind the assistant panel, undimmed. -->
+    <style name="Theme.HermesControl.AssistantPanel">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

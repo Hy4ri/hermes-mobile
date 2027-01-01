@@ -1116,6 +1116,13 @@ object RpcMethods {
             JsonElement.serializer(),
         )
 
+    val IMAGE_DETACH: RpcMethod<ImageDetachParams, JsonElement> =
+        RpcMethod(
+            WsMethods.IMAGE_DETACH,
+            ImageDetachParams.serializer(),
+            JsonElement.serializer(),
+        )
+
     val MEDIA_ATTACH: RpcMethod<MediaAttachParams, JsonElement> =
         RpcMethod(
             WsMethods.MEDIA_ATTACH,
@@ -1267,6 +1274,7 @@ object RpcMethods {
             PET_GENERATE,
             PET_HATCH,
             IMAGE_ATTACH,
+            IMAGE_DETACH,
             MEDIA_ATTACH,
         )
 }

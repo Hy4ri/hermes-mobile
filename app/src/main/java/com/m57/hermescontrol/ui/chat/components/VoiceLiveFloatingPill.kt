@@ -31,6 +31,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -57,7 +60,8 @@ fun VoiceLiveFloatingPill(
     modifier: Modifier = Modifier,
 ) {
     val latestLine =
-        state.activeToolStatus
+        state.inputNotice?.let { stringResource(it) }
+            ?: state.activeToolStatus
             ?: state.liveHearingText.takeIf { it.isNotBlank() }
             ?: state.captions.lastOrNull()?.text
             ?: when (state.phase) {
@@ -120,9 +124,13 @@ fun VoiceLiveFloatingPill(
                 }
                 Text(
                     text = latestLine,
+                    modifier =
+                        Modifier.semantics {
+                            if (state.inputNotice != null) liveRegion = LiveRegionMode.Polite
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
-                    maxLines = 1,
+                    maxLines = if (state.inputNotice == null) 1 else Int.MAX_VALUE,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

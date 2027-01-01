@@ -111,7 +111,7 @@ fun ChatLifecycleEffects(
         }
         // A shortcut may have waited for the socket while its server/profile was switched (#1602).
         if (request?.scope != null && request.scope != AuthManager.currentDataScope()) return@LaunchedEffect
-        val target = request?.sessionId ?: sessionId
+        val target = if (request == null) sessionId else request.sessionId
         if (!target.isNullOrBlank()) {
             viewModel.switchSession(target, readOnly = request?.readOnly == true)
         }

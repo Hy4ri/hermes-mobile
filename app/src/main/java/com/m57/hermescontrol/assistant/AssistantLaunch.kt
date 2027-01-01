@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.m57.hermescontrol.MainActivity
+import com.m57.hermescontrol.assistant.panel.AssistantPanelActivity
 import com.m57.hermescontrol.data.local.AuthManager
 import kotlinx.serialization.Serializable
 
@@ -65,15 +66,53 @@ object AssistantLaunch {
 
 /**
  * Single entry point used by both assist triggers ([AssistantSession.onShow] and
- * [AssistActivity]): park a launch request in [AssistantLaunch] and bring
- * [MainActivity] to the front. The configured mode is deliberately NOT read
- * here — [AuthManager] initializes asynchronously, so a cold assist launch
- * would fall back to the default; [resolveMode] is called at consume time in
- * the chat instead, once [AuthManager] is ready.
+ * [AssistActivity]). It opens the assistant panel over the current app, or, when
+ * the panel is turned off, parks a launch request in [AssistantLaunch] and brings
+ * [MainActivity] to the front.
+ *
+ * [AuthManager] initializes asynchronously, so a cold launch cannot read settings
+ * yet. The panel then opens first and checks the setting once it is readable, and
+ * the full-app mode is resolved by [resolveMode] at consume time in the chat.
  */
 object AssistantLauncher {
-    fun launch(context: Context) {
+    /** Called on the main thread once a gesture's panel has started. */
+    internal var onPanelOpened: (() -> Unit)? = null
+
+    /** [gesture] is the same for every attempt of one gesture, so only one of them can open the panel. */
+    internal fun launch(
+        context: Context,
+        gesture: Long = AssistantGestures.begin(),
+    ) {
+        // The assist trampoline and the voice session both come through here. A capture already owns this gesture.
+        if (ScreenCaptures.blocksGesture()) return
+        if (opensPanel()) {
+            context.startActivity(
+                Intent(context, AssistantPanelActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(EXTRA_GESTURE, gesture)
+                },
+            )
+        } else {
+            launchFullApp(context)
+        }
+    }
+
+    internal fun opensPanel(): Boolean =
+        AuthManager.initializationState.value != AuthManager.InitializationState.Ready ||
+            panelEnabled()
+
+    /** Only Live voice may auto-dial. Recheck after a cold start before accessing the microphone. */
+    internal fun panelEnabled(): Boolean =
+        AuthManager.getAssistantLaunchMode() == AssistantLaunchMode.LIVE_VOICE && AuthManager.isAssistantPanelEnabled()
+
+    /** The full app consumes the selected launch mode, including Open only (#2182). */
+    internal fun launchFullApp(context: Context) {
+        GestureScreen.clear()
         AssistantLaunch.offer()
+        bringAppToFront(context)
+    }
+
+    internal fun bringAppToFront(context: Context) {
         context.startActivity(
             Intent(context, MainActivity::class.java).apply {
                 addFlags(
@@ -91,4 +130,26 @@ object AssistantLauncher {
      */
     fun resolveMode(): AssistantLaunchMode =
         runCatching { AuthManager.getAssistantLaunchMode() }.getOrDefault(AssistantLaunchMode.LIVE_VOICE)
+}
+
+/** Which gesture this launch belongs to, for [AssistantGestures]. */
+internal const val EXTRA_GESTURE = "com.m57.hermescontrol.assistant.GESTURE"
+
+/** Tells the panel it is being brought back from a screen capture, not opened by a new gesture. */
+internal const val EXTRA_SCREEN_CAPTURE_RETURN = "com.m57.hermescontrol.assistant.SCREEN_CAPTURE_RETURN"
+
+internal fun screenCaptureReturnIntent(context: Context): Intent =
+    Intent(context, AssistantPanelActivity::class.java).apply {
+        addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT,
+        )
+        putExtra(EXTRA_SCREEN_CAPTURE_RETURN, true)
+    }
+
+/** Brings the existing panel task forward. Safe to call with an application context. */
+internal fun bringAssistantPanelBack(context: Context) {
+    ScreenCaptures.noteReturn()
+    context.startActivity(screenCaptureReturnIntent(context))
 }

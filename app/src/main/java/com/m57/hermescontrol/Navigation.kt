@@ -1034,7 +1034,13 @@ private fun NavigationDrawerBody(
                         }
                     }
                 }
-            if (hasToken && pluginNavEntries.isNotEmpty() && !lockState.locked) {
+            if (ScreenRegistry.isPluginsSectionShown(
+                    hasToken = hasToken,
+                    hasPluginEntries = pluginNavEntries.isNotEmpty(),
+                    locked = lockState.locked,
+                    hiddenIds = hiddenSidebarIds,
+                )
+            ) {
                 if (renderedSection) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

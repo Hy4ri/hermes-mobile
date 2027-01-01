@@ -498,6 +498,10 @@
     <string name="settings_sec_chat">Chat</string>
     <string name="settings_item_typing_effect">Typing Effect</string>
     <string name="settings_desc_typing_effect">Animate new messages word by word</string>
+    <string name="settings_item_auto_scroll">Auto-scroll</string>
+    <string name="settings_desc_auto_scroll">Follow replies as they stream. When off, the chat stays put and the arrow button jumps to the latest.</string>
+    <string name="onboarding_preview_chat_autoscroll_on">Following the reply as it streams</string>
+    <string name="onboarding_preview_chat_autoscroll_off">Staying put · tap ↓ for the latest</string>
     <string name="settings_item_prompt_suggestions">Prompt Suggestions</string>
     <string name="settings_desc_prompt_suggestions">Suggest a follow-up message above the composer after a reply</string>
     <string name="settings_item_prompt_history_suggestions">Prompt History Suggestions</string>

@@ -211,6 +211,7 @@ class ChatViewModelTest {
         every { ProfileSwitchCoordinator.switched } returns mockSwitchFlow
         every { ProfileSwitchCoordinator.connectionSwitched } returns MutableSharedFlow<String>()
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isAutoScrollEnabled() } returns false
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT

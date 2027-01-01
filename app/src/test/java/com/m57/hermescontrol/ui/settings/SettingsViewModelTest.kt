@@ -90,6 +90,7 @@ class SettingsViewModelTest {
         every { AuthManager.isUseDynamicColors() } returns true
         every { AuthManager.getThemePreset() } returns ThemePreset.DEFAULT
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isAutoScrollEnabled() } returns false
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.setPromptSuggestionsEnabled(any()) } returns Unit
         every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
@@ -139,6 +140,7 @@ class SettingsViewModelTest {
         every { AuthManager.setUseDynamicColors(any()) } returns Unit
         every { AuthManager.setThemePreset(any()) } returns Unit
         every { AuthManager.setTypingEffectEnabled(any()) } returns Unit
+        every { AuthManager.setAutoScrollEnabled(any()) } returns Unit
         every { AuthManager.setTypingEffectDelayMs(any()) } returns Unit
         every { AuthManager.setChatFontScale(any()) } returns Unit
         every { AuthManager.setChatPinchZoomEnabled(any()) } returns Unit

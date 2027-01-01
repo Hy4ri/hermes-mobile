@@ -153,6 +153,7 @@ internal fun SettingsOnboardingOverlay(
                 onMessageStatsEnabledChange = viewModel::onMessageStatsEnabledChange,
                 onGroupConsecutiveToolsChange = viewModel::onGroupConsecutiveToolsChange,
                 onTypingEffectEnabledChange = viewModel::onTypingEffectEnabledChange,
+                onAutoScrollEnabledChange = viewModel::onAutoScrollEnabledChange,
                 onBusySendModeChange = viewModel::onBusySendModeChange,
                 onDefaultStartScreenChange = viewModel::onDefaultStartScreenChange,
                 onRestoreLastSessionChange = viewModel::onRestoreLastSessionChange,

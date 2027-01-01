@@ -133,6 +133,7 @@ class SlashCommandDispatchRpcTest {
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isAutoScrollEnabled() } returns false
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getTypingEffectDelayMs() } returns 30

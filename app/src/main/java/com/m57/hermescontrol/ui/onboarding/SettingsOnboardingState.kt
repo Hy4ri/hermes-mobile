@@ -24,6 +24,7 @@ internal data class SettingsOnboardingUiState(
     val messageStatsEnabled: Boolean = false,
     val groupConsecutiveTools: Boolean = false,
     val typingEffectEnabled: Boolean = true,
+    val autoScrollEnabled: Boolean = false,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     // Stage 3: Navigation & Alerts
     val defaultStartScreen: DefaultStartScreen = DefaultStartScreen.CHAT,
@@ -64,6 +65,8 @@ internal interface SettingsOnboardingStore {
     fun setGroupConsecutiveTools(enabled: Boolean)
 
     fun setTypingEffectEnabled(enabled: Boolean)
+
+    fun setAutoScrollEnabled(enabled: Boolean)
 
     fun setBusySendMode(mode: BusySendMode)
 

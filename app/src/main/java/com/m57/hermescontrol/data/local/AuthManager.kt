@@ -1087,6 +1087,12 @@ object AuthManager {
 
     fun isTypingEffectEnabled(): Boolean = serverStore.getLatestState().typingEffectEnabled
 
+    fun isAutoScrollEnabled(): Boolean = serverStore.getLatestState().autoScrollEnabled
+
+    fun setAutoScrollEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(autoScrollEnabled = enabled) }
+    }
+
     fun getBusySendMode(): BusySendMode = serverStore.getLatestState().busySendMode
 
     fun setBusySendMode(mode: BusySendMode) {

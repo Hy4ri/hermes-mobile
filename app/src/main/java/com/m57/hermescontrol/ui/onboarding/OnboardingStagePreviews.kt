@@ -396,6 +396,28 @@ private fun ChatFeelStagePreview(state: SettingsOnboardingUiState) {
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
+
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text =
+                        stringResource(
+                            if (state.autoScrollEnabled) {
+                                R.string.onboarding_preview_chat_autoscroll_on
+                            } else {
+                                R.string.onboarding_preview_chat_autoscroll_off
+                            },
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

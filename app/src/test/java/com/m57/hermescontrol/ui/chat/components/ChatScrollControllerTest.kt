@@ -322,4 +322,53 @@ class ChatScrollControllerTest {
             assertTrue(controller.isFollowingBottom)
             coVerify(exactly = 2) { listState.scrollToItem(2, any()) }
         }
+
+    @Test
+    fun `auto-follow off leaves streamed tail alone and counts unseen messages`() =
+        runTest(testDispatcher) {
+            val listState = mockLazyListStateAtBottom()
+            val controller = ChatScrollController(listState, this).apply { autoFollowEnabled = false }
+
+            controller.onTailChanged(tailKey = "a", messageCount = 1)
+            controller.onTailChanged(tailKey = "b", messageCount = 2)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { listState.scrollToItem(any(), any()) }
+            assertEquals(0, controller.pendingCount)
+        }
+
+    @Test
+    fun `auto-follow off still lands once after an explicit jump then stops following`() =
+        runTest(testDispatcher) {
+            val listState = mockLazyListStateAtBottom()
+            val controller = ChatScrollController(listState, this).apply { autoFollowEnabled = false }
+
+            controller.jumpToBottom()
+            advanceUntilIdle()
+            controller.onTailChanged(tailKey = "hydrated", messageCount = 3)
+            advanceUntilIdle()
+            controller.onTailChanged(tailKey = "streamed", messageCount = 3)
+            advanceUntilIdle()
+
+            coVerify(exactly = 2) { listState.scrollToItem(4, any()) }
+        }
+
+    @Test
+    fun `auto-follow off pauses follow when content grows under a reader at the bottom`() =
+        runTest(testDispatcher) {
+            var atBottom by mutableStateOf(true)
+            val listState = mockLazyListStateAtBottom()
+            val itemInfo = listState.layoutInfo.visibleItemsInfo.single()
+            every { itemInfo.index } answers { if (atBottom) 4 else 3 }
+            val controller = ChatScrollController(listState, backgroundScope).apply { autoFollowEnabled = false }
+
+            controller.observeUserScrollPosition()
+            runCurrent()
+            atBottom = false
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+
+            assertFalse(controller.isFollowingBottom)
+            assertTrue(controller.showFab(contentPresent = true))
+        }
 }

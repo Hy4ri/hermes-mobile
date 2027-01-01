@@ -326,6 +326,7 @@ data class ChatUiState(
     // snapshot-backed holder, so search updates don't recompose the whole UI.
     // Cached settings
     val typingEffectEnabled: Boolean = true,
+    val autoScrollEnabled: Boolean = false,
     val typingEffectDelayMs: Int = 30,
     val messageStatsEnabled: Boolean = false,
     val showUserMessageTokens: Boolean = true,
@@ -8025,6 +8026,7 @@ class ChatViewModel(
         _uiState.update { state ->
             state.copy(
                 typingEffectEnabled = AuthManager.isTypingEffectEnabled(),
+                autoScrollEnabled = AuthManager.isAutoScrollEnabled(),
                 busySendMode = AuthManager.getBusySendMode(),
                 voiceInputMode = AuthManager.getVoiceInputMode(),
                 ttsMode = AuthManager.getTtsMode(),

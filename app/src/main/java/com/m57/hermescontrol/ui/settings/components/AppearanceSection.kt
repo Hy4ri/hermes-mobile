@@ -385,7 +385,8 @@ internal fun ChatSection(
                                     onVoiceNoteMaxDurationChange(VoiceNoteMaxDuration.entries[it])
                                 },
                                 modifier =
-                                    Modifier.fillMaxWidth()
+                                    Modifier
+                                        .fillMaxWidth()
                                         .testTag("voice_note_max_duration_selector"),
                             )
                         }

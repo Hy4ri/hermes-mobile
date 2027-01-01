@@ -4960,6 +4960,145 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun resumeReplyAfterSessionSwitchReleasesOnlyTheChatThatAsked() =
+        runTest {
+            stubSession456Rests(success = true)
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "First chat later")
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            viewModel.switchSession("session-456")
+            bindResumedSession("runtime-456")
+            queueThenStop(viewModel, "runtime-456", "Second chat later")
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertEquals(PendingSendState.PARKED, store.all().single { it.text == "Second chat later" }.state)
+            assertEquals(PendingSendState.QUEUED, store.all().single { it.text == "First chat later" }.state)
+            assertTrue(sends.isEmpty())
+
+            coEvery {
+                ApiClient.hermesApi.getSessionMessages(sessionId, any(), any(), any(), any())
+            } returns
+                retrofit2.Response.success(
+                    com.m57.hermescontrol.data.model.SessionMessagesResponse(
+                        messages = emptyList(),
+                    ),
+                )
+            viewModel.switchSession(sessionId)
+            bindResumedSession(sessionId)
+            assertEquals(listOf(sessionId to "First chat later"), sends)
+        }
+
+    @Test
+    fun resumeReplyAfterProfileSwitchLeavesTheOtherProfileParked() =
+        runTest {
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "Later")
+            val asked = store.all().single()
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            every { AuthManager.getSelectedProfileId() } returns "other-profile"
+            store.put(asked.copy(id = "other-row", scope = asked.scope.replaceFirst("default", "other-profile")))
+            assertTrue(store.all().last().scope != asked.scope)
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertEquals(PendingSendState.QUEUED, store.all().single { it.id == asked.id }.state)
+            assertEquals(PendingSendState.PARKED, store.all().single { it.id == "other-row" }.state)
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertTrue(sends.isEmpty())
+        }
+
+    @Test
+    fun stopAfterResumeKeepsTheQueueHeldWhenTheResumeReplyArrives() =
+        runTest {
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "Later")
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertEquals(PendingSendState.PARKED, store.all().single().state)
+            assertTrue(sends.isEmpty())
+
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.queueHeld)
+            assertEquals(listOf(sessionId to "Later"), sends)
+        }
+
+    /** Turns the session authority on and records its `prompt.submit` calls as runtime id to text. */
+    private fun stubAuthoritySends(): List<Pair<String, String>> {
+        val sends = mutableListOf<Pair<String, String>>()
+        every { HermesWsClient.sessionAuthority } returns true
+        every {
+            HermesWsClient.sendMessage(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            sends += arg<String>(0) to arg<String>(1)
+            val id = "req-authority-${sends.size}"
+            arg<((String) -> Unit)?>(2)?.invoke(id)
+            id
+        }
+        return sends
+    }
+
+    /** The gateway's `prompt.resume_queue` reply, held back until the test completes it. */
+    private fun stubPendingQueueResume(): CompletableDeferred<JsonPrimitive> {
+        val reply = CompletableDeferred<JsonPrimitive>()
+        coEvery {
+            HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any<SessionIdParams>(), any(), any())
+        } coAnswers { reply.await() }
+        return reply
+    }
+
+    private suspend fun TestScope.bindResumedSession(runtimeId: String) {
+        advanceUntilIdle()
+        val resumeId = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+        mockEventsFlow.emit(WsEvent.RpcResult(resumeId, mapOf("session_id" to runtimeId)))
+        advanceUntilIdle()
+    }
+
+    /** Leaves the chat idle with [text] parked and the shared queue held by Stop. */
+    private suspend fun TestScope.queueThenStop(
+        viewModel: ChatViewModel,
+        runtimeId: String,
+        text: String,
+    ) {
+        mockEventsFlow.emit(WsEvent.MessageStart(runtimeId))
+        advanceUntilIdle()
+        assertTrue(viewModel.sendMessage(text, BusySendMode.QUEUE))
+        advanceUntilIdle()
+        viewModel.interruptSession()
+        mockEventsFlow.emit(WsEvent.MessageComplete("Stopped", runtimeId))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.queueHeld)
+        assertEquals(
+            PendingSendState.PARKED,
+            viewModel.uiState.value.pendingSends
+                .single { it.text == text }
+                .state,
+        )
+    }
+
+    @Test
     fun refusedHoldRetriesTheStopWithoutHolding() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()

@@ -32,6 +32,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/audio/speech-check",
+      "normalized_path": "/api/audio/speech-check",
+      "source": "hermes_cli/web_routers/audio.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/audio/stt-lease",
       "normalized_path": "/api/audio/stt-lease",
       "source": "hermes_cli/web_routers/audio.py"
@@ -922,6 +928,12 @@
       "method": "POST",
       "path": "/api/git/worktree/add",
       "normalized_path": "/api/git/worktree/add",
+      "source": "hermes_cli/web_routers/git.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/git/worktree/create",
+      "normalized_path": "/api/git/worktree/create",
       "source": "hermes_cli/web_routers/git.py"
     },
     {
@@ -1988,6 +2000,12 @@
     },
     {
       "method": "POST",
+      "path": "/api/profiles/sessions/locate",
+      "normalized_path": "/api/profiles/sessions/locate",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
       "path": "/api/profiles/sessions/pull-requests",
       "normalized_path": "/api/profiles/sessions/pull-requests",
       "source": "hermes_cli/web_routers/profiles.py"
@@ -2380,6 +2398,12 @@
       "method": "POST",
       "path": "/api/skills/hub/update",
       "normalized_path": "/api/skills/hub/update",
+      "source": "hermes_cli/web_routers/skills.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/skills/hub/update-one",
+      "normalized_path": "/api/skills/hub/update-one",
       "source": "hermes_cli/web_routers/skills.py"
     },
     {

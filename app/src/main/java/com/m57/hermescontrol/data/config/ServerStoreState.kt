@@ -78,12 +78,12 @@ data class ServerStoreState(
     // What the Android digital-assistant gesture opens: Live Voice (listening),
     // a mic-armed new chat, or opening the app without recording.
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
-    // The gesture opens a panel over the current app; off keeps the full-app launch above.
+    // Only Live voice uses the panel. The other assistant modes always open the full app.
     val assistantPanelEnabled: Boolean = true,
     val assistantPanelAgent: PanelAgentRef? = null,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
-    // Opt-in: every new Live Voice call opens its own chat session first.
+    // Only calls started in the full app can opt into a new session. Panel calls stay in Bot Chat.
     val liveCallNewChatEnabled: Boolean = false,
     val spokenCallControlsEnabled: Boolean = false,
     val typingEffectDelayMs: Int = 30,

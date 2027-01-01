@@ -66,9 +66,8 @@ object AssistantLaunch {
 
 /**
  * Single entry point used by both assist triggers ([AssistantSession.onShow] and
- * [AssistActivity]). It opens the assistant panel over the current app, or, when
- * the panel is turned off, parks a launch request in [AssistantLaunch] and brings
- * [MainActivity] to the front.
+ * [AssistActivity]). Live voice can open a panel over the current app. All other
+ * launches park a request in [AssistantLaunch] and bring [MainActivity] forward.
  *
  * [AuthManager] initializes asynchronously, so a cold launch cannot read settings
  * yet. The panel then opens first and checks the setting once it is readable, and

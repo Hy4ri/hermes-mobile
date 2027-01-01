@@ -3857,7 +3857,8 @@ class ChatViewModelTest {
             verify(exactly = 1) { HermesWsClient.sendMessage(sessionId, "after tools", any(), true) }
         }
 
-    private fun stubQueuedPhoto() {
+    /** Returns the private copy, which exists once the send is staged. */
+    private fun stubQueuedPhoto(sessionAuthority: Boolean = true): () -> java.io.File {
         val sourceUri = mockk<Uri>()
         val snapshotUri = mockk<Uri>()
         val resolver = mockk<ContentResolver>()
@@ -3878,14 +3879,14 @@ class ChatViewModelTest {
             anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any())
         } returns Unit
         every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-        every { HermesWsClient.sessionAuthority } returns true
+        every { HermesWsClient.sessionAuthority } returns sessionAuthority
         every { HermesWsClient.sendMessageWithImages(any(), any(), any(), any(), any(), any()) } returns "image"
         every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
             CompletableDeferred<Any?>(mapOf("attached" to true, "path" to "/srv/photo.png", "mime" to "image/png"))
+        return { snapshotFile }
     }
 
-    @Test
-    fun busyGuideAttachmentWaitsForNextTurn() =
+    private fun assertBusyPhotoWaitsForNextTurn(mode: BusySendMode) =
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
@@ -3894,26 +3895,58 @@ class ChatViewModelTest {
             advanceUntilIdle()
             viewModel.addAttachment("content://queued/photo", "photo.png", "image/png", 3)
             viewModel.setAttachmentSendOriginal(0, true)
-            viewModel.sendMessage("See photo", BusySendMode.GUIDE)
+            viewModel.sendMessage("See photo", mode)
             advanceUntilIdle()
             val row = store.all().single()
             assertEquals(PendingSendState.QUEUED, row.state)
             assertEquals("file://queued-copy", row.attachments.single().uri)
-            assertTrue(sentRequestMethods.none { it.first == WsMethods.SESSION_STEER })
             verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()
+            assertTrue(sentRequestMethods.none { it.first == WsMethods.SESSION_STEER })
+            verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any(), any()) }
             verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
-            verify(exactly = 1) {
-                HermesWsClient.sendMessageWithImages(
-                    sessionId,
-                    "See photo",
-                    listOf(PromptImageRef("/srv/photo.png", "image/png")),
-                    any(),
-                    true,
-                    row.id,
-                )
-            }
+            verifyPhotoSentOnce(sessionId, row.id)
+        }
+
+    private fun verifyPhotoSentOnce(
+        sessionId: String,
+        rowId: String,
+    ) = verify(exactly = 1) {
+        HermesWsClient.sendMessageWithImages(
+            sessionId,
+            "See photo",
+            listOf(PromptImageRef("/srv/photo.png", "image/png")),
+            any(),
+            true,
+            rowId,
+        )
+    }
+
+    @Test
+    fun busyGuideAttachmentWaitsForNextTurn() = assertBusyPhotoWaitsForNextTurn(BusySendMode.GUIDE)
+
+    @Test
+    fun busyCorrectAttachmentWaitsForNextTurn() = assertBusyPhotoWaitsForNextTurn(BusySendMode.CORRECT)
+
+    @Test
+    fun busyInterruptAttachmentStillInterrupts() =
+        runTest {
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            stubQueuedPhoto()
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+            viewModel.addAttachment("content://queued/photo", "photo.png", "image/png", 3)
+            viewModel.setAttachmentSendOriginal(0, true)
+            viewModel.sendMessage("See photo", BusySendMode.INTERRUPT)
+            advanceUntilIdle()
+            val row = store.all().single()
+            assertEquals(BusySendMode.INTERRUPT, row.mode)
+            val interrupt = sentRequestMethods.single { it.first == WsMethods.SESSION_INTERRUPT }.second
+            mockEventsFlow.emit(WsEvent.RpcResult(interrupt, mapOf("status" to "interrupted")))
+            advanceUntilIdle()
+            verifyPhotoSentOnce(sessionId, row.id)
         }
 
     @Test
@@ -3979,28 +4012,7 @@ class ChatViewModelTest {
         runTest {
             val store = ChatSendStore()
             val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
-            val sourceUri = mockk<Uri>()
-            val snapshotUri = mockk<Uri>()
-            val resolver = mockk<ContentResolver>()
-            lateinit var snapshotFile: java.io.File
-            mockkStatic(Uri::class)
-            every { Uri.parse("content://queued/photo") } returns sourceUri
-            every { Uri.parse("file://queued-copy") } returns snapshotUri
-            every { Uri.fromFile(any()) } answers {
-                snapshotFile = firstArg()
-                snapshotUri
-            }
-            every { snapshotUri.toString() } returns "file://queued-copy"
-            every { app.contentResolver } returns resolver
-            every { resolver.openInputStream(sourceUri) } answers { byteArrayOf(1, 2, 3).inputStream() }
-            every { resolver.openInputStream(snapshotUri) } answers { snapshotFile.inputStream() }
-            io.mockk.mockkConstructor(android.util.Base64OutputStream::class)
-            every {
-                anyConstructed<android.util.Base64OutputStream>().write(any<ByteArray>(), any(), any())
-            } returns Unit
-            every { anyConstructed<android.util.Base64OutputStream>().close() } returns Unit
-            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
-                CompletableDeferred<Any?>(mapOf("attached" to true))
+            val snapshotFile = stubQueuedPhoto(sessionAuthority = false)
 
             mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
             advanceUntilIdle()
@@ -4015,7 +4027,7 @@ class ChatViewModelTest {
                     .single()
                     .state,
             )
-            assertTrue(snapshotFile.exists())
+            assertTrue(snapshotFile().exists())
             assertTrue(
                 store
                     .all()
@@ -4037,7 +4049,7 @@ class ChatViewModelTest {
                     .single()
                     .uri,
             )
-            verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any()) }
+            verify(exactly = 0) { HermesWsClient.sendRedirect(any(), any(), any(), any()) }
 
             mockEventsFlow.emit(WsEvent.MessageComplete("Done", sessionId))
             advanceUntilIdle()

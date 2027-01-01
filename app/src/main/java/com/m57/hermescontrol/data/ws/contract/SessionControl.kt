@@ -44,6 +44,10 @@ data class SessionInterruptResult(
 data class SessionCorrectionResult(
     val status: String? = null,
     val text: String? = null,
+    /** Session authority only: the id of the row the text becomes once the turn reads it. */
+    @SerialName("submission_id") val submissionId: String? = null,
+    /** False only on a `rejected` that no agent saw. A plain `rejected` may follow delivery. */
+    @SerialName("delivered") val delivered: Boolean? = null,
 )
 
 /** Allowlisted `session.control` action names (desktop parity, #1247). */

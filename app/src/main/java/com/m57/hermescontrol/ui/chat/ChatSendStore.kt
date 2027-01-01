@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -32,6 +33,11 @@ data class PendingSend(
     val userOrderingReleased: Boolean = false,
     /** Machine-readable gateway refusal; absent in receipts stored by older app versions. */
     val refusalReason: String? = null,
+    /**
+     * Set once a session authority took the text into a running turn: the id of the row it becomes when read, or
+     * this row's own id when the gateway named none. Only the reader sends such a text again.
+     */
+    val correctionId: String? = null,
 )
 
 @Serializable
@@ -119,7 +125,7 @@ internal fun pendingSendIdsConfirmedBySubmissionIds(
         .asSequence()
         .filter {
             it.state in setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
-        }.filter { it.id in pageSubmissionIds }
+        }.filter { it.id in pageSubmissionIds || it.correctionId in pageSubmissionIds }
         .map { it.id }
         .toSet()
 
@@ -183,6 +189,26 @@ class ChatSendStore(
         replace(rows.map { if (it.id == id) transform(it) else it })
     }
 
+    /** For a write that failed: shows now what the next start of the app would make of the stored row. */
+    @Synchronized
+    fun markUnknownInMemory(
+        id: String,
+        correctionId: String,
+    ) {
+        rows =
+            rows.map {
+                if (it.id == id) {
+                    it.copy(
+                        state = PendingSendState.UNKNOWN,
+                        correctionId = correctionId,
+                        requiresExactReconciliation = true,
+                    )
+                } else {
+                    it
+                }
+            }
+    }
+
     /** Compare the entire captured receipt; a stale UI snapshot must not remove a changed send. */
     @Synchronized
     fun dismissReleasedUnknown(snapshot: PendingSend): Boolean {
@@ -196,7 +222,7 @@ class ChatSendStore(
     fun promote(id: String) {
         val row = rows.firstOrNull { it.id == id } ?: return
         replace(
-            listOf(row.copy(state = PendingSendState.QUEUED, userOrderingReleased = false)) +
+            listOf(row.copy(state = PendingSendState.QUEUED, userOrderingReleased = false, correctionId = null)) +
                 rows.filterNot { it.id == id },
         )
     }
@@ -269,7 +295,9 @@ internal const val CRON_SESSION_READ_ONLY = "cron_session_read_only"
 internal const val SESSION_OWNER_UNCONFIRMED = "SESSION_OWNER_UNCONFIRMED"
 
 /** Only a string-valued reason in an object is part of the gateway refusal contract. */
-internal fun refusalReasonOf(error: JsonRpcError): String? {
-    val reason = (error.data as? JsonObject)?.get("reason") as? JsonPrimitive ?: return null
+internal fun refusalReasonOf(error: JsonRpcError): String? = refusalReasonOf(error.data)
+
+internal fun refusalReasonOf(data: JsonElement?): String? {
+    val reason = (data as? JsonObject)?.get("reason") as? JsonPrimitive ?: return null
     return reason.takeIf { it.isString }?.content
 }

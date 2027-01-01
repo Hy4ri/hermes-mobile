@@ -90,6 +90,7 @@ class ChatGatewaySyncTest {
         every { AuthManager.currentDataScope() } returns null
         every { AuthManager.dataScopeFlow } returns mockDataScopeFlow
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isAutoScrollEnabled() } returns false
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT

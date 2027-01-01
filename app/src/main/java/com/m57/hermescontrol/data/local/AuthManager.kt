@@ -118,6 +118,11 @@ object AuthManager {
     private val _hiddenSidebarEntriesFlow = MutableStateFlow<List<String>>(emptyList())
     val hiddenSidebarEntriesFlow: StateFlow<List<String>> = _hiddenSidebarEntriesFlow.asStateFlow()
 
+    // Default to true before ServerStore initializes so startup never flashes onboarding
+    // before disk state loads.
+    private val _settingsOnboardingCompletedFlow = MutableStateFlow(true)
+    val settingsOnboardingCompletedFlow: StateFlow<Boolean> = _settingsOnboardingCompletedFlow.asStateFlow()
+
     private val _tokenFlow = MutableStateFlow<String?>(null)
     val tokenFlow: StateFlow<String?> = _tokenFlow.asStateFlow()
 
@@ -290,6 +295,7 @@ object AuthManager {
                         _chatArtifactsButtonShownFlow.value = state.showChatArtifactsButton
                         _chatActivityBellShownFlow.value = state.showChatActivityBellButton
                         _hiddenSidebarEntriesFlow.value = state.hiddenSidebarEntries
+                        _settingsOnboardingCompletedFlow.value = state.settingsOnboardingCompleted
                         scope.launch {
                             store.stateFlow.collect { latest ->
                                 _themePreferenceFlow.value = latest.themePreference
@@ -302,6 +308,7 @@ object AuthManager {
                                 _chatArtifactsButtonShownFlow.value = latest.showChatArtifactsButton
                                 _chatActivityBellShownFlow.value = latest.showChatActivityBellButton
                                 _hiddenSidebarEntriesFlow.value = latest.hiddenSidebarEntries
+                                _settingsOnboardingCompletedFlow.value = latest.settingsOnboardingCompleted
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
@@ -1080,6 +1087,12 @@ object AuthManager {
 
     fun isTypingEffectEnabled(): Boolean = serverStore.getLatestState().typingEffectEnabled
 
+    fun isAutoScrollEnabled(): Boolean = serverStore.getLatestState().autoScrollEnabled
+
+    fun setAutoScrollEnabled(enabled: Boolean) {
+        serverStore.update { it.copy(autoScrollEnabled = enabled) }
+    }
+
     fun getBusySendMode(): BusySendMode = serverStore.getLatestState().busySendMode
 
     fun setBusySendMode(mode: BusySendMode) {
@@ -1323,5 +1336,12 @@ object AuthManager {
 
     fun setYearEnd2026BannerDismissed(dismissed: Boolean) {
         serverStore.update { it.copy(yearEnd2026BannerDismissed = dismissed) }
+    }
+
+    /** Whether the one-time post-login settings onboarding flow has been completed or skipped. */
+    fun isSettingsOnboardingCompleted(): Boolean = serverStore.getLatestState().settingsOnboardingCompleted
+
+    fun setSettingsOnboardingCompleted(completed: Boolean) {
+        serverStore.update { it.copy(settingsOnboardingCompleted = completed) }
     }
 }

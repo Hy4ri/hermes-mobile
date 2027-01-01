@@ -498,6 +498,10 @@
     <string name="settings_sec_chat">Chat</string>
     <string name="settings_item_typing_effect">Typing Effect</string>
     <string name="settings_desc_typing_effect">Animate new messages word by word</string>
+    <string name="settings_item_auto_scroll">Auto-scroll</string>
+    <string name="settings_desc_auto_scroll">Follow replies as they stream. When off, the chat stays put and the arrow button jumps to the latest.</string>
+    <string name="onboarding_preview_chat_autoscroll_on">Following the reply as it streams</string>
+    <string name="onboarding_preview_chat_autoscroll_off">Staying put · tap ↓ for the latest</string>
     <string name="settings_item_prompt_suggestions">Prompt Suggestions</string>
     <string name="settings_desc_prompt_suggestions">Suggest a follow-up message above the composer after a reply</string>
     <string name="settings_item_prompt_history_suggestions">Prompt History Suggestions</string>
@@ -3397,4 +3401,56 @@
     <string name="plugins_surface_retry">Reload view</string>
     <string name="plugins_ui_section_heading">Plugin UI Host</string>
     <string name="plugins_ui_section_hint">Desktop SDK and legacy dashboard UI plugins connected to this gateway.</string>
+
+    <!-- Post-login staged settings onboarding -->
+    <string name="onboarding_step_counter">Step %1$d of %2$d</string>
+    <string name="onboarding_action_skip">Skip</string>
+    <string name="onboarding_action_back">Back</string>
+    <string name="onboarding_action_next">Next</string>
+    <string name="onboarding_action_finish">Finish</string>
+    <string name="onboarding_preview_badge">Live preview</string>
+
+    <string name="onboarding_stage_theme_title">Make it yours</string>
+    <string name="onboarding_stage_theme_subtitle">Pick your theme, colors, and message bubbles. Changes apply right away.</string>
+    <string name="onboarding_preview_theme_user">Can you summarize today\'s priorities?</string>
+    <string name="onboarding_preview_theme_agent">Ready! 3 tasks lined up and 2 PRs waiting for review.</string>
+    <string name="onboarding_preview_theme_chip">3 tasks ready</string>
+    <string name="onboarding_preset_custom_hint">Using your custom theme</string>
+
+    <string name="onboarding_stage_chat_title">Tune your chat</string>
+    <string name="onboarding_stage_chat_subtitle">Adjust reading size, orbs, tool cards, and how replies behave.</string>
+    <string name="onboarding_preview_chat_welcome_badge">Welcome dot sphere enabled</string>
+    <string name="onboarding_preview_chat_tools_grouped">2 tool calls</string>
+    <string name="onboarding_preview_chat_tool_one">read_file</string>
+    <string name="onboarding_preview_chat_tool_two">run_tests</string>
+    <string name="onboarding_preview_chat_reply">All checks passed and the build is green. Ready whenever you are.</string>
+    <string name="onboarding_preview_chat_thinking">Thinking…</string>
+    <string name="onboarding_preview_chat_stats">142 tok · 48 tok/s</string>
+    <string name="onboarding_preview_chat_busy_prefix">While busy: %1$s</string>
+    <string name="onboarding_busy_short_correct">Correct</string>
+    <string name="onboarding_busy_short_queue">Queue</string>
+    <string name="onboarding_busy_short_guide">Guide</string>
+    <string name="onboarding_busy_short_interrupt">Interrupt</string>
+
+    <string name="onboarding_stage_navigation_title">Launch &amp; alerts</string>
+    <string name="onboarding_stage_navigation_subtitle">Choose where Hermes opens and whether replies notify you in the background.</string>
+    <string name="onboarding_preview_alert_reply_title">Hermes</string>
+    <string name="onboarding_preview_alert_reply_body">Reply ready · Just now</string>
+    <string name="onboarding_preview_alert_bg_connected">Connected in background</string>
+    <string name="onboarding_preview_alert_off">Background alerts off</string>
+    <string name="onboarding_preview_start_resumes">Resumes last session</string>
+    <string name="onboarding_preview_start_fresh">Opens a fresh chat</string>
+    <string name="onboarding_preview_history_row_one">Release checklist</string>
+    <string name="onboarding_preview_history_row_two">Home server logs</string>
+    <string name="onboarding_preview_history_row_three">Weekly recap</string>
+    <string name="onboarding_preview_time_now">Now</string>
+    <string name="onboarding_preview_time_2h">2h</string>
+    <string name="onboarding_preview_time_yesterday">1d</string>
+
+    <string name="onboarding_stage_extras_title">Final touches</string>
+    <string name="onboarding_stage_extras_subtitle">Optional tweaks for language, app icon, and voice. Everything stays editable in Settings.</string>
+    <string name="onboarding_preview_extras_mic">Mic: %1$s</string>
+    <string name="onboarding_preview_extras_voice">Voice: %1$s</string>
+    <string name="onboarding_preview_extras_auto_read">Auto-read on</string>
+    <string name="onboarding_launcher_icon_pending_hint">Your new home-screen icon will apply when you tap Finish.</string>
 </resources>

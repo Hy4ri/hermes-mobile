@@ -325,6 +325,7 @@ data class ChatUiState(
     // snapshot-backed holder, so search updates don't recompose the whole UI.
     // Cached settings
     val typingEffectEnabled: Boolean = true,
+    val autoScrollEnabled: Boolean = false,
     val typingEffectDelayMs: Int = 30,
     val messageStatsEnabled: Boolean = false,
     val showUserMessageTokens: Boolean = true,
@@ -911,6 +912,9 @@ class ChatViewModel(
     /** Resume sequence captured when Stop held the queue. Older snapshots cannot clear it. */
     private var queueHoldFence = 0L
 
+    /** Stops per send scope and chat. A resume reply older than the chat's latest Stop releases nothing. */
+    private val stopCounts = ConcurrentHashMap<Pair<String, String>, Int>()
+
     /** A host plugin paused the reply (`message.complete` `paused`) and will continue it itself. */
     private var replyPaused = false
     private var replyPauseJob: Job? = null
@@ -1045,6 +1049,9 @@ class ChatViewModel(
     /** #1568: true once this session's REST paging protocol is known (hydration or a sync probe). */
     private var pagingProtocolProbed = false
     private var isSyncingMessages = false
+
+    /** #2251: a sync asked for while one is in flight runs once more when that sync ends. */
+    private var syncRequested = false
     private var cacheCursor: ChatPersistenceRepository.Cursor? = null
     private var cacheHasOlder = false
     private var cacheLoaded = false
@@ -1574,6 +1581,7 @@ class ChatViewModel(
                     syncJob?.cancel()
                     cacheJob?.cancel()
                     isSyncingMessages = false
+                    syncRequested = false
                     resetTimelineState()
                     cancelResumeRetry()
                     pendingDraftModelPick = null
@@ -2734,16 +2742,47 @@ class ChatViewModel(
 
     // ── RPC response handling ────────────────────────────────────────────
 
+    /**
+     * #2251: the session authority answers `prompt.submit` with an `AdmissionReceipt.status` of
+     * `queued`, `started`, `unknown`, or `terminal` plus an `outcome`. A replayed submission (frame
+     * re-sent after a lost ack, or a manual retry of the same submission id) answers `started` or
+     * `terminal` from the existing admission, so both prove the input was admitted unless the
+     * terminal outcome cancelled or rejected it. `unknown` stays uncertain.
+     */
     private fun isAcceptedOutgoingStatus(
         method: String,
         status: String?,
+        outcome: String? = null,
     ): Boolean =
         when (method) {
-            WsMethods.SESSION_REDIRECT -> status == "redirected" || status == "queued"
-            WsMethods.SESSION_STEER -> status == "queued" || status == "steered"
-            WsMethods.PROMPT_SUBMIT -> status in setOf("streaming", "queued", "redirected", "steered")
-            else -> false
+            WsMethods.SESSION_REDIRECT -> {
+                status == "redirected" || status == "queued"
+            }
+
+            WsMethods.SESSION_STEER -> {
+                status == "queued" || status == "steered"
+            }
+
+            WsMethods.PROMPT_SUBMIT -> {
+                status in setOf("streaming", "queued", "redirected", "steered", "started") ||
+                    (status == "terminal" && outcome !in setOf("cancelled", "rejected"))
+            }
+
+            else -> {
+                false
+            }
         }
+
+    private fun isRejectedOutgoingStatus(
+        method: String,
+        status: String?,
+        outcome: String? = null,
+    ): Boolean =
+        method == WsMethods.PROMPT_SUBMIT &&
+            (
+                status == "cancelled" ||
+                    (status == "terminal" && outcome in setOf("cancelled", "rejected"))
+            )
 
     /** A stale UI generation does not invalidate an exact ACK for its original receipt. */
     private fun ownsOutgoingReceipt(
@@ -2781,11 +2820,12 @@ class ChatViewModel(
         }
         val resultMap = rpcResultMap(result)
         val status = resultMap?.get("status") as? String
-        if (!isAcceptedOutgoingStatus(method, status)) {
+        val outcome = resultMap?.get("outcome") as? String
+        if (!isAcceptedOutgoingStatus(method, status, outcome)) {
             if (receipt.state == PendingSendState.SENDING) {
                 markPendingSend(
                     messageId,
-                    if (status == "cancelled" && method == WsMethods.PROMPT_SUBMIT) {
+                    if (isRejectedOutgoingStatus(method, status, outcome)) {
                         PendingSendState.REJECTED
                     } else {
                         PendingSendState.UNKNOWN
@@ -2813,14 +2853,18 @@ class ChatViewModel(
         val messageId = outgoingRequestById.remove(requestId) ?: return
         val resultMap = rpcResultMap(result)
         val status = resultMap?.get("status") as? String
-        val accepted = isAcceptedOutgoingStatus(method, status)
+        val outcome = resultMap?.get("outcome") as? String
+        val accepted = isAcceptedOutgoingStatus(method, status, outcome)
         when {
             accepted -> {
                 // #1427: a gateway-queued prompt belongs to a future turn, not the
                 // completion currently on screen. Keep it live until that turn is verified.
+                // #2251: a terminal authority receipt belongs to the turn that already ran.
                 val receipt = sendStore.all().firstOrNull { it.id == messageId }
                 acceptedTurnEpochById[messageId] =
-                    if (status == "queued" ||
+                    if (status == "terminal") {
+                        mainTurnEpoch
+                    } else if (status == "queued" ||
                         (!mainTurnBusy && (receipt == null || lastMainCompletionAt < receipt.createdAt))
                     ) {
                         mainTurnEpoch + 1
@@ -2847,7 +2891,9 @@ class ChatViewModel(
                 }
                 markPendingSend(messageId, PendingSendState.ACCEPTED)
                 if (method == WsMethods.PROMPT_SUBMIT) setQueueHeld(false)
-                if (sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }) {
+                if (status == "terminal" ||
+                    sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }
+                ) {
                     refreshSendReceipts()
                 }
             }
@@ -2859,7 +2905,7 @@ class ChatViewModel(
                 drainPendingQueue()
             }
 
-            status == "rejected" || (status == "cancelled" && method == WsMethods.PROMPT_SUBMIT) -> {
+            status == "rejected" || isRejectedOutgoingStatus(method, status, outcome) -> {
                 markPendingSend(messageId, PendingSendState.REJECTED)
                 removeUnconfirmedBubble(messageId)
             }
@@ -4058,12 +4104,17 @@ class ChatViewModel(
     }
 
     /**
-     * #1285: only a complete receipt proves the whole turn is durable, and only the receipt
-     * already bound to that exact `user_row_id` is retired. Partial or id-less receipts leave
-     * every local row to REST reconciliation; no row is ever inferred from text or position.
+     * #1285 / #2251: only a complete receipt proves the whole turn is durable, and only the receipt
+     * bound to that exact `user_row_id` or to the persisted `submission_id` is retired. Session
+     * authority admission receipts carry no `user_row_id`, so the client submission id echoed in
+     * `persisted_turn.submission_id` is their exact anchor. Partial or id-less receipts leave every
+     * local row to REST reconciliation; no row is ever inferred from text or position.
      */
     private fun retireReceiptForPersistedTurn(turn: PersistedTurn?) {
-        val userRowId = turn?.userRowId?.takeIf { turn.complete } ?: return
+        if (turn?.complete != true) return
+        val userRowId = turn.userRowId
+        val submissionId = turn.submissionId
+        if (userRowId == null && submissionId == null) return
         val sessionId = _uiState.value.currentSessionId ?: return
         val scope = sendScope()
         sendStore
@@ -4071,8 +4122,11 @@ class ChatViewModel(
             .filter {
                 it.scope == scope &&
                     it.sessionId == sessionId &&
-                    it.userRowId == userRowId &&
-                    it.state in setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN)
+                    it.state in setOf(PendingSendState.SENDING, PendingSendState.ACCEPTED, PendingSendState.UNKNOWN) &&
+                    (
+                        (userRowId != null && it.userRowId == userRowId) ||
+                            (submissionId != null && it.id == submissionId)
+                    )
             }.forEach { removePendingSend(it.id) }
     }
 
@@ -7307,7 +7361,9 @@ class ChatViewModel(
         if (replyPaused) endReplyPause(continued = false, drain = false)
         val sessionId = runtimeSessionId ?: return
         _uiState.value.currentSessionId?.let { storageId ->
-            sendStore.park(sendScope(), storageId)
+            val scope = sendScope()
+            stopCounts.merge(scope to storageId, 1, Int::plus)
+            sendStore.park(scope, storageId)
             publishPendingSends()
         }
         // Stop holds the owner's shared queue; send-now keeps its plain interrupt.
@@ -7337,6 +7393,9 @@ class ChatViewModel(
             setQueueHeld(false)
             return
         }
+        val scope = sendScope()
+        val storageId = _uiState.value.currentSessionId ?: return
+        val stops = stopCounts[scope to storageId]
         viewModelScope.launch(ioDispatcher) {
             try {
                 wsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, SessionIdParams(sessionId))
@@ -7349,9 +7408,12 @@ class ChatViewModel(
                 }
                 return@launch
             }
-            setQueueHeld(false)
-            _uiState.value.currentSessionId?.let { storageId ->
-                sendStore.unpark(sendScope(), storageId)
+            // On Main, so a Stop or a chat switch cannot land between the checks and the release.
+            withContext(Dispatchers.Main.immediate) {
+                if (stops != stopCounts[scope to storageId]) return@withContext
+                sendStore.unpark(scope, storageId)
+                if (scope != sendScope() || storageId != _uiState.value.currentSessionId) return@withContext
+                setQueueHeld(false)
                 publishPendingSends()
                 drainPendingQueue()
             }
@@ -7966,6 +8028,7 @@ class ChatViewModel(
         _uiState.update { state ->
             state.copy(
                 typingEffectEnabled = AuthManager.isTypingEffectEnabled(),
+                autoScrollEnabled = AuthManager.isAutoScrollEnabled(),
                 busySendMode = AuthManager.getBusySendMode(),
                 voiceInputMode = AuthManager.getVoiceInputMode(),
                 ttsMode = AuthManager.getTtsMode(),
@@ -8785,6 +8848,7 @@ class ChatViewModel(
         olderJob?.cancel()
         syncJob?.cancel()
         isSyncingMessages = false
+        syncRequested = false
         _uiState.update { it.copy(isLoadingOlder = false) }
         val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
         return viewModelScope
@@ -9145,6 +9209,7 @@ class ChatViewModel(
         latestPaging = false
         pagingProtocolProbed = false
         isSyncingMessages = false
+        syncRequested = false
         streamingController.resetStreaming()
         _streamingState.value = StreamingState()
         _uiState.update {
@@ -9586,15 +9651,15 @@ class ChatViewModel(
         if (!sessionHasServerPresence) return
         val state = _uiState.value
         val sessionId = state.currentSessionId ?: return
-        if (isSyncingMessages ||
-            hydrationJob?.isActive == true ||
-            state.isLoading ||
-            state.isLoadingOlder ||
-            state.isAgentTyping ||
-            _streamingState.value.streamingMessage != null
-        ) {
+        if (isSyncingMessages) {
+            // #2251: a completion can land while an earlier sync is still in flight, and that
+            // sync's page may predate the delivery it must confirm. Run one more pass after it.
+            syncRequested = true
             return
         }
+        if (hydrationJob?.isActive == true || state.isLoading) return
+        if (state.isLoadingOlder || state.isAgentTyping) return
+        if (_streamingState.value.streamingMessage != null) return
         val generation = sessionGeneration
         val requestSequence = activeHydrationRequestSequence
         val valid = { isCurrentHydration(sessionId, generation, requestSequence) }
@@ -9703,6 +9768,10 @@ class ChatViewModel(
                     if (valid()) _uiState.update { it.copy(errorMessage = "Failed to sync messages: ${e.message}") }
                 } finally {
                     if (valid()) isSyncingMessages = false
+                    if (syncRequested) {
+                        syncRequested = false
+                        if (valid()) syncCurrentSession()
+                    }
                 }
             }
     }

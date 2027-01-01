@@ -13,6 +13,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -24,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.PendingNewChatNavigation
@@ -122,6 +124,15 @@ fun ChatLifecycleEffects(
     LaunchedEffect(currentSessionId) {
         if (currentSessionId != null) {
             scrollController.jumpToBottom(animated = false)
+        }
+    }
+
+    // Re-sync chat preferences immediately when one-time post-login onboarding closes
+    // over an already-composed ChatScreen.
+    val settingsOnboardingCompleted by AuthManager.settingsOnboardingCompletedFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(settingsOnboardingCompleted) {
+        if (settingsOnboardingCompleted) {
+            viewModel.refreshSettings()
         }
     }
 

@@ -52,6 +52,7 @@ data class ServerStoreState(
     val showUnconfiguredProviders: Boolean = false,
     val wsAuthParam: String = "token",
     val typingEffectEnabled: Boolean = true,
+    val autoScrollEnabled: Boolean = false,
     val promptSuggestionsEnabled: Boolean = true,
     val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
@@ -124,6 +125,9 @@ data class ServerStoreState(
     val yearEnd2026Seen: Boolean = false,
     // Whether the user dismissed the seasonal 2026 Wrapped banner in Chat.
     val yearEnd2026BannerDismissed: Boolean = false,
+    // Whether the one-time post-login settings onboarding flow has been completed or skipped.
+    // Defaults to false so both fresh installs and existing users updating to this build see it once.
+    val settingsOnboardingCompleted: Boolean = false,
     val customAccentRgb: Int? = null,
     val chatBubbleStyle: ChatBubbleStyle = ChatBubbleStyle.SOLID,
     val customBackgroundRgb: Int? = null,

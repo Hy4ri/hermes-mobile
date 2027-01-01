@@ -60,6 +60,7 @@ data class SettingsUiState(
     val testResult: String? = null,
     val isSaved: Boolean = false,
     val typingEffectEnabled: Boolean = false,
+    val autoScrollEnabled: Boolean = false,
     val promptSuggestionsEnabled: Boolean = true,
     val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
@@ -166,6 +167,7 @@ class SettingsViewModel(
         val useDynamicColors = AuthManager.isUseDynamicColors()
         val themePreset = AuthManager.getThemePreset()
         val typingEffectEnabled = AuthManager.isTypingEffectEnabled()
+        val autoScrollEnabled = AuthManager.isAutoScrollEnabled()
         val promptSuggestionsEnabled = AuthManager.isPromptSuggestionsEnabled()
         val promptHistorySuggestionsEnabled = AuthManager.isPromptHistorySuggestionsEnabled()
         val busySendMode = AuthManager.getBusySendMode()
@@ -214,6 +216,7 @@ class SettingsViewModel(
                 useDynamicColors = useDynamicColors,
                 themePreset = themePreset,
                 typingEffectEnabled = typingEffectEnabled,
+                autoScrollEnabled = autoScrollEnabled,
                 promptSuggestionsEnabled = promptSuggestionsEnabled,
                 promptHistorySuggestionsEnabled = promptHistorySuggestionsEnabled,
                 busySendMode = busySendMode,
@@ -475,6 +478,11 @@ class SettingsViewModel(
         AuthManager.setAppLanguage(code)
     }
 
+    fun onAutoScrollEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(autoScrollEnabled = enabled, isSaved = false) }
+        AuthManager.setAutoScrollEnabled(enabled)
+    }
+
     fun onTypingEffectEnabledChange(enabled: Boolean) {
         _uiState.update { it.copy(typingEffectEnabled = enabled, isSaved = false) }
         AuthManager.setTypingEffectEnabled(enabled)
@@ -682,6 +690,7 @@ class SettingsViewModel(
         AuthManager.setUseDynamicColors(state.useDynamicColors)
         AuthManager.setThemePreset(state.themePreset)
         AuthManager.setTypingEffectEnabled(state.typingEffectEnabled)
+        AuthManager.setAutoScrollEnabled(state.autoScrollEnabled)
         AuthManager.setPromptSuggestionsEnabled(state.promptSuggestionsEnabled)
         AuthManager.setPromptHistorySuggestionsEnabled(state.promptHistorySuggestionsEnabled)
         AuthManager.setTypingEffectDelayMs(state.typingEffectDelayMs)

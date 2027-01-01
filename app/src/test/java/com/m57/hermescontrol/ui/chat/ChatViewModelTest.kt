@@ -211,6 +211,7 @@ class ChatViewModelTest {
         every { ProfileSwitchCoordinator.switched } returns mockSwitchFlow
         every { ProfileSwitchCoordinator.connectionSwitched } returns MutableSharedFlow<String>()
         every { AuthManager.isTypingEffectEnabled() } returns true
+        every { AuthManager.isAutoScrollEnabled() } returns false
         every { AuthManager.isPromptSuggestionsEnabled() } returns true
         every { AuthManager.isPromptHistorySuggestionsEnabled() } returns true
         every { AuthManager.getBusySendMode() } returns BusySendMode.CORRECT
@@ -4760,6 +4761,279 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun sessionAuthorityQueuedSubmitRetiresReceiptByPersistedTurnSubmissionId() =
+        runTest {
+            // #2251: the session authority's prompt.submit returns an AdmissionReceipt (no user_row_id),
+            // and message.complete names the sending client's submission_id in persisted_turn.
+            val sendStore = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
+            val sentId = sendAuthorityPrompt(viewModel, "Normal send")
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "queued", "admission_id" to "adm-1", "outcome" to null),
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(PendingSendState.ACCEPTED, sendStore.all().single().state)
+            assertNull(sendStore.all().single().userRowId)
+
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId, userSubmissionId = sentId))
+            mockEventsFlow.emit(
+                WsEvent.MessageComplete(
+                    "pong",
+                    sessionId,
+                    rawPayload =
+                        mapOf(
+                            "persisted_turn" to
+                                mapOf(
+                                    "row_ids" to listOf(11, 12),
+                                    "complete" to true,
+                                    "user_row_id" to 11,
+                                    "user_row_ids" to listOf(11),
+                                    "final_assistant_row_id" to 12,
+                                    "submission_id" to sentId,
+                                ),
+                        ),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue(
+                "Completed session-authority turn must retire its receipt: ${sendStore.all()}",
+                sendStore.all().isEmpty(),
+            )
+            assertTrue(
+                viewModel.uiState.value.pendingSends
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun sessionAuthorityReplayStartedKeepsReceiptAcceptedWithoutRecovery() =
+        runTest {
+            // #2251: replaying a submission whose turn already started answers `started`,
+            // never an unproven/unknown send the recovery banner would keep showing.
+            val sendStore = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
+            sendAuthorityPrompt(viewModel, "Replayed send")
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "started", "admission_id" to "adm-1", "outcome" to null),
+                ),
+            )
+            advanceUntilIdle()
+
+            val receipt = sendStore.all().single()
+            assertEquals(PendingSendState.ACCEPTED, receipt.state)
+            assertEquals(sessionId, receipt.sessionId)
+            assertTrue(
+                "An admitted send must not show the recovery banner",
+                viewModel.uiState.value.pendingSends.none {
+                    it.state != PendingSendState.SENDING && it.state != PendingSendState.ACCEPTED
+                },
+            )
+        }
+
+    @Test
+    fun sessionAuthorityReplayTerminalCompletedRetiresReceiptFromHistory() =
+        runTest {
+            // #2251: a retry of a delivered submission is de-duplicated by the gateway, which
+            // answers `terminal/completed`. That proves delivery; history then retires it.
+            val sendStore = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
+            val sentId = sendAuthorityPrompt(viewModel, "Delivered send")
+            coEvery {
+                ApiClient.hermesApi.getSessionMessages(sessionId, any(), any(), any(), any())
+            } returns
+                Response.success(
+                    SessionMessagesResponse(
+                        messages =
+                            listOf(
+                                SessionMessage(
+                                    id = 11,
+                                    role = "user",
+                                    content = JsonPrimitive("Delivered send"),
+                                    display_metadata =
+                                        buildJsonObject {
+                                            put("submission_id", sentId)
+                                        },
+                                ),
+                                SessionMessage(
+                                    id = 12,
+                                    role = "assistant",
+                                    content = JsonPrimitive("pong"),
+                                ),
+                            ),
+                        pagination = PaginationInfo(limit = 50, offset = 0, order = "latest", returned = 2),
+                    ),
+                )
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "terminal", "admission_id" to "adm-1", "outcome" to "completed"),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue(
+                "Terminal completion proves delivery and sync must retire the receipt: ${sendStore.all()}",
+                sendStore.all().isEmpty(),
+            )
+            assertTrue(
+                viewModel.uiState.value.pendingSends
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun sessionAuthorityTerminalCancelledRejectsReceipt() =
+        runTest {
+            val sendStore = ChatSendStore()
+            val (viewModel, _) = createViewModelWithSession(sendStore = sendStore)
+            sendAuthorityPrompt(viewModel, "Cancelled send")
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "terminal", "admission_id" to "adm-1", "outcome" to "cancelled"),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(PendingSendState.REJECTED, sendStore.all().single().state)
+        }
+
+    @Test
+    fun sessionAuthorityUnknownAdmissionStaysUncertain() =
+        runTest {
+            val sendStore = ChatSendStore()
+            val (viewModel, _) = createViewModelWithSession(sendStore = sendStore)
+            sendAuthorityPrompt(viewModel, "Uncertain send")
+
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "unknown", "admission_id" to "adm-1", "outcome" to null),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(PendingSendState.UNKNOWN, sendStore.all().single().state)
+        }
+
+    @Test
+    fun syncRequestedDuringInFlightSyncConfirmsNextCompletedSubmission() =
+        runTest {
+            // #2251: a completion landing while an earlier sync is in flight must not lose its
+            // confirmation pass (that sync's page predates the delivery).
+            val sendStore = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = sendStore)
+            val firstPage = CompletableDeferred<Response<SessionMessagesResponse>>()
+            var sentId: String? = null
+            var calls = 0
+            coEvery {
+                ApiClient.hermesApi.getSessionMessages(sessionId, any(), any(), any(), any())
+            } coAnswers {
+                calls += 1
+                if (calls == 1) {
+                    firstPage.await()
+                } else {
+                    Response.success(
+                        SessionMessagesResponse(
+                            messages =
+                                listOf(
+                                    SessionMessage(
+                                        id = 11,
+                                        role = "user",
+                                        content = JsonPrimitive("Late delivery"),
+                                        display_metadata =
+                                            buildJsonObject {
+                                                put("submission_id", requireNotNull(sentId))
+                                            },
+                                    ),
+                                    SessionMessage(id = 12, role = "assistant", content = JsonPrimitive("pong")),
+                                ),
+                            pagination = PaginationInfo(limit = 50, offset = 0, order = "latest", returned = 2),
+                        ),
+                    )
+                }
+            }
+
+            // An empty earlier turn gives the session server presence and clears the busy state.
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            mockEventsFlow.emit(WsEvent.MessageComplete("Seed reply", sessionId))
+            advanceUntilIdle()
+
+            // Start a sync that is still awaiting its page.
+            viewModel.syncCurrentSession()
+            advanceUntilIdle()
+            assertEquals(1, calls)
+
+            sentId = sendAuthorityPrompt(viewModel, "Late delivery")
+            mockEventsFlow.emit(
+                WsEvent.RpcResult(
+                    "authority-submit",
+                    mapOf("status" to "queued", "admission_id" to "adm-2", "outcome" to null),
+                ),
+            )
+            advanceUntilIdle()
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId, userSubmissionId = sentId))
+            mockEventsFlow.emit(
+                WsEvent.MessageComplete(
+                    "pong",
+                    sessionId,
+                    rawPayload = mapOf("persisted_turn" to mapOf("complete" to false)),
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals("Receipt waits for history before retirement", 1, sendStore.all().size)
+
+            // The in-flight sync returns a page that predates the delivery.
+            firstPage.complete(
+                Response.success(
+                    SessionMessagesResponse(
+                        messages =
+                            listOf(
+                                SessionMessage(id = 1, role = "user", content = JsonPrimitive("Seed")),
+                                SessionMessage(id = 2, role = "assistant", content = JsonPrimitive("Seed reply")),
+                            ),
+                        pagination = PaginationInfo(limit = 50, offset = 0, order = "latest", returned = 2),
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue("A follow-up sync must run after the in-flight one (calls=$calls)", calls >= 2)
+            assertTrue(
+                "The follow-up sync must retire the completed submission: ${sendStore.all()}",
+                sendStore.all().isEmpty(),
+            )
+        }
+
+    private fun TestScope.sendAuthorityPrompt(
+        viewModel: ChatViewModel,
+        text: String,
+    ): String {
+        every { HermesWsClient.sessionAuthority } returns true
+        var submissionId: String? = null
+        every {
+            HermesWsClient.sendMessage(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            submissionId = arg(4)
+            arg<((String) -> Unit)?>(2)?.invoke("authority-submit")
+            "authority-submit"
+        }
+        assertTrue(viewModel.sendMessage(text))
+        advanceUntilIdle()
+        return requireNotNull(submissionId)
+    }
+
+    @Test
     fun busyGuideUsesSteerAndUnsupportedFallsBackToQueueWithoutInterrupt() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()
@@ -5087,6 +5361,145 @@ class ChatViewModelTest {
             assertFalse(viewModel.uiState.value.queueHeld)
             coVerify { HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any<SessionIdParams>(), any(), any()) }
         }
+
+    @Test
+    fun resumeReplyAfterSessionSwitchReleasesOnlyTheChatThatAsked() =
+        runTest {
+            stubSession456Rests(success = true)
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "First chat later")
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            viewModel.switchSession("session-456")
+            bindResumedSession("runtime-456")
+            queueThenStop(viewModel, "runtime-456", "Second chat later")
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertEquals(PendingSendState.PARKED, store.all().single { it.text == "Second chat later" }.state)
+            assertEquals(PendingSendState.QUEUED, store.all().single { it.text == "First chat later" }.state)
+            assertTrue(sends.isEmpty())
+
+            coEvery {
+                ApiClient.hermesApi.getSessionMessages(sessionId, any(), any(), any(), any())
+            } returns
+                retrofit2.Response.success(
+                    com.m57.hermescontrol.data.model.SessionMessagesResponse(
+                        messages = emptyList(),
+                    ),
+                )
+            viewModel.switchSession(sessionId)
+            bindResumedSession(sessionId)
+            assertEquals(listOf(sessionId to "First chat later"), sends)
+        }
+
+    @Test
+    fun resumeReplyAfterProfileSwitchLeavesTheOtherProfileParked() =
+        runTest {
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "Later")
+            val asked = store.all().single()
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            every { AuthManager.getSelectedProfileId() } returns "other-profile"
+            store.put(asked.copy(id = "other-row", scope = asked.scope.replaceFirst("default", "other-profile")))
+            assertTrue(store.all().last().scope != asked.scope)
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertEquals(PendingSendState.QUEUED, store.all().single { it.id == asked.id }.state)
+            assertEquals(PendingSendState.PARKED, store.all().single { it.id == "other-row" }.state)
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertTrue(sends.isEmpty())
+        }
+
+    @Test
+    fun stopAfterResumeKeepsTheQueueHeldWhenTheResumeReplyArrives() =
+        runTest {
+            val store = ChatSendStore()
+            val (viewModel, sessionId) = createViewModelWithSession(sendStore = store)
+            val sends = stubAuthoritySends()
+            val resumeReply = stubPendingQueueResume()
+            queueThenStop(viewModel, sessionId, "Later")
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            resumeReply.complete(JsonPrimitive(true))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertEquals(PendingSendState.PARKED, store.all().single().state)
+            assertTrue(sends.isEmpty())
+
+            viewModel.resumeQueue()
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.queueHeld)
+            assertEquals(listOf(sessionId to "Later"), sends)
+        }
+
+    /** Turns the session authority on and records its `prompt.submit` calls as runtime id to text. */
+    private fun stubAuthoritySends(): List<Pair<String, String>> {
+        val sends = mutableListOf<Pair<String, String>>()
+        every { HermesWsClient.sessionAuthority } returns true
+        every {
+            HermesWsClient.sendMessage(any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        } answers {
+            sends += arg<String>(0) to arg<String>(1)
+            val id = "req-authority-${sends.size}"
+            arg<((String) -> Unit)?>(2)?.invoke(id)
+            id
+        }
+        return sends
+    }
+
+    /** The gateway's `prompt.resume_queue` reply, held back until the test completes it. */
+    private fun stubPendingQueueResume(): CompletableDeferred<JsonPrimitive> {
+        val reply = CompletableDeferred<JsonPrimitive>()
+        coEvery {
+            HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any<SessionIdParams>(), any(), any())
+        } coAnswers { reply.await() }
+        return reply
+    }
+
+    private suspend fun TestScope.bindResumedSession(runtimeId: String) {
+        advanceUntilIdle()
+        val resumeId = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+        mockEventsFlow.emit(WsEvent.RpcResult(resumeId, mapOf("session_id" to runtimeId)))
+        advanceUntilIdle()
+    }
+
+    /** Leaves the chat idle with [text] parked and the shared queue held by Stop. */
+    private suspend fun TestScope.queueThenStop(
+        viewModel: ChatViewModel,
+        runtimeId: String,
+        text: String,
+    ) {
+        mockEventsFlow.emit(WsEvent.MessageStart(runtimeId))
+        advanceUntilIdle()
+        assertTrue(viewModel.sendMessage(text, BusySendMode.QUEUE))
+        advanceUntilIdle()
+        viewModel.interruptSession()
+        mockEventsFlow.emit(WsEvent.MessageComplete("Stopped", runtimeId))
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.queueHeld)
+        assertEquals(
+            PendingSendState.PARKED,
+            viewModel.uiState.value.pendingSends
+                .single { it.text == text }
+                .state,
+        )
+    }
 
     @Test
     fun refusedHoldRetriesTheStopWithoutHolding() =

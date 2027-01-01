@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,12 +68,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -121,6 +125,8 @@ import com.m57.hermescontrol.ui.common.LocalDrawerGestureController
 import com.m57.hermescontrol.ui.common.SidebarRailWidth
 import com.m57.hermescontrol.ui.common.SidebarWidth
 import com.m57.hermescontrol.ui.common.WhatsNewDialog
+import com.m57.hermescontrol.ui.onboarding.SettingsOnboardingOverlay
+import com.m57.hermescontrol.ui.onboarding.shouldShowSettingsOnboarding
 import com.m57.hermescontrol.ui.plugins.MemoryProviderDetailScreen
 import com.m57.hermescontrol.ui.profiles.AgentNameDialog
 import com.m57.hermescontrol.ui.profiles.AgentSwitcherMenu
@@ -575,65 +581,123 @@ fun MainNavigation(sessionId: String? = null) {
         NavigationController.goBack()
     }
 
+    val settingsOnboardingCompleted by AuthManager.settingsOnboardingCompletedFlow.collectAsState()
+    val hasPendingExternalAction =
+        pendingChat != null ||
+            pendingShare != null ||
+            pendingNewChat?.fromTile == true ||
+            pendingAssistantLaunch ||
+            pendingCronNotification ||
+            pendingPetCreateNotification ||
+            pendingKanban != null ||
+            pendingPluginDeepLink != null
+    var settingsOnboardingOpen by rememberSaveable { mutableStateOf(false) }
+    val showSettingsOnboarding =
+        shouldShowSettingsOnboarding(
+            hasToken = hasToken,
+            onboardingCompleted = settingsOnboardingCompleted,
+            currentScreen = currentScreen,
+            hasPendingExternalAction = hasPendingExternalAction,
+            alreadyOpen = settingsOnboardingOpen,
+        )
+    val onboardingFocusManager = LocalFocusManager.current
+    val onboardingKeyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(showSettingsOnboarding, settingsOnboardingCompleted, hasToken) {
+        if (showSettingsOnboarding) {
+            settingsOnboardingOpen = true
+            onboardingFocusManager.clearFocus(force = true)
+            onboardingKeyboard?.hide()
+            drawerState.close()
+        } else if (settingsOnboardingCompleted || !hasToken) {
+            settingsOnboardingOpen = false
+        }
+    }
+
     CompositionLocalProvider(LocalDrawerGestureController provides gestureController) {
-        AdaptiveNavigationShell(
-            wideWindow = wideWindow,
-            sidebarVisible = true,
-            sidebarCollapsed = sidebarCollapsed,
-            drawerState = drawerState,
-            gesturesEnabled = gestureController.enabled,
-            drawerBody = { onItemClick ->
-                NavigationDrawerBody(
-                    currentScreen = currentScreen,
-                    hasToken = hasToken,
-                    onItemClick = onItemClick,
-                    onCollapseSidebar =
-                        if (wideWindow) {
-                            { setSidebarCollapsed(true) }
-                        } else {
-                            null
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Keep the navigation shell composed underneath while onboarding is open so the
+            // session stays connected, without placing it or exposing covered accessibility nodes.
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (showSettingsOnboarding) Modifier.clearAndSetSemantics {} else Modifier)
+                        .onPreviewKeyEvent { showSettingsOnboarding }
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                if (!showSettingsOnboarding) placeable.placeRelative(0, 0)
+                            }
                         },
-                )
-            },
-            railBody = { onItemClick ->
-                NavigationRailBody(
-                    currentScreen = currentScreen,
-                    hasToken = hasToken,
-                    onExpandSidebar = { setSidebarCollapsed(false) },
-                    onItemClick = onItemClick,
-                )
-            },
-            onModalItemClick = { scope.launch { drawerState.close() } },
-        ) {
-            Scaffold(
-                contentWindowInsets = WindowInsets.navigationBars,
-            ) { paddingValues ->
-                NavDisplay(
-                    backStack = backStack,
-                    onBack = { NavigationController.goBack() },
-                    entryProvider =
-                        appEntryProvider(sessionId, openDrawer),
-                    modifier =
-                        Modifier
-                            .padding(paddingValues)
-                            .consumeWindowInsets(paddingValues)
-                            .fillMaxSize(),
+            ) {
+                AdaptiveNavigationShell(
+                    wideWindow = wideWindow,
+                    sidebarVisible = true,
+                    sidebarCollapsed = sidebarCollapsed,
+                    drawerState = drawerState,
+                    gesturesEnabled = gestureController.enabled && !showSettingsOnboarding,
+                    drawerBody = { onItemClick ->
+                        NavigationDrawerBody(
+                            currentScreen = currentScreen,
+                            hasToken = hasToken,
+                            onItemClick = onItemClick,
+                            onCollapseSidebar =
+                                if (wideWindow) {
+                                    { setSidebarCollapsed(true) }
+                                } else {
+                                    null
+                                },
+                        )
+                    },
+                    railBody = { onItemClick ->
+                        NavigationRailBody(
+                            currentScreen = currentScreen,
+                            hasToken = hasToken,
+                            onExpandSidebar = { setSidebarCollapsed(false) },
+                            onItemClick = onItemClick,
+                        )
+                    },
+                    onModalItemClick = { scope.launch { drawerState.close() } },
+                ) {
+                    Scaffold(
+                        contentWindowInsets = WindowInsets.navigationBars,
+                    ) { paddingValues ->
+                        NavDisplay(
+                            backStack = backStack,
+                            onBack = { NavigationController.goBack() },
+                            entryProvider =
+                                appEntryProvider(sessionId, openDrawer),
+                            modifier =
+                                Modifier
+                                    .padding(paddingValues)
+                                    .consumeWindowInsets(paddingValues)
+                                    .fillMaxSize(),
+                        )
+                    }
+                }
+            }
+
+            if (showSettingsOnboarding) {
+                SettingsOnboardingOverlay(
+                    onFinished = { settingsOnboardingOpen = false },
                 )
             }
         }
 
         val whatsNewShowing = !BuildConfig.PLAY_DISTRIBUTION && WhatsNewNotice.release != null
-        if (whatsNewShowing) {
-            WhatsNewNotice.release?.let { release ->
-                WhatsNewDialog(
-                    tag = release.tagName,
-                    releaseNotes = release.body,
-                    releaseUrl = release.htmlUrl,
-                    onDismiss = { WhatsNewNotice.dismiss() },
-                )
+        if (!showSettingsOnboarding) {
+            if (whatsNewShowing) {
+                WhatsNewNotice.release?.let { release ->
+                    WhatsNewDialog(
+                        tag = release.tagName,
+                        releaseNotes = release.body,
+                        releaseUrl = release.htmlUrl,
+                        onDismiss = { WhatsNewNotice.dismiss() },
+                    )
+                }
+            } else if (Wrapped2026Notice.isOpen) {
+                Wrapped2026SheetHost()
             }
-        } else if (Wrapped2026Notice.isOpen) {
-            Wrapped2026SheetHost()
         }
     }
 }

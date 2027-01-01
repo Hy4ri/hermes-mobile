@@ -909,7 +909,10 @@ internal class AndroidWebRtcPeerBridge(
     override suspend fun setRemoteAnswer(sdp: String) {
         val pc = peerConnection ?: throw IOException("PeerConnection not initialized")
         setRemoteDescriptionAsync(pc, SessionDescription(SessionDescription.Type.ANSWER, sdp))
-        playoutMonitor = scope.launch { monitorPlayout(pc) }
+        synchronized(playoutRequestLock) {
+            if (closed.get()) return
+            playoutMonitor = scope.launch { monitorPlayout(pc) }
+        }
     }
 
     private suspend fun monitorPlayout(pc: PeerConnection) {
@@ -999,7 +1002,7 @@ internal class AndroidWebRtcPeerBridge(
     }
 
     override fun stopLocalMedia() {
-        playoutMonitor?.cancel()
+        synchronized(playoutRequestLock) { playoutMonitor?.cancel() }
         audioTrack?.setEnabled(false)
     }
 

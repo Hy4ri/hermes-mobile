@@ -45,8 +45,10 @@ class AssistantSession(
     private var captureFinished = false
     private var pictureTicket: Int? = null
     private var waitingForPicture = false
+    private var encodingPicture = false
     private var openingDone = false
     private var left = false
+    private var destroyed = false
 
     override fun onCreate() {
         super.onCreate()
@@ -107,31 +109,43 @@ class AssistantSession(
 
     override fun onHandleScreenshot(screenshot: Bitmap?) {
         if (captureShow) {
-            val bytes = screenshot?.let { bitmapToJpeg(it) }
+            captureShow = false
             // Whether Android gave a picture at all, and nothing about it.
             Log.i(TAG, "Screen picture: ${if (screenshot == null) "none from Android" else "received"}")
-            captureShow = false
-            ScreenCaptures.deliver(bytes)
+            if (screenshot == null) {
+                ScreenCaptures.deliver(null)
+                return
+            }
+            // Off the main thread: copying a hardware bitmap and JPEG passes can stall the UI.
+            thread(name = "capture-picture") {
+                val bytes = runCatching { bitmapToJpeg(screenshot) }.getOrNull()
+                handler.post { if (!destroyed) ScreenCaptures.deliver(bytes) }
+            }
             return
         }
         val ticket = pictureTicket?.takeIf { waitingForPicture } ?: return
         waitingForPicture = false
         Log.i(TAG, "Gesture picture: ${if (screenshot == null) "none from Android" else "received"}")
         if (screenshot != null && !isPhoneLocked()) {
-            // Off the main thread, so the panel opens smoothly.
+            // Off the main thread, so the panel opens smoothly. Keep the session alive until the bitmap is copied.
+            encodingPicture = true
             thread(name = "gesture-picture") {
                 val bytes = runCatching { bitmapToJpeg(screenshot) }.getOrNull()
-                if (bytes == null || isPhoneLocked()) {
+                handler.post {
                     // Broadcast receiver registration/cleanup belongs to the session's main thread.
-                    handler.post { GestureScreen.clear(ticket) }
-                } else {
-                    GestureScreen.hold(ticket, bytes, SystemClock.elapsedRealtime())
+                    if (bytes == null || isPhoneLocked()) {
+                        GestureScreen.clear(ticket)
+                    } else {
+                        GestureScreen.hold(ticket, bytes, SystemClock.elapsedRealtime())
+                    }
+                    encodingPicture = false
+                    if (openingDone && !destroyed) finish()
                 }
             }
         } else {
             GestureScreen.clear(ticket)
+            if (openingDone && !destroyed) finish()
         }
-        if (openingDone) finish()
     }
 
     override fun onBackPressed() {
@@ -162,10 +176,11 @@ class AssistantSession(
     }
 
     override fun onDestroy() {
+        destroyed = true
         // Does nothing once the panel is up. If every attempt was dropped, a late one no longer counts.
         AssistantGestures.cancel(gesture)
         handler.removeCallbacksAndMessages(null)
-        if (opening == null) pictureTicket?.let(GestureScreen::clear)
+        if (opening == null || waitingForPicture) pictureTicket?.let(GestureScreen::clear)
         opening?.let { if (AssistantLauncher.onPanelOpened == it::finish) AssistantLauncher.onPanelOpened = null }
         if (registeredCapture) {
             registeredCapture = false
@@ -220,13 +235,15 @@ class AssistantSession(
     /** Ending the session also ends Android's delivery, so a picture still on its way gets a moment. */
     private fun finishAfterPicture() {
         openingDone = true
-        if (!waitingForPicture) {
+        if (!waitingForPicture && !encodingPicture) {
             finish()
             return
         }
         // The panel is up. This session's own window must not sit over it.
         setUiEnabled(false)
-        handler.postDelayed(::finish, PICTURE_WAIT_MS)
+        if (waitingForPicture && !encodingPicture) {
+            handler.postDelayed({ if (!encodingPicture && !destroyed) finish() }, PICTURE_WAIT_MS)
+        }
     }
 
     private fun mayKeepPicture(): Boolean =

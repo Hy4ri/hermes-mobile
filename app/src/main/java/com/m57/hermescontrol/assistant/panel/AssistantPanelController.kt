@@ -1066,7 +1066,7 @@ private class PanelAttachmentPicker(
             return
         }
         scope.launch {
-            val picked = read()
+            val picked = readOrEmpty(read)
             when {
                 picked.attachments.isEmpty() -> showPickProblem(PanelPickProblem.FAILED)
                 !attach(answered, picked.attachments) -> showPickProblem(PanelPickProblem.DROPPED)

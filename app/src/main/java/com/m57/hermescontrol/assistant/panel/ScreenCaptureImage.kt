@@ -17,32 +17,47 @@ import java.io.File
 /**
  * JPEG bytes for one screenshot, or null when the bitmap is empty or cannot be kept under the attachment limit.
  * The system bitmap is not recycled and is not logged. A hardware bitmap is copied first because it cannot be
- * compressed in place.
+ * compressed in place. If the lowest JPEG quality still exceeds [maxBytes], dimensions are halved and retried.
  */
 internal fun bitmapToJpeg(
     bitmap: Bitmap,
     maxBytes: Long = MAX_CHAT_ATTACHMENT_BYTES,
 ): ByteArray? {
-    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+    if (maxBytes <= 0 || bitmap.isRecycled) return null
+    if (bitmap.width <= 0 || bitmap.height <= 0) return null
     val software =
         if (bitmap.config == Bitmap.Config.HARDWARE) {
             bitmap.copy(Bitmap.Config.ARGB_8888, false) ?: return null
         } else {
             bitmap
         }
+    var current = software
     try {
-        for (quality in intArrayOf(85, 70, 50, 30)) {
-            val out = ByteArrayOutputStream()
-            val wrote =
+        while (true) {
+            for (quality in intArrayOf(85, 70, 50, 30)) {
+                val out = ByteArrayOutputStream()
+                val wrote =
+                    try {
+                        current.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                    } catch (_: Exception) {
+                        false
+                    }
+                if (wrote && out.size() > 0 && out.size().toLong() <= maxBytes) return out.toByteArray()
+            }
+            val width = current.width / 2
+            val height = current.height / 2
+            if (width <= 0 || height <= 0) return null
+            val scaled =
                 try {
-                    software.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                    Bitmap.createScaledBitmap(current, width, height, true)
                 } catch (_: Exception) {
-                    false
-                }
-            if (wrote && out.size() > 0 && out.size().toLong() <= maxBytes) return out.toByteArray()
+                    null
+                } ?: return null
+            if (current !== software) current.recycle()
+            current = scaled
         }
-        return null
     } finally {
+        if (current !== software) current.recycle()
         if (software !== bitmap) software.recycle()
     }
 }

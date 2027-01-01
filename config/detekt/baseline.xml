@@ -394,6 +394,7 @@
     <ID>LargeClass:SessionsHistoryUndoTest.kt:SessionsHistoryUndoTest</ID>
     <ID>LargeClass:SessionsViewModel.kt:SessionsViewModel : ViewModelToastHost</ID>
     <ID>LargeClass:SessionsViewModelTest.kt:SessionsViewModelTest</ID>
+    <ID>LargeClass:SettingsViewModel.kt:SettingsViewModel : ViewModel</ID>
     <ID>LargeClass:SystemViewModel.kt:SystemViewModel : AndroidViewModelToastHost</ID>
     <ID>LargeClass:VoiceLiveRepositoryTest.kt:VoiceLiveRepositoryTest</ID>
     <ID>LargeClass:WsTransport.kt:WsTransport</ID>

@@ -336,7 +336,7 @@ internal fun PanelOrb(
             .size(size * ORB_ROOM)
             .onGloballyPositioned { coordinates ->
                 placement.coordinates = coordinates
-                val visible = placement.onScreen(window)
+                val visible = placement.onScreen(currentWindow)
                 if (onScreen.value != visible) onScreen.value = visible
             },
     ) {

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- Its heap dumps freeze the app for seconds in the middle of a call. Turn on to look for leaks. -->
-    <bool name="leak_canary_watcher_auto_install">false</bool>
-    <bool name="leak_canary_add_launcher_icon">false</bool>
-</resources>

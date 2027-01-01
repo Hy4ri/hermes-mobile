@@ -1095,6 +1095,24 @@ class AssistantPanelAttachmentTest {
         }
 
     @Test
+    fun `a picker result that throws reports failure instead of crashing`() =
+        runTest {
+            val world = FakeWorld(atlas)
+            val panel = openPanel(world)
+            leaveForPicker(panel)
+            panel.onBack()
+            panel.onPickResult { throw IllegalStateException("provider died") }
+            panel.setGate(true)
+            runCurrent()
+
+            assertEquals(PanelPickProblem.FAILED, panel.state.value.pickProblem)
+            assertTrue(
+                world.chat.uiState.value.pendingAttachments
+                    .isEmpty(),
+            )
+        }
+
+    @Test
     fun `without a result the picker holds the call for two minutes of unlocked phone`() =
         runTest {
             val world = FakeWorld(atlas)

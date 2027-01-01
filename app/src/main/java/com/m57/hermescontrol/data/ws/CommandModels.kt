@@ -118,6 +118,7 @@ object CommandBlocklist {
             "/logs",
             "/mouse",
             "/discard",
+            "/mail", // client-local (cli_only); refused on authority (#2254)
             "/mcp",
             "/worktree",
             "/rewind",

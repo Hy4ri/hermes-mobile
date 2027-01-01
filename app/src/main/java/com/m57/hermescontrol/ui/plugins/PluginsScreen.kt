@@ -197,7 +197,12 @@ fun PluginsBody(
                                 finding.description.takeIf { it.isNotBlank() },
                             ).joinToString(" - ")
                         Text(
-                            text = "• $title${if (detail.isNotBlank()) ": $detail" else ""}",
+                            text =
+                                if (detail.isNotBlank()) {
+                                    stringResource(R.string.plugins_finding_brief_detail, title, detail)
+                                } else {
+                                    stringResource(R.string.plugins_finding_brief, title)
+                                },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

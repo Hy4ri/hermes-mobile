@@ -61,6 +61,7 @@ fun VoiceLiveFloatingPill(
 ) {
     val latestLine =
         state.inputNotice?.let { stringResource(it) }
+            ?: state.activeToolStatusRes?.let { res -> stringResource(res, *state.activeToolStatusArgs.toTypedArray()) }
             ?: state.activeToolStatus
             ?: state.liveHearingText.takeIf { it.isNotBlank() }
             ?: state.captions.lastOrNull()?.text

@@ -3589,7 +3589,8 @@ class ChatViewModel(
                     sessionsList.map { s ->
                         SessionUi(
                             id = s["id"] as? String ?: "",
-                            title = s["title"] as? String ?: "Untitled",
+                            // Blank titles fall through to the agent-name fallback in the top bar (#1747).
+                            title = (s["title"] as? String).orEmpty(),
                             messageCount = (s["message_count"] as? Double)?.toInt() ?: 0,
                         )
                     }

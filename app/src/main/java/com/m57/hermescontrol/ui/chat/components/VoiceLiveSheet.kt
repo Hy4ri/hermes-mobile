@@ -237,7 +237,10 @@ fun VoiceLiveSheet(
                 fontWeight = FontWeight.Medium,
             )
 
-            state.activeToolStatus?.let { toolText ->
+            val toolText =
+                state.activeToolStatusRes?.let { stringResource(it, *state.activeToolStatusArgs.toTypedArray()) }
+                    ?: state.activeToolStatus
+            toolText?.let { toolText ->
                 Spacer(Modifier.height(8.dp))
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -400,7 +403,8 @@ private fun previewLiveState() =
         elapsedSeconds = 84L,
         micLevel = 0.25f,
         assistantLevel = 0.65f,
-        activeToolStatus = "Running web_search…",
+        activeToolStatusRes = R.string.chat_voice_tool_running,
+        activeToolStatusArgs = listOf("web_search"),
         captions =
             listOf(
                 VoiceLiveCaption(id = "1", speaker = LiveSpeaker.USER, text = "What is the weather in Lisbon?"),

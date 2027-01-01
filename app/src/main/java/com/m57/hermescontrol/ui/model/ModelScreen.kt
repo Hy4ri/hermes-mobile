@@ -366,12 +366,12 @@ fun ModelScreen(
             text = { Text(state.modelPickerConfirmMessage!!) },
             confirmButton = {
                 Button(onClick = { viewModel.confirmModelPickerExpensive() }) {
-                    Text("Continue")
+                    Text(stringResource(R.string.model_confirm_continue))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissModelPickerConfirm() }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

@@ -189,7 +189,10 @@ fun ReasoningCard(
                     Spacer(Modifier.width(4.dp))
                     Icon(
                         imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "Collapse reasoning" else "Expand reasoning",
+                        contentDescription =
+                            stringResource(
+                                if (expanded) R.string.chat_reasoning_collapse else R.string.chat_reasoning_expand,
+                            ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )

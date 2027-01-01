@@ -192,7 +192,10 @@ fun GifImageThumbnail(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause GIF" else "Play GIF",
+                        contentDescription =
+                            stringResource(
+                                if (isPlaying) R.string.chat_gif_pause else R.string.chat_gif_play,
+                            ),
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )

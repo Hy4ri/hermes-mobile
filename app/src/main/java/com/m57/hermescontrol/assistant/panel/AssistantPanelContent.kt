@@ -776,7 +776,9 @@ private fun callStatus(
         }
 
         call.phase == VoiceLivePhase.THINKING -> {
-            call.activeToolStatus ?: stringResource(R.string.assistant_panel_working, name)
+            call.activeToolStatusRes?.let { stringResource(it, *call.activeToolStatusArgs.toTypedArray()) }
+                ?: call.activeToolStatus
+                ?: stringResource(R.string.assistant_panel_working, name)
         }
 
         else -> {

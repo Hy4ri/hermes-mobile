@@ -3929,4 +3929,84 @@
     <!-- memory -->
     <string name="memory_reset">Memory (%1$s) reset successfully</string>
     <string name="memory_reset_failed">Failed to reset memory: %1$s</string>
+    <!-- hardcoded UI strings (batch 4) -->
+    <!-- channels -->
+    <string name="channels_gateway_not_running">The gateway is not running. Configure channels here, then start the gateway with:</string>
+    <string name="channels_admin">Admin</string>
+    <!-- telegram onboarding -->
+    <string name="tg_onboarding_owner_detected">%1$s (owner detected)</string>
+    <!-- chat -->
+    <string name="chat_export_completed">Chat export completed</string>
+    <string name="chat_footnotes">Footnotes</string>
+    <string name="chat_compressing_context">⏳ Compressing context...</string>
+    <string name="chat_voice_tool_running">Running %1$s…</string>
+    <string name="chat_voice_working">Working…</string>
+    <string name="chat_gif_pause">Pause GIF</string>
+    <string name="chat_gif_play">Play GIF</string>
+    <string name="chat_reasoning_collapse">Collapse reasoning</string>
+    <string name="chat_reasoning_expand">Expand reasoning</string>
+    <!-- system bubble approvals -->
+    <string name="system_bubble_deny">Deny</string>
+    <string name="system_bubble_allow_session">Allow session</string>
+    <string name="system_bubble_always_allow">Always allow</string>
+    <string name="system_bubble_always_confirm_title">Always allow this command?</string>
+    <string name="system_bubble_always_confirm_body">This persists the pattern permanently so future matching commands run without asking.</string>
+    <!-- clarify -->
+    <string name="clarify_answered">Answered: %1$s</string>
+    <string name="clarify_select_all">Select all that apply</string>
+    <string name="clarify_submit_all">Submit All</string>
+    <!-- context detail -->
+    <string name="context_of_total">of %1$s</string>
+    <string name="context_reasoning">Reasoning</string>
+    <string name="context_messages">Messages</string>
+    <!-- side question -->
+    <string name="side_question_title">Side Question</string>
+    <string name="side_question_question_label">Question</string>
+    <string name="side_question_answering">Answering from conversation snapshot...</string>
+    <string name="side_question_answer_label">Answer</string>
+    <!-- subagent inspection -->
+    <string name="subagent_task_fallback">Subagent Task</string>
+    <string name="subagent_collapse">Collapse</string>
+    <string name="subagent_expand">Expand</string>
+    <string name="subagent_processes_live">%1$d live</string>
+    <!-- kanban -->
+    <string name="kanban_multi_select_enter">Select Multiple</string>
+    <string name="kanban_multi_select_exit">Exit Multi-Select</string>
+    <string name="kanban_step">Step</string>
+    <string name="kanban_memory">Memory</string>
+    <string name="kanban_attributes">Attributes</string>
+    <string name="kanban_status">Status</string>
+    <string name="kanban_outcome">Outcome</string>
+    <string name="kanban_workspace">Workspace</string>
+    <string name="kanban_worker_pid">Worker PID</string>
+    <string name="kanban_workflow">Workflow</string>
+    <string name="kanban_no_description">No description provided.</string>
+    <string name="kanban_latest_outcome">Latest Outcome / Summary</string>
+    <string name="kanban_estimated_tokens_label">Estimated Tokens: %1$s</string>
+    <string name="kanban_complexity_label">Complexity: %1$s</string>
+    <string name="kanban_estimate_tokens">Estimate tokens</string>
+    <string name="kanban_reestimate">Re-estimate</string>
+    <string name="kanban_filter_view_options">Filters &amp; View Options</string>
+    <string name="kanban_current_step">Current step</string>
+    <string name="kanban_all_steps">All steps</string>
+    <string name="kanban_default_badge">(Default)</string>
+    <!-- model -->
+    <string name="model_pinned">Pinned</string>
+    <string name="moa_change">Change</string>
+    <string name="moa_default_preset">Default: %1$s</string>
+    <string name="moa_none">(none)</string>
+    <string name="moa_aggregator">Aggregator</string>
+    <string name="moa_back">Back</string>
+    <!-- plugins -->
+    <string name="plugins_finding_brief">• %1$s</string>
+    <string name="plugins_finding_brief_detail">• %1$s: %2$s</string>
+    <!-- profiles -->
+    <string name="profiles_builder_name_placeholder">my-agent-profile</string>
+    <string name="profiles_builder_selected">Selected</string>
+    <string name="profile_url">URL: %1$s</string>
+    <string name="profiles_builder_mcp_name_placeholder">postgres-mcp</string>
+    <!-- sessions -->
+    <string name="sessions_pinned_header">Pinned (%1$d)</string>
+    <string name="sessions_pinned_collapse">Collapse pinned sessions</string>
+    <string name="sessions_pinned_expand">Expand pinned sessions</string>
 </resources>

@@ -460,7 +460,15 @@ fun KanbanScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isMultiSelectMode) "Exit Multi-Select" else "Select Multiple") },
+                        text = {
+                            val multiSelectLabel =
+                                if (isMultiSelectMode) {
+                                    R.string.kanban_multi_select_exit
+                                } else {
+                                    R.string.kanban_multi_select_enter
+                                }
+                            Text(stringResource(multiSelectLabel))
+                        },
                         onClick = {
                             showBoardMenu = false
                             isMultiSelectMode = !isMultiSelectMode

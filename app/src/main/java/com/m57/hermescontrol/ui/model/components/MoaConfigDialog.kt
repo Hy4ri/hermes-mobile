@@ -183,7 +183,7 @@ internal fun MoaConfigDialog(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                    TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.common_cancel)) }
                     Button(
                         onClick = { onSave(draft) },
                         enabled = !busy,
@@ -191,7 +191,7 @@ internal fun MoaConfigDialog(
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("Save")
+                            Text(stringResource(R.string.common_save))
                         }
                     }
                 }
@@ -274,8 +274,9 @@ private fun MoaConfigEditor(
         }
 
         // Default preset indicator
+        val noneLabel = stringResource(R.string.moa_none)
         Text(
-            text = "Default: ${draft.default_preset.ifBlank { "(none)" }}",
+            text = stringResource(R.string.moa_default_preset, draft.default_preset.ifBlank { noneLabel }),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -297,7 +298,7 @@ private fun MoaConfigEditor(
                 enabled = presetNames.size > 1,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Text("Delete", style = MaterialTheme.typography.labelSmall)
+                Text(stringResource(R.string.action_delete), style = MaterialTheme.typography.labelSmall)
             }
         }
 
@@ -350,7 +351,7 @@ private fun MoaConfigEditor(
                 OutlinedButton(
                     onClick = { onPickReference(index) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) { Text("Change", style = MaterialTheme.typography.labelSmall) }
+                ) { Text(stringResource(R.string.moa_change), style = MaterialTheme.typography.labelSmall) }
                 if (effectivePreset.reference_models.size > 1) {
                     HermesTooltip(stringResource(R.string.action_remove)) {
                         IconButton(onClick = { onRemoveReference(index) }, modifier = Modifier.size(24.dp)) {
@@ -378,7 +379,7 @@ private fun MoaConfigEditor(
 
         // Aggregator
         Text(
-            text = "Aggregator",
+            text = stringResource(R.string.moa_aggregator),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
         )
@@ -395,7 +396,7 @@ private fun MoaConfigEditor(
             OutlinedButton(
                 onClick = onPickAggregator,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("Change", style = MaterialTheme.typography.labelSmall) }
+            ) { Text(stringResource(R.string.moa_change), style = MaterialTheme.typography.labelSmall) }
         }
     }
 }
@@ -495,7 +496,7 @@ private fun MoaSlotPicker(
         }
 
         TextButton(onClick = onCancel) {
-            Text("Back")
+            Text(stringResource(R.string.moa_back))
         }
     }
 }

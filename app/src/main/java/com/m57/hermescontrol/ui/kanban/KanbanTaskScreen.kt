@@ -92,7 +92,9 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.kanban.components.KanbanModelOverrideEditor
+import com.m57.hermescontrol.ui.kanban.components.kanbanColumnLabel
 import com.m57.hermescontrol.ui.kanban.components.kanbanDetailStatusLabel
+import com.m57.hermescontrol.ui.kanban.components.kanbanWorkspaceKindLabel
 import com.m57.hermescontrol.util.StreamingUriRequestBody
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -315,7 +317,7 @@ fun KanbanTaskScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MetaRow(stringResource(R.string.kanban_run_number, selectedRun.id), selectedRun.status)
                     selectedRun.profile?.let { MetaRow(stringResource(R.string.kanban_assignee), it) }
-                    selectedRun.stepKey?.let { MetaRow("Step", it) }
+                    selectedRun.stepKey?.let { MetaRow(stringResource(R.string.kanban_step), it) }
                     selectedRun.workerPid?.let { MetaRow("PID", it.toString()) }
                     selectedRun.summary?.let { Text(it) }
                     selectedRun.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -328,7 +330,12 @@ fun KanbanTaskScreen(
                             },
                         )
                         inspection.cpuPercent?.let { MetaRow("CPU", "$it%") }
-                        inspection.memoryRssBytes?.let { MetaRow("Memory", "${it / 1024} KiB") }
+                        inspection.memoryRssBytes?.let {
+                            MetaRow(
+                                stringResource(R.string.kanban_memory),
+                                "${it / 1024} KiB",
+                            )
+                        }
                         inspection.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 }
@@ -467,13 +474,16 @@ private fun TaskOverviewTab(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = "Attributes",
+                        text = stringResource(R.string.kanban_attributes),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    MetaRow(label = "Status", value = kanbanDetailStatusLabel(task.status, task.blockKind))
+                    MetaRow(
+                        label = stringResource(R.string.kanban_status),
+                        value = kanbanDetailStatusLabel(task.status, task.blockKind),
+                    )
 
                     // Editable Assignee
                     Row(
@@ -493,7 +503,7 @@ private fun TaskOverviewTab(
                                 modifier = Modifier.height(32.dp),
                             ) {
                                 Text(
-                                    text = task.assignee ?: "Unassigned",
+                                    text = task.assignee ?: stringResource(R.string.kanban_unassigned_group),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -522,12 +532,32 @@ private fun TaskOverviewTab(
                         }
                     }
 
-                    task.priority?.let { MetaRow(label = "Priority", value = it.toString()) }
-                    task.tenant?.let { MetaRow(label = "Tenant", value = it) }
-                    task.workspaceKind?.let { MetaRow(label = "Workspace", value = "$it ${task.workspacePath ?: ""}") }
-                    task.workerPid?.let { MetaRow(label = "Worker PID", value = it.toString()) }
-                    task.workflowTemplateId?.let { MetaRow(label = "Workflow", value = it) }
-                    task.currentStepKey?.let { MetaRow(label = "Step", value = it) }
+                    task.priority?.let {
+                        MetaRow(
+                            label = stringResource(R.string.kanban_priority),
+                            value = it.toString(),
+                        )
+                    }
+                    task.tenant?.let { MetaRow(label = stringResource(R.string.kanban_tenant), value = it) }
+                    task.workspaceKind?.let {
+                        MetaRow(
+                            label = stringResource(R.string.kanban_workspace),
+                            value = "${kanbanWorkspaceKindLabel(it)} ${task.workspacePath ?: ""}",
+                        )
+                    }
+                    task.workerPid?.let {
+                        MetaRow(
+                            label = stringResource(R.string.kanban_worker_pid),
+                            value = it.toString(),
+                        )
+                    }
+                    task.workflowTemplateId?.let {
+                        MetaRow(
+                            label = stringResource(R.string.kanban_workflow),
+                            value = it,
+                        )
+                    }
+                    task.currentStepKey?.let { MetaRow(label = stringResource(R.string.kanban_step), value = it) }
 
                     Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider()
@@ -749,9 +779,10 @@ private fun TaskOverviewTab(
                             }
                         }
                     } else {
+                        val noDescription = stringResource(R.string.kanban_no_description)
                         SelectionContainer {
                             MarkdownText(
-                                text = task.body?.ifBlank { "No description provided." } ?: "No description provided.",
+                                text = task.body?.ifBlank { noDescription } ?: noDescription,
                                 textColor = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -771,7 +802,7 @@ private fun TaskOverviewTab(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "Latest Outcome / Summary",
+                            text = stringResource(R.string.kanban_latest_outcome),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -923,14 +954,39 @@ private fun TaskRunsTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     TextButton(onClick = { filterMenuExpanded = true }) {
-                        Text(if (filterType == "status") "Status" else "Outcome")
+                        Text(
+                            stringResource(
+                                if (filterType ==
+                                    "status"
+                                ) {
+                                    R.string.kanban_status
+                                } else {
+                                    R.string.kanban_outcome
+                                },
+                            ),
+                        )
                     }
                     DropdownMenu(expanded = filterMenuExpanded, onDismissRequest = { filterMenuExpanded = false }) {
                         listOf("status", "outcome").forEach { type ->
-                            DropdownMenuItem(text = { Text(type) }, onClick = {
-                                filterType = type
-                                filterMenuExpanded = false
-                            })
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (type ==
+                                                "status"
+                                            ) {
+                                                R.string.kanban_status
+                                            } else {
+                                                R.string.kanban_outcome
+                                            },
+                                        ),
+                                    )
+                                },
+                                onClick = {
+                                    filterType = type
+                                    filterMenuExpanded = false
+                                },
+                            )
                         }
                     }
                 }
@@ -1054,19 +1110,22 @@ private fun TaskRunsTab(
 private fun localizedKanbanEventLabel(event: FormattedKanbanEvent): String =
     when (event.message) {
         KanbanEventMessage.CREATED -> {
-            stringResource(R.string.kanban_event_created, event.arguments.getOrElse(0) { "Todo" })
+            stringResource(
+                R.string.kanban_event_created,
+                kanbanColumnLabel(event.arguments.getOrElse(0) { "todo" }),
+            )
         }
 
         KanbanEventMessage.CREATED_BY -> {
             stringResource(
                 R.string.kanban_event_created_by,
-                event.arguments.getOrElse(0) { "Todo" },
+                kanbanColumnLabel(event.arguments.getOrElse(0) { "todo" }),
                 event.arguments.getOrElse(1) { "" },
             )
         }
 
         KanbanEventMessage.MOVED -> {
-            stringResource(R.string.kanban_event_moved, event.arguments.getOrElse(0) { "?" })
+            stringResource(R.string.kanban_event_moved, kanbanColumnLabel(event.arguments.getOrElse(0) { "?" }))
         }
 
         KanbanEventMessage.ASSIGNED -> {
@@ -1105,7 +1164,7 @@ private fun localizedKanbanEventLabel(event: FormattedKanbanEvent): String =
             if (event.arguments.isEmpty()) {
                 stringResource(R.string.kanban_event_unblocked)
             } else {
-                stringResource(R.string.kanban_event_unblocked_to, event.arguments[0])
+                stringResource(R.string.kanban_event_unblocked_to, kanbanColumnLabel(event.arguments[0]))
             }
         }
 

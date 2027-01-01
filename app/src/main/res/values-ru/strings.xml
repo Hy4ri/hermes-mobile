@@ -3996,4 +3996,84 @@
     <!-- memory -->
     <string name="memory_reset">Память (%1$s) успешно сброшена</string>
     <string name="memory_reset_failed">Не удалось сбросить память: %1$s</string>
+    <!-- зашитые UI-строки (батч 4) -->
+    <!-- channels -->
+    <string name="channels_gateway_not_running">Шлюз не запущен. Настройте каналы здесь, затем запустите шлюз командой:</string>
+    <string name="channels_admin">Админ</string>
+    <!-- telegram onboarding -->
+    <string name="tg_onboarding_owner_detected">%1$s (владелец определён)</string>
+    <!-- chat -->
+    <string name="chat_export_completed">Экспорт чата завершён</string>
+    <string name="chat_footnotes">Сноски</string>
+    <string name="chat_compressing_context">⏳ Сжатие контекста…</string>
+    <string name="chat_voice_tool_running">Выполняется %1$s…</string>
+    <string name="chat_voice_working">Работает…</string>
+    <string name="chat_gif_pause">Приостановить GIF</string>
+    <string name="chat_gif_play">Воспроизвести GIF</string>
+    <string name="chat_reasoning_collapse">Свернуть рассуждения</string>
+    <string name="chat_reasoning_expand">Развернуть рассуждения</string>
+    <!-- system bubble approvals -->
+    <string name="system_bubble_deny">Отклонить</string>
+    <string name="system_bubble_allow_session">Разрешить для сессии</string>
+    <string name="system_bubble_always_allow">Разрешать всегда</string>
+    <string name="system_bubble_always_confirm_title">Всегда разрешать эту команду?</string>
+    <string name="system_bubble_always_confirm_body">Паттерн сохраняется навсегда: совпадающие команды будут выполняться без запроса.</string>
+    <!-- clarify -->
+    <string name="clarify_answered">Отвечено: %1$s</string>
+    <string name="clarify_select_all">Выберите все подходящие</string>
+    <string name="clarify_submit_all">Отправить все</string>
+    <!-- context detail -->
+    <string name="context_of_total">из %1$s</string>
+    <string name="context_reasoning">Рассуждения</string>
+    <string name="context_messages">Сообщения</string>
+    <!-- side question -->
+    <string name="side_question_title">Вопрос в сторону</string>
+    <string name="side_question_question_label">Вопрос</string>
+    <string name="side_question_answering">Отвечает по снимку диалога…</string>
+    <string name="side_question_answer_label">Ответ</string>
+    <!-- subagent inspection -->
+    <string name="subagent_task_fallback">Задача субагента</string>
+    <string name="subagent_collapse">Свернуть</string>
+    <string name="subagent_expand">Развернуть</string>
+    <string name="subagent_processes_live">%1$d запущено</string>
+    <!-- kanban -->
+    <string name="kanban_multi_select_enter">Выбрать несколько</string>
+    <string name="kanban_multi_select_exit">Выйти из мультивыбора</string>
+    <string name="kanban_step">Шаг</string>
+    <string name="kanban_memory">Память</string>
+    <string name="kanban_attributes">Атрибуты</string>
+    <string name="kanban_status">Статус</string>
+    <string name="kanban_outcome">Результат</string>
+    <string name="kanban_workspace">Рабочая область</string>
+    <string name="kanban_worker_pid">PID исполнителя</string>
+    <string name="kanban_workflow">Рабочий процесс</string>
+    <string name="kanban_no_description">Описание не указано.</string>
+    <string name="kanban_latest_outcome">Последний результат / итог</string>
+    <string name="kanban_estimated_tokens_label">Оценка токенов: %1$s</string>
+    <string name="kanban_complexity_label">Сложность: %1$s</string>
+    <string name="kanban_estimate_tokens">Оценить токены</string>
+    <string name="kanban_reestimate">Оценить заново</string>
+    <string name="kanban_filter_view_options">Фильтры и параметры отображения</string>
+    <string name="kanban_current_step">Текущий шаг</string>
+    <string name="kanban_all_steps">Все шаги</string>
+    <string name="kanban_default_badge">(по умолчанию)</string>
+    <!-- model -->
+    <string name="model_pinned">Закреплено</string>
+    <string name="moa_change">Изменить</string>
+    <string name="moa_default_preset">По умолчанию: %1$s</string>
+    <string name="moa_none">(нет)</string>
+    <string name="moa_aggregator">Агрегатор</string>
+    <string name="moa_back">Назад</string>
+    <!-- plugins -->
+    <string name="plugins_finding_brief">• %1$s</string>
+    <string name="plugins_finding_brief_detail">• %1$s: %2$s</string>
+    <!-- profiles -->
+    <string name="profiles_builder_name_placeholder">например, my-agent-profile</string>
+    <string name="profiles_builder_selected">Выбрано</string>
+    <string name="profile_url">URL: %1$s</string>
+    <string name="profiles_builder_mcp_name_placeholder">например, postgres-mcp</string>
+    <!-- sessions -->
+    <string name="sessions_pinned_header">Закреплённые (%1$d)</string>
+    <string name="sessions_pinned_collapse">Свернуть закреплённые сессии</string>
+    <string name="sessions_pinned_expand">Развернуть закреплённые сессии</string>
 </resources>

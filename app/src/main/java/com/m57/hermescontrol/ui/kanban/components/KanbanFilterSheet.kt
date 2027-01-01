@@ -63,7 +63,7 @@ fun KanbanFilterSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Filters & View Options",
+                    text = stringResource(R.string.kanban_filter_view_options),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -123,8 +123,12 @@ fun KanbanFilterSheet(
                     onSelectWorkflowFilters(value, selectedCurrentStepKey)
                 }
             }
-            Text("Current step", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            FilterChoiceRow("All steps", selectedCurrentStepKey == null) {
+            Text(
+                stringResource(R.string.kanban_current_step),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            FilterChoiceRow(stringResource(R.string.kanban_all_steps), selectedCurrentStepKey == null) {
                 onSelectWorkflowFilters(selectedWorkflowTemplateId, null)
             }
             currentStepKeys.forEach { value ->

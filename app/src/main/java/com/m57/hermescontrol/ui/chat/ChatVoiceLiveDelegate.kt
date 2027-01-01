@@ -443,20 +443,52 @@ class ChatVoiceLiveDelegate(
 
         when (event) {
             is WsEvent.ToolStart -> {
-                val label = event.name?.takeIf { it.isNotBlank() }?.let { "Running $it…" } ?: "Working…"
-                _uiState.update { it.copy(activeToolStatus = label) }
-                transport.think(delegationId, label)
+                val toolName = event.name?.takeIf { it.isNotBlank() }
+                // think() gets the plain label for the voice model; the state keeps the resource
+                // ids so the pill/sheet resolve the visible status in the active in-app locale.
+                _uiState.update {
+                    it.copy(
+                        activeToolStatus = null,
+                        activeToolStatusRes =
+                            if (toolName != null) R.string.chat_voice_tool_running else R.string.chat_voice_working,
+                        activeToolStatusArgs = if (toolName != null) listOf<Any>(toolName) else emptyList(),
+                    )
+                }
+                transport.think(delegationId, toolName?.let { "Running $it…" } ?: "Working…")
             }
 
             is WsEvent.ToolProgress -> {
                 val preview = event.preview?.trim()?.takeIf { it.isNotEmpty() }
-                val label = preview ?: event.name?.let { "Running $it…" } ?: return
-                _uiState.update { it.copy(activeToolStatus = label) }
-                transport.think(delegationId, label)
+                val toolName = event.name
+                if (preview != null) {
+                    _uiState.update {
+                        it.copy(
+                            activeToolStatus = preview,
+                            activeToolStatusRes = null,
+                            activeToolStatusArgs = emptyList(),
+                        )
+                    }
+                    transport.think(delegationId, preview)
+                } else if (toolName != null) {
+                    _uiState.update {
+                        it.copy(
+                            activeToolStatus = null,
+                            activeToolStatusRes = R.string.chat_voice_tool_running,
+                            activeToolStatusArgs = listOf<Any>(toolName),
+                        )
+                    }
+                    transport.think(delegationId, "Running $toolName…")
+                }
             }
 
             is WsEvent.ToolComplete -> {
-                _uiState.update { it.copy(activeToolStatus = null) }
+                _uiState.update {
+                    it.copy(
+                        activeToolStatus = null,
+                        activeToolStatusRes = null,
+                        activeToolStatusArgs = emptyList(),
+                    )
+                }
             }
 
             is WsEvent.MessageToken -> {
@@ -491,7 +523,16 @@ class ChatVoiceLiveDelegate(
     private fun clearDelegationPhase() {
         delegationWaiting = false
         _uiState.update {
-            if (it.isActive) it.copy(phase = callPhase(it.isVoiceSilenced), activeToolStatus = null) else it
+            if (it.isActive) {
+                it.copy(
+                    phase = callPhase(it.isVoiceSilenced),
+                    activeToolStatus = null,
+                    activeToolStatusRes = null,
+                    activeToolStatusArgs = emptyList(),
+                )
+            } else {
+                it
+            }
         }
     }
 
@@ -557,6 +598,8 @@ class ChatVoiceLiveDelegate(
                         it.copy(
                             phase = callPhase(it.isVoiceSilenced),
                             activeToolStatus = null,
+                            activeToolStatusRes = null,
+                            activeToolStatusArgs = emptyList(),
                             inputRetryRequired = false,
                         )
                     } else {

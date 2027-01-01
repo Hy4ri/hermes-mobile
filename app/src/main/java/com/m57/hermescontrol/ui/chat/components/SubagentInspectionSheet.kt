@@ -312,7 +312,7 @@ internal fun SubagentInspectionContent(
                             title = stringResource(R.string.subagent_processes_header).uppercase(),
                             summary =
                                 if (runningProcesses > 0) {
-                                    "$runningProcesses live"
+                                    stringResource(R.string.subagent_processes_live, runningProcesses)
                                 } else {
                                     "${processes.size}"
                                 },
@@ -543,7 +543,10 @@ private fun InspectionSectionHeader(
             Spacer(modifier = Modifier.width(4.dp))
             Icon(
                 imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription =
+                    stringResource(
+                        if (expanded) R.string.subagent_collapse else R.string.subagent_expand,
+                    ),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
             )
@@ -853,7 +856,10 @@ private fun TodoInspectionCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = if (row.isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (row.isExpanded) "Collapse" else "Expand",
+                    contentDescription =
+                        stringResource(
+                            if (row.isExpanded) R.string.subagent_collapse else R.string.subagent_expand,
+                        ),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
@@ -988,7 +994,7 @@ private fun InspectionItemCard(
                 }
 
                 Text(
-                    text = indicator.goal ?: "Subagent Task",
+                    text = indicator.goal ?: stringResource(R.string.subagent_task_fallback),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium,
                     maxLines = if (expanded) Int.MAX_VALUE else 1,
@@ -1013,7 +1019,10 @@ private fun InspectionItemCard(
                     Spacer(modifier = Modifier.width(4.dp))
                     Icon(
                         imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        contentDescription =
+                            stringResource(
+                                if (expanded) R.string.subagent_collapse else R.string.subagent_expand,
+                            ),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier =
                             Modifier

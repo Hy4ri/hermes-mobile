@@ -118,6 +118,8 @@ private val PanelMaxWidth = 640.dp
 /** Height of one round button. The message field is at least this tall. */
 private val ControlSize = 52.dp
 private val ControlGap = 8.dp
+private val HeaderActionSize = 48.dp
+private val RowTopPadding = 8.dp
 
 /** The untouched message box stays about this wide: the add button and a short hint. */
 private val CompactFieldMax = 168.dp
@@ -345,7 +347,7 @@ internal fun AssistantPanelContent(
                 PanelAttachmentChips(
                     attachments = attachments,
                     onRemove = actions.onRemoveAttachment,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = RowTopPadding),
                 )
             }
         }
@@ -415,28 +417,30 @@ private fun PanelHeader(
     val textLabel =
         stringResource(if (textOnly) R.string.voice_live_start_call else R.string.assistant_panel_text_only)
     Box(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = RowTopPadding),
         contentAlignment = Alignment.Center,
     ) {
-        HermesIconButton(
-            imageVector = if (textOnly) Icons.Filled.PhoneInTalk else Icons.AutoMirrored.Filled.Chat,
-            label = textLabel,
-            onClick = {
-                click()
-                if (textOnly) actions.onStartCall() else actions.onChooseText()
-            },
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterStart).size(48.dp).testTag("assistant_panel_text_mode"),
-        )
+        // Align the tooltip wrappers so the agent picker cannot cover either button.
+        Box(Modifier.align(Alignment.CenterStart)) {
+            HermesIconButton(
+                imageVector = if (textOnly) Icons.Filled.PhoneInTalk else Icons.AutoMirrored.Filled.Chat,
+                label = textLabel,
+                onClick = {
+                    click()
+                    if (textOnly) actions.onStartCall() else actions.onChooseText()
+                },
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(HeaderActionSize).testTag("assistant_panel_text_mode"),
+            )
+        }
         state.agent?.let { agent -> AgentPicker(agent = agent, state = state, actions = actions) }
-        // The button sits inside a tooltip, which ignores align: without this box it covers the agent's name.
         Box(Modifier.align(Alignment.CenterEnd)) {
             HermesIconButton(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                 label = stringResource(R.string.assistant_panel_open_app),
                 onClick = actions.onOpenApp,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp).testTag("assistant_panel_open_app"),
+                modifier = Modifier.size(HeaderActionSize).testTag("assistant_panel_open_app"),
             )
         }
     }
@@ -1032,8 +1036,22 @@ private fun PanelControls(
             )
         },
     ) { measurables, constraints ->
-        measureControls(measurables, constraints, messageOpen, showMic, showSpeaker)
+        val available = controlConstraints(constraints, hasAttachments)
+        measureControls(measurables, available, messageOpen, showMic, showSpeaker)
     }
+}
+
+/** Switch to side-by-side controls before the stack squeezes the header or attachment actions out of view. */
+private fun MeasureScope.controlConstraints(
+    constraints: Constraints,
+    hasAttachments: Boolean,
+): Constraints {
+    if (!constraints.hasBoundedHeight) return constraints
+    val header = HeaderActionSize.roundToPx() + RowTopPadding.roundToPx()
+    val chips = if (hasAttachments) PanelThumbnailHeight.roundToPx() + RowTopPadding.roundToPx() else 0
+    // Above a tall keyboard even the header may have to yield to the hang-up button.
+    val available = maxOf(constraints.minHeight, ControlSize.roundToPx(), constraints.maxHeight - header - chips)
+    return constraints.copy(maxHeight = minOf(available, constraints.maxHeight))
 }
 
 private fun MeasureScope.measureControls(

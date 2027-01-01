@@ -119,6 +119,8 @@ internal fun PanelAddButton(
     }
 }
 
+internal val PanelThumbnailHeight = 72.dp
+
 /** What goes with the next message: everything staged for this chat, also from the full app. */
 @Composable
 internal fun PanelAttachmentChips(
@@ -150,7 +152,7 @@ internal fun PanelAttachmentChips(
                             contentScale = ContentScale.Crop,
                             modifier =
                                 Modifier
-                                    .size(96.dp, 72.dp)
+                                    .size(96.dp, PanelThumbnailHeight)
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable(role = Role.Button, onClick = { viewing = attachment })
                                     .semantics { contentDescription = viewLabel }

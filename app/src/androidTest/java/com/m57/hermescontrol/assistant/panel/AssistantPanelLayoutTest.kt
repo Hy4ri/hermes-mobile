@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
+import com.m57.hermescontrol.data.model.Attachment
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.chat.ChatUiState
 import com.m57.hermescontrol.voice.live.VoiceLivePhase
@@ -41,6 +43,37 @@ import org.junit.runner.RunWith
 class AssistantPanelLayoutTest {
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun shortPanelKeepsTextModeAndAttachmentRemovalReachable() {
+        val clicks = mutableListOf<String>()
+        val file = Attachment("content://file", "notes.pdf", "application/pdf")
+        compose.setContent {
+            HermesControlTheme {
+                Box(Modifier.width(360.dp).height(320.dp)) {
+                    AssistantPanelContent(
+                        state =
+                            AssistantPanelState(
+                                stage = PanelStage.READY,
+                                agent = PanelAgent(PanelAgentRef("pc", "default"), "Atlas"),
+                            ),
+                        chat = ChatUiState(pendingAttachments = listOf(file)),
+                        call = VoiceLiveUiState(phase = VoiceLivePhase.LISTENING),
+                        reply = null,
+                        input = remember { TextFieldState() },
+                        actions =
+                            PanelActions(
+                                onChooseText = { clicks += "text" },
+                                onRemoveAttachment = { clicks += "remove $it" },
+                            ),
+                    )
+                }
+            }
+        }
+        node("text_mode").performTouchInput { click() }
+        node("remove_0").assertHeightIsAtLeast(48.dp).performTouchInput { click() }
+        compose.runOnIdle { assertEquals(listOf("text", "remove 0"), clicks) }
+    }
 
     @Test
     fun expandedComposerAndCallControlsDoNotOverlapWhenAvailableHeightChanges() {

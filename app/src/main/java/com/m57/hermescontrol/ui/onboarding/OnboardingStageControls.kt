@@ -86,6 +86,7 @@ internal data class SettingsOnboardingCallbacks(
     val onMessageStatsEnabledChange: (Boolean) -> Unit = {},
     val onGroupConsecutiveToolsChange: (Boolean) -> Unit = {},
     val onTypingEffectEnabledChange: (Boolean) -> Unit = {},
+    val onAutoScrollEnabledChange: (Boolean) -> Unit = {},
     val onBusySendModeChange: (BusySendMode) -> Unit = {},
     val onDefaultStartScreenChange: (DefaultStartScreen) -> Unit = {},
     val onRestoreLastSessionChange: (Boolean) -> Unit = {},
@@ -336,7 +337,7 @@ internal fun ChatFeelStageControls(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
-        SettingsSegmentedCard(index = 0, count = 7) {
+        SettingsSegmentedCard(index = 0, count = 8) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -393,7 +394,7 @@ internal fun ChatFeelStageControls(
             checked = state.welcomeOrbEnabled,
             onCheckedChange = callbacks.onWelcomeOrbEnabledChange,
             index = 1,
-            count = 7,
+            count = 8,
         )
 
         SettingsSegmentedSwitchItem(
@@ -402,7 +403,7 @@ internal fun ChatFeelStageControls(
             checked = state.activityOrb,
             onCheckedChange = callbacks.onActivityOrbChange,
             index = 2,
-            count = 7,
+            count = 8,
         )
 
         SettingsSegmentedSwitchItem(
@@ -411,7 +412,7 @@ internal fun ChatFeelStageControls(
             checked = state.messageStatsEnabled,
             onCheckedChange = callbacks.onMessageStatsEnabledChange,
             index = 3,
-            count = 7,
+            count = 8,
         )
 
         SettingsSegmentedSwitchItem(
@@ -420,7 +421,7 @@ internal fun ChatFeelStageControls(
             checked = state.groupConsecutiveTools,
             onCheckedChange = callbacks.onGroupConsecutiveToolsChange,
             index = 4,
-            count = 7,
+            count = 8,
         )
 
         SettingsSegmentedSwitchItem(
@@ -429,10 +430,19 @@ internal fun ChatFeelStageControls(
             checked = state.typingEffectEnabled,
             onCheckedChange = callbacks.onTypingEffectEnabledChange,
             index = 5,
-            count = 7,
+            count = 8,
         )
 
-        SettingsSegmentedCard(index = 6, count = 7) {
+        SettingsSegmentedSwitchItem(
+            title = stringResource(R.string.settings_item_auto_scroll),
+            subtitle = stringResource(R.string.settings_desc_auto_scroll),
+            checked = state.autoScrollEnabled,
+            onCheckedChange = callbacks.onAutoScrollEnabledChange,
+            index = 6,
+            count = 8,
+        )
+
+        SettingsSegmentedCard(index = 7, count = 8) {
             Text(
                 text = stringResource(R.string.chat_busy_mode_title),
                 style = MaterialTheme.typography.bodyLarge,

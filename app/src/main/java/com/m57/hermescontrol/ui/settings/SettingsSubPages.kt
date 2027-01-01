@@ -377,6 +377,8 @@ internal fun SettingsChatPage(
                 onAutoSpeakRepliesChange = viewModel::onAutoSpeakRepliesChange,
                 typingEffectEnabled = state.typingEffectEnabled,
                 onTypingEffectEnabledChange = viewModel::onTypingEffectEnabledChange,
+                autoScrollEnabled = state.autoScrollEnabled,
+                onAutoScrollEnabledChange = viewModel::onAutoScrollEnabledChange,
                 promptSuggestionsEnabled = state.promptSuggestionsEnabled,
                 onPromptSuggestionsEnabledChange = viewModel::onPromptSuggestionsEnabledChange,
                 promptHistorySuggestionsEnabled = state.promptHistorySuggestionsEnabled,

@@ -52,6 +52,7 @@ data class ServerStoreState(
     val showUnconfiguredProviders: Boolean = false,
     val wsAuthParam: String = "token",
     val typingEffectEnabled: Boolean = true,
+    val autoScrollEnabled: Boolean = false,
     val promptSuggestionsEnabled: Boolean = true,
     val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,

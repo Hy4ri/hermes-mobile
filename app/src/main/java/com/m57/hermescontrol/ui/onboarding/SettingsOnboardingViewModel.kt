@@ -29,6 +29,7 @@ internal object AuthManagerOnboardingStore : SettingsOnboardingStore {
             messageStatsEnabled = AuthManager.isMessageStatsEnabled(),
             groupConsecutiveTools = AuthManager.isGroupConsecutiveTools(),
             typingEffectEnabled = AuthManager.isTypingEffectEnabled(),
+            autoScrollEnabled = AuthManager.isAutoScrollEnabled(),
             busySendMode = AuthManager.getBusySendMode(),
             defaultStartScreen = AuthManager.getDefaultStartScreen(),
             restoreLastSession = AuthManager.isRestoreLastSession(),
@@ -59,6 +60,8 @@ internal object AuthManagerOnboardingStore : SettingsOnboardingStore {
     override fun setGroupConsecutiveTools(enabled: Boolean) = AuthManager.setGroupConsecutiveTools(enabled)
 
     override fun setTypingEffectEnabled(enabled: Boolean) = AuthManager.setTypingEffectEnabled(enabled)
+
+    override fun setAutoScrollEnabled(enabled: Boolean) = AuthManager.setAutoScrollEnabled(enabled)
 
     override fun setBusySendMode(mode: BusySendMode) = AuthManager.setBusySendMode(mode)
 
@@ -160,6 +163,11 @@ internal class SettingsOnboardingViewModel(
     fun onGroupConsecutiveToolsChange(enabled: Boolean) {
         _uiState.update { it.copy(groupConsecutiveTools = enabled) }
         store.setGroupConsecutiveTools(enabled)
+    }
+
+    fun onAutoScrollEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(autoScrollEnabled = enabled) }
+        store.setAutoScrollEnabled(enabled)
     }
 
     fun onTypingEffectEnabledChange(enabled: Boolean) {

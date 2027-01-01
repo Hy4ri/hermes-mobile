@@ -54,6 +54,10 @@ private class FakeOnboardingStore(
         snapshot = snapshot.copy(messageStatsEnabled = enabled)
     }
 
+    override fun setAutoScrollEnabled(enabled: Boolean) {
+        snapshot = snapshot.copy(autoScrollEnabled = enabled)
+    }
+
     override fun setGroupConsecutiveTools(enabled: Boolean) {
         snapshot = snapshot.copy(groupConsecutiveTools = enabled)
     }

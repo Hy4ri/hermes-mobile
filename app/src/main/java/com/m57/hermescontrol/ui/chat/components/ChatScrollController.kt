@@ -61,6 +61,16 @@ class ChatScrollController(
     var pendingCount by mutableStateOf(0)
         private set
 
+    /**
+     * When false, streamed and newly arrived content never drags the reader down.
+     * Explicit jumps ([jumpToBottom]: session open, send, FAB) still land at the
+     * bottom once; the unread count and FAB take over when content outgrows the view.
+     */
+    var autoFollowEnabled: Boolean = true
+
+    /** One-shot: the next content-bearing tail change scrolls even with [autoFollowEnabled] off. */
+    private var forceNextContentScroll: Boolean = false
+
     private var lastTailKey: Any? = null
     private var lastMessageCount: Int = 0
 
@@ -108,6 +118,8 @@ class ChatScrollController(
                             isFollowingBottom = true
                             pendingCount = 0
                             skipNextItemCountFollow = false
+                        } else if (shouldPauseAfterContentGrew(previous, snapshot)) {
+                            isFollowingBottom = false
                         } else if (shouldRepinAfterLayoutChange(previous, snapshot)) {
                             if (scrollJob?.isActive == true) {
                                 pendingLayoutRepin = true
@@ -119,6 +131,21 @@ class ChatScrollController(
                     }
             }
     }
+
+    /** Auto-follow off: content grew under a reader who was at the bottom, so stop pinning and surface the FAB. */
+    private fun shouldPauseAfterContentGrew(
+        previous: BottomLayoutSnapshot,
+        snapshot: BottomLayoutSnapshot,
+    ): Boolean =
+        !autoFollowEnabled &&
+            !forceNextContentScroll &&
+            isFollowingBottom &&
+            previous.atBottom &&
+            !snapshot.atBottom &&
+            snapshot.viewportHeight >= previous.viewportHeight &&
+            snapshot.viewportBottom >= previous.viewportBottom &&
+            scrollJob?.isActive != true &&
+            !listState.isScrollInProgress
 
     private fun shouldRepinAfterLayoutChange(
         previous: BottomLayoutSnapshot,
@@ -138,7 +165,8 @@ class ChatScrollController(
             previous.viewportHeight <= 0 ||
                 snapshot.viewportHeight < previous.viewportHeight ||
                 snapshot.viewportBottom < previous.viewportBottom
-        return viewportShrank || (itemsGrew && !skipItemsFollow)
+        val followGrowth = autoFollowEnabled || forceNextContentScroll
+        return viewportShrank || (itemsGrew && !skipItemsFollow && followGrowth)
     }
 
     /** An upward user gesture takes ownership from auto-follow immediately. */
@@ -171,13 +199,15 @@ class ChatScrollController(
         val newMessages = (messageCount - lastMessageCount).coerceAtLeast(0)
         lastMessageCount = messageCount
         lastTailKey = tailKey
-        if (isFollowingBottom) {
+        val forced = forceNextContentScroll && messageCount > 0
+        if (forced) forceNextContentScroll = false
+        if (isFollowingBottom && (autoFollowEnabled || forced)) {
             skipNextItemCountFollow = false
             // Pin instantly so rapid streamed tokens don't queue competing
             // animations; the reader stays glued to the growing tail.
             // Use layout-aware scrolling to survive the Compose layout race.
             launchScroll { scrollToBottomAwaitingLayout(expectContent = messageCount > 0) }
-        } else {
+        } else if (!isFollowingBottom || !listState.isAtBottom(bottomPixelTolerance)) {
             pendingCount += newMessages
         }
     }
@@ -219,6 +249,7 @@ class ChatScrollController(
     fun jumpToBottom(animated: Boolean = false) {
         pendingCount = 0
         isFollowingBottom = true
+        forceNextContentScroll = !autoFollowEnabled
         skipNextItemCountFollow = false
         launchScroll { scrollToBottomAwaitingLayout(animated = animated) }
     }
@@ -226,6 +257,7 @@ class ChatScrollController(
     /** An explicit history gesture must not be undone by a short list's bottom-follow. */
     fun pauseFollowing() {
         isFollowingBottom = false
+        forceNextContentScroll = false
         pendingLayoutRepin = false
         skipNextItemCountFollow = false
         scrollJob?.cancel()

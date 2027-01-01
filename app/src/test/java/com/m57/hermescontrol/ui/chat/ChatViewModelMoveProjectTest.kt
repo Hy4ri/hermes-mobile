@@ -61,6 +61,7 @@ import retrofit2.Response
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelMoveProjectTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockDataScopeFlow = MutableStateFlow<DataScope?>(null)
@@ -186,6 +187,7 @@ class ChatViewModelMoveProjectTest {
 
     @After
     fun tearDown() {
+        testViewModels.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
@@ -204,7 +206,7 @@ class ChatViewModelMoveProjectTest {
             ioDispatcher = testDispatcher,
             sendStore = ChatSendStore(),
             projectsSource = projectsSource,
-        )
+        ).also(testViewModels::track)
 
     private suspend fun TestScope.createViewModelWithActiveSession(
         runtimeId: String = "runtime-123",

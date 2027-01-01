@@ -42,6 +42,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelPromptSuggestionTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockDataScopeFlow = MutableStateFlow<DataScope?>(null)
@@ -152,6 +153,7 @@ class ChatViewModelPromptSuggestionTest {
 
     @After
     fun tearDown() {
+        testViewModels.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
@@ -165,7 +167,7 @@ class ChatViewModelPromptSuggestionTest {
                 slashUsageStore = fakeSlashUsageStore,
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
-            )
+            ).also(testViewModels::track)
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
         mockEventsFlow.emit(WsEvent.GatewayReady(null))

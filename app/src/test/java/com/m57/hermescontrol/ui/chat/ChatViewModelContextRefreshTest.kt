@@ -66,6 +66,7 @@ import retrofit2.Response
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelContextRefreshTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockDataScopeFlow = MutableStateFlow<DataScope?>(null)
@@ -191,6 +192,7 @@ class ChatViewModelContextRefreshTest {
 
     @After
     fun tearDown() {
+        testViewModels.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
@@ -205,7 +207,7 @@ class ChatViewModelContextRefreshTest {
             // Cache/history merges run here; a real Default dispatcher would resume onto Main after teardown.
             searchDispatcher = testDispatcher,
             sendStore = ChatSendStore(),
-        )
+        ).also(testViewModels::track)
 
     private suspend fun TestScope.createViewModelWithActiveSession(
         runtimeId: String = "runtime-123",

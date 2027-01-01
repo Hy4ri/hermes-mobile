@@ -57,6 +57,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatViewModelCommandsCatalogTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockSwitchFlow = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -194,6 +195,7 @@ class ChatViewModelCommandsCatalogTest {
 
     @After
     fun tearDown() {
+        testViewModels.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
@@ -206,7 +208,7 @@ class ChatViewModelCommandsCatalogTest {
             slashUsageStore = fakeSlashUsageStore,
             ioDispatcher = testDispatcher,
             sendStore = ChatSendStore(),
-        )
+        ).also(testViewModels::track)
 
     private fun countCatalogRequests(): Int = sentRequests.count { it.first == WsMethods.COMMANDS_CATALOG }
 

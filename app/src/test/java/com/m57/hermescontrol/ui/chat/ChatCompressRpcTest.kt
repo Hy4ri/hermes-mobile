@@ -47,6 +47,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatCompressRpcTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private lateinit var app: Application
@@ -151,6 +152,7 @@ class ChatCompressRpcTest {
             assertTrue("Compression test left real gateway requests pending: $pending", pending.isEmpty())
         } finally {
             HermesWsClient.rejectAllPending()
+            testViewModels.cancel()
             Dispatchers.resetMain()
             unmockkAll()
         }
@@ -172,7 +174,7 @@ class ChatCompressRpcTest {
                 historyDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
                 onCompressionHistoryReplacedForTest = onHistoryReplaced,
-            )
+            ).also(testViewModels::track)
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
         mockEventsFlow.emit(WsEvent.GatewayReady(null))

@@ -113,6 +113,7 @@ class ChatViewModelTest {
     }
 
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockSwitchFlow = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -300,6 +301,7 @@ class ChatViewModelTest {
             assertTrue("Chat test left real gateway requests pending: $pending $pendingMethods", pending.isEmpty())
         } finally {
             HermesWsClient.rejectAllPending()
+            testViewModels.cancel()
             Dispatchers.resetMain()
             attachmentCacheDir.deleteRecursively()
             attachmentFilesDir.deleteRecursively()
@@ -918,7 +920,7 @@ class ChatViewModelTest {
             historyDispatcher,
             sendStore,
             attachmentStager = fakeStager,
-        )
+        ).also(testViewModels::track)
 
     /**
      * Create ViewModel, simulate GatewayReady, feed SESSION_CREATE result,

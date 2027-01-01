@@ -386,6 +386,11 @@
     <string name="settings_voice_input_on_device">On-device</string>
     <string name="settings_voice_input_desc_gateway">Records a voice note and transcribes it through your Hermes gateway.</string>
     <string name="settings_voice_input_desc_on_device">Uses your device\'s speech recognizer (e.g. Google or FUTO) without server-side STT.</string>
+    <string name="settings_voice_note_max_duration_title">Voice note limit</string>
+    <string name="settings_voice_note_max_duration_desc">Longest a single voice note can record before it sends automatically.</string>
+    <string name="settings_voice_note_max_duration_two_minutes">2 min</string>
+    <string name="settings_voice_note_max_duration_five_minutes">5 min</string>
+    <string name="settings_voice_note_max_duration_ten_minutes">10 min</string>
     <string name="settings_tts_mode_title">Text-to-speech</string>
     <string name="settings_tts_mode_gateway">Gateway</string>
     <string name="settings_tts_mode_on_device">On-device</string>

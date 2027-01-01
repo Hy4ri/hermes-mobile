@@ -21,6 +21,21 @@ enum class DefaultStartScreen {
     HISTORY,
 }
 
+/** Limit on a single voice-note recording (Settings → Chat → Voice note limit). */
+@Serializable
+enum class VoiceNoteMaxDuration(
+    val seconds: Int,
+) {
+    TWO_MINUTES(120),
+    FIVE_MINUTES(300),
+    TEN_MINUTES(600),
+    ;
+
+    /** Same limit in milliseconds, the unit the recorder timer takes. */
+    val durationMs: Long
+        get() = seconds * 1_000L
+}
+
 @Serializable
 data class ServerStoreState(
     /** Legacy host and port retained for one-time migration. */
@@ -57,6 +72,8 @@ data class ServerStoreState(
     val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    // Longest a single voice-note recording may run before it auto-sends.
+    val voiceNoteMaxDuration: VoiceNoteMaxDuration = VoiceNoteMaxDuration.TWO_MINUTES,
     // What the Android digital-assistant gesture opens: Live Voice (listening),
     // a mic-armed new chat, or opening the app without recording.
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,

@@ -21,8 +21,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.MediumTest
 import androidx.test.platform.app.InstrumentationRegistry
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.TtsMode
+import com.m57.hermescontrol.data.model.VoiceInputMode
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +35,47 @@ import org.junit.runner.RunWith
 class ChatSectionTest {
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Test
+    fun voiceNoteMaxDurationSelectorRoutesSelection() {
+        var chosen: VoiceNoteMaxDuration? = null
+        composeTestRule.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ChatSection(
+                    typingEffectEnabled = false,
+                    onTypingEffectEnabledChange = {},
+                    typingEffectDelayMs = 30,
+                    onTypingEffectDelayMsChange = {},
+                    voiceNoteMaxDuration = VoiceNoteMaxDuration.TWO_MINUTES,
+                    onVoiceNoteMaxDurationChange = { chosen = it },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("voice_note_max_duration_selector").performScrollTo()
+        val tenMinLabel =
+            InstrumentationRegistry.getInstrumentation().targetContext.getString(
+                R.string.settings_voice_note_max_duration_ten_minutes,
+            )
+        composeTestRule.onNodeWithText(tenMinLabel).performClick()
+        assertEquals(VoiceNoteMaxDuration.TEN_MINUTES, chosen)
+    }
+
+    @Test
+    fun voiceNoteMaxDurationSelectorHiddenWhenOnDevice() {
+        composeTestRule.setContent {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                ChatSection(
+                    typingEffectEnabled = false,
+                    onTypingEffectEnabledChange = {},
+                    typingEffectDelayMs = 30,
+                    onTypingEffectDelayMsChange = {},
+                    voiceInputMode = VoiceInputMode.ON_DEVICE,
+                    voiceNoteMaxDuration = VoiceNoteMaxDuration.TWO_MINUTES,
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("voice_note_max_duration_selector").assertDoesNotExist()
+    }
 
     @Test
     fun busySendDefaultDropdownRoutesSelection() {

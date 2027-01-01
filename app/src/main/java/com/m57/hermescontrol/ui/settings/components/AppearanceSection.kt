@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.DropdownMenu
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.TtsMode
 import com.m57.hermescontrol.data.model.VoiceInputMode
@@ -253,6 +254,8 @@ internal fun ChatSection(
     onBusySendModeChange: (BusySendMode) -> Unit = {},
     voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
     onVoiceInputModeChange: (VoiceInputMode) -> Unit = {},
+    voiceNoteMaxDuration: VoiceNoteMaxDuration = VoiceNoteMaxDuration.TWO_MINUTES,
+    onVoiceNoteMaxDurationChange: (VoiceNoteMaxDuration) -> Unit = {},
     ttsMode: TtsMode = TtsMode.GATEWAY,
     onTtsModeChange: (TtsMode) -> Unit = {},
     autoSpeakReplies: Boolean = false,
@@ -348,6 +351,46 @@ internal fun ChatSection(
                         onSelect = { onVoiceInputModeChange(VoiceInputMode.entries[it]) },
                         modifier = Modifier.fillMaxWidth().testTag("voice_input_mode_selector"),
                     )
+
+                    // Voice note limit only applies to the gateway recorder path.
+                    AnimatedVisibility(visible = voiceInputMode == VoiceInputMode.GATEWAY) {
+                        Column(modifier = Modifier.padding(top = 12.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_voice_note_max_duration_title),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.settings_voice_note_max_duration_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            ExpressiveChoiceRow(
+                                options =
+                                    listOf(
+                                        stringResource(
+                                            R.string.settings_voice_note_max_duration_two_minutes,
+                                        ),
+                                        stringResource(
+                                            R.string.settings_voice_note_max_duration_five_minutes,
+                                        ),
+                                        stringResource(
+                                            R.string.settings_voice_note_max_duration_ten_minutes,
+                                        ),
+                                    ),
+                                selectedIndex =
+                                    VoiceNoteMaxDuration.entries.indexOf(voiceNoteMaxDuration),
+                                onSelect = {
+                                    onVoiceNoteMaxDurationChange(VoiceNoteMaxDuration.entries[it])
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .testTag("voice_note_max_duration_selector"),
+                            )
+                        }
+                    }
                 }
 
                 SettingsSegmentedCard(index = 2, count = 8) {

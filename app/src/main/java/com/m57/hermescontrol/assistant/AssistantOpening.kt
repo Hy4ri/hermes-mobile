@@ -30,7 +30,10 @@ internal class AssistantOpening(
         if (over) return
         if (tries == MAX_TRIES) return finish()
         tries++
-        launch()
+        // #2174: this runs on a bare main-thread handler, and launch() starts an activity, which a restricted
+        // build can refuse with an exception. A throw here would take the app down mid-gesture with nothing in
+        // the log, so it counts as a dropped attempt: try again, and end cleanly once the tries are used up.
+        runCatching { launch() }
         if (opensPanel()) later(RETRY_MS, ::attempt) else finish()
     }
 

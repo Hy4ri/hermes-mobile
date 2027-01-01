@@ -216,7 +216,13 @@ class AssistantSession(
             AssistantOpening(
                 later = { delayMs, action -> handler.postDelayed(action, delayMs) },
                 launch = {
-                    if (AssistantGestures.isPending(gesture)) AssistantLauncher.launch(context, gesture)
+                    if (AssistantGestures.isPending(gesture)) {
+                        // #2174: a refused startActivity must not kill the session or the app. Log it with the
+                        // stack trace, so a report from an affected device carries the cause instead of only
+                        // "Hermes Agent crashed".
+                        runCatching { AssistantLauncher.launch(context, gesture) }
+                            .onFailure { Log.e(TAG, "assistant launch failed", it) }
+                    }
                 },
                 opensPanel = AssistantLauncher::opensPanel,
                 done = {

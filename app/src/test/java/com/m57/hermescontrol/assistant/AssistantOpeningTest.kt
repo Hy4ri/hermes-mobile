@@ -53,4 +53,24 @@ class AssistantOpeningTest {
         assertEquals(1, launches)
         assertEquals(1, finished)
     }
+
+    @Test
+    fun `a launch that throws does not take the app down and the session still ends once`() {
+        // #2174: the attempts run on a bare main-thread handler. A refused startActivity (seen on some
+        // builds) must count as a dropped try, not an uncaught crash with nothing in the log.
+        val opening =
+            AssistantOpening(
+                { delay, action -> waiting += delay to action },
+                {
+                    launches++
+                    throw IllegalStateException("startActivity refused")
+                },
+                { true },
+                { finished++ },
+            )
+        opening.start()
+        runAll()
+        assertEquals(AssistantOpening.MAX_TRIES, launches)
+        assertEquals(1, finished)
+    }
 }

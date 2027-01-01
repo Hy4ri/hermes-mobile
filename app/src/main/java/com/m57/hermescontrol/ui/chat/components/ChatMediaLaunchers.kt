@@ -57,6 +57,7 @@ class ChatMediaLaunchers(
 fun rememberChatMediaLaunchers(
     inputState: TextFieldState,
     voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    voiceNoteMaxDurationMs: Long = VoiceNoteRecorder.MAX_DURATION_MS.toLong(),
     onAddAttachment: (uri: String, name: String, mimeType: String, size: Long) -> Unit,
     onAddAttachments: (List<Attachment>) -> Unit,
     onVoiceNoteRecorded: (file: File) -> Unit,
@@ -112,7 +113,7 @@ fun rememberChatMediaLaunchers(
     // the release and discard a valid max-length clip (review, PR #1250).
     LaunchedEffect(isRecordingVoice) {
         if (isRecordingVoice) {
-            delay(VoiceNoteRecorder.MAX_DURATION_MS.toLong())
+            delay(voiceNoteMaxDurationMs)
             if (voiceNoteRecorder.isActive) {
                 finishVoiceRecording()
             }

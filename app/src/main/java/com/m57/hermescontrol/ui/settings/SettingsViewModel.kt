@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
 import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.config.DefaultStartScreen
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.data.config.resolveBaseUrl
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.ComposerDraftStore
@@ -65,6 +66,7 @@ data class SettingsUiState(
     val promptHistorySuggestionsEnabled: Boolean = true,
     val busySendMode: BusySendMode = BusySendMode.CORRECT,
     val voiceInputMode: VoiceInputMode = VoiceInputMode.GATEWAY,
+    val voiceNoteMaxDuration: VoiceNoteMaxDuration = VoiceNoteMaxDuration.TWO_MINUTES,
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
@@ -172,6 +174,7 @@ class SettingsViewModel(
         val promptHistorySuggestionsEnabled = AuthManager.isPromptHistorySuggestionsEnabled()
         val busySendMode = AuthManager.getBusySendMode()
         val voiceInputMode = AuthManager.getVoiceInputMode()
+        val voiceNoteMaxDuration = AuthManager.getVoiceNoteMaxDuration()
         val assistantLaunchMode = AuthManager.getAssistantLaunchMode()
         val ttsMode = AuthManager.getTtsMode()
         val autoSpeakReplies = AuthManager.isAutoSpeakRepliesEnabled()
@@ -221,6 +224,7 @@ class SettingsViewModel(
                 promptHistorySuggestionsEnabled = promptHistorySuggestionsEnabled,
                 busySendMode = busySendMode,
                 voiceInputMode = voiceInputMode,
+                voiceNoteMaxDuration = voiceNoteMaxDuration,
                 assistantLaunchMode = assistantLaunchMode,
                 ttsMode = ttsMode,
                 autoSpeakReplies = autoSpeakReplies,
@@ -511,6 +515,11 @@ class SettingsViewModel(
     fun onVoiceInputModeChange(mode: VoiceInputMode) {
         _uiState.update { it.copy(voiceInputMode = mode, isSaved = false) }
         AuthManager.setVoiceInputMode(mode)
+    }
+
+    fun onVoiceNoteMaxDurationChange(duration: VoiceNoteMaxDuration) {
+        _uiState.update { it.copy(voiceNoteMaxDuration = duration, isSaved = false) }
+        AuthManager.setVoiceNoteMaxDuration(duration)
     }
 
     fun onTtsModeChange(mode: TtsMode) {

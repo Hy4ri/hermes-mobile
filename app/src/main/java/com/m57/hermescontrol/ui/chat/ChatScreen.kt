@@ -273,6 +273,7 @@ fun ChatScreen(
     // activity bell. Read straight off the store flows so the bar reacts immediately.
     val showArtifactsButton by AuthManager.chatArtifactsButtonShownFlow.collectAsStateWithLifecycle()
     val showActivityBell by AuthManager.chatActivityBellShownFlow.collectAsStateWithLifecycle()
+    val voiceNoteMaxDuration by AuthManager.voiceNoteMaxDurationFlow.collectAsStateWithLifecycle()
     var showActivitySheet by remember { mutableStateOf(false) }
     LaunchedEffect(activityViewModel) {
         activityViewModel.startObserving()
@@ -745,6 +746,7 @@ fun ChatScreen(
         rememberChatMediaLaunchers(
             inputState = inputState,
             voiceInputMode = state.voiceInputMode,
+            voiceNoteMaxDurationMs = voiceNoteMaxDuration.durationMs,
             onAddAttachment = { uri, name, mimeType, size ->
                 viewModel.addAttachment(uri, name, mimeType, size)
             },

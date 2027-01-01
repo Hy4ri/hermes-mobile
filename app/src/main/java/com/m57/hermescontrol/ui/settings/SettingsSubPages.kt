@@ -371,6 +371,8 @@ internal fun SettingsChatPage(
                 onBusySendModeChange = viewModel::onBusySendModeChange,
                 voiceInputMode = state.voiceInputMode,
                 onVoiceInputModeChange = viewModel::onVoiceInputModeChange,
+                voiceNoteMaxDuration = state.voiceNoteMaxDuration,
+                onVoiceNoteMaxDurationChange = viewModel::onVoiceNoteMaxDurationChange,
                 ttsMode = state.ttsMode,
                 onTtsModeChange = viewModel::onTtsModeChange,
                 autoSpeakReplies = state.autoSpeakReplies,

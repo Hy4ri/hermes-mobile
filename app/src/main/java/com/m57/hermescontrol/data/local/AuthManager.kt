@@ -13,6 +13,7 @@ import com.m57.hermescontrol.data.config.ServerStore
 import com.m57.hermescontrol.data.config.ServerStoreMigration
 import com.m57.hermescontrol.data.config.ServerStoreSerializer
 import com.m57.hermescontrol.data.config.ServerUrlMigration
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.data.config.migrateConnectionAuthParam
 import com.m57.hermescontrol.data.config.resolvedBaseUrl
 import com.m57.hermescontrol.data.config.resolvedHost
@@ -122,6 +123,9 @@ object AuthManager {
     // before disk state loads.
     private val _settingsOnboardingCompletedFlow = MutableStateFlow(true)
     val settingsOnboardingCompletedFlow: StateFlow<Boolean> = _settingsOnboardingCompletedFlow.asStateFlow()
+
+    private val _voiceNoteMaxDurationFlow = MutableStateFlow(VoiceNoteMaxDuration.TWO_MINUTES)
+    val voiceNoteMaxDurationFlow: StateFlow<VoiceNoteMaxDuration> = _voiceNoteMaxDurationFlow.asStateFlow()
 
     private val _tokenFlow = MutableStateFlow<String?>(null)
     val tokenFlow: StateFlow<String?> = _tokenFlow.asStateFlow()
@@ -296,6 +300,7 @@ object AuthManager {
                         _chatActivityBellShownFlow.value = state.showChatActivityBellButton
                         _hiddenSidebarEntriesFlow.value = state.hiddenSidebarEntries
                         _settingsOnboardingCompletedFlow.value = state.settingsOnboardingCompleted
+                        _voiceNoteMaxDurationFlow.value = state.voiceNoteMaxDuration
                         scope.launch {
                             store.stateFlow.collect { latest ->
                                 _themePreferenceFlow.value = latest.themePreference
@@ -309,6 +314,7 @@ object AuthManager {
                                 _chatActivityBellShownFlow.value = latest.showChatActivityBellButton
                                 _hiddenSidebarEntriesFlow.value = latest.hiddenSidebarEntries
                                 _settingsOnboardingCompletedFlow.value = latest.settingsOnboardingCompleted
+                                _voiceNoteMaxDurationFlow.value = latest.voiceNoteMaxDuration
                                 syncCookieStoreForProfile(latest.selectedProfileId)
                             }
                         }
@@ -1103,6 +1109,12 @@ object AuthManager {
 
     fun setVoiceInputMode(mode: VoiceInputMode) {
         serverStore.update { it.copy(voiceInputMode = mode) }
+    }
+
+    fun getVoiceNoteMaxDuration(): VoiceNoteMaxDuration = serverStore.getLatestState().voiceNoteMaxDuration
+
+    fun setVoiceNoteMaxDuration(duration: VoiceNoteMaxDuration) {
+        serverStore.update { it.copy(voiceNoteMaxDuration = duration) }
     }
 
     fun getAssistantLaunchMode(): AssistantLaunchMode = serverStore.getLatestState().assistantLaunchMode

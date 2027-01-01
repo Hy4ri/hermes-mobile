@@ -5,6 +5,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import com.m57.hermescontrol.data.config.VoiceNoteMaxDuration
 import com.m57.hermescontrol.voice.audio.AndroidCallAudioPlatform
 import com.m57.hermescontrol.voice.audio.CallAudioRoute
 import com.m57.hermescontrol.voice.audio.CallAudioRouter
@@ -29,12 +30,13 @@ class VoiceNoteRecorder(
         const val MIN_DURATION_MS = 500L
 
         /**
-         * Hard cap. The call site (ChatMediaLaunchers) owns the timer and
-         * drives the single stop path — the recorder itself no longer stops
-         * recording, so MediaRecorder's auto-stop cannot race the
+         * Default cap, and the smallest one the user can pick (see
+         * VoiceNoteMaxDuration). The call site (ChatMediaLaunchers) owns the
+         * timer and drives the single stop path — the recorder itself no longer
+         * stops recording, so MediaRecorder's auto-stop cannot race the
          * hold-release stop (review, PR #1250).
          */
-        const val MAX_DURATION_MS = 120_000
+        val MAX_DURATION_MS: Long = VoiceNoteMaxDuration.TWO_MINUTES.durationMs
     }
 
     private var recorder: MediaRecorder? = null

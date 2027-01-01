@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_stats_title">Статистика системы</string>
+    <string name="widget_stats_selected_host">Выбранный хост Hermes</string>
+    <string name="widget_stats_cpu">CPU</string>
+    <string name="widget_stats_ram">RAM</string>
+    <string name="widget_stats_disk">Диск</string>
+    <string name="widget_stats_cpu_unavailable">CPU недоступен</string>
+    <string name="widget_stats_ram_unavailable">RAM недоступен</string>
+    <string name="widget_stats_disk_unavailable">Диск недоступен</string>
+    <string name="widget_stats_value_description">%1$s: %2$s</string>
+    <string name="widget_stats_sampled_at">Замер: %1$s</string>
+    <string name="widget_stats_offline_at">Офлайн · %1$s</string>
+    <string name="widget_stats_offline">Нет связи с Hermes</string>
+    <string name="widget_stats_unsupported">Хост не передаёт статистику системы</string>
+    <string name="widget_stats_unavailable">Статистика системы недоступна</string>
+    <string name="widget_stats_sign_in">Войдите заново в Hermes Mobile</string>
+    <string name="widget_stats_refresh">Обновить статистику системы</string>
+</resources>

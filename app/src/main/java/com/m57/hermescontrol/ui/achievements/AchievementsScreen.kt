@@ -38,8 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,18 +75,20 @@ fun AchievementsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
+    val localeLang = LocalConfiguration.current.locales[0].language
+    val loc = remember(localeLang) { AchievementLocale(localeLang == "ru") }
     var query by remember { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     val filteredAchievements =
-        remember(query, state.activeCategory, state.activeState, state.achievements) {
+        remember(query, state.activeCategory, state.activeState, state.achievements, localeLang) {
             state.achievements.filter { a ->
                 val matchesSearch =
                     query.isEmpty() ||
-                        a.name.contains(query, ignoreCase = true) ||
-                        a.description?.contains(query, ignoreCase = true) == true ||
-                        a.category?.contains(query, ignoreCase = true) == true
+                        loc.name(a.id, a.name).contains(query, ignoreCase = true) ||
+                        loc.description(a.id, a.description)?.contains(query, ignoreCase = true) == true ||
+                        loc.category(a.category)?.contains(query, ignoreCase = true) == true
                 val matchesCategory =
                     state.activeCategory == null || a.category == state.activeCategory
                 val matchesState =
@@ -244,6 +246,7 @@ fun AchievementsScreen(
                                         if (selected == state.activeCategory) null else selected,
                                     )
                                 },
+                                loc = loc,
                             )
                         }
                     }
@@ -272,7 +275,7 @@ fun AchievementsScreen(
                             items = state.recentUnlocks.take(3),
                             key = { "recent_${it.id}" },
                         ) { unlock ->
-                            RecentUnlockCard(unlock = unlock, modifier = contentInset)
+                            RecentUnlockCard(unlock = unlock, loc = loc, modifier = contentInset)
                         }
                     }
 
@@ -296,6 +299,7 @@ fun AchievementsScreen(
                         AchievementCard(
                             modifier = contentInset,
                             achievement = achievement,
+                            loc = loc,
                         )
                     }
                 }
@@ -437,6 +441,7 @@ internal fun CategoryFilterRow(
     categories: List<String>,
     activeCategory: String?,
     onCategorySelected: (String) -> Unit,
+    loc: AchievementLocale = AchievementLocale(ru = false),
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
@@ -455,7 +460,7 @@ internal fun CategoryFilterRow(
             FilterChip(
                 selected = category == activeCategory,
                 onClick = { onCategorySelected(category) },
-                label = { Text(category) },
+                label = { Text(loc.category(category) ?: category) },
             )
         }
     }
@@ -506,6 +511,7 @@ internal fun StateFilterRow(
 @Composable
 private fun RecentUnlockCard(
     unlock: RecentUnlock,
+    loc: AchievementLocale,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -526,11 +532,11 @@ private fun RecentUnlockCard(
             Text(text = AchievementIcon.emoji(unlock.icon), style = MaterialTheme.typography.headlineSmall)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = unlock.name,
+                    text = loc.name(unlock.id, unlock.name),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                unlock.tier?.let {
+                loc.tier(unlock.tier)?.let {
                     Text(
                         text = it,
                         style = MaterialTheme.typography.labelSmall,
@@ -554,6 +560,7 @@ private fun RecentUnlockCard(
 @Composable
 private fun AchievementCard(
     achievement: Achievement,
+    loc: AchievementLocale,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -562,10 +569,8 @@ private fun AchievementCard(
     val isDiscovered = achievement.discovered && !isUnlocked
 
     Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
         colors =
             CardDefaults.cardColors(
                 containerColor =
@@ -611,11 +616,11 @@ private fun AchievementCard(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = achievement.name,
+                            text = loc.name(achievement.id, achievement.name),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
-                        achievement.category?.let {
+                        loc.category(achievement.category)?.let {
                             Text(
                                 text = it,
                                 style = MaterialTheme.typography.bodySmall,
@@ -630,7 +635,7 @@ private fun AchievementCard(
                 // Tier / state badge
                 val stateText =
                     when {
-                        isUnlocked -> achievement.tier ?: "\uD83C\uDFC6"
+                        isUnlocked -> loc.tier(achievement.tier) ?: "\uD83C\uDFC6"
                         achievement.state == "secret" -> "\u2753"
                         isDiscovered -> "\uD83D\uDD13"
                         else -> "\u2753"
@@ -650,7 +655,7 @@ private fun AchievementCard(
             }
 
             // Description
-            achievement.description?.let {
+            loc.description(achievement.id, achievement.description)?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -702,7 +707,7 @@ private fun AchievementCard(
             }
 
             // Expandable criteria
-            achievement.criteria?.let { criteria ->
+            loc.criteria(achievement.criteria)?.let { criteria ->
                 Row(
                     modifier =
                         Modifier

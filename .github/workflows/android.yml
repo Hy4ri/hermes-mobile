@@ -236,7 +236,8 @@ jobs:
       needs.changes.outputs.code == 'true' &&
       (needs.pr-template.result == 'success' || needs.pr-template.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A cold debug compile can take six minutes before the three lint analyses start.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v7

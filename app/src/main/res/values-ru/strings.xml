@@ -1076,6 +1076,12 @@
     <string name="sessions_live_status_waiting">Нужен ввод</string>
     <string name="sessions_live_status_running_desc">Сессия выполняется</string>
     <string name="sessions_live_status_waiting_desc">Сессии нужен ввод пользователя</string>
+    <string name="sessions_source_bot_room">Бот-комната</string>
+    <string name="sessions_source_desktop">Десктоп</string>
+    <string name="sessions_source_local">Локальные</string>
+    <string name="sessions_source_oneshot">Разовые</string>
+    <string name="sessions_source_unknown">Неизвестно</string>
+    <string name="sessions_source_web">Веб</string>
     <string name="sessions_live_status_approval">Нужно разрешение</string>
     <string name="sessions_live_status_approval_desc">Сессии нужно разрешение на выполнение команды</string>
     <string name="sessions_live_status_clarify">Нужен ответ</string>

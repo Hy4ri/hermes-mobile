@@ -12,5 +12,9 @@ data class SessionTreeItem(
     // chain reads 🍴1 → 🍴2 → 🍴3 and a branch-off pops out visually. 0 for
     // non-forked (root) sessions.
     val forkDepth: Int = 0,
-    val displayTitle: String,
+    // Resolved server title (title → display_name → preview), or null when none was
+    // provided; the render-time fallback picks the localized "Untitled" / branch label.
+    val displayTitle: String? = null,
+    // 1-based sibling position for an unnamed fork branch ("Branch N"); null otherwise.
+    val branchNumber: Int? = null,
 )

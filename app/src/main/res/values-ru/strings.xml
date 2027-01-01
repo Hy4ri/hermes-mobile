@@ -4076,4 +4076,9 @@
     <string name="sessions_pinned_header">Закреплённые (%1$d)</string>
     <string name="sessions_pinned_collapse">Свернуть закреплённые сессии</string>
     <string name="sessions_pinned_expand">Развернуть закреплённые сессии</string>
+    <!-- доводочные строки сессий и канбана (батч 5) -->
+    <string name="sessions_branch_label">Ветка %1$d</string>
+    <string name="kanban_event_commented_anonymous">Комментарий от неизвестного пользователя</string>
+    <string name="kanban_event_parent_reopened">Родительская задача переоткрыта</string>
+    <string name="kanban_event_parent_task_reopened">Родительская задача %1$s переоткрыта</string>
 </resources>

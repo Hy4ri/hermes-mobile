@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.kanban
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.KanbanDetailEvent
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -13,6 +14,7 @@ enum class KanbanEventMessage {
     ASSIGNED,
     UNASSIGNED,
     COMMENTED,
+    COMMENTED_ANONYMOUS,
     CLAIMED_REVIEW,
     CLAIMED_WORKER,
     WORKER_STARTED,
@@ -31,6 +33,10 @@ enum class KanbanEventMessage {
 data class FormattedKanbanEvent(
     val label: String,
     val detail: String? = null,
+    // Localized detail template, preferred over the raw [detail] at render time;
+    // [detailArgs] feeds its positional placeholders.
+    val detailRes: Int? = null,
+    val detailArgs: List<Any> = emptyList(),
     val message: KanbanEventMessage = KanbanEventMessage.UNKNOWN,
     val arguments: List<String> = emptyList(),
 )
@@ -54,21 +60,7 @@ object KanbanEventFormatter {
             }
         }
 
-        fun col(key: String): String? {
-            val raw = str(key) ?: return null
-            return when (raw.lowercase()) {
-                "triage" -> "Triage"
-                "todo" -> "Todo"
-                "scheduled" -> "Scheduled"
-                "ready" -> "Ready"
-                "running" -> "Running"
-                "blocked" -> "Blocked"
-                "review" -> "Review"
-                "done" -> "Done"
-                "archived" -> "Archived"
-                else -> raw.replaceFirstChar { it.uppercase() }
-            }
-        }
+        fun col(key: String): String? = str(key)?.let(::capitalizeColumn)
 
         return when (event.kind.lowercase()) {
             "created" -> {
@@ -83,20 +75,7 @@ object KanbanEventFormatter {
             }
 
             "status" -> {
-                val targetStatus = col("status") ?: "?"
-                val reason = str("reason")
-                val parent = str("parent")
-                val detail =
-                    when (reason) {
-                        "parent_reopened" -> if (parent != null) "Parent $parent reopened" else "Parent reopened"
-                        else -> reason
-                    }
-                FormattedKanbanEvent(
-                    label = "Moved to $targetStatus",
-                    detail = detail,
-                    message = KanbanEventMessage.MOVED,
-                    arguments = listOf(targetStatus),
-                )
+                formatStatusEvent(str("reason"), str("parent"), col("status"))
             }
 
             "assigned" -> {
@@ -109,11 +88,16 @@ object KanbanEventFormatter {
             }
 
             "commented" -> {
-                val author = str("author") ?: "someone"
+                val author = str("author")
                 FormattedKanbanEvent(
-                    label = "Comment by $author",
-                    message = KanbanEventMessage.COMMENTED,
-                    arguments = listOf(author),
+                    label = if (author != null) "Comment by $author" else "Comment",
+                    message =
+                        if (author != null) {
+                            KanbanEventMessage.COMMENTED
+                        } else {
+                            KanbanEventMessage.COMMENTED_ANONYMOUS
+                        },
+                    arguments = listOfNotNull(author),
                 )
             }
 
@@ -204,6 +188,30 @@ object KanbanEventFormatter {
         }
     }
 
+    private fun formatStatusEvent(
+        reason: String?,
+        parent: String?,
+        status: String?,
+    ): FormattedKanbanEvent {
+        val targetStatus = status ?: "?"
+        // "parent_reopened" renders through localized templates; other reasons
+        // are server-provided and stay raw.
+        val isParentReopened = reason == "parent_reopened"
+        return FormattedKanbanEvent(
+            label = "Moved to $targetStatus",
+            detail = if (isParentReopened) null else reason,
+            detailRes =
+                when {
+                    isParentReopened && parent != null -> R.string.kanban_event_parent_task_reopened
+                    isParentReopened -> R.string.kanban_event_parent_reopened
+                    else -> null
+                },
+            detailArgs = if (isParentReopened && parent != null) listOf(parent) else emptyList(),
+            message = KanbanEventMessage.MOVED,
+            arguments = listOf(targetStatus),
+        )
+    }
+
     private fun extractPayloadMap(element: JsonElement?): Map<String, JsonElement> {
         if (element == null) return emptyMap()
         if (element is JsonObject) return element
@@ -220,3 +228,18 @@ object KanbanEventFormatter {
         return emptyMap()
     }
 }
+
+/** Capitalized English column name for event payloads; localization happens at render time. */
+private fun capitalizeColumn(raw: String): String =
+    when (raw.lowercase()) {
+        "triage" -> "Triage"
+        "todo" -> "Todo"
+        "scheduled" -> "Scheduled"
+        "ready" -> "Ready"
+        "running" -> "Running"
+        "blocked" -> "Blocked"
+        "review" -> "Review"
+        "done" -> "Done"
+        "archived" -> "Archived"
+        else -> raw.replaceFirstChar { it.uppercase() }
+    }

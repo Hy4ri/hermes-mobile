@@ -4009,4 +4009,9 @@
     <string name="sessions_pinned_header">Pinned (%1$d)</string>
     <string name="sessions_pinned_collapse">Collapse pinned sessions</string>
     <string name="sessions_pinned_expand">Expand pinned sessions</string>
+    <!-- session/kanban follow-up strings (batch 5) -->
+    <string name="sessions_branch_label">Branch %1$d</string>
+    <string name="kanban_event_commented_anonymous">Comment by someone</string>
+    <string name="kanban_event_parent_reopened">Parent reopened</string>
+    <string name="kanban_event_parent_task_reopened">Parent %1$s reopened</string>
 </resources>

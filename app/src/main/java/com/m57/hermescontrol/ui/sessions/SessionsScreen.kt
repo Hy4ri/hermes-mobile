@@ -195,16 +195,22 @@ internal fun displayedSessions(state: SessionsUiState): List<SessionTreeItem> =
                     session = session,
                     depth = 0,
                     branchStem = null,
+                    // Null falls through to the localized "Untitled" at render time.
                     displayTitle =
                         session.title?.takeIf(String::isNotBlank)
                             ?: session.display_name?.takeIf(String::isNotBlank)
-                            ?: session.preview?.takeIf(String::isNotBlank)?.take(80)
-                            ?: "Untitled",
+                            ?: session.preview?.takeIf(String::isNotBlank)?.take(80),
                 )
             }
     } else {
         flattenSessionsWithBranches(state.displaySessions)
     }
+
+@Composable
+private fun SessionTreeItem.resolvedDisplayTitle(): String =
+    displayTitle?.takeIf(String::isNotBlank)
+        ?: branchNumber?.let { stringResource(R.string.sessions_branch_label, it) }
+        ?: stringResource(R.string.history_untitled)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -987,6 +993,7 @@ fun SessionsScreen(
                             }
                             val sessionCard: @Composable (SessionTreeItem) -> Unit = { item ->
                                 val session = item.session
+                                val displayTitle = item.resolvedDisplayTitle()
                                 val project =
                                     remember(session.project_id, session.cwd, session.git_repo_root, state.projects) {
                                         resolveSessionProject(session, state.projects)
@@ -994,7 +1001,7 @@ fun SessionsScreen(
                                 BranchRow(item = item) {
                                     SessionCard(
                                         session = session,
-                                        displayTitle = item.displayTitle,
+                                        displayTitle = displayTitle,
                                         branchStem = null,
                                         isFork = item.isFork,
                                         forkDepth = item.forkDepth,
@@ -1026,7 +1033,7 @@ fun SessionsScreen(
                                         onRename = {
                                             viewModel.openRenameDialog(
                                                 session.id,
-                                                item.displayTitle,
+                                                displayTitle,
                                             )
                                         },
                                         onTogglePin = { viewModel.togglePin(session.id) },

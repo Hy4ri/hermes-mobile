@@ -1137,7 +1137,11 @@ private fun localizedKanbanEventLabel(event: FormattedKanbanEvent): String =
         }
 
         KanbanEventMessage.COMMENTED -> {
-            stringResource(R.string.kanban_event_commented, event.arguments.getOrElse(0) { "someone" })
+            stringResource(R.string.kanban_event_commented, event.arguments.getOrElse(0) { "" })
+        }
+
+        KanbanEventMessage.COMMENTED_ANONYMOUS -> {
+            stringResource(R.string.kanban_event_commented_anonymous)
         }
 
         KanbanEventMessage.CLAIMED_REVIEW -> {
@@ -1239,9 +1243,13 @@ private fun TaskActivityTab(
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        if (!formatted.detail.isNullOrBlank()) {
+                        val detailText =
+                            formatted.detailRes?.let { res ->
+                                stringResource(res, *formatted.detailArgs.toTypedArray())
+                            } ?: formatted.detail
+                        if (!detailText.isNullOrBlank()) {
                             Text(
-                                text = formatted.detail,
+                                text = detailText,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

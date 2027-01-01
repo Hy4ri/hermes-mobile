@@ -88,19 +88,22 @@ data class SessionMessage(
     val submissionId: String?
         get() {
             val meta = display_metadata as? JsonObject ?: return null
-            return (meta["submission_id"] as? JsonPrimitive)
-                ?.takeIf { it.isString }
-                ?.content
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            return submissionIdOf(meta["submission_id"])
         }
 
     /** All of them: corrections read together become one row. */
     val submissionIds: List<String>
         get() {
             val all = (display_metadata as? JsonObject)?.get("submission_ids") as? JsonArray
-            return listOfNotNull(submissionId) + all.orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+            return listOfNotNull(submissionId) + all.orEmpty().mapNotNull(::submissionIdOf)
         }
+
+    private fun submissionIdOf(value: JsonElement?): String? =
+        (value as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
     /** Optional `display.runtime_footer` persisted on an assistant row (`display_metadata.runtime_footer`). */
     val runtimeFooter: String?

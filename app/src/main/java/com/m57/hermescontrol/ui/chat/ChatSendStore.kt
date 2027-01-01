@@ -7,6 +7,7 @@ import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.ws.JsonRpcError
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -294,7 +295,9 @@ internal const val CRON_SESSION_READ_ONLY = "cron_session_read_only"
 internal const val SESSION_OWNER_UNCONFIRMED = "SESSION_OWNER_UNCONFIRMED"
 
 /** Only a string-valued reason in an object is part of the gateway refusal contract. */
-internal fun refusalReasonOf(error: JsonRpcError): String? {
-    val reason = (error.data as? JsonObject)?.get("reason") as? JsonPrimitive ?: return null
+internal fun refusalReasonOf(error: JsonRpcError): String? = refusalReasonOf(error.data)
+
+internal fun refusalReasonOf(data: JsonElement?): String? {
+    val reason = (data as? JsonObject)?.get("reason") as? JsonPrimitive ?: return null
     return reason.takeIf { it.isString }?.content
 }

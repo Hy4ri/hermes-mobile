@@ -24,6 +24,7 @@ import com.m57.hermescontrol.data.model.ProcessInfo
 import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.data.model.ProjectMembershipEdit
 import com.m57.hermescontrol.data.model.SessionCompressResponse
+import com.m57.hermescontrol.data.model.SessionMessage
 import com.m57.hermescontrol.data.model.SessionMessagesResponse
 import com.m57.hermescontrol.data.model.SessionRenameRequest
 import com.m57.hermescontrol.data.model.SessionTimelineEntry
@@ -946,6 +947,9 @@ class ChatViewModel(
     private var activeHydrationRequestSequence = 0L
     private var resumedGeneration = -1L
     private var hydratedGeneration = -1L
+
+    /** Like [hydratedGeneration], but not for a history the gateway does not have (404). */
+    private var historyReadGeneration = -1L
 
     /** Monotonic start of the current resume, for the recovery timing log (issue #1701). */
     private var resumeStartedAtNanos = 0L
@@ -2832,6 +2836,7 @@ class ChatViewModel(
                     } else {
                         PendingSendState.UNKNOWN
                     },
+                    correctionId = correctionIdOf(method, resultMap, messageId),
                 )
             }
             return
@@ -2864,23 +2869,6 @@ class ChatViewModel(
     private fun isProvenUnread(ack: Map<*, *>?): Boolean =
         ack?.get("status") == "rejected" && (ack["delivered"] == false || ack["execution_generation"] == null)
 
-    /** The row it becomes finds its receipt and its bubble by this id. */
-    private fun nameCorrection(
-        messageId: String,
-        correctionId: String?,
-    ) {
-        if (correctionId == null) return
-        sendStore.update(messageId) {
-            // Without an id from the gateway only the words can confirm it.
-            it.copy(correctionId = correctionId, requiresExactReconciliation = correctionId != messageId)
-        }
-        _uiState.update { state ->
-            state.copy(
-                messages = state.messages.map { if (it.id == messageId) it.copy(submissionId = correctionId) else it },
-            )
-        }
-    }
-
     /** No turn is running or paused, so a correction still not in the history may never have been read. */
     private fun showUnreadCorrections() {
         if (mainTurnBusy || replyPaused) return
@@ -2891,6 +2879,18 @@ class ChatViewModel(
                 it.scope == sendScope() && it.sessionId == sessionId &&
                     it.state == PendingSendState.ACCEPTED && it.correctionId != null
             }.forEach { markPendingSend(it.id, PendingSendState.UNKNOWN) }
+    }
+
+    /** Whether the turn this accepted send belongs to may have ended already, so the history can tell. */
+    private fun isTurnOver(
+        messageId: String,
+        method: String,
+        status: String?,
+    ): Boolean {
+        if (status == "terminal") return true
+        // Two sends in one millisecond date the later one past the completion it belongs to.
+        if (method != WsMethods.PROMPT_SUBMIT && !mainTurnBusy) return true
+        return sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }
     }
 
     private fun settleOutgoingResult(
@@ -2937,14 +2937,13 @@ class ChatViewModel(
                         )
                     }
                 }
-                nameCorrection(messageId, correctionIdOf(method, resultMap, messageId))
-                markPendingSend(messageId, PendingSendState.ACCEPTED)
+                markPendingSend(
+                    messageId,
+                    PendingSendState.ACCEPTED,
+                    correctionId = correctionIdOf(method, resultMap, messageId),
+                )
                 if (method == WsMethods.PROMPT_SUBMIT) setQueueHeld(false)
-                if (status == "terminal" ||
-                    sendStore.all().any { it.id == messageId && lastMainCompletionAt >= it.createdAt }
-                ) {
-                    refreshSendReceipts()
-                }
+                if (isTurnOver(messageId, method, status)) refreshSendReceipts()
             }
 
             method != WsMethods.PROMPT_SUBMIT && isProvenUnread(resultMap) -> {
@@ -2961,7 +2960,12 @@ class ChatViewModel(
             }
 
             else -> {
-                markPendingSend(messageId, PendingSendState.UNKNOWN)
+                // A plain `rejected` may still name the row the text became.
+                markPendingSend(
+                    messageId,
+                    PendingSendState.UNKNOWN,
+                    correctionId = correctionIdOf(method, resultMap, messageId),
+                )
                 removeUnconfirmedBubble(messageId)
             }
         }
@@ -4128,16 +4132,27 @@ class ChatViewModel(
         messageId: String,
         state: PendingSendState,
         refusalReason: String? = null,
+        correctionId: String? = null,
     ) {
         sendStore.update(messageId) {
+            val name = correctionId ?: it.correctionId
+            // Without an id from the gateway only the words can confirm a correction.
+            val isExact = if (correctionId == null) it.requiresExactReconciliation else correctionId != messageId
             it.copy(
                 state = state,
                 refusalReason = refusalReason,
+                correctionId = name,
                 // A prompt always has its own id: sent again, the words of this attempt must not confirm it.
-                requiresExactReconciliation =
-                    it.requiresExactReconciliation ||
-                        (state == PendingSendState.UNKNOWN && it.correctionId != null),
+                requiresExactReconciliation = isExact || (state == PendingSendState.UNKNOWN && name != null),
             )
+        }
+        if (correctionId != null) {
+            // The row it becomes finds its bubble by this id.
+            _uiState.update { ui ->
+                ui.copy(
+                    messages = ui.messages.map { if (it.id == messageId) it.copy(submissionId = correctionId) else it },
+                )
+            }
         }
         if (state != PendingSendState.ACCEPTED) acceptedTurnEpochById.remove(messageId)
         publishPendingSends()
@@ -6977,14 +6992,23 @@ class ChatViewModel(
                     kept == null -> Unit
                     result.status == "queued" -> settleSteer(kept, PendingSendState.ACCEPTED, result.submissionId)
                     result.delivered == false -> settleSteer(kept, PendingSendState.REJECTED)
-                    else -> settleSteer(kept, PendingSendState.UNKNOWN)
+                    else -> settleSteer(kept, PendingSendState.UNKNOWN, result.submissionId)
                 }
                 val status = result.status?.takeIf { it.isNotBlank() } ?: "steered"
                 addAssistantMessage("Steered active turn ($status).")
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                val isRefused = e is HermesWsClient.HermesRpcException && e.code in 4000..4999
-                kept?.let { settleSteer(it, if (isRefused) PendingSendState.REJECTED else PendingSendState.UNKNOWN) }
+                val refusal = e as? HermesWsClient.HermesRpcException
+                val reason = refusalReasonOf(refusal?.data)
+                // An unconfirmed owner may already have queued it (#1734).
+                val isRefused = refusal?.code in 4000..4999 && reason != SESSION_OWNER_UNCONFIRMED
+                kept?.let {
+                    settleSteer(
+                        it,
+                        if (isRefused) PendingSendState.REJECTED else PendingSendState.UNKNOWN,
+                        refusalReason = reason,
+                    )
+                }
                 addAssistantMessage("/steer: ${e.message ?: "failed"}")
             }
         }
@@ -7014,10 +7038,12 @@ class ChatViewModel(
         id: String,
         state: PendingSendState,
         submissionId: String? = null,
+        refusalReason: String? = null,
     ) = withContext(Dispatchers.Main.immediate) {
+        // No turn took a refused text, so it has no row to be named after.
+        val correctionId = (submissionId ?: id).takeIf { state != PendingSendState.REJECTED }
         try {
-            nameCorrection(id, submissionId ?: id)
-            markPendingSend(id, state)
+            markPendingSend(id, state, refusalReason, correctionId)
         } catch (e: IllegalStateException) {
             Log.w(TAG, "Could not store what became of a steer: ${e.message}")
             sendStore.markUnknownInMemory(id, submissionId ?: id)
@@ -9070,7 +9096,7 @@ class ChatViewModel(
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
-                            persistHistoryPage(page, sessionId, raw.flatMap { it.submissionIds })
+                            persistHistoryPage(page, sessionId, raw.userSubmissionIds())
                             if (!valid()) return@launch
                             latestPaging = useLatest
                             pagingProtocolProbed = true
@@ -9081,6 +9107,7 @@ class ChatViewModel(
                             markSessionServerPresence()
                             publishHistoryAvailability()
                             hydratedGeneration = generation
+                            historyReadGeneration = generation
                             Log.i(
                                 TAG,
                                 "transcript page (${raw.size} rows) loaded, ${resumeElapsedMs()}ms since resume start",
@@ -9096,6 +9123,7 @@ class ChatViewModel(
                                 serverHasOlder = false
                                 publishHistoryAvailability()
                                 hydratedGeneration = generation
+                                historyReadGeneration = -1L
                                 finishResumeWhenHydrated(generation)
                             } else {
                                 if (hydratedGeneration == generation) hydratedGeneration = -1L
@@ -9115,6 +9143,10 @@ class ChatViewModel(
                 }
             }.also { hydrationJob = it }
     }
+
+    /** Only a user row can confirm a send. */
+    private fun List<SessionMessage>.userSubmissionIds(): List<String> =
+        filter { it.role == "user" }.flatMap { it.submissionIds }
 
     private suspend fun persistHistoryPage(
         page: List<ChatMessage>,
@@ -9534,7 +9566,7 @@ class ChatViewModel(
                 isSessionReady = runtimeSessionId != null,
             )
         }
-        showUnreadCorrections()
+        if (historyReadGeneration == generation) showUnreadCorrections()
         drainPendingQueue()
     }
 
@@ -9791,7 +9823,7 @@ class ChatViewModel(
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
-                            persistHistoryPage(page, sessionId, raw.flatMap { it.submissionIds })
+                            persistHistoryPage(page, sessionId, raw.userSubmissionIds())
                             if (!valid()) return@launch
                             loadedMessageOffset = if (useLatest) returnedOffset + raw.size else returnedOffset
                             serverHasOlder = raw.isNotEmpty() &&
@@ -9921,7 +9953,7 @@ class ChatViewModel(
                                     mediaUrl = ::gatewayMediaUrl,
                                 )
                             } ?: return@launch
-                        persistHistoryPage(page, sessionId, result.data.messages.flatMap { it.submissionIds })
+                        persistHistoryPage(page, sessionId, result.data.messages.userSubmissionIds())
                         if (switchedToLatest && valid()) {
                             latestPaging = true
                             pagingProtocolProbed = true
@@ -9938,12 +9970,13 @@ class ChatViewModel(
                                     markPendingSend(receipt.id, PendingSendState.UNKNOWN)
                                 }
                             }
+                            // An answer that came during this sync asked for another: this page may be too old.
+                            if (!syncRequested) showUnreadCorrections()
                         }
                         // Never derive the older cursor from displayed rows or reset it to this latest page.
                         // Append-only growth shifts from-end offsets toward newer rows: the next older
                         // request may overlap, but stable IDs remove echoes without skipping any history.
                     }
-                    if (valid() && mainTurnEpoch == completedTurnEpoch) showUnreadCorrections()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

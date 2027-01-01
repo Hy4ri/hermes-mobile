@@ -243,6 +243,21 @@ class ChatSendStore(
         )
     }
 
+    /** Hold everything queued for [scope], in every session. */
+    @Synchronized
+    fun parkAll(scope: String) {
+        if (rows.none { it.scope == scope && it.state == PendingSendState.QUEUED }) return
+        replace(
+            rows.map {
+                if (it.scope == scope && it.state == PendingSendState.QUEUED) {
+                    it.copy(state = PendingSendState.PARKED)
+                } else {
+                    it
+                }
+            },
+        )
+    }
+
     /** Return rows a Stop parked to the queue; the next drain submits them in order. */
     @Synchronized
     fun unpark(

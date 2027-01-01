@@ -9,6 +9,7 @@ import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import com.m57.hermescontrol.assistant.SCREEN_CAPTURE_DIRECTORY
 import com.m57.hermescontrol.data.local.AgentDisplayName
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.BotLocalAvatarStore
@@ -53,6 +54,7 @@ class HermesControlApp :
         appScope.launch(Dispatchers.IO) {
             cleanStalePastedImages(cacheDir, startupTimeMs)
             cleanStalePastedImages(cacheDir, startupTimeMs, SHARE_INBOX_DIRECTORY)
+            cleanStalePastedImages(cacheDir, startupTimeMs, SCREEN_CAPTURE_DIRECTORY)
         }
         ServerTrust.initialize(this)
         ServerCaRestrictions.initialize(this)

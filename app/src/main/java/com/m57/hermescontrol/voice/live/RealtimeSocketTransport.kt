@@ -122,6 +122,20 @@ class RealtimeSocketTransport(
     private var userSpeechAtMs: Long = 0L
 
     @Volatile
+    private var inputDecision = LiveInputDecision()
+    private var inputItem: String? = null
+
+    // Socket-thread state for the life of this session. An ID-less start doesn't make an old ID fresh.
+    private val retiredInputItems = HashSet<String>()
+
+    private var inputStarted = false
+    private var inputToolOffered = false
+    private var inputMayBeEcho = true
+
+    @Volatile
+    private var lastPlaybackAtMs: Long? = null
+
+    @Volatile
     private var greeting: String = ""
 
     @Volatile
@@ -140,6 +154,19 @@ class RealtimeSocketTransport(
     private val transcript = ArrayList<LiveTranscriptFragment>()
     private val spokenItems = LinkedHashMap<String, SpokenItem>()
     private val dispatchedToolCalls = HashSet<String>()
+
+    private val playbackSpeaking =
+        PlaybackSpeaking(
+            isPlaybackIdle = { audioEngine.isPlaybackIdle() },
+            onSpeaking = { speaking ->
+                lastPlaybackAtMs = nowMs()
+                handlers.onSpeakingChange(speaking)
+            },
+        )
+
+    init {
+        audioEngine.setPlaybackIdleListener { playbackSpeaking.onPlaybackIdle() }
+    }
 
     override val connected: Boolean
         get() = configured && socket != null
@@ -236,6 +263,11 @@ class RealtimeSocketTransport(
     override fun setMuted(muted: Boolean) {
         this.muted = muted
         audioEngine.setMuted(muted)
+        if (muted) playbackSpeaking.onMuted()
+    }
+
+    override fun setVoiceSilenced(silenced: Boolean) {
+        audioEngine.setVoiceSilenced(silenced)
     }
 
     override fun close() {
@@ -299,7 +331,7 @@ class RealtimeSocketTransport(
             }
         return when (result) {
             is NetworkResult.Success -> result.data
-            is NetworkResult.Failure -> throw IOException(result.error.message)
+            is NetworkResult.Failure -> throw result.error.asVoiceLiveException()
         }
     }
 
@@ -365,12 +397,18 @@ class RealtimeSocketTransport(
                         t: Throwable,
                         response: Response?,
                     ) {
+                        val message = t.message ?: "Could not connect to ${vendor.label}."
+                        val code = response?.code
                         if (!opened.isCompleted) {
                             opened.completeExceptionally(
-                                IOException(t.message ?: "Could not connect to ${vendor.label}.", t),
+                                if (code != null) VoiceLiveHttpException(code, message, t) else IOException(message, t),
                             )
                         } else if (!finalized.get()) {
-                            handlers.onError(t.message ?: "${vendor.label} connection failed", true)
+                            if (code.isVoiceLiveLimit()) {
+                                handlers.onLimitError(message)
+                            } else {
+                                handlers.onError(message, true)
+                            }
                             finish("connection_lost")
                         }
                     }
@@ -451,6 +489,7 @@ class RealtimeSocketTransport(
     }
 
     private fun handleRaw(raw: String) {
+        if (finalized.get()) return
         val event = runCatching { json.parseToJsonElement(raw).jsonObject }.getOrNull() ?: return
         val type = event["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
         when (type) {
@@ -465,22 +504,15 @@ class RealtimeSocketTransport(
             "conversation.item.input_audio_transcription.completed",
             "input_audio_transcription.completed",
             -> {
-                val status = event["status"]?.jsonPrimitive?.contentOrNull
-                if (status != "in_progress") {
-                    userWordsPending = false
-                    val text = event["transcript"]?.jsonPrimitive?.contentOrNull.orEmpty()
-                    val itemId = event["item_id"]?.jsonPrimitive?.contentOrNull
-                    pushTranscript(
-                        speaker = LiveSpeaker.USER,
-                        text = text,
-                        item = itemId,
-                        startMs = if (userSpeechAtMs > 0L) userSpeechAtMs else nowMs(),
-                    )
-                }
+                onInputCompleted(event)
+            }
+
+            "conversation.item.input_audio_transcription.failed", "input_audio_transcription.failed" -> {
+                onInputFailed(event)
             }
 
             "input_audio_buffer.speech_started" -> {
-                onUserSpeechStarted()
+                onUserSpeechStarted(event["item_id"]?.jsonPrimitive?.contentOrNull)
             }
 
             "input_audio_buffer.speech_stopped" -> {
@@ -530,9 +562,69 @@ class RealtimeSocketTransport(
             }
 
             "error" -> {
-                handlers.onError(extractErrorText(event), false)
+                val error = event["error"] as? JsonObject
+                val status = (error?.get("status") ?: error?.get("code"))?.jsonPrimitive?.intOrNull
+                val message = extractErrorText(event)
+                if (status.isVoiceLiveLimit()) {
+                    handlers.onLimitError(message)
+                    finish("connection_lost")
+                } else {
+                    handlers.onError(message, false)
+                }
             }
         }
+    }
+
+    private fun onInputFailed(event: JsonObject) {
+        val itemId = event["item_id"]?.jsonPrimitive?.contentOrNull
+        if (itemId != null && itemId in retiredInputItems) return
+        if (itemId == null || inputItem == null || itemId == inputItem) {
+            if (itemId != null) retiredInputItems.add(itemId)
+            inputDecision.fail()
+            userWordsPending = false
+            inputStarted = false
+            inputMayBeEcho = true
+        }
+    }
+
+    private fun onInputCompleted(event: JsonObject) {
+        val status = event["status"]?.jsonPrimitive?.contentOrNull
+        if (status == "in_progress") return
+        val text = event["transcript"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val itemId = event["item_id"]?.jsonPrimitive?.contentOrNull
+        if (!acceptsFinal(itemId)) return
+        if (text.isBlank() || (status != null && status != "completed")) {
+            inputDecision.fail()
+            inputStarted = false
+            userWordsPending = false
+            inputMayBeEcho = true
+            return
+        }
+        userWordsPending = false
+        inputStarted = false
+        inputDecision.finish {
+            val consumed = handlers.onUserUtteranceFinished(text, mayBeEcho = inputMayBeEcho || muted)
+            pushTranscript(
+                speaker = LiveSpeaker.USER,
+                text = text,
+                item = itemId,
+                startMs = if (userSpeechAtMs > 0L) userSpeechAtMs else nowMs(),
+                includeInContext = !consumed,
+            )
+            consumed
+        }
+        inputMayBeEcho = true
+    }
+
+    private fun acceptsFinal(itemId: String?): Boolean {
+        if (itemId != null && itemId in retiredInputItems) return false
+        if (itemId != null && inputItem != itemId) {
+            val pending = if (inputItem != null) inputStarted else inputDecision.isUnconfirmed
+            if (pending) return false
+            if (inputDecision.isResolved) beginInput()
+            inputItem = itemId
+        }
+        return !inputDecision.isResolved
     }
 
     private fun onConfigured() {
@@ -548,13 +640,22 @@ class RealtimeSocketTransport(
         }
     }
 
-    private fun onUserSpeechStarted() {
+    private fun onUserSpeechStarted(item: String?) {
+        if (item != null && (item == inputItem || item in retiredInputItems)) return
         userWordsPending = true
         userSpeechAtMs = nowMs()
+        if (inputStarted || inputDecision.isResolved) {
+            inputDecision.abandon()
+            beginInput()
+        }
+        inputStarted = true
+        inputItem = item
+        inputMayBeEcho =
+            !audioEngine.isPlaybackIdle() || lastPlaybackAtMs?.let { userSpeechAtMs - it in 0..450L } == true
 
         val heardMs = audioEngine.playback.heardMs
         audioEngine.flushPlayback()
-        handlers.onSpeakingChange(false)
+        playbackSpeaking.onInterrupted()
 
         val itemId: String?
         val spoken: SpokenItem?
@@ -588,6 +689,10 @@ class RealtimeSocketTransport(
                 ?: return
         if (b64.isEmpty()) return
         val bytes = runCatching { LivePcmCodec.pcm16FromBase64(b64) }.getOrNull() ?: return
+        if (bytes.isEmpty()) return
+        // Latch on the socket thread through ASR finalization. Even a short chunk can play and drain
+        // before the speaking callback runs or the final transcript arrives.
+        if (inputStarted) inputMayBeEcho = true
         val itemId = event["item_id"]?.jsonPrimitive?.contentOrNull
         val contentIndex = event["content_index"]?.jsonPrimitive?.intOrNull ?: 0
         if (!itemId.isNullOrBlank()) {
@@ -599,10 +704,10 @@ class RealtimeSocketTransport(
                 activeSpokenItemId = itemId
             }
         }
-        handlers.onSpeakingChange(true)
         audioEngine.enqueuePlayback(bytes) { level ->
             handlers.onAssistantLevel(level)
         }
+        playbackSpeaking.onAudioQueued()
     }
 
     private fun onAssistantTranscriptDelta(event: JsonObject) {
@@ -651,7 +756,7 @@ class RealtimeSocketTransport(
             responseInFlight = false
             activeResponseRelayed = false
         }
-        handlers.onSpeakingChange(false)
+        playbackSpeaking.onUtteranceComplete()
         drainNextTurn()
     }
 
@@ -675,30 +780,15 @@ class RealtimeSocketTransport(
                 action = VoiceLiveDelegationAction.ASK
                 status = "working"
                 request =
-                    args
-                        ?.get("request")
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                        ?.trim()
-                        ?.ifEmpty { null }
+                    args.toolText("request")
             }
 
             "steer_hermes" -> {
                 action = VoiceLiveDelegationAction.STEER
                 status = "steered"
                 request =
-                    args
-                        ?.get("message")
-                        ?.jsonPrimitive
-                        ?.contentOrNull
-                        ?.trim()
-                        ?.ifEmpty { null }
-                        ?: args
-                            ?.get("request")
-                            ?.jsonPrimitive
-                            ?.contentOrNull
-                            ?.trim()
-                            ?.ifEmpty { null }
+                    args.toolText("message")
+                        ?: args.toolText("request")
             }
 
             "cancel_hermes" -> {
@@ -715,12 +805,28 @@ class RealtimeSocketTransport(
 
         val delegationId = if (action == VoiceLiveDelegationAction.ASK) callId else (activeDelegationId ?: callId)
         sendToolOutput(callId, buildJsonObject { put("status", status) })
-        if (action == VoiceLiveDelegationAction.ASK) {
-            activeDelegationId = callId
-        } else if (action == VoiceLiveDelegationAction.CANCEL) {
+        val input =
+            if (action == VoiceLiveDelegationAction.CANCEL) {
+                null
+            } else {
+                if (inputToolOffered) return
+                inputToolOffered = true
+                inputDecision
+            }
+        if (action == VoiceLiveDelegationAction.CANCEL) {
             activeDelegationId = null
         }
 
+        delegateToolInput(callId, delegationId, input, request, action)
+    }
+
+    private fun delegateToolInput(
+        callId: String,
+        delegationId: String,
+        input: LiveInputDecision?,
+        request: String?,
+        action: VoiceLiveDelegationAction,
+    ) {
         val wordsSpoken = synchronized(stateLock) { activeResponseWords }
         if (wordsSpoken < SPOKEN_ACK_MIN_WORDS) {
             enqueueTurn(relayed = false) {
@@ -730,12 +836,28 @@ class RealtimeSocketTransport(
 
         val snapshot = contextWindow()
         coroutineScope.launch {
+            if (input != null) {
+                val confirmed =
+                    input.allowsDelegation {
+                        if (input === inputDecision && !finalized.get()) handlers.onInputUnconfirmed()
+                    }
+                if (!confirmed || input !== inputDecision) return@launch
+            }
+            if (finalized.get()) return@launch
+            if (action == VoiceLiveDelegationAction.ASK) activeDelegationId = callId
             handlers.onDelegation(
                 delegationId,
-                snapshot,
+                if (input != null) contextWindow() else snapshot,
                 VoiceLiveDelegationOptions(request = request, action = action),
             )
         }
+    }
+
+    private fun beginInput() {
+        inputItem?.let { retiredInputItems.add(it) }
+        inputItem = null
+        inputDecision = LiveInputDecision()
+        inputToolOffered = false
     }
 
     private fun sendToolOutput(
@@ -775,6 +897,7 @@ class RealtimeSocketTransport(
         item: String? = null,
         relayed: Boolean = false,
         startMs: Long = nowMs(),
+        includeInContext: Boolean = true,
     ) {
         if (text.isEmpty()) return
         val now = nowMs()
@@ -787,10 +910,12 @@ class RealtimeSocketTransport(
                 item = item,
                 relayed = relayed,
             )
-        synchronized(stateLock) {
-            transcript += fragment
-            if (transcript.size > 2_000) {
-                transcript.subList(0, transcript.size - 1_500).clear()
+        if (includeInContext) {
+            synchronized(stateLock) {
+                transcript += fragment
+                if (transcript.size > 2_000) {
+                    transcript.subList(0, transcript.size - 1_500).clear()
+                }
             }
         }
         handlers.onTranscript(fragment)
@@ -814,6 +939,7 @@ class RealtimeSocketTransport(
     }
 
     private fun teardown() {
+        inputDecision.abandon()
         keepAliveJob?.cancel()
         keepAliveJob = null
         synchronized(stateLock) {
@@ -822,8 +948,11 @@ class RealtimeSocketTransport(
             responseInFlight = false
             activeResponseRelayed = false
         }
+        playbackSpeaking.onClosed()
         audioEngine.stopCapture()
         audioEngine.flushPlayback()
+        // A transport is used for one call. Without this, its output stream and playback thread outlive the call.
+        audioEngine.close()
         val ws = socket
         socket = null
         runCatching { ws?.close(1000, "closed") }

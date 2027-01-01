@@ -42,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,14 +143,15 @@ fun VoiceLiveSheet(
     }
 
     val phaseLabel =
-        when (state.phase) {
-            VoiceLivePhase.CONNECTING -> stringResource(R.string.voice_live_phase_connecting)
-            VoiceLivePhase.LISTENING -> stringResource(R.string.voice_live_phase_listening)
-            VoiceLivePhase.THINKING -> stringResource(R.string.voice_live_phase_thinking)
-            VoiceLivePhase.SPEAKING -> stringResource(R.string.voice_live_phase_speaking)
-            VoiceLivePhase.ERROR -> state.errorMessage ?: stringResource(R.string.voice_live_phase_error)
-            VoiceLivePhase.IDLE -> ""
-        }
+        state.inputNotice?.let { stringResource(it) }
+            ?: when (state.phase) {
+                VoiceLivePhase.CONNECTING -> stringResource(R.string.voice_live_phase_connecting)
+                VoiceLivePhase.LISTENING -> stringResource(R.string.voice_live_phase_listening)
+                VoiceLivePhase.THINKING -> stringResource(R.string.voice_live_phase_thinking)
+                VoiceLivePhase.SPEAKING -> stringResource(R.string.voice_live_phase_speaking)
+                VoiceLivePhase.ERROR -> state.errorMessage ?: stringResource(R.string.voice_live_phase_error)
+                VoiceLivePhase.IDLE -> ""
+            }
 
     Surface(
         modifier = modifier.fillMaxSize().testTag("voice_live_sheet"),
@@ -225,6 +228,10 @@ fun VoiceLiveSheet(
 
             Text(
                 text = phaseLabel,
+                modifier =
+                    Modifier.semantics {
+                        if (state.inputNotice != null) liveRegion = LiveRegionMode.Polite
+                    },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Medium,

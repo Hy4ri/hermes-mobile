@@ -10,7 +10,8 @@ import com.m57.hermescontrol.data.model.ProjectInfo
 import com.m57.hermescontrol.profilelock.ProfileLock
 
 data class PendingChatNavigation(
-    val sessionId: String,
+    // Null opens the current shared draft without selecting or creating a session.
+    val sessionId: String?,
     val scrollToBottom: Boolean,
     val requestId: Long,
     val scope: DataScope? = null,
@@ -191,6 +192,19 @@ object NavigationController {
         scope: DataScope,
     ) {
         queueChatNavigation(sessionId, scrollToBottom = true, returnToList = false, scope = scope)
+    }
+
+    /** A panel draft may have no session id and the full app may not have a navigation stack yet. */
+    internal fun openPanelDraft(scope: DataScope?) {
+        pendingNewChatNavigation = null
+        pendingChatNavigation =
+            PendingChatNavigation(
+                null,
+                scrollToBottom = false,
+                requestId = ++nextChatNavigationRequestId,
+                scope = scope,
+            )
+        navigateTo(ChatScreen)
     }
 
     fun openNewChat(project: ProjectInfo? = null) {

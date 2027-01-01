@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.data.repository
 
+import com.m57.hermescontrol.data.config.ConnectionProfile
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.GeminiLiveModelsResponse
@@ -187,31 +188,55 @@ open class VoiceLiveRepository(
         const val DEFAULT_TIMEOUT_MS = 20_000L
         const val RELEASE_TIMEOUT_MS = 15_000L
 
+        /**
+         * The bearer token for the gateway [scope] names, or null when it signs in with a cookie. A hang-up can
+         * release its session after a gateway switch, so the selected gateway's auth mode and token never
+         * stand in for another gateway's.
+         */
+        internal fun bearerFor(scope: DataScope): String? {
+            val profile = checkVoiceOwner(scope)
+            val gated =
+                profile.wsAuthParam?.let { it == "ticket" }
+                    ?: (AuthManager.getSelectedProfileId() == profile.id && AuthManager.isGatedMode())
+            val token = if (gated) null else AuthManager.getProfileToken(profile.id)
+            // Account edits may race the keychain read. Never substitute the newly selected gateway's token.
+            checkVoiceOwner(scope)
+            return token
+        }
+
+        private fun checkVoiceOwner(scope: DataScope): ConnectionProfile {
+            val profile = AuthManager.getConnectionProfiles().firstOrNull { it.id == scope.connectionProfileId }
+            checkNotNull(profile) { "Voice connection was removed" }
+            val endpoint = ServerEndpoint.parseForBuild(scope.baseUrl).baseUrl
+            check(ServerEndpoint.parseForBuild(profile.resolvedBaseUrl).baseUrl == endpoint) {
+                "Voice connection changed servers"
+            }
+            check(AuthManager.authGenerationFlow.value == scope.inMemoryAuthGeneration) { "Voice login changed" }
+            return profile
+        }
+
         private suspend fun scopedService(
             scope: DataScope,
             timeoutMs: Long,
         ): HermesApiService {
             val endpoint = ServerEndpoint.parseForBuild(scope.baseUrl).baseUrl
-            val gated = AuthManager.isGatedMode()
-            val token =
-                if (gated) {
-                    null
-                } else {
-                    AuthManager.getProfileToken(scope.connectionProfileId) ?: AuthManager.getToken()
-                }
+            val token = bearerFor(scope)
             val cookies =
                 if (CookieManager.isInitialized()) {
                     CookieManager.cookieJar.snapshotForRequest(scope.connectionProfileId, endpoint)
                 } else {
                     emptyList()
                 }
-            return ApiClient.createScopedService(
-                scope = scope,
-                token = token,
-                cookies = cookies,
-                requestTimeoutMs = timeoutMs,
-                authenticator = TokenRefreshAuthenticator,
-            )
+            val service =
+                ApiClient.createScopedService(
+                    scope = scope,
+                    token = token,
+                    cookies = cookies,
+                    requestTimeoutMs = timeoutMs,
+                    authenticator = TokenRefreshAuthenticator,
+                )
+            checkVoiceOwner(scope)
+            return service
         }
     }
 }

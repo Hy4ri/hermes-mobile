@@ -1,10 +1,12 @@
 package com.m57.hermescontrol.ui.chat
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.LiveAuthFallback
 import com.m57.hermescontrol.data.model.VoiceLiveHistoryMessage
 import com.m57.hermescontrol.data.model.VoiceLiveMode
 import com.m57.hermescontrol.data.model.VoiceLiveStatusResponse
+import com.m57.hermescontrol.data.remote.NetworkError
 import com.m57.hermescontrol.data.remote.NetworkResult
 import com.m57.hermescontrol.data.repository.VoiceLiveGrantCache
 import com.m57.hermescontrol.data.repository.VoiceLiveRepository
@@ -14,18 +16,21 @@ import com.m57.hermescontrol.voice.audio.CallAudioRouter
 import com.m57.hermescontrol.voice.live.LiveSpeaker
 import com.m57.hermescontrol.voice.live.LiveTranscriptFragment
 import com.m57.hermescontrol.voice.live.LiveVoicePromptBuilder
+import com.m57.hermescontrol.voice.live.VoiceCallCommand
 import com.m57.hermescontrol.voice.live.VoiceLiveCallController
 import com.m57.hermescontrol.voice.live.VoiceLiveCallServiceController
 import com.m57.hermescontrol.voice.live.VoiceLiveCaption
 import com.m57.hermescontrol.voice.live.VoiceLiveDelegationAction
 import com.m57.hermescontrol.voice.live.VoiceLiveDelegationOptions
 import com.m57.hermescontrol.voice.live.VoiceLiveHandlers
+import com.m57.hermescontrol.voice.live.VoiceLiveHttpException
 import com.m57.hermescontrol.voice.live.VoiceLivePhase
 import com.m57.hermescontrol.voice.live.VoiceLiveReplyAction
 import com.m57.hermescontrol.voice.live.VoiceLiveReplyLedger
 import com.m57.hermescontrol.voice.live.VoiceLiveTransport
 import com.m57.hermescontrol.voice.live.VoiceLiveTransportFactory
 import com.m57.hermescontrol.voice.live.VoiceLiveUiState
+import com.m57.hermescontrol.voice.live.isVoiceLiveLimit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -70,6 +75,16 @@ class ChatVoiceLiveDelegate(
     ) -> VoiceLiveSubmitResult,
     private val coroutineScope: CoroutineScope,
     private val enableElapsedTicker: Boolean = true,
+    /** History the next call will start with; it differs from the open chat when calls get their own chat. */
+    private val prewarmHistoryProvider: () -> List<VoiceLiveHistoryMessage> = historyProvider,
+    /** Runs the transports. It outlives the chat so a hang-up can still release the session it closed. */
+    private val transportScope: CoroutineScope = coroutineScope,
+    /** Keeps the chat's socket for as long as the call runs, so spoken requests get out behind a locked screen. */
+    private val holdConnection: (DataScope) -> Unit = {},
+    private val releaseConnection: () -> Unit = {},
+    /** True when the user is heard speaking, false when a new call starts. */
+    private val onUserWords: (heard: Boolean) -> Unit = {},
+    private val spokenCallConsent: () -> Any? = { null },
 ) {
     constructor(
         repository: VoiceLiveRepository,
@@ -85,6 +100,12 @@ class ChatVoiceLiveDelegate(
             generation: Long,
         ) -> VoiceLiveSubmitResult,
         coroutineScope: CoroutineScope,
+        prewarmHistoryProvider: () -> List<VoiceLiveHistoryMessage> = historyProvider,
+        transportScope: CoroutineScope = coroutineScope,
+        holdConnection: (DataScope) -> Unit = {},
+        releaseConnection: () -> Unit = {},
+        onUserWords: (heard: Boolean) -> Unit = {},
+        spokenCallConsent: () -> Any? = { null },
     ) : this(
         fetchStatus = { scope -> repository.fetchStatus(scope) },
         grantCache = grantCache,
@@ -95,6 +116,12 @@ class ChatVoiceLiveDelegate(
         historyProvider = historyProvider,
         submitDelegatedPrompt = submitDelegatedPrompt,
         coroutineScope = coroutineScope,
+        prewarmHistoryProvider = prewarmHistoryProvider,
+        transportScope = transportScope,
+        holdConnection = holdConnection,
+        releaseConnection = releaseConnection,
+        onUserWords = onUserWords,
+        spokenCallConsent = spokenCallConsent,
     )
 
     private val _status = MutableStateFlow<VoiceLiveStatusResponse?>(null)
@@ -105,10 +132,17 @@ class ChatVoiceLiveDelegate(
     /** True once [refreshStatus] has completed at least once for the current scope. */
     val statusSettled: StateFlow<Boolean> = _statusSettled.asStateFlow()
 
+    @Volatile
+    var statusWasLimited: Boolean = false
+        private set
+
     private val _uiState = MutableStateFlow(VoiceLiveUiState())
     val uiState: StateFlow<VoiceLiveUiState> = _uiState.asStateFlow()
 
     private val delegationGen = AtomicLong(0L)
+
+    /** Identifies one call. A transport that is still closing must not act on the call that replaced it. */
+    private val callGen = AtomicLong(0L)
     private val captionCounter = AtomicInteger(0)
     private val replyLedger = VoiceLiveReplyLedger()
     private val streamBuffer = StringBuilder()
@@ -126,33 +160,51 @@ class ChatVoiceLiveDelegate(
     private var activeDelegationId: String? = null
 
     @Volatile
+    private var delegationWaiting = false
+
+    /**
+     * The transport has assistant audio that has not finished playing. Text completion and a user
+     * transcript must not show Listening over that: later chunks do not repeat speaking=true.
+     */
+    @Volatile
+    private var assistantPlaying: Boolean = false
+
+    @Volatile
     private var delegatedThrough: LiveTranscriptFragment? = null
 
     private var startJob: Job? = null
     private var tickerJob: Job? = null
     private var audioRouteJob: Job? = null
+    private val muteLock = Any()
+    private val transcriptLock = Any()
 
     val currentDelegationGeneration: Long
         get() = delegationGen.get()
 
     /** Fetch live engine status for [scope] and prewarm if the resolved engine is prewarmable. */
-    fun refreshStatus(scope: DataScope? = scopeProvider()) {
-        val targetScope = scope ?: return
-        coroutineScope.launch {
-            when (val result = fetchStatus(targetScope)) {
+    fun refreshStatus(scope: DataScope? = scopeProvider()): Job? {
+        val targetScope = scope ?: return null
+        return coroutineScope.launch {
+            val result = fetchStatus(targetScope)
+            // A reply that lost a race with an agent switch must not pick the new agent's engine, and must
+            // not prewarm the old gateway with the new agent's history.
+            if (scopeProvider() != targetScope) return@launch
+            when (result) {
                 is NetworkResult.Success -> {
                     val normalized = result.data.normalized()
                     _status.value = normalized
+                    statusWasLimited = false
                     _statusSettled.value = true
                     val resolved = normalized.resolvedMode
                     if (resolved in VoiceLiveMode.PREWARMABLE && normalized.statusOf(resolved)?.available == true) {
-                        grantCache.prewarm(targetScope, resolved, historyProvider(), coroutineScope)
+                        grantCache.prewarm(targetScope, resolved, prewarmHistoryProvider(), coroutineScope)
                     }
                 }
 
                 is NetworkResult.Failure -> {
                     // Older gateways without /api/audio/voice-live/status simply hide the live trigger.
                     _status.value = null
+                    statusWasLimited = (result.error as? NetworkError.Http)?.code.isVoiceLiveLimit()
                     _statusSettled.value = true
                 }
             }
@@ -161,16 +213,40 @@ class ChatVoiceLiveDelegate(
 
     /** Called when the user switches gateway or agent profile. */
     fun onScopeChanged(newScope: DataScope?) {
-        if (activeTransport != null && activeCallScope != newScope) {
+        if (activeCallScope != null && activeCallScope != newScope) {
             endCall("scope_changed")
         }
         grantCache.clear()
+        statusWasLimited = false
         _statusSettled.value = false
         refreshStatus(newScope)
     }
 
-    /** Start a full-duplex Live Voice call with the resolved (or overridden) live engine. */
-    fun startCall(engineOverride: VoiceLiveMode? = null) {
+    private fun observeAudioRoute(audioRouter: CallAudioRouter) {
+        audioRouteJob?.cancel()
+        audioRouteJob =
+            coroutineScope.launch {
+                audioRouter.state.collect { routeState ->
+                    _uiState.update {
+                        it.copy(
+                            audioRoute = routeState.activeRoute,
+                            availableRoutes = routeState.availableRoutes,
+                        )
+                    }
+                }
+            }
+    }
+
+    /**
+     * Start a full-duplex Live Voice call with the resolved (or overridden) live engine.
+     *
+     * [prepareSession] runs while the call shows as connecting and returns an error message, or null once
+     * the chat session is ready. No transport exists until then, so hanging up or a failure starts no call.
+     */
+    fun startCall(
+        engineOverride: VoiceLiveMode? = null,
+        prepareSession: (suspend () -> String?)? = null,
+    ) {
         if (_uiState.value.isActive) return
         val scope = scopeProvider() ?: return
         val statusSnapshot = _status.value
@@ -197,8 +273,11 @@ class ChatVoiceLiveDelegate(
 
         activeAudioRouter = audioRouter
         activeCallScope = scope
+        holdConnection(scope)
         delegatedThrough = null
         activeDelegationId = null
+        delegationWaiting = false
+        assistantPlaying = false
         replyLedger.reset()
         streamBuffer.setLength(0)
 
@@ -209,6 +288,7 @@ class ChatVoiceLiveDelegate(
                 model = engineStatus?.model.orEmpty(),
                 voice = engineStatus?.voice.orEmpty(),
                 isMuted = false,
+                isVoiceSilenced = false,
                 isExpanded = true,
                 audioRoute = audioRouter.state.value.activeRoute,
                 availableRoutes = audioRouter.state.value.availableRoutes,
@@ -219,35 +299,73 @@ class ChatVoiceLiveDelegate(
         VoiceLiveCallController.onHangUp = { endCall("notification_hangup") }
         serviceController.start(initialState.engineDisplayName, isMuted = false)
 
-        audioRouteJob?.cancel()
-        audioRouteJob =
-            coroutineScope.launch {
-                audioRouter.state.collect { routeState ->
-                    _uiState.update {
-                        it.copy(
-                            audioRoute = routeState.activeRoute,
-                            availableRoutes = routeState.availableRoutes,
-                        )
-                    }
-                }
-            }
+        observeAudioRoute(audioRouter)
 
-        val handlers = buildHandlers()
-        val transport = transportFactory.create(engine, scope, handlers, coroutineScope)
-        activeTransport = transport
+        onUserWords(false)
+        connectCall(engine, scope, initialState, prepareSession)
+    }
+
+    private fun connectCall(
+        engine: VoiceLiveMode,
+        scope: DataScope,
+        initialState: VoiceLiveUiState,
+        prepareSession: (suspend () -> String?)?,
+    ) {
+        val call = callGen.incrementAndGet()
+        val handlers = buildHandlers(call)
+        val createTransport = {
+            val created = transportFactory.create(engine, scope, handlers, transportScope)
+            // Publish only after the mute chosen while this was still connecting, so a tap in between is not lost.
+            synchronized(muteLock) {
+                activeTransport = created
+                created.setMuted(_uiState.value.isMuted)
+                created.setVoiceSilenced(_uiState.value.isVoiceSilenced)
+            }
+            created
+        }
+        val immediateTransport =
+            try {
+                if (prepareSession == null) createTransport() else null
+            } catch (e: Exception) {
+                teardownResources(keepError = e.message ?: "Could not start the call.", engine = engine)
+                return
+            }
 
         startJob?.cancel()
         startJob =
             coroutineScope.launch {
                 try {
+                    if (prepareSession != null) {
+                        val error = prepareSession()
+                        if (callGen.get() != call || !isActive) return@launch
+                        if (error != null) {
+                            teardownResources(keepError = error, engine = engine)
+                            return@launch
+                        }
+                        if (scopeProvider() != scope) {
+                            endCall("scope_changed")
+                            return@launch
+                        }
+                    }
+                    val transport = immediateTransport ?: createTransport()
                     transport.start(historyProvider())
-                    if (activeTransport !== transport) return@launch
-                    _uiState.update { it.copy(phase = VoiceLivePhase.LISTENING, errorMessage = null) }
+                    if (callGen.get() != call) return@launch
+                    _uiState.update {
+                        if (it.phase == VoiceLivePhase.CONNECTING) {
+                            it.copy(phase = callPhase(it.isVoiceSilenced))
+                        } else {
+                            it
+                        }
+                    }
                     if (enableElapsedTicker) startElapsedTicker()
                 } catch (e: Exception) {
-                    if (activeTransport !== transport) return@launch
+                    if (callGen.get() != call) return@launch
                     val msg = e.message?.ifBlank { null } ?: "Could not connect to ${initialState.engineDisplayName}."
-                    teardownResources(keepError = msg, engine = engine)
+                    teardownResources(
+                        keepError = msg,
+                        engine = engine,
+                        isLimitError = (e as? VoiceLiveHttpException)?.code.isVoiceLiveLimit(),
+                    )
                 }
             }
     }
@@ -263,11 +381,37 @@ class ChatVoiceLiveDelegate(
     }
 
     fun toggleMute() {
-        val transport = activeTransport ?: return
-        val nextMuted = !_uiState.value.isMuted
-        transport.setMuted(nextMuted)
-        _uiState.update { it.copy(isMuted = nextMuted) }
-        serviceController.update(_uiState.value.engineDisplayName, nextMuted)
+        // Connecting has no transport yet. The choice is kept, shown on the notification, and applied when it opens.
+        if (!_uiState.value.isActive) return
+        val nextMuted: Boolean
+        val label: String
+        synchronized(muteLock) {
+            nextMuted = !_uiState.value.isMuted
+            _uiState.update { it.copy(isMuted = nextMuted, commandRejection = null) }
+            activeTransport?.setMuted(nextMuted)
+            label = _uiState.value.engineDisplayName
+        }
+        serviceController.update(label, nextMuted)
+    }
+
+    fun toggleVoiceSilenced() {
+        if (!_uiState.value.isActive) return
+        synchronized(muteLock) {
+            val silenced = !_uiState.value.isVoiceSilenced
+            activeTransport?.setVoiceSilenced(silenced)
+            _uiState.update { state ->
+                if (!state.isActive) return@update state
+                val phase = if (state.phase == VoiceLivePhase.CONNECTING) state.phase else callPhase(silenced)
+                state.copy(isVoiceSilenced = silenced, phase = phase)
+            }
+        }
+    }
+
+    private fun carryOut(command: VoiceCallCommand) {
+        when (command) {
+            VoiceCallCommand.END -> endCall("voice_command")
+            VoiceCallCommand.MUTE -> if (!_uiState.value.isMuted) toggleMute()
+        }
     }
 
     fun setExpanded(expanded: Boolean) {
@@ -326,19 +470,28 @@ class ChatVoiceLiveDelegate(
                 val finalText = event.text.ifBlank { streamBuffer.toString() }
                 val actions = replyLedger.update(finalText, final = true, sealed = true)
                 dispatchReplyActions(transport, delegationId, actions)
-                activeDelegationId = null
-                streamBuffer.setLength(0)
-                replyLedger.reset()
-                _uiState.update {
-                    if (it.isActive) {
-                        it.copy(phase = VoiceLivePhase.LISTENING, activeToolStatus = null)
-                    } else {
-                        it
-                    }
-                }
+                finishDelegation()
+            }
+
+            is WsEvent.MessageDone, is WsEvent.GatewayError -> {
+                clearDelegationPhase()
             }
 
             else -> {}
+        }
+    }
+
+    private fun finishDelegation() {
+        activeDelegationId = null
+        streamBuffer.setLength(0)
+        replyLedger.reset()
+        clearDelegationPhase()
+    }
+
+    private fun clearDelegationPhase() {
+        delegationWaiting = false
+        _uiState.update {
+            if (it.isActive) it.copy(phase = callPhase(it.isVoiceSilenced), activeToolStatus = null) else it
         }
     }
 
@@ -348,9 +501,6 @@ class ChatVoiceLiveDelegate(
         actions: List<VoiceLiveReplyAction>,
     ) {
         if (actions.isEmpty()) return
-        _uiState.update {
-            if (it.isActive) it.copy(phase = VoiceLivePhase.SPEAKING) else it
-        }
         for (action in actions) {
             when (action) {
                 is VoiceLiveReplyAction.Speak -> {
@@ -364,23 +514,21 @@ class ChatVoiceLiveDelegate(
         }
     }
 
-    private fun buildHandlers(): VoiceLiveHandlers =
+    private fun buildHandlers(call: Long): VoiceLiveHandlers =
         object : VoiceLiveHandlers {
+            private val isCurrentCall: Boolean get() = callGen.get() == call
+
             override suspend fun onDelegation(
                 delegationId: String,
                 context: List<LiveTranscriptFragment>,
                 options: VoiceLiveDelegationOptions?,
             ) {
+                if (!isCurrentCall) return
                 val transport = activeTransport ?: return
                 if (options?.action == VoiceLiveDelegationAction.CANCEL) {
                     delegationGen.incrementAndGet()
-                    activeDelegationId = null
-                    streamBuffer.setLength(0)
-                    replyLedger.reset()
                     transport.dropQueuedSpeech()
-                    _uiState.update {
-                        if (it.isActive) it.copy(phase = VoiceLivePhase.LISTENING, activeToolStatus = null) else it
-                    }
+                    finishDelegation()
                     return
                 }
 
@@ -389,11 +537,10 @@ class ChatVoiceLiveDelegate(
                 val prompt = words.prompt.trim()
                 if (prompt.isEmpty()) return
 
-                if (LiveVoicePromptBuilder.isStopPhrase(prompt)) {
-                    endCall("stop_phrase")
+                // A tool can precede the transcript or invent a call control. It cannot execute one or send it.
+                if (VoiceCallCommand.resemblesControl(prompt) || LiveVoicePromptBuilder.isStopPhrase(prompt)) {
                     return
                 }
-
                 // Supersede any previous delegation cleanly before submitting the new turn.
                 val previousDelegation = activeDelegationId
                 val generation = delegationGen.incrementAndGet()
@@ -401,11 +548,20 @@ class ChatVoiceLiveDelegate(
                     transport.dropQueuedSpeech()
                 }
                 activeDelegationId = delegationId
+                delegationWaiting = true
                 delegatedThrough = heard.through
                 streamBuffer.setLength(0)
                 replyLedger.reset()
                 _uiState.update {
-                    if (it.isActive) it.copy(phase = VoiceLivePhase.THINKING, activeToolStatus = null) else it
+                    if (it.isActive) {
+                        it.copy(
+                            phase = callPhase(it.isVoiceSilenced),
+                            activeToolStatus = null,
+                            inputRetryRequired = false,
+                        )
+                    } else {
+                        it
+                    }
                 }
 
                 val voiceContext = (heard.context + words.restatement).trim().ifEmpty { null }
@@ -414,10 +570,7 @@ class ChatVoiceLiveDelegate(
                 if (submitResult.voiceStopped) {
                     endCall("voice_stopped")
                 } else if (!submitResult.accepted) {
-                    activeDelegationId = null
-                    _uiState.update {
-                        if (it.isActive) it.copy(phase = VoiceLivePhase.LISTENING) else it
-                    }
+                    finishDelegation()
                 }
             }
 
@@ -425,6 +578,7 @@ class ChatVoiceLiveDelegate(
                 message: String,
                 fatal: Boolean,
             ) {
+                if (!isCurrentCall) return
                 if (fatal) {
                     teardownResources(keepError = message, engine = _uiState.value.engine)
                 } else {
@@ -432,28 +586,88 @@ class ChatVoiceLiveDelegate(
                 }
             }
 
+            override fun onLimitError(message: String) {
+                if (isCurrentCall) {
+                    teardownResources(keepError = message, engine = _uiState.value.engine, isLimitError = true)
+                }
+            }
+
             override fun onClosed(
                 reason: String,
                 usageSeconds: Long?,
             ) {
-                if (activeTransport != null) {
-                    teardownResources(keepError = null, engine = null)
+                if (isCurrentCall && activeTransport != null) {
+                    val failed = reason == "connection_lost" || _uiState.value.phase == VoiceLivePhase.CONNECTING
+                    teardownResources(keepError = reason.takeIf { failed }, engine = _uiState.value.engine)
                 }
+            }
+
+            override fun onInputUnconfirmed() {
+                _uiState.update { state ->
+                    if (isCurrentCall && state.isActive) {
+                        state.copy(inputRetryRequired = true, liveHearingText = "", commandRejection = null)
+                    } else {
+                        state
+                    }
+                }
+            }
+
+            override fun onUserUtteranceFinished(
+                text: String,
+                mayBeEcho: Boolean,
+            ): Boolean {
+                if (text.isNotBlank()) {
+                    _uiState.update { state ->
+                        if (isCurrentCall && state.isActive && state.inputRetryRequired) {
+                            state.copy(inputRetryRequired = false)
+                        } else {
+                            state
+                        }
+                    }
+                }
+                val command = VoiceCallCommand.of(text) ?: return false
+                if (!isCurrentCall) return true
+                val consent = spokenCallConsent() ?: return true
+                // Don't let queued work reclassify a rejected utterance after playback drains or the mic is unmuted.
+                val rejectedAtFinal = mayBeEcho || assistantPlaying || _uiState.value.isMuted
+                coroutineScope.launch {
+                    if (!isCurrentCall || !_uiState.value.isActive || spokenCallConsent() !== consent) return@launch
+                    if (rejectedAtFinal || assistantPlaying || _uiState.value.isMuted) {
+                        val message =
+                            when (command) {
+                                VoiceCallCommand.END -> R.string.voice_live_hangup_rejected
+                                VoiceCallCommand.MUTE -> R.string.voice_live_mute_rejected
+                            }
+                        _uiState.update { state ->
+                            if (state.isActive && isCurrentCall) state.copy(commandRejection = message) else state
+                        }
+                        if (isCurrentCall) activeAudioRouter?.playCommandRejected()
+                    } else {
+                        carryOut(command)
+                    }
+                }
+                return true
             }
 
             override fun onTranscript(fragment: LiveTranscriptFragment) {
                 val text = fragment.text.trim()
                 if (text.isEmpty()) return
-                _uiState.update { state ->
-                    val updated = appendCaption(state.captions, fragment, text)
-                    state.copy(
-                        captions = updated,
-                        liveHearingText = if (fragment.speaker == LiveSpeaker.USER) "" else state.liveHearingText,
-                    )
+                synchronized(transcriptLock) {
+                    if (!isCurrentCall) return
+                    if (fragment.speaker == LiveSpeaker.USER) onUserWords(true)
+                    _uiState.update { state ->
+                        val updated = appendCaption(state.captions, fragment, text)
+                        state.copy(
+                            captions = updated,
+                            transcriptRevision = state.transcriptRevision + 1,
+                            liveHearingText = if (fragment.speaker == LiveSpeaker.USER) "" else state.liveHearingText,
+                        )
+                    }
                 }
             }
 
             override fun onUserHearing(text: String) {
+                if (!isCurrentCall) return
                 _uiState.update { it.copy(liveHearingText = text.trim()) }
             }
 
@@ -461,6 +675,7 @@ class ChatVoiceLiveDelegate(
                 item: String,
                 heard: String,
             ) {
+                if (!isCurrentCall) return
                 _uiState.update { state ->
                     val updated =
                         state.captions.mapNotNull { caption ->
@@ -475,39 +690,47 @@ class ChatVoiceLiveDelegate(
             }
 
             override fun onSpeakingChange(speaking: Boolean) {
-                _uiState.update { state ->
-                    if (!state.isActive) {
-                        state
-                    } else if (speaking) {
-                        state.copy(phase = VoiceLivePhase.SPEAKING)
-                    } else if (activeDelegationId != null) {
-                        state.copy(phase = VoiceLivePhase.THINKING)
-                    } else {
-                        state.copy(phase = VoiceLivePhase.LISTENING)
+                synchronized(transcriptLock) {
+                    if (!isCurrentCall) return
+                    assistantPlaying = speaking
+                    _uiState.update { state ->
+                        if (!state.isActive) {
+                            state
+                        } else {
+                            state.copy(
+                                phase = callPhase(state.isVoiceSilenced),
+                                errorMessage = if (speaking && !state.isVoiceSilenced) null else state.errorMessage,
+                            )
+                        }
                     }
                 }
             }
 
-            override fun onUserSpeaking(speaking: Boolean) {
-                if (speaking && _uiState.value.phase == VoiceLivePhase.SPEAKING) {
-                    _uiState.update { it.copy(phase = VoiceLivePhase.LISTENING) }
-                }
-            }
-
             override fun onMicLevel(level: Float) {
+                if (!isCurrentCall) return
                 _uiState.update { it.copy(micLevel = level.coerceIn(0f, 1f)) }
             }
 
             override fun onAssistantLevel(level: Float) {
+                if (!isCurrentCall) return
                 _uiState.update { it.copy(assistantLevel = level.coerceIn(0f, 1f)) }
             }
 
             override fun onAuthFallback(fallback: LiveAuthFallback) {
+                if (!isCurrentCall) return
                 val notice =
                     fallback.detail?.takeIf { it.isNotBlank() }
                         ?: "Switched to API key (${fallback.reason ?: "fallback"})."
                 _uiState.update { it.copy(authFallbackNotice = notice) }
             }
+        }
+
+    // Providers keep measuring playout at zero gain. The phase describes what the user can hear.
+    private fun callPhase(voiceSilenced: Boolean): VoiceLivePhase =
+        when {
+            assistantPlaying && !voiceSilenced -> VoiceLivePhase.SPEAKING
+            delegationWaiting -> VoiceLivePhase.THINKING
+            else -> VoiceLivePhase.LISTENING
         }
 
     private fun appendCaption(
@@ -552,7 +775,11 @@ class ChatVoiceLiveDelegate(
     private fun teardownResources(
         keepError: String?,
         engine: VoiceLiveMode?,
+        isLimitError: Boolean = false,
     ) {
+        synchronized(transcriptLock) {
+            callGen.incrementAndGet()
+        }
         startJob?.cancel()
         startJob = null
         tickerJob?.cancel()
@@ -564,6 +791,8 @@ class ChatVoiceLiveDelegate(
         activeTransport = null
         activeCallScope = null
         activeDelegationId = null
+        delegationWaiting = false
+        assistantPlaying = false
         delegatedThrough = null
         delegationGen.incrementAndGet()
         streamBuffer.setLength(0)
@@ -577,6 +806,7 @@ class ChatVoiceLiveDelegate(
         activeAudioRouter = null
         runCatching { router?.release() }
         runCatching { serviceController.stop() }
+        releaseConnection()
 
         _uiState.value =
             if (keepError != null) {
@@ -584,6 +814,7 @@ class ChatVoiceLiveDelegate(
                     phase = VoiceLivePhase.ERROR,
                     engine = engine,
                     errorMessage = keepError,
+                    isLimitError = isLimitError,
                 )
             } else {
                 VoiceLiveUiState()

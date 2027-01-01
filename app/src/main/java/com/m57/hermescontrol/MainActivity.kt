@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -60,6 +61,7 @@ import com.m57.hermescontrol.shortcuts.LauncherShortcuts
 import com.m57.hermescontrol.shortcuts.ShortcutRefreshEvents
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen
+import com.m57.hermescontrol.ui.chat.ChatViewModelLease
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.LoadingState
 import com.m57.hermescontrol.util.LocaleContextWrapper
@@ -126,6 +128,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appLockController = AppLockController(this)
+        // Taken before the chat is shown, so a call handed over by the assistant panel outlives the panel.
+        ViewModelProvider(this)[ChatViewModelLease::class.java]
 
         if (savedInstanceState?.getBoolean(STATE_PENDING_TILE) == true) {
             NavigationController.queueNewChatFromTile()
@@ -434,6 +438,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         appLockController.resume()
+        AppForegroundHosts.onResumed(this, isMain = true)
         if (!BuildConfig.PLAY_DISTRIBUTION) {
             lifecycleScope.launch {
                 AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
@@ -454,6 +459,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         appLockController.pause()
+        AppForegroundHosts.onPaused(this)
         ExternalActivityLifecycleGuard.onHostPaused()
         // Prepare the FGS while still eligible to start it. A pause alone does
         // not mean background: rotation also pauses and recreates this activity.
@@ -466,7 +472,8 @@ class MainActivity : ComponentActivity() {
         // isChangingConfigurations is reliable here, not during onPause.
         // Keep the shared socket alive across recreation, but still release an
         // idle connection when the user really leaves the app or locks the phone.
-        if (!isChangingConfigurations) NotificationHelper.setAppForeground(this, false)
+        val leftApp = AppForegroundHosts.onStopped(this)
+        if (!isChangingConfigurations && leftApp) NotificationHelper.setAppForeground(this, false)
         super.onStop()
     }
 

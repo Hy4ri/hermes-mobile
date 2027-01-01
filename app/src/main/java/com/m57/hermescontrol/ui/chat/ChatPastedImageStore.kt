@@ -121,26 +121,28 @@ class ChatPastedImageStore(
     }
 }
 
-/** JVM-testable, exclusive-create bounded copy. Null means empty input. */
+/**
+ * JVM-testable, exclusive-create copy. Null means empty input.
+ * [enforceByteCap] stays on except for a private copy the send path uploads over HTTP.
+ */
 internal fun stagePastedImage(
     input: InputStream,
     directory: File,
     extension: String,
     maxBytes: Long = MAX_CHAT_ATTACHMENT_BYTES,
+    enforceByteCap: Boolean = true,
     checkActive: () -> Unit = {},
     newId: () -> String = { UUID.randomUUID().toString() },
 ): File? {
     require(maxBytes > 0) { "maxBytes must be positive" }
-    val effectiveMaxBytes = minOf(maxBytes, MAX_CHAT_ATTACHMENT_BYTES)
+    val effectiveMaxBytes = if (enforceByteCap) minOf(maxBytes, MAX_CHAT_ATTACHMENT_BYTES) else Long.MAX_VALUE
     require(extension.matches(Regex("[A-Za-z0-9]{1,10}"))) { "Invalid extension" }
     var owned: File? = null
     var keep = false
     try {
         return input
             .use source@{ source ->
-                if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
-                    throw IOException("Cannot create pasted image cache directory")
-                }
+                ensureCacheDirectory(directory)
                 val file = File(directory, "${UUID.fromString(newId())}.$extension")
                 if (!file.createNewFile()) throw IOException("Pasted image cache name already exists")
                 owned = file
@@ -172,5 +174,11 @@ internal fun stagePastedImage(
             }.also { keep = it != null }
     } finally {
         if (!keep) owned?.delete()
+    }
+}
+
+private fun ensureCacheDirectory(directory: File) {
+    if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+        throw IOException("Cannot create pasted image cache directory")
     }
 }

@@ -6,6 +6,10 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.assistant.panel.AssistantPanelController
+import com.m57.hermescontrol.assistant.panel.AssistantPanelPresence
+import com.m57.hermescontrol.assistant.screenCaptureDirectory
+import com.m57.hermescontrol.assistant.writeScreenCapture
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
@@ -65,6 +69,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -108,6 +113,7 @@ class ChatViewModelTest {
     }
 
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private val mockSwitchFlow = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -220,6 +226,7 @@ class ChatViewModelTest {
         every { AuthManager.getVoiceInputMode() } returns com.m57.hermescontrol.data.model.VoiceInputMode.GATEWAY
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
+        every { AuthManager.isLiveCallNewChatEnabled() } returns false
         every { AuthManager.getTypingEffectDelayMs() } returns 30
         mockTranscriptSettings()
         every { AuthManager.isAutoReconnect() } returns false
@@ -288,14 +295,22 @@ class ChatViewModelTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        attachmentCacheDir.deleteRecursively()
-        attachmentFilesDir.deleteRecursively()
-        // Undo only what individual tests add. setUp() re-mocks and clears the shared singletons, and
-        // re-instrumenting those classes for every test took most of this class's run time.
-        unmockkObject(GatewayFileClient)
-        unmockkStatic(Uri::class)
-        unmockkConstructor(android.util.Base64OutputStream::class)
+        val pending = HermesWsClient.pendingCallIdsForTest()
+        val pendingMethods = sentRequestMethods.filter { (_, id) -> id in pending }
+        try {
+            assertTrue("Chat test left real gateway requests pending: $pending $pendingMethods", pending.isEmpty())
+        } finally {
+            HermesWsClient.rejectAllPending()
+            testViewModels.cancel()
+            Dispatchers.resetMain()
+            attachmentCacheDir.deleteRecursively()
+            attachmentFilesDir.deleteRecursively()
+            // Undo only what individual tests add. setUp() re-mocks and clears the shared singletons, and
+            // re-instrumenting those classes for every test took most of this class's run time.
+            unmockkObject(GatewayFileClient)
+            unmockkStatic(Uri::class)
+            unmockkConstructor(android.util.Base64OutputStream::class, ChatVoiceLiveDelegate::class)
+        }
     }
 
     private suspend fun TestScope.refuseOwnedSend(
@@ -649,6 +664,52 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun `an unsent screen picture is deleted when its chip is removed or the chat is left`() =
+        runTest(testDispatcher) {
+            val (viewModel, _) = createViewModelWithSession()
+            val id = "550e8400-e29b-41d4-a716-446655440000"
+            val uri = "content://app/camera/screen_captures/$id.jpg"
+            val shot =
+                checkNotNull(
+                    writeScreenCapture(
+                        screenCaptureDirectory(attachmentCacheDir),
+                        byteArrayOf(1, 2, 3),
+                        newId = { id },
+                    ),
+                )
+            viewModel.addAttachment(uri, "screen.jpg", "image/jpeg", shot.length())
+            viewModel.addAttachment("content://photos/one.jpg", "one.jpg", "image/jpeg", 4)
+
+            viewModel.removeAttachment(1)
+            assertTrue(shot.isFile)
+            // Sending clears the chip and still has to read the file.
+            viewModel.clearAttachments()
+            assertTrue(shot.isFile)
+
+            viewModel.addAttachment(uri, "screen.jpg", "image/jpeg", shot.length())
+            viewModel.removeAttachment(0)
+            assertFalse(shot.exists())
+
+            val again =
+                checkNotNull(
+                    writeScreenCapture(
+                        screenCaptureDirectory(attachmentCacheDir),
+                        byteArrayOf(4),
+                        newId = { id },
+                    ),
+                )
+            viewModel.addAttachment(uri, "screen.jpg", "image/jpeg", again.length())
+            viewModel.switchSession("session-456")
+            advanceUntilIdle()
+
+            assertFalse(again.exists())
+            assertTrue(
+                viewModel.uiState.value.pendingAttachments
+                    .isEmpty(),
+            )
+        }
+
+    @Test
     fun pastedImages_rejectLateCompletionAfterSwitchAwayAndBack() =
         runTest(testDispatcher) {
             val (viewModel, sessionId) = createViewModelWithSession()
@@ -859,7 +920,7 @@ class ChatViewModelTest {
             historyDispatcher,
             sendStore,
             attachmentStager = fakeStager,
-        )
+        ).also(testViewModels::track)
 
     /**
      * Create ViewModel, simulate GatewayReady, feed SESSION_CREATE result,
@@ -1298,6 +1359,58 @@ class ChatViewModelTest {
 
             assertEquals(relogged, viewModel.uiState.value.composerScope)
             assertEquals("existing", viewModel.uiState.value.composerDraftSessionId)
+        }
+
+    @Test
+    fun `a new server address on the same connection never resumes the old server's chat`() =
+        runTest {
+            val previous = DataScope("connection", "https://one.local", "main", 1L)
+            every { AuthManager.currentDataScope() } returns previous
+            val (viewModel, _) = createViewModelWithSession()
+            viewModel.switchSession("existing")
+            advanceUntilIdle()
+            val resumes = sentRequestMethods.count { it.first == WsMethods.SESSION_RESUME }
+
+            val moved = previous.copy(baseUrl = "https://two.local")
+            every { AuthManager.currentDataScope() } returns moved
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+
+            assertNull(viewModel.uiState.value.currentSessionId)
+            assertTrue(
+                viewModel.uiState.value.messages
+                    .isEmpty(),
+            )
+            assertEquals(moved, viewModel.uiState.value.conversationScope)
+            assertEquals(resumes, sentRequestMethods.count { it.first == WsMethods.SESSION_RESUME })
+        }
+
+    @Test
+    fun `a new login keeps the transcript's owner visible and holds messages queued under the old one`() =
+        runTest {
+            val previous = DataScope("connection", "https://one.local", "main", 1L)
+            every { AuthManager.currentDataScope() } returns previous
+            val store = ChatSendStore()
+            val (viewModel, _) = createViewModelWithSession(sendStore = store)
+            // A saved session is resumed; one the gateway never stored would be created anew under the new login.
+            viewModel.switchSession("existing")
+            advanceUntilIdle()
+            store.put(
+                PendingSend(
+                    id = "queued",
+                    scope = "http://test.local/\u001fdefault\u001fdefault",
+                    sessionId = "existing",
+                    text = "written before the new login",
+                    mode = BusySendMode.QUEUE,
+                ),
+            )
+
+            every { AuthManager.currentDataScope() } returns previous.copy(inMemoryAuthGeneration = 2L)
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+
+            assertEquals(previous, viewModel.uiState.value.conversationScope)
+            assertEquals(PendingSendState.PARKED, store.all().single().state)
         }
 
     @Test
@@ -5708,6 +5821,7 @@ class ChatViewModelTest {
             mockEventsFlow.emit(WsEvent.RpcError(id, JsonRpcError(4010, "steer unsupported")))
             advanceUntilIdle()
 
+            assertNull("The message was kept and queued, so no error shows", viewModel.uiState.value.errorMessage)
             assertEquals(
                 PendingSendState.QUEUED,
                 viewModel.uiState.value.pendingSends
@@ -11157,6 +11271,668 @@ class ChatViewModelTest {
             )
         }
 
+    // ── Live Voice call in a new chat: the call may start only after a confirmed session.create ──
+
+    private fun createRequestIds(): List<String> =
+        sentRequestMethods.filter { it.first == WsMethods.SESSION_CREATE }.map { it.second }
+
+    private suspend fun TestScope.createUsedChat(): ChatViewModel {
+        val (vm, sessionId) = createViewModelWithSession()
+        mockEventsFlow.emit(WsEvent.MessageComplete("old chat reply", sessionId))
+        advanceUntilIdle()
+        return vm
+    }
+
+    private suspend fun TestScope.confirmSession(
+        createId: String,
+        runtimeId: String,
+    ) {
+        mockEventsFlow.emit(
+            WsEvent.RpcResult(createId, mapOf("session_id" to runtimeId, "stored_session_id" to "stored-$runtimeId")),
+        )
+        runCurrent()
+    }
+
+    @Test
+    fun `live call setting decides whether a session is prepared`() =
+        runTest {
+            mockkConstructor(ChatVoiceLiveDelegate::class)
+            val prepare = mutableListOf<(suspend () -> String?)?>()
+            every { anyConstructed<ChatVoiceLiveDelegate>().startCall(any(), captureNullable(prepare)) } returns Unit
+            val vm = createViewModel()
+
+            vm.startLiveCall()
+            every { AuthManager.isLiveCallNewChatEnabled() } returns true
+            vm.startLiveCall()
+
+            assertNull("Setting off must keep the current chat", prepare[0])
+            assertNotNull(prepare[1])
+        }
+
+    @Test
+    fun `a panel call ignores the new chat setting and stays in the open chat`() =
+        runTest {
+            mockkConstructor(ChatVoiceLiveDelegate::class)
+            val prepare = mutableListOf<(suspend () -> String?)?>()
+            every { anyConstructed<ChatVoiceLiveDelegate>().startCall(any(), captureNullable(prepare)) } returns Unit
+            every { AuthManager.isLiveCallNewChatEnabled() } returns true
+            val vm = createUsedChat()
+            val chat = vm.uiState.value.currentSessionId
+            val creates = createRequestIds().size
+
+            vm.startLiveCallInOpenChat()
+            advanceUntilIdle()
+
+            assertNull("An open chat needs no new session", prepare.single())
+            assertEquals(chat, vm.uiState.value.currentSessionId)
+            assertEquals(creates, createRequestIds().size)
+
+            // A draft cannot take the call's turns, so only then a session is created.
+            vm.startNewChat(null)
+            vm.startLiveCallInOpenChat()
+            assertNotNull(prepare.last())
+        }
+
+    // ── Spoken requests that carry the panel's attachments ──
+
+    private var delegation = 1L
+    private val spoken = mutableListOf<Spoken>()
+
+    private data class Spoken(
+        val text: String,
+        val images: List<PromptImageRef> = emptyList(),
+        val surface: String?,
+        val voiceContext: String?,
+        val voiceTurn: Boolean?,
+    )
+
+    private suspend fun TestScope.createChatInCall(): ChatViewModel {
+        mockkConstructor(ChatVoiceLiveDelegate::class)
+        every { anyConstructed<ChatVoiceLiveDelegate>().currentDelegationGeneration } answers { delegation }
+        every {
+            HermesWsClient.sendMessage(
+                any(),
+                any(),
+                any(),
+                any(),
+                surface = any(),
+                voiceContext = any(),
+                voiceTurn = any(),
+            )
+        } answers {
+            spoken += Spoken(arg(1), surface = arg(4), voiceContext = arg(5), voiceTurn = arg(6))
+            "spoken-${spoken.size}"
+        }
+        every {
+            HermesWsClient.sendMessageWithImages(
+                any(),
+                any(),
+                any(),
+                any(),
+                any(),
+                any(),
+                surface = any(),
+                voiceContext = any(),
+                voiceTurn = any(),
+            )
+        } answers {
+            spoken += Spoken(arg(1), arg(2), surface = arg(8), voiceContext = arg(9), voiceTurn = arg(10))
+            "spoken-${spoken.size}"
+        }
+        val (vm, _) = createViewModelWithSession()
+        vm.voiceCarriesAttachments = true
+        return vm
+    }
+
+    private fun stubPickedFiles(vararg uris: String) {
+        mockkStatic(Uri::class)
+        val resolver = mockk<ContentResolver>()
+        every { app.contentResolver } returns resolver
+        for (name in uris) {
+            val uri = mockk<Uri>()
+            every { Uri.parse(name) } returns uri
+            every { resolver.openInputStream(uri) } answers { "data".byteInputStream() }
+        }
+    }
+
+    private fun ChatViewModel.pendingNames() = uiState.value.pendingAttachments.map { it.name }
+
+    private fun ChatViewModel.speak(
+        scope: TestScope,
+        words: String,
+        generation: Long = delegation,
+    ) = scope.async { submitVoiceLiveDelegationPrompt(words, "context", generation) }
+
+    @Test
+    fun `a spoken request without attachments is sent at once and uploads nothing`() =
+        runTest {
+            val vm = createChatInCall()
+
+            assertTrue(vm.submitVoiceLiveDelegationPrompt("What time is it?", "context", delegation).accepted)
+
+            val expected = Spoken("What time is it?", emptyList(), "voice-live", "context", true)
+            assertEquals(listOf(expected), spoken)
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+        }
+
+    @Test
+    fun `a file staged during the call waits for Send or a new call regardless of tool order`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://notes")
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.addAttachment("content://notes", "notes.txt", "text/plain", 4)
+
+            assertTrue(vm.submitVoiceLiveDelegationPrompt("What time is it?", "context", delegation).accepted)
+            advanceUntilIdle()
+            assertEquals("What time is it?", spoken.single().text)
+            assertEquals(listOf("notes.txt"), vm.pendingNames())
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "ref_text" to "@file:notes.txt"))
+            delegation++
+            assertTrue(vm.submitVoiceLiveDelegationPrompt("And the date?", "late transcript", delegation).accepted)
+            assertEquals(listOf("notes.txt"), vm.pendingNames())
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+
+            delegation++
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.speak(this, "Read this")
+            advanceUntilIdle()
+            assertEquals("@file:notes.txt\n\nRead this", spoken.last().text)
+            assertTrue(vm.pendingNames().isEmpty())
+        }
+
+    @Test
+    fun `a screen preview still needs Send when another voice call starts`() =
+        runTest {
+            val vm = createChatInCall()
+            val uri = "content://app/camera/screen_captures/00000000-0000-0000-0000-000000000001.jpg"
+            stubPickedFiles(uri)
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "path" to "/q/screen.jpg", "mime" to "image/jpeg"))
+            vm.addAttachment(uri, "Screen.jpg", "image/jpeg", 4)
+            runCurrent()
+            assertEquals(listOf("Screen.jpg"), vm.pendingNames())
+            vm.captureVoiceAttachmentsBeforeCall()
+
+            assertTrue(vm.submitVoiceLiveDelegationPrompt("What time is it?", "context", delegation).accepted)
+            runCurrent()
+            assertEquals("What time is it?", spoken.single().text)
+            assertEquals(listOf("Screen.jpg"), vm.pendingNames())
+            verify(exactly = 0) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+        }
+
+    @Test
+    fun `a call in the full app leaves the composer's attachments alone`() =
+        runTest {
+            val vm = createChatInCall()
+            vm.voiceCarriesAttachments = false
+            vm.addAttachment("content://notes", "notes.txt", "text/plain", 4)
+
+            vm.submitVoiceLiveDelegationPrompt("Hello", null, delegation)
+            advanceUntilIdle()
+
+            assertEquals("Hello", spoken.single().text)
+            assertEquals(listOf("notes.txt"), vm.pendingNames())
+        }
+
+    @Test
+    fun `the next spoken request carries the attachments once and stays a voice turn`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://notes", "content://photo")
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("ref_text" to "@file:notes.txt"))
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "path" to "/q/photo.webp"))
+            vm.addAttachment("content://notes", "notes.txt", "text/plain", 4)
+            vm.addAttachment("content://photo", "photo.webp", "image/webp", 4)
+
+            vm.captureVoiceAttachmentsBeforeCall()
+            val first = vm.speak(this, "Read these")
+            advanceUntilIdle()
+            assertTrue(first.await().accepted)
+            assertEquals(Spoken("@file:notes.txt\n\nRead these", emptyList(), "voice-live", "context", true), spoken[0])
+            assertTrue(vm.pendingNames().isEmpty())
+            val bubble =
+                vm.uiState.value.messages
+                    .last { it.role == MessageRole.USER }
+            assertEquals("Read these", bubble.content)
+            assertEquals(2, bubble.attachments?.size)
+
+            delegation++
+            vm.speak(this, "And now?")
+            advanceUntilIdle()
+            assertEquals("And now?", spoken[1].text)
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) }
+        }
+
+    @Test
+    fun `with a session authority the spoken prompt names its images`() =
+        runTest {
+            val vm = createChatInCall()
+            every { HermesWsClient.sessionAuthority } returns true
+            stubPickedFiles("content://photo")
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "path" to "/q/photo.webp", "mime" to "image/webp"))
+            vm.addAttachment("content://photo", "photo.webp", "image/webp", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+
+            vm.speak(this, "What is this?")
+            advanceUntilIdle()
+
+            val image = PromptImageRef("/q/photo.webp", "image/webp")
+            assertEquals(listOf(Spoken("What is this?", listOf(image), "voice-live", "context", true)), spoken)
+        }
+
+    @Test
+    fun `an attachment that cannot be uploaded stays with its reason and the words still go`() =
+        runTest {
+            val vm = createChatInCall()
+            stubOversizedStream("content://huge")
+            vm.addAttachment("content://huge", "huge.bin", "application/octet-stream", 1)
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.speak(this, "Look at this")
+            advanceUntilIdle()
+
+            assertEquals("Look at this", spoken.single().text)
+            assertEquals(listOf("huge.bin"), vm.pendingNames())
+            assertEquals("Attachment too large: huge.bin (File is too large)", vm.uiState.value.errorMessage)
+
+            vm.clearAttachments()
+            stubPickedFiles("content://refused")
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns
+                CompletableDeferred<Any?>().apply { completeExceptionally(IllegalStateException("no")) }
+            vm.addAttachment("content://refused", "refused.txt", "text/plain", 4)
+            delegation++
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.speak(this, "And this")
+            advanceUntilIdle()
+
+            assertEquals("And this", spoken.last().text)
+            assertEquals(listOf("refused.txt"), vm.pendingNames())
+            assertEquals("Upload failed: refused.txt", vm.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun `hanging up while uploading sends nothing late and takes the picture back`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://photo")
+            val upload = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns upload
+            every { HermesWsClient.request(WsMethods.IMAGE_DETACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("detached" to true, "count" to 0))
+            vm.addAttachment("content://photo", "photo.webp", "image/webp", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            val request = vm.speak(this, "What is this?")
+            advanceUntilIdle()
+            assertTrue("Shown twice while it is on its way", vm.pendingNames().isEmpty())
+
+            delegation++
+            upload.complete(mapOf("attached" to true, "path" to "/q/photo.webp"))
+            advanceUntilIdle()
+
+            assertFalse(request.await().accepted)
+            assertTrue(spoken.isEmpty())
+            assertEquals(listOf("photo.webp"), vm.pendingNames())
+            verify(exactly = 1) {
+                HermesWsClient.request(
+                    WsMethods.IMAGE_DETACH,
+                    match { (it["path"] as JsonPrimitive).content == "/q/photo.webp" },
+                    any(),
+                )
+            }
+
+            // A later call is not the same conversation turn: the old words stay unsent.
+            delegation++
+            vm.voiceCarriesAttachments = false
+            vm.speak(this, "Something else")
+            advanceUntilIdle()
+            assertEquals("Something else", spoken.single().text)
+        }
+
+    @Test
+    fun `a picture that cannot be taken back is not offered a second time`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://photo")
+            every { app.getString(any(), "photo.webp") } returns "already queued"
+            val upload = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns upload
+            every { HermesWsClient.request(WsMethods.IMAGE_DETACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("detached" to false, "count" to 0))
+            vm.addAttachment("content://photo", "photo.webp", "image/webp", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.speak(this, "What is this?")
+            advanceUntilIdle()
+            delegation++
+            upload.complete(mapOf("attached" to true, "path" to "/q/photo.webp"))
+            advanceUntilIdle()
+
+            assertTrue(vm.pendingNames().isEmpty())
+            assertEquals("already queued", vm.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun `a spoken turn cannot take a typed picture and a hang-up cancels it while it waits`() =
+        runTest {
+            val vm = createChatInCall()
+            stubContentStream("content://typed") { "data".byteInputStream() }
+            val upload = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns upload
+            vm.addAttachment("content://typed", "typed.webp", "image/webp", 4)
+            assertTrue(vm.sendMessage("typed"))
+            advanceUntilIdle()
+            verify(exactly = 1) { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) }
+
+            val waiting = vm.speak(this, "spoken")
+            advanceUntilIdle()
+            assertFalse(waiting.isCompleted)
+            delegation++
+            upload.complete(mapOf("attached" to true, "path" to "/q/typed.webp"))
+            advanceUntilIdle()
+            assertFalse(waiting.await().accepted)
+            assertEquals(listOf("typed"), spoken.map { it.text })
+        }
+
+    @Test
+    fun `a spoken prompt carries authority audio even when the gateway omits its mime`() =
+        runTest {
+            val vm = createChatInCall()
+            every { HermesWsClient.sessionAuthority } returns true
+            stubPickedFiles("content://sound")
+            every { HermesWsClient.request(WsMethods.MEDIA_ATTACH_BYTES, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("attached" to true, "path" to "/q/sound.wav"))
+            vm.addAttachment("content://sound", "sound.wav", "audio/wav", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            vm.speak(this, "Listen")
+            advanceUntilIdle()
+            assertEquals(listOf(PromptImageRef("/q/sound.wav", "audio/wav")), spoken.single().images)
+        }
+
+    @Test
+    fun `a typed send waits until the spoken prompt has taken the queued picture`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://one", "content://two")
+            val first = CompletableDeferred<Any?>()
+            val second = CompletableDeferred<Any?>()
+            val uploads = ArrayDeque(listOf(first, second))
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } answers {
+                uploads.removeFirst()
+            }
+            val order = java.util.Collections.synchronizedList(mutableListOf<String>())
+            every {
+                HermesWsClient.sendMessage(
+                    any(),
+                    any(),
+                    any(),
+                    any(),
+                    surface = any(),
+                    voiceContext = any(),
+                    voiceTurn = any(),
+                    goalResume = any(),
+                    replyTo = any(),
+                )
+            } answers {
+                val text = arg<String>(1)
+                val voiceTurn = invocation.args.getOrNull(6) as? Boolean
+                order += if (voiceTurn == true) "voice:$text" else "typed:$text"
+                if (voiceTurn != true) arg<((String) -> Unit)?>(2)?.invoke("typed")
+                "sent"
+            }
+            vm.addAttachment("content://one", "one.webp", "image/webp", 4)
+            vm.addAttachment("content://two", "two.webp", "image/webp", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            val spokenTurn = vm.speak(this, "look")
+            advanceUntilIdle()
+            first.complete(mapOf("attached" to true, "path" to "/q/one.webp"))
+            advanceUntilIdle()
+
+            assertTrue(vm.sendMessage("hello"))
+            advanceUntilIdle()
+            assertTrue("The typed prompt took the queued picture", order.isEmpty())
+
+            second.complete(mapOf("attached" to true, "path" to "/q/two.webp"))
+            advanceUntilIdle()
+            spokenTurn.await()
+
+            assertEquals(listOf("voice:look", "typed:hello"), order.toList())
+            val bubbles =
+                vm.uiState.value.messages
+                    .filter { it.role == MessageRole.USER }
+            // Send shows the typed row at once. The spoken row is added only when its prompt actually goes out.
+            val spokenBubble = bubbles.single { it.content == "look" }
+            val typedBubble = bubbles.single { it.content == "hello" }
+            assertEquals(listOf("one.webp", "two.webp"), spokenBubble.attachments?.map { it.name })
+            assertTrue(typedBubble.attachments.isNullOrEmpty())
+        }
+
+    @Test
+    fun `a spoken picture is detached on its session when the agent changes during the upload`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://photo")
+            val upload = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.IMAGE_ATTACH_BYTES, any(), any()) } returns upload
+            every { HermesWsClient.request(WsMethods.IMAGE_DETACH, any(), any()) } returns
+                CompletableDeferred<Any?>(mapOf("detached" to true, "count" to 0))
+            vm.addAttachment("content://photo", "photo.webp", "image/webp", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            val request = vm.speak(this, "What is this?")
+            advanceUntilIdle()
+
+            // The profile has moved, and the call has ended, while the attach is still in flight.
+            every { AuthManager.getBaseUrl() } returns "http://other/"
+            delegation++
+            upload.complete(mapOf("attached" to true, "path" to "/q/photo.webp"))
+            advanceUntilIdle()
+
+            assertFalse(request.await().accepted)
+            assertTrue(spoken.isEmpty())
+            verify(exactly = 1) {
+                HermesWsClient.request(
+                    WsMethods.IMAGE_DETACH,
+                    match {
+                        (it["path"] as JsonPrimitive).content == "/q/photo.webp" &&
+                            (it["session_id"] as JsonPrimitive).content == "session-123"
+                    },
+                    any(),
+                )
+            }
+        }
+
+    @Test
+    fun `going on talking during an upload sends everything once, in one request`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://notes", "content://late")
+            val slow = CompletableDeferred<Any?>()
+            val replies = ArrayDeque(listOf(slow, CompletableDeferred<Any?>(mapOf("ref_text" to "@file:second"))))
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } answers { replies.removeFirst() }
+            vm.addAttachment("content://notes", "notes.txt", "text/plain", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            val first = vm.speak(this, "Read this")
+            advanceUntilIdle()
+
+            delegation++
+            val second = vm.speak(this, "and sum it up")
+            runCurrent()
+            // Added after the user spoke, so it was not part of what they meant.
+            vm.addAttachment("content://late", "late.txt", "text/plain", 4)
+            slow.complete(mapOf("ref_text" to "@file:first"))
+            advanceUntilIdle()
+
+            assertFalse(first.await().accepted)
+            assertTrue(second.await().accepted)
+            assertEquals(listOf("@file:second\n\nRead this\nand sum it up"), spoken.map { it.text })
+            assertEquals(listOf("late.txt"), vm.pendingNames())
+        }
+
+    @Test
+    fun `an upload that outlives its chat is neither sent nor shown in the next one`() =
+        runTest {
+            val vm = createChatInCall()
+            stubPickedFiles("content://notes")
+            val upload = CompletableDeferred<Any?>()
+            every { HermesWsClient.request(WsMethods.FILE_ATTACH, any(), any()) } returns upload
+            vm.addAttachment("content://notes", "notes.txt", "text/plain", 4)
+            vm.captureVoiceAttachmentsBeforeCall()
+            val request = vm.speak(this, "Read this")
+            advanceUntilIdle()
+
+            vm.switchSession("another-session")
+            upload.complete(mapOf("ref_text" to "@file:notes.txt"))
+            advanceUntilIdle()
+
+            assertFalse(request.await().accepted)
+            assertTrue(spoken.isEmpty())
+            assertTrue(vm.pendingNames().isEmpty())
+        }
+
+    @Test
+    fun `ending a live call does not interrupt the running turn`() =
+        runTest {
+            val (vm, sessionId) = createViewModelWithSession()
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId = sessionId))
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isMainTurnBusy)
+
+            vm.endLiveCall()
+            advanceUntilIdle()
+
+            assertTrue(vm.uiState.value.isMainTurnBusy)
+            assertTrue(sentRequestMethods.none { it.first == WsMethods.SESSION_INTERRUPT })
+        }
+
+    @Test
+    fun `live call from a used chat waits for a new session without its history or an interrupt`() =
+        runTest {
+            val vm = createUsedChat()
+            val before = createRequestIds().size
+
+            val result = async { vm.openLiveCallSession() }
+            runCurrent()
+            assertFalse("Must wait for the session.create reply", result.isCompleted)
+            assertEquals(before + 1, createRequestIds().size)
+
+            confirmSession(createRequestIds().last(), "rt-call")
+            assertNull(result.await())
+            assertEquals("stored-rt-call", vm.uiState.value.currentSessionId)
+            assertTrue(
+                vm.uiState.value.messages
+                    .none { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT },
+            )
+            assertTrue(sentRequestMethods.none { it.first == WsMethods.SESSION_INTERRUPT })
+
+            // The next call finds this chat still unused and reuses it.
+            assertNull(vm.openLiveCallSession())
+            assertEquals(before + 1, createRequestIds().size)
+        }
+
+    @Test
+    fun `live call from a draft creates that draft's session`() =
+        runTest {
+            val vm = createViewModel()
+            advanceUntilIdle()
+            mockConnectionStatus.value = ConnectionStatus.CONNECTED
+            mockEventsFlow.emit(WsEvent.GatewayReady(null))
+            advanceUntilIdle()
+            val composerGeneration = vm.uiState.value.composerGeneration
+
+            val result = async { vm.openLiveCallSession() }
+            runCurrent()
+            confirmSession(createRequestIds().single(), "rt-draft")
+
+            assertNull(result.await())
+            // Same generation, so the composer keeps the text typed into the draft.
+            assertEquals(composerGeneration, vm.uiState.value.composerGeneration)
+        }
+
+    @Test
+    fun `live call session errors are reported and a retry creates a new session`() =
+        runTest {
+            val vm = createUsedChat()
+            val refused = async { vm.openLiveCallSession() }
+            runCurrent()
+            mockEventsFlow.emit(WsEvent.RpcError(createRequestIds().last(), JsonRpcError(4000, "Cannot create")))
+            assertNotNull(refused.await())
+            assertTrue(vm.uiState.value.isDraftSession)
+
+            val invalid = async { vm.openLiveCallSession() }
+            runCurrent()
+            mockEventsFlow.emit(WsEvent.RpcResult(createRequestIds().last(), emptyMap<String, Any?>()))
+            assertNotNull(invalid.await())
+
+            val retry = async { vm.openLiveCallSession() }
+            runCurrent()
+            confirmSession(createRequestIds().last(), "rt-retry")
+            assertNull(retry.await())
+            assertEquals("stored-rt-retry", vm.uiState.value.currentSessionId)
+        }
+
+    @Test
+    fun `live call session timeout rejects the late reply and allows a retry`() =
+        runTest {
+            val vm = createUsedChat()
+            val timedOut = async { vm.openLiveCallSession() }
+            runCurrent()
+            val lateId = createRequestIds().last()
+            assertNotNull(timedOut.await())
+
+            confirmSession(lateId, "rt-late")
+            assertTrue(vm.uiState.value.isDraftSession)
+            assertNull(vm.uiState.value.currentSessionId)
+
+            val retry = async { vm.openLiveCallSession() }
+            runCurrent()
+            confirmSession(createRequestIds().last(), "rt-retry")
+            assertNull(retry.await())
+        }
+
+    @Test
+    fun `disconnect or profile switch while the live call session is created fails the call`() =
+        runTest {
+            val vm = createUsedChat()
+            val switched = async { vm.openLiveCallSession() }
+            runCurrent()
+            val staleId = createRequestIds().last()
+            mockSwitchFlow.emit("other")
+            assertNotNull(switched.await())
+            confirmSession(staleId, "rt-stale")
+            assertNull(vm.uiState.value.currentSessionId)
+
+            val dropped = async { vm.openLiveCallSession() }
+            runCurrent()
+            mockConnectionStatus.value = ConnectionStatus.RECONNECTING
+            assertNotNull(dropped.await())
+
+            // Offline, a new attempt must not queue a session.create.
+            val creates = createRequestIds().size
+            assertNotNull(vm.openLiveCallSession())
+            assertEquals(creates, createRequestIds().size)
+        }
+
+    @Test
+    fun `calling again after hanging up during creation reuses the pending session`() =
+        runTest {
+            val vm = createUsedChat()
+            val hungUp = async { vm.openLiveCallSession() }
+            runCurrent()
+            val creates = createRequestIds().size
+            hungUp.cancel()
+
+            val again = async { vm.openLiveCallSession() }
+            runCurrent()
+            assertEquals(creates, createRequestIds().size)
+            confirmSession(createRequestIds().last(), "rt-call")
+            assertNull(again.await())
+        }
+
     // ── New-chat draft: session.create only with the first action (as on Desktop) ──
 
     @Test
@@ -13764,6 +14540,32 @@ class ChatViewModelTest {
                 vm.uiState.value.messages
                     .any { it.content == "Stale scopeA content" },
             )
+        }
+
+    @Test
+    fun `panel text mode suppresses read aloud without changing the preference or replaying the reply`() =
+        runTest(testDispatcher) {
+            every { AuthManager.isAutoSpeakRepliesEnabled() } returns true
+            val (vm, session) = createViewModelWithSession()
+            vm.refreshSettings()
+            val collected = mutableListOf<AutoSpeakEvent>()
+            backgroundScope.launch(testDispatcher) { vm.autoSpeakEvents.collect { collected += it } }
+            val panel = AssistantPanelController(backgroundScope, mockk())
+            AssistantPanelPresence.show(panel)
+            try {
+                panel.chooseText()
+                mockEventsFlow.emit(WsEvent.MessageComplete(text = "Text mode reply", sessionId = session))
+                advanceUntilIdle()
+                assertTrue(collected.isEmpty())
+                assertTrue(vm.uiState.value.autoSpeakReplies)
+
+                AssistantPanelPresence.hide(panel)
+                mockEventsFlow.emit(WsEvent.MessageComplete(text = "Later reply", sessionId = session))
+                advanceUntilIdle()
+                assertEquals(listOf("Later reply"), collected.map { it.content })
+            } finally {
+                AssistantPanelPresence.hide(panel)
+            }
         }
 
     // ── #2091: Auto-speak replies gating ─────────────────────────────

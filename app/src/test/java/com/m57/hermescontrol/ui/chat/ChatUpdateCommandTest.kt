@@ -60,6 +60,7 @@ import retrofit2.Response
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatUpdateCommandTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private lateinit var app: Application
@@ -154,7 +155,7 @@ class ChatUpdateCommandTest {
             id
         }
         // Catch-all: mirror send() but complete immediately (no 120s timer).
-        every { HermesWsClient.request(any(), any(), any()) } answers {
+        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
             HermesWsClient.send(arg(0), arg(1)) {}
             CompletableDeferred<Any?>(Unit)
         }
@@ -165,8 +166,15 @@ class ChatUpdateCommandTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        unmockkAll()
+        val pending = HermesWsClient.pendingCallIdsForTest()
+        try {
+            assertTrue("Update test left real gateway requests pending: $pending", pending.isEmpty())
+        } finally {
+            HermesWsClient.rejectAllPending()
+            testViewModels.cancel()
+            Dispatchers.resetMain()
+            unmockkAll()
+        }
     }
 
     private suspend fun TestScope.createViewModelWithSession(): Pair<ChatViewModel, String> {
@@ -182,7 +190,7 @@ class ChatUpdateCommandTest {
                 FakeSlashUsageStore(),
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
-            )
+            ).also(testViewModels::track)
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
         mockEventsFlow.emit(WsEvent.GatewayReady(null))
@@ -228,7 +236,7 @@ class ChatUpdateCommandTest {
                     FakeSlashUsageStore(),
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
-                )
+                ).also(testViewModels::track)
             coEvery { mockApi.updateHermes() } returns
                 Response.success(ActionResponse(ok = true, name = "hermes-update"))
             // One running poll, then the action exits — runTest's teardown
@@ -277,7 +285,7 @@ class ChatUpdateCommandTest {
                     FakeSlashUsageStore(),
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
-                )
+                ).also(testViewModels::track)
             coEvery { mockApi.updateHermes() } returns
                 Response.success(ActionResponse(ok = true, name = "hermes-update"))
             coEvery { mockApi.getActionStatus("hermes-update") } returns
@@ -315,7 +323,7 @@ class ChatUpdateCommandTest {
                     FakeSlashUsageStore(),
                     ioDispatcher = testDispatcher,
                     sendStore = ChatSendStore(),
-                )
+                ).also(testViewModels::track)
             coEvery { mockApi.updateHermes() } returns
                 Response.error(404, "no update endpoint".toResponseBody())
 

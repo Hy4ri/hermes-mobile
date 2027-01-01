@@ -6,6 +6,9 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.assistant.discardScreenCaptureUris
+import com.m57.hermescontrol.assistant.isScreenCapturePath
+import com.m57.hermescontrol.assistant.panel.AssistantPanelPresence
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
@@ -84,6 +87,7 @@ import com.m57.hermescontrol.data.ws.contract.EmptyParams
 import com.m57.hermescontrol.data.ws.contract.FileAttachParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachBytesParams
 import com.m57.hermescontrol.data.ws.contract.ImageAttachParams
+import com.m57.hermescontrol.data.ws.contract.ImageDetachParams
 import com.m57.hermescontrol.data.ws.contract.MediaAttachBytesParams
 import com.m57.hermescontrol.data.ws.contract.MediaAttachParams
 import com.m57.hermescontrol.data.ws.contract.PetScaleParams
@@ -142,10 +146,13 @@ import com.m57.hermescontrol.voice.live.AndroidVoiceLiveCallServiceController
 import com.m57.hermescontrol.voice.live.DefaultVoiceLiveTransportFactory
 import com.m57.hermescontrol.voice.live.VoiceLiveUiState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -160,6 +167,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -169,6 +177,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -191,6 +200,9 @@ private const val HISTORY_WINDOW_SIZE = 120
 private const val MAX_PENDING_RECEIPT_LOOKUPS = 8
 private const val PROMPT_HISTORY_LOCAL_CAP = 100
 private const val ACCOUNT_USAGE_REFRESH_MS = 30_000L
+
+/** The gateway's "not right now" answers to a mid-turn correction. */
+private val REQUEUED_CORRECTION_CODES = setOf(4001, 4009, 4010)
 private const val VOICE_NOTE_OFFLINE_MESSAGE = "Voice note not sent — not connected"
 private const val VOICE_NOTE_EMPTY_MESSAGE = "No speech detected in the voice note"
 private const val VOICE_NOTE_FAILED_MESSAGE =
@@ -241,6 +253,23 @@ private data class PreparedAttachment(
     val staged: GatewayStagedAttachment? = null,
 )
 
+private typealias AttachmentRequest = suspend (() -> CompletableDeferred<Any?>) -> CompletableDeferred<Any?>?
+
+/** How the gateway took the attachments of one turn. */
+private class AcceptedAttachments {
+    /** `@file:` references for the prompt text. */
+    val fileRefs = mutableListOf<String>()
+
+    /** Images named by the prompt itself (session authority). */
+    val imageRefs = mutableListOf<PromptImageRef>()
+
+    /** Waiting in the session for whatever prompt comes next; null when the gateway did not say under which path. */
+    val queuedPaths = mutableListOf<String?>()
+
+    /** Staged files the gateway uses where they are. */
+    val keptStagingPaths = mutableSetOf<String>()
+}
+
 private sealed interface PrepareAttachmentResult {
     data class Success(
         val prepared: PreparedAttachment,
@@ -259,12 +288,18 @@ data class AutoSpeakEvent(
     val sessionId: String?,
     val messageId: String,
     val content: String,
+    val speechGeneration: Long,
 )
 
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val currentSessionId: String? = null,
     val composerScope: DataScope? = null,
+    /**
+     * Endpoint, profile and login this conversation was opened under. Unlike [composerScope] it does not follow a
+     * later login, so a mismatch means the transcript belongs to an earlier one.
+     */
+    val conversationScope: DataScope? = null,
     val composerSessionId: String? = null,
     val composerGeneration: Long = 0L,
     val sessions: List<SessionUi> = emptyList(),
@@ -683,7 +718,11 @@ class ChatViewModel(
 
     // ── Internal state ───────────────────────────────────────────────────
     private val _uiState =
-        MutableStateFlow(ChatUiState(composerScope = runCatching { AuthManager.currentDataScope() }.getOrNull()))
+        MutableStateFlow(
+            runCatching { AuthManager.currentDataScope() }.getOrNull().let {
+                ChatUiState(composerScope = it, conversationScope = it)
+            },
+        )
     private val localTranscriptAppendLock = Any()
     private var localTranscriptPersistenceTail: Job? = null
 
@@ -712,22 +751,106 @@ class ChatViewModel(
             scopeProvider = { runCatching { AuthManager.currentDataScope() }.getOrNull() },
             historyProvider = ::buildVoiceLiveSeedHistory,
             submitDelegatedPrompt = ::submitVoiceLiveDelegationPrompt,
+            onUserWords = { heard -> if (!heard) captureVoiceAttachmentsBeforeCall() },
+            spokenCallConsent = AuthManager::spokenCallControlsConsent,
             coroutineScope = viewModelScope,
+            prewarmHistoryProvider = {
+                if (AuthManager.isLiveCallNewChatEnabled()) emptyList() else buildVoiceLiveSeedHistory()
+            },
+            transportScope = liveTransportScope,
+            holdConnection = HermesWsClient::holdForCall,
+            releaseConnection = HermesWsClient::releaseCallHold,
         )
     val voiceLiveStatus: StateFlow<VoiceLiveStatusResponse?> = voiceLiveDelegate.status
     val voiceLiveStatusSettled: StateFlow<Boolean> = voiceLiveDelegate.statusSettled
+    internal val voiceLiveStatusWasLimited: Boolean get() = voiceLiveDelegate.statusWasLimited
     val voiceLiveState: StateFlow<VoiceLiveUiState> = voiceLiveDelegate.uiState
 
     private val _autoSpeakEvents = MutableSharedFlow<AutoSpeakEvent>(extraBufferCapacity = 4)
     val autoSpeakEvents: Flow<AutoSpeakEvent> = _autoSpeakEvents.asSharedFlow()
 
-    fun refreshVoiceLiveStatus() = voiceLiveDelegate.refreshStatus()
+    fun refreshVoiceLiveStatus(): Job? = voiceLiveDelegate.refreshStatus()
 
-    fun startLiveCall(engineOverride: VoiceLiveMode? = null) = voiceLiveDelegate.startCall(engineOverride)
+    fun startLiveCall(engineOverride: VoiceLiveMode? = null) =
+        voiceLiveDelegate.startCall(
+            engineOverride = engineOverride,
+            prepareSession = if (AuthManager.isLiveCallNewChatEnabled()) ::openLiveCallSession else null,
+        )
+
+    /**
+     * Starts a call in the chat that is open now, whatever the "new chat" setting says. A draft has no session
+     * for the call's turns yet, so that session is created first.
+     */
+    fun startLiveCallInOpenChat() =
+        voiceLiveDelegate.startCall(prepareSession = if (draftSession) ::openLiveCallSession else null)
+
+    /**
+     * Opens the chat a new call runs in and waits until the gateway confirms its session. An unused new
+     * chat is reused. Returns null when the session is ready, else the error to show.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun openLiveCallSession(): String? {
+        val error = getApplication<Application>().getString(R.string.voice_live_new_chat_failed)
+        // A disconnected socket queues session.create; do not leave the current chat for that.
+        if (wsClient.connectionStatus.value != ConnectionStatus.CONNECTED) return error
+        if (!isUnusedNewChat()) createNewSession(setLoading = false, mintNow = true)
+        mintDraftSession()
+        val generation = sessionGeneration
+        val settled =
+            withTimeoutOrNull(LIVE_CALL_SESSION_TIMEOUT_MS) {
+                // An invalid session.create reply reports resumeError and stays in Minting.
+                _uiState.first { conversation !is ActiveConversation.Minting || it.resumeError != null }
+            }
+        if (settled == null) {
+            // Same recovery as a lost socket: reject the late reply and keep the draft usable for a retry.
+            sessionGeneration++
+            restorePendingInitialPrompt(null)
+            reopenDraftAfterFailedCreate()
+            return error
+        }
+        val bound = conversation as? ActiveConversation.Bound
+        return if (bound?.runtimeId != null && bound.generation == generation) null else error
+    }
+
+    /** True for a new chat that nobody has used yet: a draft, or a session holding only its start marker. */
+    private fun isUnusedNewChat(): Boolean {
+        val state = _uiState.value
+        return when (val current = conversation) {
+            is ActiveConversation.Draft -> {
+                true
+            }
+
+            is ActiveConversation.Minting -> {
+                state.resumeError == null && pendingInitialPrompt == null && afterDraftMintActions.isEmpty()
+            }
+
+            // An empty list can also be a transcript that is still reloading, so require the marker.
+            is ActiveConversation.Bound -> {
+                current.runtimeId != null &&
+                    state.isSessionReady &&
+                    !mainTurnBusy &&
+                    state.messages.isNotEmpty() &&
+                    state.messages.all { it.role == MessageRole.SYSTEM && it.content == "Session created" }
+            }
+
+            is ActiveConversation.Unbound -> {
+                false
+            }
+        }
+    }
 
     fun endLiveCall() = voiceLiveDelegate.endCall("user_hangup")
 
     fun toggleLiveCallMute() = voiceLiveDelegate.toggleMute()
+
+    fun toggleLiveCallVoice() = voiceLiveDelegate.toggleVoiceSilenced()
+
+    /** Flips the saved "read replies out loud" setting and the chat state that follows it. */
+    fun toggleAutoSpeakReplies() {
+        val enabled = !AuthManager.isAutoSpeakRepliesEnabled()
+        AuthManager.setAutoSpeakRepliesEnabled(enabled)
+        _uiState.update { it.copy(autoSpeakReplies = enabled) }
+    }
 
     fun setLiveCallExpanded(expanded: Boolean) = voiceLiveDelegate.setExpanded(expanded)
 
@@ -764,16 +887,304 @@ class ChatViewModel(
         return out.toList()
     }
 
-    private suspend fun submitVoiceLiveDelegationPrompt(
+    /**
+     * Whether spoken requests take the staged attachments along. On only while the assistant panel shows the call; in
+     * the full app they wait in the composer for a typed message.
+     */
+    internal var voiceCarriesAttachments = false
+
+    /** Only attachments known to predate the microphone. Transcript/tool delivery is not an input timestamp. */
+    @Volatile
+    private var attachmentsBeforeCall: List<Attachment> = emptyList()
+
+    /** A spoken request with attachments: being uploaded, or the last one that was never sent. */
+    private class VoiceTurn(
+        val generation: Long,
+        val sessionGeneration: Long,
+        val sendScope: String,
+        val sessionId: String,
+        var words: String,
+        var attachments: List<Attachment>,
+    ) {
+        var upload: Job? = null
+        var isSent = false
+        val finished = CompletableDeferred<Unit>()
+
+        /** True when the user went on talking before this was sent. A cancel or hang-up in between skips a number. */
+        fun isContinuedBy(next: VoiceTurn): Boolean =
+            !isSent && next.generation == generation + 1 &&
+                next.sessionGeneration == sessionGeneration && next.sendScope == sendScope
+    }
+
+    private var voiceTurn: VoiceTurn? = null
+
+    /**
+     * Legacy gateways queue an attached picture for whichever `prompt.submit` comes next. Held from that attach until
+     * this turn's own prompt, or `image.detach`, so a typed send cannot take the picture.
+     */
+    private val legacyPromptOrder = Mutex()
+
+    /** Waits until a spoken upload has sent its prompt or detached, so a switch does not leave it queued. */
+    internal suspend fun awaitSpokenAttachmentRelease() {
+        voiceTurn?.finished?.await()
+    }
+
+    private fun voiceSessionId(): String? = runtimeSessionId ?: _uiState.value.currentSessionId
+
+    /** Later additions require Send: there is no common capture-time utterance ID across the live providers. */
+    @androidx.annotation.VisibleForTesting
+    internal fun captureVoiceAttachmentsBeforeCall() {
+        // Screen previews always wait for an explicit Send, even across calls.
+        attachmentsBeforeCall = _uiState.value.pendingAttachments.filterNot { isScreenCapturePath(it.uri) }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    internal suspend fun submitVoiceLiveDelegationPrompt(
         prompt: String,
         voiceContext: String?,
-        @Suppress("UNUSED_PARAMETER") generation: Long,
+        generation: Long,
     ): VoiceLiveSubmitResult {
-        val sessionId = runtimeSessionId ?: _uiState.value.currentSessionId ?: return VoiceLiveSubmitResult(false)
+        // Do not infer attachment consent from the order the vendor delivers ASR or tool callbacks.
+        val spokenWith = attachmentsBeforeCall
+        val showing =
+            if (voiceCarriesAttachments) {
+                _uiState.value.pendingAttachments.filter { candidate -> spokenWith.any { it === candidate } }
+            } else {
+                emptyList()
+            }
+        if (showing.isEmpty() && voiceTurn == null) {
+            val sessionId = voiceSessionId() ?: return VoiceLiveSubmitResult(false)
+            val turn = VoiceTurn(generation, sessionGeneration, sendScope(), sessionId, prompt, showing)
+            return legacyPromptOrder.withLock {
+                // A typed picture may have been waiting for its own prompt when this transcript arrived.
+                if (!isCurrentVoiceTurn(turn) || voiceSessionId() != sessionId) {
+                    return@withLock VoiceLiveSubmitResult(false)
+                }
+                sendVoicePrompt(prompt, voiceContext)
+            }
+        }
+        // Not in the caller's scope: hanging up cancels that one, and the attachments must still come back.
+        return viewModelScope.async { submitVoiceTurn(prompt, voiceContext, generation, showing) }.await()
+    }
+
+    /** The call, the request and the chat are still the ones the user spoke to. */
+    private fun isCurrentVoiceTurn(turn: VoiceTurn): Boolean =
+        voiceLiveDelegate.currentDelegationGeneration == turn.generation && isInChatOf(turn)
+
+    private fun isInChatOf(turn: VoiceTurn): Boolean =
+        sessionGeneration == turn.sessionGeneration && sendScope() == turn.sendScope
+
+    /**
+     * Uploads [showing] and sends it with the words. An attachment that cannot be uploaded goes back to the composer
+     * and the words go without it. A request that is over by then sends nothing and gives everything back.
+     */
+    private suspend fun submitVoiceTurn(
+        prompt: String,
+        voiceContext: String?,
+        generation: Long,
+        showing: List<Attachment>,
+    ): VoiceLiveSubmitResult {
+        val sessionId = voiceSessionId() ?: return VoiceLiveSubmitResult(false)
+        val turn = VoiceTurn(generation, sessionGeneration, sendScope(), sessionId, prompt, showing)
+        val previous = voiceTurn
+        voiceTurn = turn
+        val prepared = mutableListOf<PreparedAttachment>()
+        val keptStagingPaths = mutableSetOf<String>()
+        var watcher: Job? = null
+        try {
+            if (previous != null) {
+                previous.upload?.cancel()
+                previous.finished.await()
+                if (previous.isContinuedBy(turn)) {
+                    turn.words = previous.words + "\n" + prompt
+                    turn.attachments = (previous.attachments + showing).distinct()
+                }
+            }
+
+            fun wanted(candidate: Attachment) = turn.attachments.any { it === candidate }
+            val taken =
+                _uiState
+                    .getAndUpdate { it.copy(pendingAttachments = it.pendingAttachments.filterNot(::wanted)) }
+                    .pendingAttachments
+                    .filter(::wanted)
+            if (taken.isNotEmpty()) clearError()
+            val isAuthority = wsClient.sessionAuthority
+
+            val results = mutableListOf<Pair<Attachment, PrepareAttachmentResult>>()
+            val upload =
+                viewModelScope.launch(ioDispatcher) {
+                    taken.forEach { results += it to prepareAttachment(it) }
+                }
+            turn.upload = upload
+            watcher =
+                viewModelScope.launch {
+                    voiceLiveState.first { !isCurrentVoiceTurn(turn) }
+                    upload.cancel()
+                }
+            upload.join()
+
+            results.forEach { (_, result) ->
+                if (result is PrepareAttachmentResult.Success) prepared += result.prepared
+            }
+            return legacyPromptOrder.withLock {
+                val batch = attachVoiceBatch(turn, results, isAuthority, keptStagingPaths)
+                finishVoiceTurn(turn, taken, batch, isAuthority, voiceContext)
+            }
+        } finally {
+            watcher?.cancel()
+            releasePrepared(prepared, keptStagingPaths)
+            if (turn.isSent && voiceTurn === turn) voiceTurn = null
+            turn.finished.complete(Unit)
+        }
+    }
+
+    private class VoiceBatch {
+        val carried = mutableListOf<Pair<Attachment, AcceptedAttachments>>()
+        var problem: String? = null
+    }
+
+    private suspend fun attachVoiceBatch(
+        turn: VoiceTurn,
+        results: List<Pair<Attachment, PrepareAttachmentResult>>,
+        isAuthority: Boolean,
+        keptStagingPaths: MutableSet<String>,
+    ): VoiceBatch {
+        val batch = VoiceBatch()
+        for ((attachment, result) in results) {
+            when (result) {
+                is PrepareAttachmentResult.Success -> {
+                    val accepted = AcceptedAttachments()
+                    try {
+                        if (attachToVoiceTurn(turn, result.prepared, isAuthority, accepted)) {
+                            batch.carried += attachment to accepted
+                            keptStagingPaths += accepted.keptStagingPaths
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        Log.e(TAG, "Failed to upload an attachment for a call", e)
+                        batch.problem = batch.problem ?: "Upload failed: ${attachment.name}"
+                    }
+                }
+
+                is PrepareAttachmentResult.TooLarge -> {
+                    batch.problem = batch.problem ?: result.message
+                }
+
+                is PrepareAttachmentResult.Unreadable -> {
+                    batch.problem = batch.problem ?: result.message
+                }
+            }
+        }
+
+        return batch
+    }
+
+    private suspend fun finishVoiceTurn(
+        turn: VoiceTurn,
+        taken: List<Attachment>,
+        batch: VoiceBatch,
+        isAuthority: Boolean,
+        voiceContext: String?,
+    ): VoiceLiveSubmitResult {
+        val carried = batch.carried
+        var problem = batch.problem
+        val stuck = mutableSetOf<Attachment>()
+        // A new socket has its own session, which knows nothing of these uploads.
+        if (!isCurrentVoiceTurn(turn) || voiceSessionId() != turn.sessionId ||
+            wsClient.sessionAuthority != isAuthority
+        ) {
+            for ((attachment, accepted) in carried) {
+                if (!takeBackFromSession(turn.sessionId, accepted)) {
+                    stuck += attachment
+                    problem =
+                        getApplication<Application>().getString(
+                            R.string.voice_live_attachment_queued,
+                            attachment.name,
+                        )
+                }
+            }
+            carried.clear()
+        }
+        if (isInChatOf(turn)) {
+            val sent = carried.mapTo(mutableSetOf()) { it.first }
+            val back = taken.filterNot { it in sent || it in stuck }
+            _uiState.update {
+                it.copy(
+                    pendingAttachments = back + it.pendingAttachments,
+                    errorMessage = problem ?: it.errorMessage,
+                )
+            }
+        }
+        if (!isCurrentVoiceTurn(turn) || voiceSessionId() != turn.sessionId ||
+            isAuthority != wsClient.sessionAuthority
+        ) {
+            return VoiceLiveSubmitResult(false)
+        }
+        turn.isSent = true
+        return sendVoicePrompt(
+            prompt = turn.words,
+            voiceContext = voiceContext,
+            attachments = carried.map { it.first },
+            fileRefs = carried.flatMap { it.second.fileRefs },
+            imageRefs = carried.flatMap { it.second.imageRefs },
+        )
+    }
+
+    private suspend fun attachToVoiceTurn(
+        turn: VoiceTurn,
+        prepared: PreparedAttachment,
+        isAuthority: Boolean,
+        accepted: AcceptedAttachments,
+    ): Boolean =
+        isCurrentVoiceTurn(turn) &&
+            withContext(ioDispatcher) {
+                attachToSession(
+                    prepared = prepared,
+                    sessionId = turn.sessionId,
+                    authorityMedia = isAuthority,
+                    accepted = accepted,
+                    request = { action ->
+                        withContext(Dispatchers.Main.immediate) { if (isCurrentVoiceTurn(turn)) action() else null }
+                    },
+                )
+            }
+
+    /**
+     * Undoes an upload that no prompt used. A picture or clip that waits in the session would go with the next prompt
+     * by itself, so returning it to the composer as well would send it twice. False when it is still waiting there.
+     */
+    private suspend fun takeBackFromSession(
+        sessionId: String,
+        accepted: AcceptedAttachments,
+    ): Boolean =
+        accepted.queuedPaths.all { path ->
+            path != null &&
+                try {
+                    val request =
+                        wsClient.requestTyped(
+                            RpcMethods.IMAGE_DETACH,
+                            ImageDetachParams(sessionId = sessionId, path = path),
+                        )
+                    attachReply(request.await())?.get("detached") == true
+                } catch (e: Exception) {
+                    if (e is CancellationException) currentCoroutineContext().ensureActive()
+                    false
+                }
+        }
+
+    private fun sendVoicePrompt(
+        prompt: String,
+        voiceContext: String?,
+        attachments: List<Attachment> = emptyList(),
+        fileRefs: List<String> = emptyList(),
+        imageRefs: List<PromptImageRef> = emptyList(),
+    ): VoiceLiveSubmitResult {
+        val sessionId = voiceSessionId() ?: return VoiceLiveSubmitResult(false)
         val userMessage =
             ChatMessage(
                 role = MessageRole.USER,
                 content = prompt,
+                attachments = attachments.ifEmpty { null },
                 tokenCount = TokenEstimator.estimate(prompt).takeIf { it > 0 },
                 messageProvenance = MessageProvenance.LOCAL_PENDING,
             )
@@ -781,10 +1192,22 @@ class ChatViewModel(
             state.copy(messages = state.messages + userMessage)
         }
         val queued = mainTurnBusy
-        if (wsClient.sessionAuthority) {
+        val text = if (fileRefs.isEmpty()) prompt else fileRefs.joinToString("\n") + "\n\n" + prompt
+        if (imageRefs.isNotEmpty()) {
+            wsClient.sendMessageWithImages(
+                sessionId = sessionId,
+                text = text,
+                attachments = imageRefs,
+                queued = queued,
+                submissionId = userMessage.id,
+                surface = VOICE_LIVE_SURFACE,
+                voiceContext = voiceContext,
+                voiceTurn = true,
+            )
+        } else if (wsClient.sessionAuthority) {
             wsClient.sendMessage(
                 sessionId = sessionId,
-                text = prompt,
+                text = text,
                 onSent = null,
                 queued = queued,
                 submissionId = userMessage.id,
@@ -795,7 +1218,7 @@ class ChatViewModel(
         } else {
             wsClient.sendMessage(
                 sessionId = sessionId,
-                text = prompt,
+                text = text,
                 onSent = null,
                 queued = queued,
                 surface = VOICE_LIVE_SURFACE,
@@ -1617,40 +2040,14 @@ class ChatViewModel(
         // profile's session list and auto-creates a FRESH session, so the
         // previous profile's context never leaks into the new profile's chat.
         viewModelScope.launch {
-            ProfileSwitchCoordinator.switched
-                .collect { _ ->
-                    scopeGeneration++
-                    invalidateCommandCatalog(clearCatalog = true)
-                    promptHistoryRepository.resetSupportState()
-                    _uiState.update { it.copy(promptHistory = emptyList()) }
-                    refreshSessionsJob?.cancel()
-                    refreshSessionsJob = null
-                    refreshProjectsJob?.cancel()
-                    refreshProjectsJob = null
-                    pendingGoneSessionNotice = false
-                    detachedMintsByGeneration.clear()
-                    resetSessionState(sessionId = null, title = "", isLoading = true, preserveDetachedMint = false)
-                }
+            ProfileSwitchCoordinator.switched.collect { wipeForSwitch() }
         }
         // Same wipe when the CONNECTION profile changes (different server):
         // without it, gateway.ready on the re-dialed socket tries to resume
         // the OLD server's session on the NEW server and fails (split-brain
         // after connection-profile switch, reproduced live 2026-08-12).
         viewModelScope.launch {
-            ProfileSwitchCoordinator.connectionSwitched
-                .collect { _ ->
-                    scopeGeneration++
-                    invalidateCommandCatalog(clearCatalog = true)
-                    promptHistoryRepository.resetSupportState()
-                    _uiState.update { it.copy(promptHistory = emptyList()) }
-                    refreshSessionsJob?.cancel()
-                    refreshSessionsJob = null
-                    refreshProjectsJob?.cancel()
-                    refreshProjectsJob = null
-                    pendingGoneSessionNotice = false
-                    detachedMintsByGeneration.clear()
-                    resetSessionState(sessionId = null, title = "", isLoading = true, preserveDetachedMint = false)
-                }
+            ProfileSwitchCoordinator.connectionSwitched.collect { wipeForSwitch() }
         }
         // Slash-command usage ranking (issue #865): mirror the local usage
         // counts into state so the autocomplete can surface most-used
@@ -1717,6 +2114,38 @@ class ChatViewModel(
 
     // ── WS Event Handling ────────────────────────────────────────────────
 
+    /**
+     * A socket can come back on another server, because the address of the selected connection was edited, or under
+     * another login. A chat of another server is dropped like after a switch. After a login on the same server the
+     * open chat stays, but nothing queued before it is sent without the user.
+     */
+    private fun dropWorkOfPreviousOwner(owner: DataScope?) {
+        val state = _uiState.value
+        val previous = state.conversationScope ?: return
+        if (owner == null) return
+        if (previous.copy(inMemoryAuthGeneration = 0L) != owner.copy(inMemoryAuthGeneration = 0L)) {
+            wipeForSwitch()
+        } else if (state.composerScope?.inMemoryAuthGeneration != owner.inMemoryAuthGeneration) {
+            sendStore.parkAll(sendScope())
+            publishPendingSends()
+        }
+    }
+
+    /** Leaves nothing of the previous agent or gateway in the chat. */
+    private fun wipeForSwitch() {
+        scopeGeneration++
+        invalidateCommandCatalog(clearCatalog = true)
+        promptHistoryRepository.resetSupportState()
+        _uiState.update { it.copy(promptHistory = emptyList()) }
+        refreshSessionsJob?.cancel()
+        refreshSessionsJob = null
+        refreshProjectsJob?.cancel()
+        refreshProjectsJob = null
+        pendingGoneSessionNotice = false
+        detachedMintsByGeneration.clear()
+        resetSessionState(sessionId = null, title = "", isLoading = true, preserveDetachedMint = false)
+    }
+
     private fun handleGatewayReady() {
         // A (re)connect is a fresh start: clear any stale resume error and
         // cancel a pending retry — the re-resume below rebinds the session
@@ -1724,12 +2153,14 @@ class ChatViewModel(
         // even when the route looks already active).
         // #1605: an activity-scoped VM can survive logout/login. Never retain its revoked draft owner.
         val composerScope = AuthManager.currentDataScope()
+        dropWorkOfPreviousOwner(composerScope)
         _uiState.update {
             it.copy(
                 isLoading = false,
                 resumeError = null,
                 isResumeRetrying = false,
                 composerScope = composerScope,
+                conversationScope = it.conversationScope ?: composerScope,
             )
         }
         cancelResumeRetry()
@@ -1830,7 +2261,8 @@ class ChatViewModel(
         }
         // RpcError is reduced before ViewModel request handling. A stale
         // session error may settle its own receipt but must not touch this UI.
-        if (event is WsEvent.RpcError && isStaleSessionRequest(event.id)) {
+        // Neither must a refused correction that goes back in the queue: it is still on its way.
+        if (event is WsEvent.RpcError && (isStaleSessionRequest(event.id) || isRequeuedCorrection(event))) {
             handleRpcError(event.id, event.error)
             return
         }
@@ -1937,25 +2369,7 @@ class ChatViewModel(
         dispatchReducerEffects(result.effects)
 
         // Forward active-session stream events to Live Voice when a delegation is in flight.
-        val voiceEventSessionId =
-            when (effectiveEvent) {
-                is WsEvent.MessageToken -> effectiveEvent.sessionId
-                is WsEvent.MessageComplete -> effectiveEvent.sessionId
-                is WsEvent.ToolStart -> effectiveEvent.sessionId
-                is WsEvent.ToolComplete -> effectiveEvent.sessionId
-                is WsEvent.ToolProgress -> effectiveEvent.sessionId
-                else -> null
-            }
-        if (effectiveEvent is WsEvent.MessageToken ||
-            effectiveEvent is WsEvent.MessageComplete ||
-            effectiveEvent is WsEvent.ToolStart ||
-            effectiveEvent is WsEvent.ToolComplete ||
-            effectiveEvent is WsEvent.ToolProgress
-        ) {
-            if (isCurrentSession(voiceEventSessionId)) {
-                voiceLiveDelegate.onWsEvent(effectiveEvent)
-            }
-        }
+        forwardVoiceEvent(effectiveEvent)
 
         // Handle complex events that need ViewModel-specific context
         when (event) {
@@ -2190,7 +2604,7 @@ class ChatViewModel(
             }
 
             is WsEvent.GatewayError -> {
-                // Reducer already set errorMessage; no extra VM work needed.
+                voiceLiveDelegate.onWsEvent(event)
             }
 
             is WsEvent.BackgroundComplete -> {
@@ -2217,6 +2631,20 @@ class ChatViewModel(
 
             else -> { /* reducer handles these */ }
         }
+    }
+
+    private fun forwardVoiceEvent(effectiveEvent: WsEvent) {
+        val voiceEventSessionId =
+            when (effectiveEvent) {
+                is WsEvent.MessageToken -> effectiveEvent.sessionId
+                is WsEvent.MessageComplete -> effectiveEvent.sessionId
+                is WsEvent.MessageDone -> effectiveEvent.sessionId
+                is WsEvent.ToolStart -> effectiveEvent.sessionId
+                is WsEvent.ToolComplete -> effectiveEvent.sessionId
+                is WsEvent.ToolProgress -> effectiveEvent.sessionId
+                else -> return
+            }
+        if (isCurrentSession(voiceEventSessionId)) voiceLiveDelegate.onWsEvent(effectiveEvent)
     }
 
     private fun isClosedClarify(event: WsEvent.ClarifyRequest): Boolean {
@@ -2507,12 +2935,14 @@ class ChatViewModel(
                 }
 
                 is ReducerEffect.AutoSpeakReply -> {
-                    if (_uiState.value.autoSpeakReplies && !voiceLiveState.value.isActive) {
+                    val gate = AssistantPanelPresence.speech.value
+                    if (_uiState.value.autoSpeakReplies && !voiceLiveState.value.isActive && !gate.suppressed) {
                         _autoSpeakEvents.tryEmit(
                             AutoSpeakEvent(
                                 sessionId = _uiState.value.currentSessionId,
                                 messageId = effect.messageId,
                                 content = effect.content,
+                                speechGeneration = gate.generation,
                             ),
                         )
                     }
@@ -3527,6 +3957,14 @@ class ChatViewModel(
         }
     }
 
+    /** A mid-turn correction the gateway could not take right now. It is sent as an ordinary message instead. */
+    private fun isRequeuedCorrection(event: WsEvent.RpcError): Boolean {
+        val method = idToMethod[event.id]
+        return (method == WsMethods.SESSION_REDIRECT || method == WsMethods.SESSION_STEER) &&
+            outgoingRequestById.containsKey(event.id) &&
+            (event.error as? JsonRpcError)?.code in REQUEUED_CORRECTION_CODES
+    }
+
     private fun handleRpcError(
         id: String,
         error: Any?,
@@ -3592,11 +4030,14 @@ class ChatViewModel(
         if (messageId != null) {
             val code = (error as? JsonRpcError)?.code
             val correction = method == WsMethods.SESSION_REDIRECT || method == WsMethods.SESSION_STEER
-            if (correction && code in setOf(4001, 4009, 4010)) {
+            if (correction && code in REQUEUED_CORRECTION_CODES) {
                 removeUnconfirmedBubble(messageId)
                 sendStore.update(messageId) { it.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED) }
                 publishPendingSends()
                 drainPendingQueue()
+                // It is on its way as an ordinary message, so the refusal is not the user's problem.
+                hardInterruptRequestById.remove(id)
+                return
             } else {
                 val reason = (error as? JsonRpcError)?.let(::refusalReasonOf)
                 markPendingSend(
@@ -3757,11 +4198,13 @@ class ChatViewModel(
                 outgoingRequestById[reqId] = prompt.userMessage.id
             }
             try {
-                wsClient.sendMessage(
-                    runtimeId,
-                    prompt.text,
-                    onSent = onSent,
-                )
+                legacyPromptOrder.withLock {
+                    wsClient.sendMessage(
+                        runtimeId,
+                        prompt.text,
+                        onSent = onSent,
+                    )
+                }
                 loadSessions()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -5157,13 +5600,13 @@ class ChatViewModel(
 
         // PR #1254: callers draining FIFO work retain ownership until preparation/enqueue ends.
         return viewModelScope.launch(ioDispatcher) {
-            val fileRefs = mutableListOf<String>()
-            val imageRefs = mutableListOf<PromptImageRef>()
+            val accepted = AcceptedAttachments()
+            val fileRefs = accepted.fileRefs
+            val imageRefs = accepted.imageRefs
             val hasNativeMedia = attachments.any { it.isImage || it.isAudio || it.isVideo }
             // The session authority has no media.attach: images, audio and video all travel as prompt attachments.
             val authorityMedia = hasNativeMedia && wsClient.sessionAuthority
             val preparedAttachments = mutableListOf<PreparedAttachment>()
-            val keptStagingPaths = mutableSetOf<String>()
             var receiptCommitted = outboundAlreadyStarted
             var outboundStarted = outboundAlreadyStarted
             var submitted = false
@@ -5290,182 +5733,25 @@ class ChatViewModel(
                     return@launch
                 }
 
+                // Legacy media belongs to the next prompt, including when a spoken turn has no attachments.
+                if (hasNativeMedia && !authorityMedia) legacyPromptOrder.lock(accepted)
                 for (prepared in preparedAttachments) {
-                    val attachment = prepared.attachment
-                    val isMedia = attachment.isAudio || attachment.isVideo
                     try {
-                        val staged = prepared.staged
-                        if (staged != null && attachment.isImage) {
-                            if (authorityMedia) {
-                                imageRefs += requireImageRef(staged.path, staged.mimeType)
-                                continue
-                            }
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.IMAGE_ATTACH,
-                                        ImageAttachParams(sessionId = owner.agentSessionId, path = staged.path),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            @Suppress("UNCHECKED_CAST")
-                            val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
-                            if (ok != true) error("Image attachment was not accepted")
-                            continue
-                        }
-                        if (staged != null && isMedia && staged.cleanupPath == null) {
-                            if (authorityMedia) {
-                                imageRefs +=
-                                    requireImageRef(
-                                        staged.path,
-                                        staged.mimeType?.takeIf { it.isNotBlank() } ?: attachment.mimeType,
-                                    )
-                                continue
-                            }
-                            val mediaAttached =
-                                try {
-                                    val deferred =
-                                        enqueueOwned {
-                                            wsClient.requestTyped(
-                                                RpcMethods.MEDIA_ATTACH,
-                                                MediaAttachParams(sessionId = owner.agentSessionId, path = staged.path),
-                                            )
-                                        } ?: return@launch
-                                    val response = deferred.await()
-                                    val result = if (response is JsonElement) response.toAny() else response
-
-                                    @Suppress("UNCHECKED_CAST")
-                                    val ok = (result as? Map<String, Any?>)?.get("attached") as? Boolean
-                                    if (ok != true) error("Media attachment was not accepted")
-                                    true
-                                } catch (e: HermesWsClient.HermesRpcException) {
-                                    if (e.code == -32601) false else throw e
-                                }
-                            if (mediaAttached) continue
-                        }
-                        if (staged != null) {
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.FILE_ATTACH,
-                                        FileAttachParams(
-                                            sessionId = owner.agentSessionId,
-                                            path = staged.path,
-                                            name = attachment.name,
-                                        ),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            @Suppress("UNCHECKED_CAST")
-                            val reply = result as? Map<String, Any?>
-                            val refText = reply?.get("ref_text") as? String
-                            if (refText.isNullOrBlank()) error("File attachment was not accepted")
-                            fileRefs.add(refText)
-                            // Inside the session workspace the gateway references the staged file in place.
-                            if (reply["uploaded"] == false) staged.cleanupPath?.let(keptStagingPaths::add)
-                            continue
-                        }
-                        val b64 = requireNotNull(prepared.encodedFile).readText(Charsets.US_ASCII)
-                        if (attachment.isImage) {
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.IMAGE_ATTACH_BYTES,
-                                        ImageAttachBytesParams(
-                                            sessionId = owner.agentSessionId,
-                                            contentBase64 = "data:${attachment.mimeType};base64,$b64",
-                                            filename = attachment.name,
-                                            ext = attachment.fileExtension,
-                                        ),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            val reply = result as? Map<*, *> ?: error("Invalid image attachment response")
-                            if (reply["attached"] != true) error("Image attachment was not accepted")
-                            if (authorityMedia) {
-                                imageRefs += requireImageRef(reply["path"] as? String, reply["mime"] as? String)
-                            }
-                        } else if (isMedia) {
-                            val mediaAttached =
-                                try {
-                                    val deferred =
-                                        enqueueOwned {
-                                            wsClient.requestTyped(
-                                                RpcMethods.MEDIA_ATTACH_BYTES,
-                                                MediaAttachBytesParams(
-                                                    sessionId = owner.agentSessionId,
-                                                    contentBase64 = "data:${attachment.mimeType};base64,$b64",
-                                                    filename = attachment.name,
-                                                    ext = attachment.fileExtension,
-                                                ),
-                                            )
-                                        } ?: return@launch
-                                    val response = deferred.await()
-                                    val result = if (response is JsonElement) response.toAny() else response
-
-                                    val reply = result as? Map<*, *> ?: error("Invalid media attachment response")
-                                    if (reply["attached"] != true) error("Media attachment was not accepted")
-                                    if (authorityMedia) {
-                                        val mime = (reply["mime"] as? String)?.takeIf { it.isNotBlank() }
-                                        imageRefs +=
-                                            requireImageRef(reply["path"] as? String, mime ?: attachment.mimeType)
-                                    }
-                                    true
-                                } catch (e: HermesWsClient.HermesRpcException) {
-                                    if (e.code == -32601) false else throw e
-                                }
-                            if (!mediaAttached) {
-                                val deferred =
-                                    enqueueOwned {
-                                        wsClient.requestTyped(
-                                            RpcMethods.FILE_ATTACH,
-                                            FileAttachParams(
-                                                sessionId = owner.agentSessionId,
-                                                dataUrl = "data:${attachment.mimeType};base64,$b64",
-                                                name = attachment.name,
-                                            ),
-                                        )
-                                    } ?: return@launch
-                                val response = deferred.await()
-                                val result = if (response is JsonElement) response.toAny() else response
-
-                                @Suppress("UNCHECKED_CAST")
-                                val refText = (result as? Map<String, Any?>)?.get("ref_text") as? String
-                                if (refText.isNullOrBlank()) error("File attachment was not accepted")
-                                fileRefs.add(refText)
-                            }
-                        } else {
-                            val deferred =
-                                enqueueOwned {
-                                    wsClient.requestTyped(
-                                        RpcMethods.FILE_ATTACH,
-                                        FileAttachParams(
-                                            sessionId = owner.agentSessionId,
-                                            dataUrl = "data:${attachment.mimeType};base64,$b64",
-                                            name = attachment.name,
-                                        ),
-                                    )
-                                } ?: return@launch
-                            val response = deferred.await()
-                            val result = if (response is JsonElement) response.toAny() else response
-
-                            @Suppress("UNCHECKED_CAST")
-                            val refText = (result as? Map<String, Any?>)?.get("ref_text") as? String
-                            if (refText.isNullOrBlank()) error("File attachment was not accepted")
-                            fileRefs.add(refText)
-                        }
+                        val attached =
+                            attachToSession(
+                                prepared = prepared,
+                                sessionId = owner.agentSessionId,
+                                authorityMedia = authorityMedia,
+                                accepted = accepted,
+                                request = { action -> enqueueOwned(action) },
+                            )
+                        if (!attached) return@launch
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        Log.e(TAG, "Failed to upload attachment ${attachment.name}", e)
+                        Log.e(TAG, "Failed to upload attachment ${prepared.attachment.name}", e)
                         failOutgoingBeforeSubmit(
                             msgToPersist.id,
-                            "Upload failed: ${attachment.name}",
+                            "Upload failed: ${prepared.attachment.name}",
                             dispatchGeneration,
                         )
                         return@launch
@@ -5524,6 +5810,7 @@ class ChatViewModel(
                     if (sent == null) return@launch
                 } else {
                     if (!queued) prepareTurnCorrelation(owner.storageSessionId)
+                    if (!legacyPromptOrder.holdsLock(accepted)) legacyPromptOrder.lock(accepted)
                     val sent =
                         enqueueOwned {
                             if (hasNativeMedia && authorityMedia != wsClient.sessionAuthority) {
@@ -5575,6 +5862,7 @@ class ChatViewModel(
                                     replyTo = userMessage?.replyTo,
                                 )
                             }
+                            accepted.queuedPaths.clear()
                             true
                         }
                     if (sent != true) return@launch
@@ -5609,16 +5897,139 @@ class ChatViewModel(
                     }
                 }
             } finally {
-                preparedAttachments.forEach { prepared ->
-                    prepared.encodedFile?.delete()
-                    prepared.staged
-                        ?.cleanupPath
-                        ?.takeUnless { it in keptStagingPaths }
-                        ?.let(::discardStagedAttachment)
+                try {
+                    if (accepted.queuedPaths.isNotEmpty() && isCurrentSendContext(owner)) {
+                        takeBackFromSession(owner.agentSessionId, accepted)
+                    }
+                } finally {
+                    if (legacyPromptOrder.holdsLock(accepted)) legacyPromptOrder.unlock(accepted)
+                    releasePrepared(preparedAttachments, accepted.keptStagingPaths)
                 }
             }
         }
     }
+
+    private fun releasePrepared(
+        prepared: List<PreparedAttachment>,
+        keptStagingPaths: Set<String>,
+    ) = prepared.forEach { item ->
+        item.encodedFile?.delete()
+        item.staged
+            ?.cleanupPath
+            ?.takeUnless { it in keptStagingPaths }
+            ?.let(::discardStagedAttachment)
+    }
+
+    /**
+     * Hands one prepared attachment to the gateway session and notes in [accepted] how the next prompt names it.
+     * [request] enqueues an RPC, or returns null when the send lost its owner; then this returns false. Throws when
+     * the gateway does not take the attachment.
+     */
+    private suspend fun attachToSession(
+        prepared: PreparedAttachment,
+        sessionId: String,
+        authorityMedia: Boolean,
+        accepted: AcceptedAttachments,
+        request: AttachmentRequest,
+    ): Boolean {
+        val attachment = prepared.attachment
+        val staged = prepared.staged
+        val dataUrl =
+            prepared.encodedFile?.let {
+                "data:${attachment.mimeType};base64,${it.readText(
+                    Charsets.US_ASCII,
+                )}"
+            }
+        val isClip = (attachment.isAudio || attachment.isVideo) && staged?.cleanupPath == null
+        if (attachment.isImage || isClip) {
+            if (staged != null && authorityMedia) {
+                acceptPromptMedia(attachment, staged.path, staged.mimeType, accepted)
+                return true
+            }
+            try {
+                val deferred = request { uploadMedia(sessionId, prepared, dataUrl) } ?: return false
+                val reply = attachReply(deferred.await())
+                if (reply?.get("attached") != true) error("Media attachment was not accepted")
+                val path = reply["path"] as? String ?: staged?.path
+                if (authorityMedia) {
+                    acceptPromptMedia(attachment, path, reply["mime"] as? String, accepted)
+                } else {
+                    accepted.queuedPaths += path
+                }
+                return true
+            } catch (e: HermesWsClient.HermesRpcException) {
+                // Older gateways accept clips only as files. Never retry an ambiguous upload.
+                if (!isClip || e.code != -32601) throw e
+            }
+        }
+        return attachFile(sessionId, prepared, dataUrl, accepted, request)
+    }
+
+    private fun acceptPromptMedia(
+        attachment: Attachment,
+        path: String?,
+        mime: String?,
+        accepted: AcceptedAttachments,
+    ) {
+        val fallback = mime?.takeIf { it.isNotBlank() } ?: attachment.mimeType
+        // #2226: the session authority names clips in the prompt, just like images.
+        accepted.imageRefs += requireImageRef(path, if (attachment.isImage) mime else fallback)
+    }
+
+    private fun uploadMedia(
+        sessionId: String,
+        prepared: PreparedAttachment,
+        dataUrl: String?,
+    ): CompletableDeferred<Any?> {
+        val item = prepared.attachment
+        val staged = prepared.staged
+        return when {
+            staged != null && item.isImage -> {
+                wsClient.requestTyped(RpcMethods.IMAGE_ATTACH, ImageAttachParams(sessionId, staged.path))
+            }
+
+            staged != null -> {
+                wsClient.requestTyped(RpcMethods.MEDIA_ATTACH, MediaAttachParams(sessionId, staged.path))
+            }
+
+            item.isImage -> {
+                wsClient.requestTyped(
+                    RpcMethods.IMAGE_ATTACH_BYTES,
+                    ImageAttachBytesParams(sessionId, dataUrl, item.name, item.fileExtension),
+                )
+            }
+
+            else -> {
+                wsClient.requestTyped(
+                    RpcMethods.MEDIA_ATTACH_BYTES,
+                    MediaAttachBytesParams(sessionId, dataUrl, item.name, item.fileExtension),
+                )
+            }
+        }
+    }
+
+    private suspend fun attachFile(
+        sessionId: String,
+        prepared: PreparedAttachment,
+        dataUrl: String?,
+        accepted: AcceptedAttachments,
+        request: AttachmentRequest,
+    ): Boolean {
+        val staged = prepared.staged
+        val params =
+            FileAttachParams(sessionId, path = staged?.path, dataUrl = dataUrl, name = prepared.attachment.name)
+        val deferred = request { wsClient.requestTyped(RpcMethods.FILE_ATTACH, params) } ?: return false
+        val reply = attachReply(deferred.await())
+        val refText = reply?.get("ref_text") as? String
+        if (refText.isNullOrBlank()) error("File attachment was not accepted")
+        accepted.fileRefs.add(refText)
+        // Inside the session workspace the gateway references the staged file in place.
+        if (reply["uploaded"] == false) staged?.cleanupPath?.let(accepted.keptStagingPaths::add)
+        return true
+    }
+
+    private fun attachReply(response: Any?): Map<*, *>? =
+        (if (response is JsonElement) response.toAny() else response) as? Map<*, *>
 
     /**
      * Arms the reply-notification turn boundary for a prompt about to be
@@ -5812,7 +6223,24 @@ class ChatViewModel(
         return true
     }
 
-    fun removeAttachment(index: Int) = attachmentsDelegate.removeAttachment(index)
+    fun removeAttachment(index: Int) {
+        val uri =
+            _uiState.value.pendingAttachments
+                .getOrNull(index)
+                ?.uri
+        attachmentsDelegate.removeAttachment(index)
+        // The full app and the panel share this list. A screen picture that leaves it does not stay in the cache.
+        if (uri != null && isScreenCapturePath(uri)) {
+            discardScreenCaptureUris(getApplication<Application>().cacheDir, listOf(uri))
+        }
+    }
+
+    /** A screen picture that is no longer on the composer does not stay in the cache. Other files are left alone. */
+    private fun discardUnsentScreenCaptures() {
+        val uris = _uiState.value.pendingAttachments.map { it.uri }
+        if (uris.none(::isScreenCapturePath)) return
+        discardScreenCaptureUris(getApplication<Application>().cacheDir, uris)
+    }
 
     fun openAttachment(attachment: Attachment) = mediaDelegate.openAttachment(attachment)
 
@@ -6617,23 +7045,25 @@ class ChatViewModel(
             if (!queued) {
                 prepareTurnCorrelation(storageSessionId)
             }
-            if (attachments.isNotEmpty()) {
-                wsClient.sendMessageWithImages(
-                    sessionId,
-                    text,
-                    attachments,
-                    onSent = { id -> trackRequest(id, WsMethods.PROMPT_SUBMIT) },
-                    queued = queued,
-                    goalResume = goalResume,
-                )
-            } else {
-                wsClient.sendMessage(
-                    sessionId,
-                    text,
-                    onSent = { id -> trackRequest(id, WsMethods.PROMPT_SUBMIT) },
-                    queued = queued,
-                    goalResume = goalResume,
-                )
+            legacyPromptOrder.withLock {
+                if (attachments.isNotEmpty()) {
+                    wsClient.sendMessageWithImages(
+                        sessionId,
+                        text,
+                        attachments,
+                        onSent = { id -> trackRequest(id, WsMethods.PROMPT_SUBMIT) },
+                        queued = queued,
+                        goalResume = goalResume,
+                    )
+                } else {
+                    wsClient.sendMessage(
+                        sessionId,
+                        text,
+                        onSent = { id -> trackRequest(id, WsMethods.PROMPT_SUBMIT) },
+                        queued = queued,
+                        goalResume = goalResume,
+                    )
+                }
             }
         }
     }
@@ -9310,6 +9740,8 @@ class ChatViewModel(
         isReadOnlyTranscript: Boolean = false,
         preserveDetachedMint: Boolean = true,
     ): Long {
+        // Switching chat or agent drops the composer. An unsent screen picture goes with it.
+        discardUnsentScreenCaptures()
         val previousGeneration = sessionGeneration
         val departingPrompt = pendingInitialPrompt
         if (preserveDetachedMint &&
@@ -9383,6 +9815,7 @@ class ChatViewModel(
                 isReadOnlyTranscript = isReadOnlyTranscript,
                 currentSessionId = sessionId,
                 composerScope = composerScope,
+                conversationScope = composerScope,
                 composerSessionId = sessionId,
                 composerGeneration = generation,
                 chatTitle = title,
@@ -10932,6 +11365,12 @@ class ChatViewModel(
     companion object {
         /** A paused reply that never starts or completes its continuation reads as stopped after this long. */
         const val REPLY_PAUSE_CAP_MS = 120_000L
+
+        /** A hang-up releases its vendor session after the chat may be gone, so calls do not use viewModelScope. */
+        private val liveTransportScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+
+        /** How long a Live Voice call waits for its new chat session before it gives up. */
+        const val LIVE_CALL_SESSION_TIMEOUT_MS = 20_000L
 
         /** Max auto-retry attempts for a failed session.resume (desktop parity). */
         const val MAX_RESUME_RETRIES = 4

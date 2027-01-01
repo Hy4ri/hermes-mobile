@@ -6,7 +6,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import com.m57.hermescontrol.ExternalActivityLifecycleGuard
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.Attachment
@@ -32,9 +30,6 @@ import com.m57.hermescontrol.ui.chat.SpeechInputHelper
 import com.m57.hermescontrol.ui.chat.VoiceNoteRecorder
 import kotlinx.coroutines.delay
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.sqrt
 
 class ChatMediaLaunchers(
@@ -198,37 +193,7 @@ fun rememberChatMediaLaunchers(
             ActivityResultContracts.GetMultipleContents(),
         ) { uris: List<Uri> ->
             ExternalActivityLifecycleGuard.externalActivityReturned()
-            val attachments =
-                uris.mapNotNull { uri ->
-                    runCatching {
-                        var name = uri.lastPathSegment ?: "file"
-                        var size = 0L
-                        context.contentResolver
-                            .query(
-                                uri,
-                                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                                null,
-                                null,
-                                null,
-                            )?.use { cursor ->
-                                if (cursor.moveToFirst()) {
-                                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) name = cursor.getString(nameIdx)
-                                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) size = cursor.getLong(sizeIdx)
-                                }
-                            }
-                        Attachment(
-                            uri = uri.toString(),
-                            name = name,
-                            mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream",
-                            size = size,
-                        )
-                    }.onFailure { error ->
-                        Log.w("ChatScreen", "Skipping unreadable picked attachment", error)
-                    }.getOrNull()
-                }
-            currentOnAddAttachments(attachments)
+            currentOnAddAttachments(readPickedAttachments(context, uris))
         }
 
     // Camera photo launcher (issue #195)
@@ -241,15 +206,8 @@ fun rememberChatMediaLaunchers(
             pendingCameraUri = null
             if (success && uri != null) {
                 try {
-                    val fileName =
-                        "photo_${
-                            SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(
-                                Date(),
-                            )
-                        }.jpg"
-                    val inputStream = context.contentResolver.openInputStream(uri)
-                    val size = inputStream?.use { it.available().toLong() } ?: 0L
-                    currentOnAddAttachment(uri.toString(), fileName, "image/jpeg", size)
+                    val photo = cameraPhotoAttachment(context, uri)
+                    currentOnAddAttachment(photo.uri, photo.name, photo.mimeType, photo.size)
                 } catch (e: Exception) {
                     Log.e("ChatScreen", "Camera capture failed", e)
                     currentOnShowMessage(cameraErrorMsg)
@@ -376,16 +334,7 @@ fun rememberChatMediaLaunchers(
 
     val onCameraTap: () -> Unit = {
         try {
-            val timeStamp =
-                SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val photoFile =
-                File.createTempFile("camera_${timeStamp}_", ".jpg", context.cacheDir)
-            val uri =
-                FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    photoFile,
-                )
+            val uri = createCameraPhotoUri(context)
             pendingCameraUri = uri
             currentLaunchExternalActivity {
                 cameraLauncher.launch(uri)

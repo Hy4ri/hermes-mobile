@@ -35,6 +35,7 @@ import okhttp3.Cookie
 private const val POLL_INTERVAL_MS = 60_000L
 private const val MAX_BACKOFF_MS = 15 * 60_000L
 private const val CALL_TIMEOUT_MS = 10_000L
+private const val CRON_JOBS_PATH = "api/cron/jobs"
 
 internal fun otherCronProfiles(state: ServerStoreState): List<ConnectionProfile> =
     if (state.notifyCronCompletions && state.notifyCronAcrossConnections) {
@@ -95,7 +96,7 @@ private suspend fun watchOtherGateway(
             profile in otherCronProfiles(AuthManager.serverStore.getLatestState()) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
     }
-    var rejected: CronReadCredentials? = null
+    var rejected: SavedGatewayCredentials? = null
     var consecutiveFailures = 0
     while (true) {
         if (!canMonitor()) {
@@ -112,7 +113,9 @@ private suspend fun watchOtherGateway(
                         if (!canMonitor()) return@withPermit null
                         try {
                             withTimeoutOrNull(CALL_TIMEOUT_MS) {
-                                val credentials = credentialsFor(profile, endpoint) ?: return@withTimeoutOrNull null
+                                val credentials =
+                                    savedGatewayCredentials(profile, endpoint, CRON_JOBS_PATH)
+                                        ?: return@withTimeoutOrNull null
                                 if (credentials == rejected || !canMonitor()) return@withTimeoutOrNull null
                                 val response =
                                     ApiClient
@@ -123,7 +126,9 @@ private suspend fun watchOtherGateway(
                                             CALL_TIMEOUT_MS,
                                         ).getCronJobs(profile = owner.activeProfileId)
                                 if (response.code() == 401 || response.code() == 403) rejected = credentials
-                                if (!response.isSuccessful || credentials != credentialsFor(profile, endpoint)) {
+                                if (!response.isSuccessful ||
+                                    credentials != savedGatewayCredentials(profile, endpoint, CRON_JOBS_PATH)
+                                ) {
                                     return@withTimeoutOrNull null
                                 }
                                 response.body()
@@ -149,18 +154,20 @@ private suspend fun watchOtherGateway(
     }
 }
 
-private data class CronReadCredentials(
+internal data class SavedGatewayCredentials(
     val token: String? = null,
     val cookies: List<Cookie> = emptyList(),
     val native: NativeTokens? = null,
 ) {
-    override fun toString(): String = "CronReadCredentials(redacted)"
+    override fun toString(): String = "SavedGatewayCredentials(redacted)"
 }
 
-private suspend fun credentialsFor(
+/** The stored credentials for reading [path] on a gateway that is not selected; null when it cannot be read. */
+internal suspend fun savedGatewayCredentials(
     profile: ConnectionProfile,
     endpoint: ServerEndpoint,
-): CronReadCredentials? {
+    path: String,
+): SavedGatewayCredentials? {
     // Tunnels are owned by the selected connection. Never try a direct fallback.
     if (SshTunnelStore.loadFailed || SshTunnelStore.get(tunnelOriginOf(profile.baseUrl))?.enabled == true) return null
     // Sign-in installs a dashboard cookie AND a stored WebSocket ticket in gated mode.
@@ -168,23 +175,23 @@ private suspend fun credentialsFor(
     val storedCredential = AuthManager.getProfileToken(profile.id)?.takeIf(String::isNotBlank) ?: return null
     return when (profile.wsAuthParam) {
         "ticket" -> {
-            NativeSessionStore.get(profile.id, endpoint.baseUrl)?.let { return CronReadCredentials(native = it) }
+            NativeSessionStore.get(profile.id, endpoint.baseUrl)?.let { return SavedGatewayCredentials(native = it) }
             if (!CookieManager.isInitialized()) return null
-            val url = endpoint.resolve("api/cron/jobs")
+            val url = endpoint.resolve(path)
             val cookies =
                 CookieManager.cookieJar
                     .snapshotForRequest(profile.id, url)
                     .filter { isGatewayAuthCookieName(it.name) }
             cookies
                 .takeIf { list -> list.any { isSessionCookieName(it.name) } }
-                ?.let { CronReadCredentials(cookies = it) }
+                ?.let { SavedGatewayCredentials(cookies = it) }
         }
 
         "token" -> {
             AuthManager
                 .getProfileToken(profile.id)
                 ?.takeIf(String::isNotBlank)
-                ?.let { CronReadCredentials(token = it) }
+                ?.let { SavedGatewayCredentials(token = it) }
         }
 
         else -> {

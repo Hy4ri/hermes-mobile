@@ -25,6 +25,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -147,6 +148,16 @@ class GeminiLiveTransport(
     @Volatile
     private var muted: Boolean = false
 
+    private val playbackSpeaking =
+        PlaybackSpeaking(
+            isPlaybackIdle = { audioEngine.isPlaybackIdle() },
+            onSpeaking = { speaking -> setModelSpeaking(speaking) },
+        )
+
+    init {
+        audioEngine.setPlaybackIdleListener { playbackSpeaking.onPlaybackIdle() }
+    }
+
     @Volatile
     private var receivedModelAudio: Boolean = false
 
@@ -191,6 +202,19 @@ class GeminiLiveTransport(
     private var noticesSinceMs: Long = 0L
     private val transcript = ArrayList<LiveTranscriptFragment>()
     private val cancelledCalls = mutableSetOf<String>()
+
+    @Volatile
+    private var inputDecision = LiveInputDecision()
+
+    @Volatile
+    private var unconfirmedInput: Pair<LiveInputDecision, Long>? = null
+    private val inputWords = StringBuilder()
+    private val inputFragments = ArrayList<LiveTranscriptFragment>()
+    private var inputToolOffered = false
+    private var inputFinished = false
+    private var inputMayBeEcho = false
+    private var inputTooLong = false
+    private var lastFinalInputVoiceMs = 0L
 
     override val connected: Boolean
         get() = phase == Phase.LIVE && socket != null
@@ -286,7 +310,7 @@ class GeminiLiveTransport(
         }
         if (shouldInterrupt) {
             audioEngine.flushPlayback()
-            setModelSpeaking(false)
+            playbackSpeaking.onDropped()
             sendClientContext("[Task status] $STALE_RESULT_NOTE")
         }
     }
@@ -295,12 +319,17 @@ class GeminiLiveTransport(
         this.muted = muted
         audioEngine.setMuted(muted)
         if (muted) {
+            playbackSpeaking.onMuted()
             sendJson(
                 buildJsonObject {
                     put("realtimeInput", buildJsonObject { put("audioStreamEnd", true) })
                 },
             )
         }
+    }
+
+    override fun setVoiceSilenced(silenced: Boolean) {
+        audioEngine.setVoiceSilenced(silenced)
     }
 
     override fun close() {
@@ -331,7 +360,7 @@ class GeminiLiveTransport(
             } catch (e: Exception) {
                 allowPrewarm = false
                 val msg = e.message.orEmpty()
-                if (!QUOTA_REGEX.containsMatchIn(msg) || !advanceQuotaFallback()) {
+                if (e is VoiceLiveHttpException || !QUOTA_REGEX.containsMatchIn(msg) || !advanceQuotaFallback()) {
                     throw e
                 }
             }
@@ -378,7 +407,7 @@ class GeminiLiveTransport(
         val response =
             when (result) {
                 is NetworkResult.Success -> result.data
-                is NetworkResult.Failure -> throw IOException(result.error.message)
+                is NetworkResult.Failure -> throw result.error.asVoiceLiveException()
             }
         if (!response.ok || response.token.isNullOrBlank() || response.wsUrl.isNullOrBlank() ||
             response.model.isNullOrBlank()
@@ -482,10 +511,15 @@ class GeminiLiveTransport(
                         t: Throwable,
                         response: Response?,
                     ) {
+                        val message = t.message ?: "Could not connect to Gemini Live."
+                        val code = response?.code
                         if (!ready) {
                             setupReady.completeExceptionally(
-                                IOException(t.message ?: "Could not connect to Gemini Live.", t),
+                                if (code != null) VoiceLiveHttpException(code, message, t) else IOException(message, t),
                             )
+                        } else if (code.isVoiceLiveLimit() && !isAbandoned() && webSocket === socket) {
+                            handlers.onLimitError(message)
+                            finish("connection_lost")
                         } else {
                             handleSocketClosed(webSocket, 1006, t.message.orEmpty(), true, setupReady)
                         }
@@ -514,6 +548,18 @@ class GeminiLiveTransport(
     ) {
         val frame =
             runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        val error = frame["error"] as? JsonObject
+        val status = (error?.get("code") as? JsonPrimitive)?.intOrNull
+        if (status.isVoiceLiveLimit()) {
+            val message = (error?.get("message") as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (!setupReady.isCompleted) {
+                setupReady.completeExceptionally(VoiceLiveHttpException(checkNotNull(status), message))
+            } else if (!isAbandoned() && webSocket === socket) {
+                handlers.onLimitError(message)
+                finish("connection_lost")
+            }
+            return
+        }
 
         if (!setupReady.isCompleted && frame.containsKey("setupComplete")) {
             if (isAbandoned()) {
@@ -532,7 +578,7 @@ class GeminiLiveTransport(
             return
         }
 
-        if (gen == wsGeneration.get() || webSocket === socket) {
+        if (!isAbandoned() && (gen == wsGeneration.get() || webSocket === socket)) {
             handleFrame(frame)
         }
     }
@@ -626,125 +672,144 @@ class GeminiLiveTransport(
             }
         }
 
-        frame["toolCall"]?.jsonObject?.get("functionCalls")?.jsonArray?.let { calls ->
-            handleToolCalls(calls)
-        }
-
         frame["serverContent"]?.jsonObject?.let { content ->
             handleServerContent(content)
+        }
+        frame["toolCall"]?.jsonObject?.get("functionCalls")?.jsonArray?.let { calls ->
+            handleToolCalls(calls)
         }
     }
 
     private fun handleToolCalls(calls: List<JsonElement>) {
         for (element in calls) {
             val call = element as? JsonObject ?: continue
-            val name = call["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val rawId = call["id"]?.jsonPrimitive?.contentOrNull
-            val callId = rawId ?: "gemini_del_${delegationCounter.incrementAndGet()}"
+            handleToolCall(call)
+        }
+    }
 
-            if (rawId != null) {
-                val cancelled = synchronized(stateLock) { cancelledCalls.remove(rawId) }
-                if (cancelled) continue
-            }
+    private fun handleToolCall(call: JsonObject) {
+        val name = call["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        val rawId = call["id"]?.jsonPrimitive?.contentOrNull
+        val callId = rawId ?: "gemini_del_${delegationCounter.incrementAndGet()}"
 
-            val args = call["args"] as? JsonObject
-            when (name) {
-                "ask_hermes" -> {
-                    val request =
-                        args
-                            ?.get("request")
-                            ?.jsonPrimitive
-                            ?.contentOrNull
-                            ?.trim()
-                            ?.ifEmpty { null }
+        if (rawId != null) {
+            val cancelled = synchronized(stateLock) { cancelledCalls.remove(rawId) }
+            if (cancelled) return
+        }
+
+        val args = call["args"] as? JsonObject
+        when (name) {
+            "ask_hermes" -> {
+                val request =
+                    args.toolText("request")
+                sendToolReceipt(callId, name, "working")
+                val input = claimInputForTool() ?: return
+                coroutineScope.launch {
+                    if (!mayDelegate(input, callId)) return@launch
                     activeDelegationId = callId
-                    sendToolReceipt(callId, name, "working")
-                    val snapshot = contextWindow()
-                    coroutineScope.launch {
-                        handlers.onDelegation(
-                            callId,
-                            snapshot,
-                            VoiceLiveDelegationOptions(
-                                request = request,
-                                action = VoiceLiveDelegationAction.ASK,
-                            ),
-                        )
-                    }
-                }
-
-                "steer_hermes" -> {
-                    val message =
-                        args
-                            ?.get("message")
-                            ?.jsonPrimitive
-                            ?.contentOrNull
-                            ?.trim()
-                            ?.ifEmpty { null }
-                            ?: args
-                                ?.get("request")
-                                ?.jsonPrimitive
-                                ?.contentOrNull
-                                ?.trim()
-                                ?.ifEmpty { null }
-                    val delegationId = activeDelegationId ?: callId
-                    sendToolReceipt(callId, name, "steered")
-                    val snapshot = contextWindow()
-                    coroutineScope.launch {
-                        handlers.onDelegation(
-                            delegationId,
-                            snapshot,
-                            VoiceLiveDelegationOptions(
-                                request = message,
-                                action = VoiceLiveDelegationAction.STEER,
-                            ),
-                        )
-                    }
-                }
-
-                "cancel_hermes" -> {
-                    val delegationId = activeDelegationId ?: callId
-                    activeDelegationId = null
-                    sendToolReceipt(callId, name, "cancelled")
-                    val snapshot = contextWindow()
-                    coroutineScope.launch {
-                        handlers.onDelegation(
-                            delegationId,
-                            snapshot,
-                            VoiceLiveDelegationOptions(action = VoiceLiveDelegationAction.CANCEL),
-                        )
-                    }
-                }
-
-                else -> {
-                    sendJson(
-                        buildJsonObject {
-                            put(
-                                "toolResponse",
-                                buildJsonObject {
-                                    put(
-                                        "functionResponses",
-                                        buildJsonArray {
-                                            add(
-                                                buildJsonObject {
-                                                    put("id", callId)
-                                                    put("name", name)
-                                                    put(
-                                                        "response",
-                                                        buildJsonObject {
-                                                            put("error", "Unknown tool: $name")
-                                                        },
-                                                    )
-                                                },
-                                            )
-                                        },
-                                    )
-                                },
-                            )
-                        },
+                    handlers.onDelegation(
+                        callId,
+                        contextWindow(),
+                        VoiceLiveDelegationOptions(
+                            request = request,
+                            action = VoiceLiveDelegationAction.ASK,
+                        ),
                     )
                 }
             }
+
+            "steer_hermes" -> {
+                val message =
+                    args.toolText("message")
+                        ?: args.toolText("request")
+                val delegationId = activeDelegationId ?: callId
+                sendToolReceipt(callId, name, "steered")
+                val input = claimInputForTool() ?: return
+                coroutineScope.launch {
+                    if (!mayDelegate(input, callId)) return@launch
+                    handlers.onDelegation(
+                        delegationId,
+                        contextWindow(),
+                        VoiceLiveDelegationOptions(
+                            request = message,
+                            action = VoiceLiveDelegationAction.STEER,
+                        ),
+                    )
+                }
+            }
+
+            "cancel_hermes" -> {
+                val delegationId = activeDelegationId ?: callId
+                activeDelegationId = null
+                sendToolReceipt(callId, name, "cancelled")
+                val snapshot = contextWindow()
+                coroutineScope.launch {
+                    handlers.onDelegation(
+                        delegationId,
+                        snapshot,
+                        VoiceLiveDelegationOptions(action = VoiceLiveDelegationAction.CANCEL),
+                    )
+                }
+            }
+
+            else -> {
+                sendJson(
+                    buildJsonObject {
+                        put(
+                            "toolResponse",
+                            buildJsonObject {
+                                put(
+                                    "functionResponses",
+                                    buildJsonArray {
+                                        add(
+                                            buildJsonObject {
+                                                put("id", callId)
+                                                put("name", name)
+                                                put(
+                                                    "response",
+                                                    buildJsonObject {
+                                                        put("error", "Unknown tool: $name")
+                                                    },
+                                                )
+                                            },
+                                        )
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+            }
         }
+    }
+
+    private fun claimInputForTool(): LiveInputDecision? {
+        // Gemini tools have no input item ID. New mic activity can require a new final, never substitute for it.
+        restartUnconfirmedInput()
+        if (inputFinished && lastUserVoiceAtMs > lastFinalInputVoiceMs) beginInput()
+        if (inputToolOffered || isAbandoned()) return null
+        inputToolOffered = true
+        return inputDecision
+    }
+
+    private suspend fun mayDelegate(
+        input: LiveInputDecision,
+        callId: String,
+    ): Boolean {
+        val confirmed =
+            input.allowsDelegation {
+                if (input === inputDecision && !isAbandoned()) {
+                    unconfirmedInput = input to nowMs()
+                    handlers.onInputUnconfirmed()
+                }
+            }
+        val cancelled = synchronized(stateLock) { cancelledCalls.remove(callId) }
+        return confirmed && input === inputDecision && !isAbandoned() && !cancelled
+    }
+
+    private fun restartUnconfirmedInput() {
+        val (input, whenUnconfirmed) = unconfirmedInput ?: return
+        if (input === inputDecision && lastUserVoiceAtMs > whenUnconfirmed) beginInput()
     }
 
     private fun sendToolReceipt(
@@ -784,31 +849,18 @@ class GeminiLiveTransport(
     private fun handleServerContent(content: JsonObject) {
         val interrupted = content["interrupted"]?.jsonPrimitive?.booleanOrNull == true
         val turnComplete = content["turnComplete"]?.jsonPrimitive?.booleanOrNull == true
+        (content["inputTranscription"] as? JsonObject)?.let(::handleInputTranscript)
 
         if (interrupted) {
             audioEngine.flushPlayback()
             turnOpen = false
             relaying = false
             noticeReplyPending = false
-            setModelSpeaking(false)
+            playbackSpeaking.onInterrupted()
             if (goAwayPending) {
                 coroutineScope.launch { runDeferredGoAway() }
             }
         }
-
-        content["inputTranscription"]
-            ?.jsonObject
-            ?.get("text")
-            ?.jsonPrimitive
-            ?.contentOrNull
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { text ->
-                if (lastUserVoiceAtMs > relayedAtMs) {
-                    relaying = false
-                }
-                setUserSpeaking(true)
-                pushTranscript(LiveSpeaker.USER, text)
-            }
 
         val parts = content["modelTurn"]?.jsonObject?.get("parts")?.jsonArray
         if (interrupted || turnComplete || parts != null) {
@@ -824,12 +876,15 @@ class GeminiLiveTransport(
                 val data = inlineData["data"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 if (data.isNotEmpty() && mime.startsWith("audio/pcm")) {
                     val bytes = runCatching { LivePcmCodec.pcm16FromBase64(data) }.getOrNull() ?: continue
+                    if (bytes.isEmpty()) continue
                     receivedModelAudio = true
                     lastModelAudioAtMs = nowMs()
-                    setModelSpeaking(true)
+                    // Playback can drain before Gemini sends a separate, textless finished frame.
+                    if (inputWords.isNotEmpty()) inputMayBeEcho = true
                     audioEngine.enqueuePlayback(bytes) { level ->
                         handlers.onAssistantLevel(level)
                     }
+                    playbackSpeaking.onAudioQueued()
                 }
             }
         }
@@ -847,7 +902,7 @@ class GeminiLiveTransport(
         if (turnComplete) {
             turnOpen = false
             setUserSpeaking(false)
-            setModelSpeaking(false)
+            playbackSpeaking.onUtteranceComplete()
             relaying = false
             if (goAwayPending) {
                 coroutineScope.launch { runDeferredGoAway() }
@@ -855,6 +910,60 @@ class GeminiLiveTransport(
                 scheduleNotices(0L)
             }
         }
+    }
+
+    private fun handleInputTranscript(transcription: JsonObject) {
+        val text = transcription["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (text.isNotEmpty()) {
+            restartUnconfirmedInput()
+            if (inputFinished) beginInput()
+            if (lastUserVoiceAtMs > relayedAtMs) relaying = false
+            setUserSpeaking(true)
+            pushTranscript(LiveSpeaker.USER, text)
+            inputMayBeEcho =
+                inputMayBeEcho || modelSpeaking ||
+                (lastModelAudioAtMs > 0L && lastUserVoiceAtMs - lastModelAudioAtMs in -450L..450L)
+            if (text.length <= VoiceLiveInstructions.APPEND_CHAR_LIMIT - inputWords.length) {
+                inputWords.append(text)
+            } else {
+                inputTooLong = true
+            }
+        }
+        // turnComplete is about the model, not proof that input transcription is final.
+        if (transcription["finished"]?.jsonPrimitive?.booleanOrNull == true && !inputFinished) {
+            val utterance = inputWords.toString()
+            inputWords.setLength(0)
+            inputFinished = true
+            val voiceAt = lastUserVoiceAtMs
+            val hasFreshAudio = voiceAt > lastFinalInputVoiceMs
+            lastFinalInputVoiceMs = voiceAt
+            if (utterance.isBlank() || inputTooLong) {
+                inputDecision.fail()
+            } else {
+                inputDecision.finish {
+                    val consumed =
+                        handlers.onUserUtteranceFinished(
+                            utterance,
+                            mayBeEcho = inputMayBeEcho || muted || !hasFreshAudio,
+                        )
+                    if (!consumed) synchronized(stateLock) { rememberTranscript(inputFragments) }
+                    consumed
+                }
+            }
+            inputFragments.clear()
+        }
+    }
+
+    private fun beginInput() {
+        inputDecision.abandon()
+        inputDecision = LiveInputDecision()
+        unconfirmedInput = null
+        inputWords.setLength(0)
+        inputFragments.clear()
+        inputToolOffered = false
+        inputFinished = false
+        inputMayBeEcho = false
+        inputTooLong = false
     }
 
     private fun setModelSpeaking(speaking: Boolean) {
@@ -898,13 +1007,21 @@ class GeminiLiveTransport(
                 endMs = now,
                 relayed = speaker == LiveSpeaker.ASSISTANT && relaying,
             )
-        synchronized(stateLock) {
-            transcript += fragment
-            if (transcript.size > 2_000) {
-                transcript.subList(0, transcript.size - 1_500).clear()
+        if (speaker == LiveSpeaker.USER) {
+            inputFragments += fragment
+            if (inputFragments.size > 2_000) {
+                inputFragments.subList(0, inputFragments.size - 1_500).clear()
             }
+        } else {
+            synchronized(stateLock) { rememberTranscript(listOf(fragment)) }
         }
         handlers.onTranscript(fragment)
+    }
+
+    /** Caller holds [stateLock]. */
+    private fun rememberTranscript(fragments: List<LiveTranscriptFragment>) {
+        transcript.addAll(fragments)
+        if (transcript.size > 2_000) transcript.subList(0, transcript.size - 1_500).clear()
     }
 
     private fun queueNotice(
@@ -1058,14 +1175,18 @@ class GeminiLiveTransport(
         setUserSpeaking(false)
         clearGoAway()
         audioEngine.flushPlayback()
-        setModelSpeaking(false)
+        playbackSpeaking.onInterrupted()
         try {
             connectWithInitialQuotaFallback(usePrewarm = false)
             phase = Phase.LIVE
             flushNoticesIfNeeded()
         } catch (e: Exception) {
             val message = e.message ?: "Gemini Live reconnect failed"
-            handlers.onError(message, true)
+            if ((e as? VoiceLiveHttpException)?.code.isVoiceLiveLimit()) {
+                handlers.onLimitError(message)
+            } else {
+                handlers.onError(message, true)
+            }
             finish(message)
         } finally {
             reconnecting = false
@@ -1082,7 +1203,7 @@ class GeminiLiveTransport(
         turnOpen = false
         setUserSpeaking(false)
         audioEngine.flushPlayback()
-        setModelSpeaking(false)
+        playbackSpeaking.onInterrupted()
         try {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
                 if (isAbandoned()) return
@@ -1098,7 +1219,12 @@ class GeminiLiveTransport(
                     phase = Phase.LIVE
                     flushNoticesIfNeeded()
                     return
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    if ((e as? VoiceLiveHttpException)?.code.isVoiceLiveLimit() && !isAbandoned()) {
+                        handlers.onLimitError(e.message.orEmpty())
+                        finish("connection_lost")
+                        return
+                    }
                     if (handle.isNotBlank()) {
                         resumeHandle = ""
                     }
@@ -1186,6 +1312,7 @@ class GeminiLiveTransport(
     }
 
     private fun cleanupTimersAndAudio() {
+        inputDecision.abandon()
         clearGoAway()
         synchronized(stateLock) {
             noticeJob?.cancel()
@@ -1196,9 +1323,9 @@ class GeminiLiveTransport(
         }
         userSpeaking = false
         turnOpen = false
-        setModelSpeaking(false)
-        audioEngine.stopCapture()
-        audioEngine.flushPlayback()
+        playbackSpeaking.onClosed()
+        // A transport is used for one call. Without this, its output stream and playback thread outlive the call.
+        audioEngine.close()
     }
 
     private fun finish(reason: String) {

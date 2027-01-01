@@ -106,6 +106,9 @@ class SettingsViewModelTest {
         every { AuthManager.getTtsMode() } returns com.m57.hermescontrol.data.model.TtsMode.GATEWAY
         every { AuthManager.setTtsMode(any()) } returns Unit
         every { AuthManager.isAutoSpeakRepliesEnabled() } returns false
+        every { AuthManager.isLiveCallNewChatEnabled() } returns false
+        every { AuthManager.isSpokenCallControlsEnabled() } returns false
+        every { AuthManager.isAssistantPanelEnabled() } returns true
         every { AuthManager.setAutoSpeakRepliesEnabled(any()) } returns Unit
         every { AuthManager.setBusySendMode(any()) } returns Unit
         every { AuthManager.getTypingEffectDelayMs() } returns 30

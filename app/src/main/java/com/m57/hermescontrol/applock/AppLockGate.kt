@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,15 +76,21 @@ internal fun AppLockHost(
 /**
  * Cold starts never compose private content. Later locks retain its state but do not place it:
  * unplaced descendants cannot draw, receive input, or expose accessibility nodes (#1604).
+ *
+ * With [fillScreen] false the gate takes the height of what it shows, for a window that covers part of the screen.
  */
 @Composable
 internal fun AppLockGate(
     blocked: Boolean,
     retainContent: Boolean,
     modifier: Modifier = Modifier,
+    fillScreen: Boolean = true,
     content: @Composable () -> Unit,
     lockContent: @Composable () -> Unit,
 ) {
+    val background = MaterialTheme.colorScheme.background
+    val area = if (fillScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+    val surface = if (fillScreen) area.background(background) else area
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(blocked) {
@@ -92,16 +99,16 @@ internal fun AppLockGate(
             keyboard?.hide()
         }
     }
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier.then(surface)) {
         if (retainContent || !blocked) {
             Box(
-                Modifier
-                    .fillMaxSize()
+                area
                     .then(if (blocked) Modifier.clearAndSetSemantics {} else Modifier)
                     .onPreviewKeyEvent { blocked }
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
-                        layout(placeable.width, placeable.height) {
+                        val height = if (blocked && !fillScreen) 0 else placeable.height
+                        layout(placeable.width, height) {
                             if (!blocked) placeable.placeRelative(0, 0)
                         }
                     },
@@ -111,10 +118,7 @@ internal fun AppLockGate(
         }
         if (blocked) {
             Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .testTag("app_lock_gate"),
+                surface.testTag("app_lock_gate"),
             ) { lockContent() }
         }
     }

@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.data.config
 
 import com.m57.hermescontrol.assistant.AssistantLaunchMode
+import com.m57.hermescontrol.assistant.panel.PanelAgentRef
 import com.m57.hermescontrol.data.model.BusySendMode
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.TtsMode
@@ -77,8 +78,14 @@ data class ServerStoreState(
     // What the Android digital-assistant gesture opens: Live Voice (listening),
     // a mic-armed new chat, or opening the app without recording.
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
+    // Only Live voice uses the panel. The other assistant modes always open the full app.
+    val assistantPanelEnabled: Boolean = true,
+    val assistantPanelAgent: PanelAgentRef? = null,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
+    // Only calls started in the full app can opt into a new session. Panel calls stay in Bot Chat.
+    val liveCallNewChatEnabled: Boolean = false,
+    val spokenCallControlsEnabled: Boolean = false,
     val typingEffectDelayMs: Int = 30,
     val chatFontScale: Float = 1.0f,
     // Two-finger pinch on the transcript steps through the same text-size

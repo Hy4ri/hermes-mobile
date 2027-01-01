@@ -141,7 +141,7 @@ class ChatGatewaySyncTest {
             arg<((String) -> Unit)?>(2)?.invoke(id)
             id
         }
-        every { HermesWsClient.request(any(), any(), any()) } answers {
+        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
             HermesWsClient.send(arg(0), arg(1)) {}
             CompletableDeferred<Any?>(Unit)
         }
@@ -182,10 +182,13 @@ class ChatGatewaySyncTest {
                 ?.invoke(vm)
         }
         createdViewModels.clear()
+        val pending = HermesWsClient.pendingCallIdsForTest()
+        if (pending.isNotEmpty()) HermesWsClient.rpcChannel.rejectAllPending()
         // Cancelled withContext(Main) continuations resume on real worker threads after the test body ends;
         // resetMain() would make that throw on the worker, so park Main on an inert test dispatcher instead.
         Dispatchers.setMain(kotlinx.coroutines.test.UnconfinedTestDispatcher())
         unmockkAll()
+        assertTrue("Sync test left real gateway requests pending: $pending", pending.isEmpty())
     }
 
     private fun createViewModel(): ChatViewModel =

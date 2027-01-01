@@ -529,6 +529,63 @@ class WsTransportTest {
             assertEquals(ConnectionStatus.DISCONNECTED, fixture.transport.connectionStatus.value)
         }
 
+    private fun callScope(login: Long = 0) =
+        DataScope("pc", "https://gw.test", "default", inMemoryAuthGeneration = login)
+
+    private fun connectedFixture(scope: TestScope): Fixture =
+        Fixture(scope, testJson).apply {
+            transport.connectedForTest.set(true)
+            transport.webSocketForTest = mockk(relaxed = true)
+            transport.setConnectionStatusForTest(ConnectionStatus.CONNECTED)
+        }
+
+    @Test
+    fun `a live call and the background hold keep the socket independently`() =
+        runTest {
+            every { AuthManager.currentDataScope() } returns callScope()
+
+            val callEndsFirst = connectedFixture(this).transport
+            callEndsFirst.holdForCall(callScope())
+            callEndsFirst.acquireBackgroundConnectionLease()
+            callEndsFirst.setAppForeground(false)
+            callEndsFirst.releaseCallHold()
+            assertTrue("Ending the call dropped the background hold", callEndsFirst.isConnected)
+            callEndsFirst.releaseBackgroundConnectionLease()
+            assertFalse(callEndsFirst.isConnected)
+
+            val backgroundEndsFirst = connectedFixture(this).transport
+            backgroundEndsFirst.holdForCall(callScope())
+            backgroundEndsFirst.acquireBackgroundConnectionLease()
+            backgroundEndsFirst.setAppForeground(false)
+            backgroundEndsFirst.releaseBackgroundConnectionLease()
+            assertTrue("The background hold dropped the call's", backgroundEndsFirst.isConnected)
+            backgroundEndsFirst.releaseCallHold()
+            assertFalse(backgroundEndsFirst.isConnected)
+        }
+
+    @Test
+    fun `a live call reconnects after a network change only for its own login`() =
+        runTest {
+            every { AuthManager.isAutoReconnect() } returns false
+            every { AuthManager.currentDataScope() } returns callScope()
+            val transport = connectedFixture(this).transport
+            transport.holdForCall(callScope())
+            transport.setAppForeground(false)
+            var dials = 0
+
+            transport.reconnectForNetworkChange(networkAvailable = false) { dials++ }
+            assertEquals(ConnectionStatus.NO_NETWORK, transport.connectionStatus.value)
+            transport.reconnectForNetworkChange(networkAvailable = true) { dials++ }
+            assertEquals(1, dials)
+
+            every { AuthManager.currentDataScope() } returns callScope(login = 1)
+            transport.reconnectForNetworkChange(networkAvailable = true) { dials++ }
+            assertEquals("Reconnected for a login the call does not belong to", 1, dials)
+            transport.connectedForTest.set(true)
+            transport.disconnectIfIdleInBackground()
+            assertFalse(transport.isConnected)
+        }
+
     @Test
     fun observeEventMarksPendingReplyStartAndCompleteRespectingIdlePolicy() =
         runTest {

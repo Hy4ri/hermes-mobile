@@ -168,7 +168,7 @@
 
         <!-- Fallback assist entry point: some OEMs/versions route the assist
              gesture as a plain ACTION_ASSIST intent instead of binding the
-             VoiceInteractionService above. Trampolines into MainActivity. -->
+             VoiceInteractionService above. Trampolines into the assistant panel or MainActivity. -->
         <activity
             android:name=".assistant.AssistActivity"
             android:exported="true"
@@ -181,6 +181,17 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- The assistant gesture's panel. Its own task keeps the app behind it on screen, and only the
+             triggers above open it. It is never shown over the lock screen. -->
+        <activity
+            android:name=".assistant.panel.AssistantPanelActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="${applicationId}.assistant"
+            android:theme="@style/Theme.HermesControl.AssistantPanel"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".notification.ChatNotificationService"

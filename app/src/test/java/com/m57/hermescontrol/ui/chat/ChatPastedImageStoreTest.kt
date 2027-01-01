@@ -99,6 +99,23 @@ class ChatPastedImageStoreTest {
     }
 
     @Test
+    fun copyWithoutTheByteCapKeepsAFileTheInlineLimitWouldRefuse() {
+        val dir = temp.newFolder("uncapped")
+        val bytes = ByteArray(10 * 1024 * 1024 + 1) { 7 }
+
+        val file =
+            stagePastedImage(
+                ByteArrayInputStream(bytes),
+                dir,
+                "bin",
+                enforceByteCap = false,
+            )
+
+        assertEquals(bytes.size.toLong(), file!!.length())
+        assertEquals(7, file.readBytes()[bytes.size - 1].toInt())
+    }
+
+    @Test
     fun unknownSizeIsBoundedByTheActualStreamAndReadsAtMostLimitPlusOne() {
         val dir = temp.newFolder("oversize")
         val input =

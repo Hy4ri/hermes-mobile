@@ -70,6 +70,9 @@ data class SettingsUiState(
     val assistantLaunchMode: AssistantLaunchMode = AssistantLaunchMode.LIVE_VOICE,
     val ttsMode: TtsMode = TtsMode.GATEWAY,
     val autoSpeakReplies: Boolean = false,
+    val liveCallNewChatEnabled: Boolean = false,
+    val spokenCallControlsEnabled: Boolean = false,
+    val assistantPanelEnabled: Boolean = true,
     val typingEffectDelayMs: Int = 30,
     val chatFontScale: Float = 1.0f,
     val chatPinchZoomEnabled: Boolean = false,
@@ -178,6 +181,8 @@ class SettingsViewModel(
         val assistantLaunchMode = AuthManager.getAssistantLaunchMode()
         val ttsMode = AuthManager.getTtsMode()
         val autoSpeakReplies = AuthManager.isAutoSpeakRepliesEnabled()
+        val liveCallNewChatEnabled = AuthManager.isLiveCallNewChatEnabled()
+        val assistantPanelEnabled = AuthManager.isAssistantPanelEnabled()
         val typingEffectDelayMs = AuthManager.getTypingEffectDelayMs()
         val chatFontScale = AuthManager.getChatFontScale()
         val chatPinchZoomEnabled = AuthManager.isChatPinchZoomEnabled()
@@ -228,6 +233,9 @@ class SettingsViewModel(
                 assistantLaunchMode = assistantLaunchMode,
                 ttsMode = ttsMode,
                 autoSpeakReplies = autoSpeakReplies,
+                liveCallNewChatEnabled = liveCallNewChatEnabled,
+                spokenCallControlsEnabled = AuthManager.isSpokenCallControlsEnabled(),
+                assistantPanelEnabled = assistantPanelEnabled,
                 typingEffectDelayMs = typingEffectDelayMs,
                 chatFontScale = chatFontScale,
                 chatPinchZoomEnabled = chatPinchZoomEnabled,
@@ -530,6 +538,21 @@ class SettingsViewModel(
     fun onAutoSpeakRepliesChange(enabled: Boolean) {
         _uiState.update { it.copy(autoSpeakReplies = enabled, isSaved = false) }
         AuthManager.setAutoSpeakRepliesEnabled(enabled)
+    }
+
+    fun onLiveCallNewChatEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(liveCallNewChatEnabled = enabled, isSaved = false) }
+        AuthManager.setLiveCallNewChatEnabled(enabled)
+    }
+
+    fun onSpokenCallControlsEnabledChange(enabled: Boolean) {
+        AuthManager.setSpokenCallControlsEnabled(enabled)
+        _uiState.update { it.copy(spokenCallControlsEnabled = enabled, isSaved = false) }
+    }
+
+    fun onAssistantPanelEnabledChange(enabled: Boolean) {
+        _uiState.update { it.copy(assistantPanelEnabled = enabled, isSaved = false) }
+        AuthManager.setAssistantPanelEnabled(enabled)
     }
 
     fun onTypingEffectDelayMsChange(delayMs: Int) {

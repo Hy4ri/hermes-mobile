@@ -47,6 +47,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatCompressRpcTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private lateinit var app: Application
@@ -120,7 +121,8 @@ class ChatCompressRpcTest {
             arg<((String) -> Unit)?>(2)?.invoke(id)
             id
         }
-        every { HermesWsClient.request(any(), any(), any()) } answers {
+        // Match both ordinary and error-suppressed RPCs: either would otherwise arm a real timeout.
+        every { HermesWsClient.request(any(), any(), any(), any()) } answers {
             HermesWsClient.send(arg(0), arg(1)) {}
             CompletableDeferred<Any?>(Unit)
         }
@@ -145,8 +147,15 @@ class ChatCompressRpcTest {
 
     @After
     fun tearDown() {
-        Dispatchers.resetMain()
-        unmockkAll()
+        val pending = HermesWsClient.pendingCallIdsForTest()
+        try {
+            assertTrue("Compression test left real gateway requests pending: $pending", pending.isEmpty())
+        } finally {
+            HermesWsClient.rejectAllPending()
+            testViewModels.cancel()
+            Dispatchers.resetMain()
+            unmockkAll()
+        }
     }
 
     private suspend fun TestScope.createViewModelWithSession(
@@ -165,7 +174,7 @@ class ChatCompressRpcTest {
                 historyDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
                 onCompressionHistoryReplacedForTest = onHistoryReplaced,
-            )
+            ).also(testViewModels::track)
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
         mockEventsFlow.emit(WsEvent.GatewayReady(null))

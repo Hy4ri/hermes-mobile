@@ -63,6 +63,7 @@ import retrofit2.Response
 @OptIn(ExperimentalCoroutinesApi::class)
 class SlashCommandDispatchRpcTest {
     private val testDispatcher = StandardTestDispatcher()
+    private val testViewModels = ChatTestViewModels(testDispatcher)
     private val mockEventsFlow = MutableSharedFlow<WsEvent>(extraBufferCapacity = 64)
     private val mockConnectionStatus = MutableStateFlow(ConnectionStatus.DISCONNECTED)
     private lateinit var app: Application
@@ -191,6 +192,7 @@ class SlashCommandDispatchRpcTest {
 
     @After
     fun tearDown() {
+        testViewModels.cancel()
         Dispatchers.resetMain()
         unmockkAll()
     }
@@ -204,7 +206,7 @@ class SlashCommandDispatchRpcTest {
                 FakeSlashUsageStore(),
                 ioDispatcher = testDispatcher,
                 sendStore = ChatSendStore(),
-            )
+            ).also(testViewModels::track)
         advanceUntilIdle()
         mockConnectionStatus.value = ConnectionStatus.CONNECTED
         mockEventsFlow.emit(WsEvent.GatewayReady(null))

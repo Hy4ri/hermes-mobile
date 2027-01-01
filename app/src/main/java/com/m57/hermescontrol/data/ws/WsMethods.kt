@@ -160,6 +160,9 @@ object WsMethods {
     /** Attach an image already on the gateway (staged over HTTP when too large for a frame). */
     const val IMAGE_ATTACH = "image.attach"
 
+    /** Drop a queued image, audio or video before a turn takes it. */
+    const val IMAGE_DETACH = "image.detach"
+
     /** Upload audio/video bytes (base64) from a remote client. */
     const val MEDIA_ATTACH_BYTES = "media.attach_bytes"
 

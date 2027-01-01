@@ -17,9 +17,9 @@ import java.util.concurrent.ConcurrentHashMap
  * Prewarmed session grants for the WebSocket live engines, mirroring
  * `apps/desktop/src/lib/voice-live-grant.ts`.
  *
- * A grant is single-use and scoped by `(endpointBaseUrl, profile, engine)`: switching gateway or
- * profile never reuses another scope's token, and the exact chat-history seed must match because
- * the gateway bakes it into the persona. GPT-Live is never prewarmed: creating its session from
+ * A grant is single-use and scoped by `(connection, login, endpointBaseUrl, profile, engine)`: switching gateway
+ * or profile, or signing in again, never reuses another scope's token, and the exact chat-history seed must match
+ * because the gateway bakes it into the persona. GPT-Live is never prewarmed: creating its session from
  * the WebRTC offer starts vendor billing.
  */
 class VoiceLiveGrantCache(
@@ -41,6 +41,8 @@ class VoiceLiveGrantCache(
     )
 
     private data class CacheKey(
+        val connectionProfileId: String,
+        val authGeneration: Long,
         val endpointBaseUrl: String,
         val profile: String,
         val engine: VoiceLiveMode,
@@ -130,6 +132,8 @@ class VoiceLiveGrantCache(
         engine: VoiceLiveMode,
     ): CacheKey =
         CacheKey(
+            connectionProfileId = scope.connectionProfileId,
+            authGeneration = scope.inMemoryAuthGeneration,
             endpointBaseUrl =
                 runCatching { ServerEndpoint.parseForBuild(scope.baseUrl).baseUrl.toString() }
                     .getOrElse { scope.baseUrl.trimEnd('/') },

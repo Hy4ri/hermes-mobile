@@ -66,6 +66,10 @@ The app connects to the Hermes dashboard over its REST API and WebSocket gateway
 - Check the WebSocket connection, MCP servers, messaging channels, and OAuth providers.
 - Manage tasks on Kanban boards, track agent milestones, and browse session history.
 - Long-press the app icon for New Chat, History, and recent conversations (launcher support required).
+- With Hermes set as Android’s digital assistant, Live voice opens a panel over your current app. Turn it off in Chat settings to use the full app. Open only and New chat + mic always use the full app.
+- Panel calls stay in the selected agent’s Bot Chat. The new-chat preference applies to calls started in the full app.
+- When Android provides a screen preview, the panel holds it in memory for up to ten minutes, clearing it on close or lock. Tap Screen to attach it and Send to share it.
+- Live Voice keeps mute and hang-up available by tap. Spoken call controls are off by default on each device. If enabled in Chat settings, say “Hermes, mute me” or “Hermes, hang up”; misheard speech can still trigger them. Tap the mic to unmute.
 - See usage analytics and manage billing or subscriptions.
 - Pick one of seven theme presets (Default, Monochrome, Gruvbox, Catppuccin, AMOLED, Nord, Garnet) or Material You dynamic colors on supported devices.
 

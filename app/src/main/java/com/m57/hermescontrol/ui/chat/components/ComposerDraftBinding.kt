@@ -20,6 +20,8 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
+import java.util.WeakHashMap
 
 private const val DRAFT_SAVE_DELAY_MS = 350L
 
@@ -87,8 +89,41 @@ internal class ComposerDraftBinding(
     }
 }
 
+/**
+ * One live draft per open chat. The full app and the assistant panel can both show a composer for the same chat;
+ * with a binding each, the one that closes last would save its older text over what was typed in the other.
+ */
+internal class SharedComposerDrafts {
+    private class Entry(
+        val scope: DataScope?,
+        val generation: Long,
+        val binding: WeakReference<ComposerDraftBinding>,
+    )
+
+    // Weak on both sides: the composers on screen own the binding, and it refers back to the chat.
+    private val current = WeakHashMap<Any, Entry>()
+
+    /** The binding for the chat [owner] shows now. Another agent, login or session gets a new one. */
+    fun bindingFor(
+        owner: Any,
+        scope: DataScope?,
+        generation: Long,
+        create: () -> ComposerDraftBinding,
+    ): ComposerDraftBinding {
+        current[owner]
+            ?.takeIf { it.scope == scope && it.generation == generation }
+            ?.binding
+            ?.get()
+            ?.let { return it }
+        return create().also { current[owner] = Entry(scope, generation, WeakReference(it)) }
+    }
+}
+
+private val sharedComposerDrafts = SharedComposerDrafts()
+
 @Composable
 internal fun rememberPersistentComposerDraft(
+    owner: Any,
     scope: DataScope?,
     generation: Long,
     sessionId: String?,
@@ -97,8 +132,10 @@ internal fun rememberPersistentComposerDraft(
     val context = LocalContext.current
     val store = remember(context) { ComposerDraftStore.get(context) }
     val binding =
-        remember(scope, generation) {
-            ComposerDraftBinding(store, scope?.let { ComposerDraftKey(it, sessionId) }, onFailure)
+        remember(owner, scope, generation) {
+            sharedComposerDrafts.bindingFor(owner, scope, generation) {
+                ComposerDraftBinding(store, scope?.let { ComposerDraftKey(it, sessionId) }, onFailure)
+            }
         }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Enqueue a move during composition's successful apply, before a send can clear the new key.

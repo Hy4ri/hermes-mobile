@@ -2,6 +2,19 @@ package com.m57.hermescontrol.voice.live
 
 import com.m57.hermescontrol.data.model.LiveAuthFallback
 import com.m57.hermescontrol.data.model.VoiceLiveHistoryMessage
+import com.m57.hermescontrol.data.remote.NetworkError
+import java.io.IOException
+
+internal class VoiceLiveHttpException(
+    val code: Int,
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+internal fun NetworkError.asVoiceLiveException(): IOException =
+    if (this is NetworkError.Http) VoiceLiveHttpException(code, message) else IOException(message)
+
+internal fun Int?.isVoiceLiveLimit(): Boolean = this == 402 || this == 429
 
 /** Who said a live transcript fragment. */
 enum class LiveSpeaker(
@@ -63,6 +76,8 @@ interface VoiceLiveHandlers {
         fatal: Boolean,
     )
 
+    fun onLimitError(message: String) = onError(message, fatal = true)
+
     /** The session closed, with the billed duration when the vendor reported one. */
     fun onClosed(
         reason: String,
@@ -71,6 +86,15 @@ interface VoiceLiveHandlers {
 
     /** Transcript deltas, for captions and the live UI. */
     fun onTranscript(fragment: LiveTranscriptFragment) {}
+
+    /** A tool's user input never reached a usable final transcript. The user can repeat it in the same call. */
+    fun onInputUnconfirmed() {}
+
+    /** A provider-confirmed final user utterance, never a caption delta or model tool argument. */
+    fun onUserUtteranceFinished(
+        text: String,
+        mayBeEcho: Boolean,
+    ): Boolean = false
 
     /** The vendor's cumulative live hypothesis of the user's words before their transcript lands. */
     fun onUserHearing(text: String) {}
@@ -142,6 +166,9 @@ interface VoiceLiveTransport {
     fun instruct(content: String)
 
     fun setMuted(muted: Boolean)
+
+    /** Stops the agent's voice from being heard. The microphone, the reply's text and the call go on. */
+    fun setVoiceSilenced(silenced: Boolean) {}
 
     /** The request was replaced: drop whatever of its reply is still waiting to be said. */
     fun dropQueuedSpeech() {}

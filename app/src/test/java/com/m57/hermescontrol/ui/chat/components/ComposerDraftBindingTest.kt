@@ -14,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ComposerDraftBindingTest {
@@ -108,6 +109,27 @@ class ComposerDraftBindingTest {
             binding.save()!!.await()
             verify { store.save(key, "saved new chat") }
         }
+
+    @Test
+    fun `the panel and the full app type into one draft, and another agent gets its own`() {
+        val drafts = SharedComposerDrafts()
+        val chat = Any()
+
+        fun open(
+            scope: DataScope = owner,
+            generation: Long = 1L,
+            openChat: Any = chat,
+        ) = drafts.bindingFor(openChat, scope, generation) { ComposerDraftBinding(store, key.copy(scope = scope)) }
+
+        val fullApp = open()
+        fullApp.type("half a sentence")
+        assertSame(fullApp, open())
+
+        assertEquals("", open(scope = owner.copy(activeProfileId = "work")).input.text.toString())
+        assertEquals("", open(scope = owner.copy(inMemoryAuthGeneration = 1L)).input.text.toString())
+        assertEquals("", open(generation = 2L).input.text.toString())
+        assertEquals("", open(openChat = Any()).input.text.toString())
+    }
 
     @Test
     fun `different navigation bindings never overwrite each other`() =

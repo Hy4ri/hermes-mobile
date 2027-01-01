@@ -395,6 +395,9 @@ object HermesWsClient {
     @VisibleForTesting
     val isConnected: Boolean get() = transport.isConnected
 
+    /** False while the socket still belongs to an earlier login, endpoint or profile. True without a socket. */
+    internal val isSocketOfCurrentScope: Boolean get() = transport.scopeMatchesBoundSocket()
+
     /** Socket generation; server-request ids are only valid on the socket that delivered them. */
     internal val connectionGeneration: Int get() = transport.currentGeneration
 
@@ -416,6 +419,11 @@ object HermesWsClient {
     fun acquireBackgroundConnectionLease() = transport.acquireBackgroundConnectionLease()
 
     fun releaseBackgroundConnectionLease() = transport.releaseBackgroundConnectionLease()
+
+    /** Keeps the connection for a live call of [owner] until [releaseCallHold]. */
+    fun holdForCall(owner: DataScope) = transport.holdForCall(owner)
+
+    fun releaseCallHold() = transport.releaseCallHold()
 
     @VisibleForTesting
     internal fun hasBackgroundConnectionLease(): Boolean = transport.hasBackgroundConnectionLease()
@@ -647,6 +655,9 @@ object HermesWsClient {
         submissionId: String? = null,
         goalResume: String? = null,
         replyTo: ReplyToTarget? = null,
+        surface: String? = null,
+        voiceContext: String? = null,
+        voiceTurn: Boolean? = null,
     ): String =
         transport.sendMessage(
             sessionId,
@@ -655,6 +666,9 @@ object HermesWsClient {
             queued,
             attachments,
             submissionId,
+            surface = surface,
+            voiceContext = voiceContext,
+            voiceTurn = voiceTurn,
             goalResume = goalResume,
             replyTo = replyTo,
         )

@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.channels
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.EnvVarField
 import com.m57.hermescontrol.data.model.MessagingLiveApply
@@ -69,10 +70,7 @@ class ChannelsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.restartNeeded)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                ?.contains("restart the gateway") == true,
-        )
+        assertEquals(R.string.channels_configured_restart, viewModel.uiState.value.toastRes)
     }
 
     private fun platformsResponse(): MessagingPlatformResponse =
@@ -139,10 +137,10 @@ class ChannelsViewModelTest {
 
         coVerify(exactly = 0) { mockApi.configurePlatform(any(), any()) }
         assertEquals(null, viewModel.uiState.value.removingId)
+        assertEquals(R.string.channels_disconnect_failed, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("profile changed"),
+            viewModel.uiState.value.toastArgs
+                .any { it.toString().contains("profile changed") },
         )
     }
 
@@ -157,11 +155,7 @@ class ChannelsViewModelTest {
 
         coVerify(exactly = 0) { mockApi.configurePlatform(any(), any()) }
         assertEquals(null, viewModel.uiState.value.removingId)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("Disconnect failed"),
-        )
+        assertEquals(R.string.channels_disconnect_failed, viewModel.uiState.value.toastRes)
     }
 
     @Test
@@ -190,10 +184,10 @@ class ChannelsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         coVerify(exactly = 0) { mockApi.configurePlatform(any(), any()) }
+        assertEquals(R.string.channels_disconnect_failed, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("metadata is unavailable"),
+            viewModel.uiState.value.toastArgs
+                .any { it.toString().contains("metadata is unavailable") },
         )
     }
 
@@ -215,11 +209,7 @@ class ChannelsViewModelTest {
                 .id,
         )
         assertEquals(null, viewModel.uiState.value.removingId)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("Disconnect failed"),
-        )
+        assertEquals(R.string.channels_disconnect_failed, viewModel.uiState.value.toastRes)
         assertFalse(viewModel.uiState.value.restartNeeded)
     }
 
@@ -267,11 +257,7 @@ class ChannelsViewModelTest {
             viewModel.uiState.value.restartPendingPlatforms
                 .isEmpty(),
         )
-        assertFalse(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("restart"),
-        )
+        assertEquals(R.string.channels_updated_live, viewModel.uiState.value.toastRes)
     }
 
     @Test
@@ -298,10 +284,10 @@ class ChannelsViewModelTest {
 
         assertEquals(setOf("telegram"), viewModel.uiState.value.restartPendingPlatforms)
         assertTrue(viewModel.uiState.value.restartNeeded)
+        assertEquals(R.string.channels_configured_restart_detail, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage
-                .orEmpty()
-                .contains("adapter build failed"),
+            viewModel.uiState.value.toastArgs
+                .any { it.toString().contains("adapter build failed") },
         )
     }
 

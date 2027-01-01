@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -29,6 +30,8 @@ data class MemoryUiState(
     val learningGraph: LearningGraphResponse? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val resetting: String? = null,
 )
 
@@ -159,7 +162,8 @@ class MemoryViewModel :
                     _uiState.update {
                         it.copy(
                             resetting = null,
-                            toastMessage = "Memory ($target) reset successfully",
+                            toastRes = R.string.memory_reset,
+                            toastArgs = listOf(target),
                         )
                     }
                 }
@@ -168,7 +172,8 @@ class MemoryViewModel :
                     _uiState.update {
                         it.copy(
                             resetting = null,
-                            toastMessage = "Failed to reset memory: ${result.error.message}",
+                            toastRes = R.string.memory_reset_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -178,6 +183,6 @@ class MemoryViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

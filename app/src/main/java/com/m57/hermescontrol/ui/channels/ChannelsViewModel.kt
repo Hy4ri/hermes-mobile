@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.channels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.MessagingCatalogInstallRequest
 import com.m57.hermescontrol.data.model.MessagingCatalogPlatform
@@ -40,6 +41,8 @@ data class ChannelsUiState(
     val platforms: List<MessagingPlatform> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val restartPendingPlatforms: Set<String> = emptySet(),
     val isRestarting: Boolean = false,
     val togglingId: String? = null,
@@ -141,6 +144,7 @@ class ChannelsViewModel :
             onStart = {},
             onSuccess = { response ->
                 val applied = appliedLive(response)
+                val detail = liveDetail(response)
                 _uiState.update { state ->
                     val configured = state.platforms.firstOrNull { it.id == platformId }?.configured == true
                     state.copy(
@@ -162,23 +166,19 @@ class ChannelsViewModel :
                                 response,
                             ),
                         togglingId = null,
-                        toastMessage =
+                        toastRes =
                             when {
-                                applied -> {
-                                    "$platformId updated live"
-                                }
-
-                                response.live?.applied == false && !response.live.detail.isNullOrBlank() -> {
-                                    restartReason(
-                                        response,
-                                        "$platformId saved. Restart the gateway for it to take effect",
-                                    )
-                                }
-
-                                else -> {
-                                    null
-                                }
+                                applied -> R.string.channels_updated_live
+                                !detail.isNullOrBlank() -> R.string.channels_saved_restart_detail
+                                else -> 0
                             },
+                        toastArgs =
+                            when {
+                                applied -> listOf(platformId)
+                                !detail.isNullOrBlank() -> listOf(platformId, detail)
+                                else -> emptyList()
+                            },
+                        toastMessage = null,
                     )
                 }
                 loadPlatforms()
@@ -187,7 +187,8 @@ class ChannelsViewModel :
                 _uiState.update {
                     it.copy(
                         togglingId = null,
-                        toastMessage = "Toggle failed: $error",
+                        toastRes = R.string.channels_toggle_failed,
+                        toastArgs = listOf(error),
                     )
                 }
             },
@@ -237,20 +238,20 @@ class ChannelsViewModel :
             },
             onStart = {},
             onSuccess = { response ->
+                val detail = liveDetail(response)
                 _uiState.update { state ->
                     state.copy(
                         removingId = null,
                         restartPendingPlatforms =
                             restartPendingAfter(state.restartPendingPlatforms, platformId, response),
-                        toastMessage =
-                            if (appliedLive(response)) {
-                                "Platform disconnected and credentials cleared live"
-                            } else {
-                                restartReason(
-                                    response,
-                                    "Platform disconnected and credentials cleared; restart the gateway",
-                                )
+                        toastRes =
+                            when {
+                                appliedLive(response) -> R.string.channels_disconnected_live
+                                detail.isNullOrBlank() -> R.string.channels_disconnected_restart
+                                else -> R.string.channels_disconnected_restart_detail
                             },
+                        toastArgs = if (!detail.isNullOrBlank()) listOf(detail) else emptyList(),
+                        toastMessage = null,
                     )
                 }
                 loadPlatforms()
@@ -259,7 +260,8 @@ class ChannelsViewModel :
                 _uiState.update {
                     it.copy(
                         removingId = null,
-                        toastMessage = "Disconnect failed: $error. Refresh platform settings before retrying.",
+                        toastRes = R.string.channels_disconnect_failed,
+                        toastArgs = listOf(error),
                     )
                 }
             },
@@ -283,20 +285,25 @@ class ChannelsViewModel :
                 }
             },
             onSuccess = { response ->
-                val message =
-                    if (appliedLive(response)) {
-                        "$platformId configured and reloaded live"
-                    } else {
-                        restartReason(
-                            response,
-                            "$platformId configured successfully — restart the gateway for changes to take effect",
-                        )
-                    }
+                val applied = appliedLive(response)
+                val detail = liveDetail(response)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         restartPendingPlatforms = restartPendingAfter(it.restartPendingPlatforms, platformId, response),
-                        toastMessage = message,
+                        toastRes =
+                            when {
+                                applied -> R.string.channels_configured_live
+                                detail.isNullOrBlank() -> R.string.channels_configured_restart
+                                else -> R.string.channels_configured_restart_detail
+                            },
+                        toastArgs =
+                            if (detail.isNullOrBlank()) {
+                                listOf(platformId)
+                            } else {
+                                listOf(platformId, detail)
+                            },
+                        toastMessage = null,
                     )
                 }
                 loadPlatforms()
@@ -305,7 +312,8 @@ class ChannelsViewModel :
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = "Failed to configure: $errorMsg",
+                        toastRes = R.string.channels_configure_failed,
+                        toastArgs = listOf(errorMsg),
                     )
                 }
             },
@@ -329,12 +337,17 @@ class ChannelsViewModel :
             onSuccess = { result ->
                 val msg = result.message
                 _uiState.update {
+                    // Server-side connectivity verdict — shown verbatim.
                     it.copy(testingId = null, toastMessage = msg)
                 }
             },
             onError = { error ->
                 _uiState.update {
-                    it.copy(testingId = null, toastMessage = "Test failed: $error")
+                    it.copy(
+                        testingId = null,
+                        toastRes = R.string.channels_test_failed,
+                        toastArgs = listOf(error),
+                    )
                 }
             },
         )
@@ -357,11 +370,30 @@ class ChannelsViewModel :
             onSuccess = { response ->
                 if (!response.ok) {
                     val command = response.installCommand?.takeIf { it.isNotBlank() }
-                    val error = response.error?.takeIf { it.isNotBlank() } ?: "Install refused"
+                    val serverError = response.error?.takeIf { it.isNotBlank() }
                     _uiState.update {
                         it.copy(
                             installingName = null,
-                            toastMessage = if (command != null) "$error\n$command" else error,
+                            // The gateway's own error text passes through verbatim;
+                            // only the client-side "install refused" fallback is localized.
+                            toastRes =
+                                when {
+                                    serverError != null -> 0
+                                    command != null -> R.string.channels_install_refused_command
+                                    else -> R.string.channels_install_refused
+                                },
+                            toastArgs =
+                                if (serverError == null && command != null) {
+                                    listOf(command)
+                                } else {
+                                    emptyList()
+                                },
+                            toastMessage =
+                                if (serverError != null) {
+                                    if (command != null) "$serverError\n$command" else serverError
+                                } else {
+                                    null
+                                },
                         )
                     }
                 } else {
@@ -371,11 +403,17 @@ class ChannelsViewModel :
                         it.copy(
                             installingName = null,
                             highlightedPlatformId = highlight,
-                            toastMessage =
+                            toastRes =
                                 if (warning.isEmpty()) {
-                                    "$name installed"
+                                    R.string.channels_installed
                                 } else {
-                                    "$name installed. $warning"
+                                    R.string.channels_installed_warning
+                                },
+                            toastArgs =
+                                if (warning.isEmpty()) {
+                                    listOf(name)
+                                } else {
+                                    listOf(name, warning)
                                 },
                         )
                     }
@@ -384,7 +422,11 @@ class ChannelsViewModel :
             },
             onError = { error ->
                 _uiState.update {
-                    it.copy(installingName = null, toastMessage = "Install failed: $error")
+                    it.copy(
+                        installingName = null,
+                        toastRes = R.string.channels_install_failed,
+                        toastArgs = listOf(error),
+                    )
                 }
             },
         )
@@ -412,7 +454,8 @@ class ChannelsViewModel :
                 _uiState.update {
                     it.copy(
                         isRestarting = false,
-                        toastMessage = "Restart failed: $error",
+                        toastRes = R.string.channels_restart_failed,
+                        toastArgs = listOf(error),
                     )
                 }
             },
@@ -617,7 +660,7 @@ class ChannelsViewModel :
                     val applyResult = result.data
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Telegram saved. Restarting gateway…",
+                            toastRes = R.string.channels_telegram_saved,
                         )
                     }
                     resetOnboarding()
@@ -658,7 +701,7 @@ class ChannelsViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }
 

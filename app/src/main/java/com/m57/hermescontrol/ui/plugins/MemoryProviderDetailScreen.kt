@@ -72,7 +72,12 @@ fun MemoryProviderDetailScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val config = state.config
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage =
+            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
+                ?: state.toastMessage,
+        onClearToast = viewModel::clearToast,
+    )
 
     // The VM is shared across all provider-detail entries (activity-level
     // ViewModelStoreOwner) — drive it with the CURRENT entry's provider.

@@ -8,6 +8,7 @@ import android.provider.OpenableColumns
 import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActionResponse
@@ -396,12 +397,12 @@ class SystemImportStreamingTest {
 
             assertFalse(viewModel.uiState.value.isImporting)
             assertNull(viewModel.uiState.value.importProgress)
+            assertEquals(R.string.system_import_error, viewModel.uiState.value.toastRes)
             assertTrue(
-                "Toast message must indicate upload size limit failure",
-                viewModel.uiState.value.toastMessage
-                    ?.contains("exceeds", ignoreCase = true) == true ||
-                    viewModel.uiState.value.toastMessage
-                        ?.contains("limit", ignoreCase = true) == true,
+                "Toast args must indicate upload size limit failure",
+                viewModel.uiState.value.toastArgs.any {
+                    it.toString().contains("exceeds", ignoreCase = true)
+                },
             )
         }
 
@@ -739,7 +740,7 @@ class SystemImportStreamingTest {
             assertFalse(viewModel.uiState.value.isImporting)
             assertNull(viewModel.uiState.value.importProgress)
             assertNull(viewModel.uiState.value.activeAction)
-            assertEquals("Import failed", viewModel.uiState.value.toastMessage)
+            assertEquals(R.string.system_import_failed, viewModel.uiState.value.toastRes)
         }
 
     @Test

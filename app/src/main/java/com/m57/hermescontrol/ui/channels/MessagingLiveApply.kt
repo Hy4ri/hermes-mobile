@@ -34,11 +34,10 @@ internal fun restartPendingAfter(
     return next
 }
 
-/** Toast line for a save the gateway could not apply live, including its reason when it gave one. */
-internal fun restartReason(
-    result: MessagingPlatformUpdateResponse,
-    fallback: String,
-): String {
-    val detail = if (result.live?.applied == false) result.live.detail else null
-    return if (!detail.isNullOrBlank()) "$fallback ($detail)" else fallback
-}
+/** The gateway's reason for a save it could not apply live, when it gave one. */
+internal fun liveDetail(result: MessagingPlatformUpdateResponse): String? =
+    if (result.live?.applied == false) {
+        result.live?.detail?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }

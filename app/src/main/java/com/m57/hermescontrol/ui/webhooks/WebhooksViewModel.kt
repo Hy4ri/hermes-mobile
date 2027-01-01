@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.webhooks
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.CreateWebhookRequest
@@ -34,6 +35,8 @@ data class WebhooksUiState(
     val subscriptions: List<WebhookSubscription> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val toastIsError: Boolean = false,
     // Create form state
     val showCreateDialog: Boolean = false,
@@ -166,8 +169,12 @@ class WebhooksViewModel(
                             if (result.data.ok) {
                                 _uiState.update {
                                     it.copy(
-                                        toastMessage =
-                                            "Webhooks global status ${if (targetEnabled) "enabled" else "disabled"}",
+                                        toastRes =
+                                            if (targetEnabled) {
+                                                R.string.webhooks_status_enabled
+                                            } else {
+                                                R.string.webhooks_status_disabled
+                                            },
                                     )
                                 }
                                 loadWebhooks(forceRefresh = true)
@@ -176,7 +183,7 @@ class WebhooksViewModel(
                                     it.copy(
                                         enabled = originalEnabled,
                                         toastIsError = true,
-                                        toastMessage = "Failed to toggle webhooks: Gateway refused update",
+                                        toastRes = R.string.webhooks_toggle_refused,
                                     )
                                 }
                             }
@@ -187,7 +194,8 @@ class WebhooksViewModel(
                                 it.copy(
                                     enabled = originalEnabled,
                                     toastIsError = true,
-                                    toastMessage = "Failed to toggle webhooks: ${result.error.message}",
+                                    toastRes = R.string.webhooks_toggle_failed,
+                                    toastArgs = listOf(result.error.message),
                                 )
                             }
                         }
@@ -278,7 +286,8 @@ class WebhooksViewModel(
                         it.copy(
                             isActionRunning = false,
                             showCreateDialog = false,
-                            toastMessage = "Subscription \"$name\" created",
+                            toastRes = R.string.webhooks_created,
+                            toastArgs = listOf(name),
                         )
                     }
                     loadWebhooks(forceRefresh = true)
@@ -319,7 +328,13 @@ class WebhooksViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Subscription \"$name\" ${if (enabled) "enabled" else "disabled"}",
+                            toastRes =
+                                if (enabled) {
+                                    R.string.webhooks_enabled
+                                } else {
+                                    R.string.webhooks_disabled
+                                },
+                            toastArgs = listOf(name),
                         )
                     }
                     loadWebhooks(forceRefresh = true)
@@ -329,7 +344,8 @@ class WebhooksViewModel(
                     _uiState.update {
                         it.copy(
                             toastIsError = true,
-                            toastMessage = "Failed to toggle \"$name\": ${result.error.message}",
+                            toastRes = R.string.webhooks_toggle_failed_named,
+                            toastArgs = listOf(name, result.error.message),
                         )
                     }
                 }
@@ -360,7 +376,10 @@ class WebhooksViewModel(
             when (result) {
                 is NetworkResult.Success -> {
                     _uiState.update {
-                        it.copy(toastMessage = "Subscription \"${target.name}\" deleted")
+                        it.copy(
+                            toastRes = R.string.webhooks_deleted,
+                            toastArgs = listOf(target.name),
+                        )
                     }
                     loadWebhooks(forceRefresh = true)
                 }
@@ -369,7 +388,8 @@ class WebhooksViewModel(
                     _uiState.update {
                         it.copy(
                             toastIsError = true,
-                            toastMessage = "Failed to delete \"${target.name}\": ${result.error.message}",
+                            toastRes = R.string.webhooks_delete_failed,
+                            toastArgs = listOf(target.name, result.error.message),
                         )
                     }
                 }
@@ -378,6 +398,6 @@ class WebhooksViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null, toastIsError = false) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList(), toastIsError = false) }
     }
 }

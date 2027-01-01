@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.kanban
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.InMemoryKanbanPreferencesStore
@@ -69,6 +70,8 @@ data class KanbanUiState(
     val columnCollapseOverrides: Map<String, Boolean> = emptyMap(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val selectedWorkflowTemplateId: String? = null,
     val selectedCurrentStepKey: String? = null,
     val activeWorkers: List<KanbanActiveWorker> = emptyList(),
@@ -369,7 +372,8 @@ class KanbanViewModel(
                             it.copy(
                                 isLoadingWorkers = false,
                                 activeWorkers = emptyList(),
-                                toastMessage = "Failed to load active workers: ${result.error.message}",
+                                toastRes = R.string.kanban_workers_load_failed,
+                                toastArgs = listOf(result.error.message),
                             )
                         } else {
                             it
@@ -467,14 +471,17 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             orchestration = res.data,
-                            toastMessage = "Orchestration settings saved",
+                            toastRes = R.string.kanban_orchestration_saved,
                         )
                     }
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(toastMessage = "Failed to save orchestration: ${res.error.message}")
+                        it.copy(
+                            toastRes = R.string.kanban_orchestration_save_failed,
+                            toastArgs = listOf(res.error.message),
+                        )
                     }
                 }
             }
@@ -488,13 +495,16 @@ class KanbanViewModel(
         viewModelScope.launch {
             when (val res = repository.updateProfileDescription(name, description)) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Profile description saved") }
+                    _uiState.update { it.copy(toastRes = R.string.kanban_profile_description_saved) }
                     loadProfiles()
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(toastMessage = "Failed to save profile description: ${res.error.message}")
+                        it.copy(
+                            toastRes = R.string.kanban_profile_description_save_failed,
+                            toastArgs = listOf(res.error.message),
+                        )
                     }
                 }
             }
@@ -509,12 +519,15 @@ class KanbanViewModel(
             when (val res = repository.autoDescribeProfile(name)) {
                 is NetworkResult.Success -> {
                     if (res.data.ok) {
-                        _uiState.update { it.copy(toastMessage = "Profile auto-described") }
+                        _uiState.update { it.copy(toastRes = R.string.kanban_profile_auto_described) }
                         loadProfiles()
                         onComplete?.invoke(res.data.description)
                     } else {
                         _uiState.update {
-                            it.copy(toastMessage = res.data.reason ?: "Auto-describe failed")
+                            it.copy(
+                                toastRes = if (res.data.reason == null) R.string.kanban_auto_describe_failed else 0,
+                                toastMessage = res.data.reason,
+                            )
                         }
                         onComplete?.invoke(null)
                     }
@@ -522,7 +535,10 @@ class KanbanViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(toastMessage = "Failed to auto-describe: ${res.error.message}")
+                        it.copy(
+                            toastRes = R.string.kanban_auto_describe_error,
+                            toastArgs = listOf(res.error.message),
+                        )
                     }
                     onComplete?.invoke(null)
                 }
@@ -557,13 +573,19 @@ class KanbanViewModel(
                         )
                     }
                     val warning = result.data.warning
-                    val msg =
-                        if (!warning.isNullOrBlank()) {
-                            "Task created: $warning"
-                        } else {
-                            "Task created successfully"
-                        }
-                    _uiState.update { it.copy(isCreatingTask = false, toastMessage = msg) }
+                    val hasWarning = !warning.isNullOrBlank()
+                    _uiState.update {
+                        it.copy(
+                            isCreatingTask = false,
+                            toastRes =
+                                if (hasWarning) {
+                                    R.string.kanban_task_created_warning
+                                } else {
+                                    R.string.kanban_task_created
+                                },
+                            toastArgs = if (hasWarning) listOf(warning.orEmpty()) else emptyList(),
+                        )
+                    }
                     reloadBoardSilently()
                 }
 
@@ -571,7 +593,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isCreatingTask = false,
-                            toastMessage = "Failed to create task: ${result.error.message}",
+                            toastRes = R.string.kanban_task_create_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -626,7 +649,12 @@ class KanbanViewModel(
             when (val res = repository.createBoard(body)) {
                 is NetworkResult.Success -> {
                     val boardName = res.data.board?.name ?: slug
-                    _uiState.update { it.copy(toastMessage = "Board created: $boardName") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.kanban_board_created,
+                            toastArgs = listOf(boardName),
+                        )
+                    }
                     loadBoards()
                 }
 
@@ -634,7 +662,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Failed to create board: ${res.error.message}",
+                            toastRes = R.string.kanban_board_create_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -651,7 +680,12 @@ class KanbanViewModel(
             when (val res = repository.updateBoard(slug, body)) {
                 is NetworkResult.Success -> {
                     val boardName = res.data.board?.displayName ?: slug
-                    _uiState.update { it.copy(toastMessage = "Board updated: $boardName") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.kanban_board_updated,
+                            toastArgs = listOf(boardName),
+                        )
+                    }
                     loadBoards()
                 }
 
@@ -659,7 +693,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Failed to update board: ${res.error.message}",
+                            toastRes = R.string.kanban_board_update_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -676,7 +711,7 @@ class KanbanViewModel(
 
     fun deleteBoard(slug: String) {
         if (slug.equals("default", ignoreCase = true)) {
-            _uiState.update { it.copy(toastMessage = "Cannot delete or archive the default board") }
+            _uiState.update { it.copy(toastRes = R.string.kanban_default_board_protected) }
             return
         }
         viewModelScope.launch {
@@ -685,7 +720,7 @@ class KanbanViewModel(
                 is NetworkResult.Success -> {
                     val endpoint = endpointProvider()
                     preferences.clearSelectedBoard(endpoint)
-                    _uiState.update { it.copy(selectedBoard = null, toastMessage = "Board archived") }
+                    _uiState.update { it.copy(selectedBoard = null, toastRes = R.string.kanban_board_archived) }
                     loadBoards()
                 }
 
@@ -693,7 +728,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Failed to archive board: ${res.error.message}",
+                            toastRes = R.string.kanban_board_archive_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -707,7 +743,7 @@ class KanbanViewModel(
             _uiState.update { it.copy(isLoading = true) }
             when (val res = repository.deleteTask(taskId = taskId, board = board.id)) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Task deleted") }
+                    _uiState.update { it.copy(toastRes = R.string.kanban_task_deleted) }
                     reloadBoardSilently()
                 }
 
@@ -715,7 +751,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Failed to delete task: ${res.error.message}",
+                            toastRes = R.string.kanban_task_delete_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -732,7 +769,7 @@ class KanbanViewModel(
         val board = _uiState.value.selectedBoard ?: return
         val completionSummary = summary?.trim()?.takeIf { it.isNotEmpty() }
         if (targetStatus.equals(KanbanStatus.DONE, ignoreCase = true) && completionSummary == null) {
-            _uiState.update { it.copy(toastMessage = "Completion summary is required") }
+            _uiState.update { it.copy(toastRes = R.string.kanban_completion_summary_required) }
             onComplete?.invoke(taskIds.toSet())
             return
         }
@@ -751,13 +788,25 @@ class KanbanViewModel(
                     val succeeded = results.filter { it.ok }.map { it.id }.toSet()
                     val failed = results.filter { !it.ok }.map { it.id }.toSet()
                     val firstError = results.firstOrNull { !it.ok }?.error
-                    val msg =
-                        when {
-                            failed.isEmpty() -> "Moved ${succeeded.size} tasks to $targetStatus"
-                            succeeded.isEmpty() -> "Failed to move tasks: ${firstError ?: "unknown error"}"
-                            else -> "Moved ${succeeded.size} tasks, ${failed.size} failed: ${firstError ?: ""}"
+                    val toastRes: Int
+                    val toastArgs: List<Any>
+                    when {
+                        failed.isEmpty() -> {
+                            toastRes = R.string.kanban_bulk_move_moved
+                            toastArgs = listOf(succeeded.size, targetStatus)
                         }
-                    _uiState.update { it.copy(toastMessage = msg) }
+
+                        succeeded.isEmpty() -> {
+                            toastRes = R.string.kanban_bulk_move_all_failed
+                            toastArgs = listOf(firstError.orEmpty())
+                        }
+
+                        else -> {
+                            toastRes = R.string.kanban_bulk_move_partial
+                            toastArgs = listOf(succeeded.size, failed.size, firstError.orEmpty())
+                        }
+                    }
+                    _uiState.update { it.copy(toastRes = toastRes, toastArgs = toastArgs) }
                     reloadBoardSilently()
                     onComplete?.invoke(failed)
                 }
@@ -766,7 +815,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Bulk move failed: ${res.error.message}",
+                            toastRes = R.string.kanban_bulk_move_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                     onComplete?.invoke(taskIds.toSet())
@@ -788,13 +838,25 @@ class KanbanViewModel(
                     val succeeded = results.filter { it.ok }.map { it.id }.toSet()
                     val failed = results.filter { !it.ok }.map { it.id }.toSet()
                     val firstError = results.firstOrNull { !it.ok }?.error
-                    val msg =
-                        when {
-                            failed.isEmpty() -> "Archived ${succeeded.size} tasks"
-                            succeeded.isEmpty() -> "Failed to archive tasks: ${firstError ?: "unknown error"}"
-                            else -> "Archived ${succeeded.size} tasks, ${failed.size} failed: ${firstError ?: ""}"
+                    val toastRes: Int
+                    val toastArgs: List<Any>
+                    when {
+                        failed.isEmpty() -> {
+                            toastRes = R.string.kanban_bulk_archive_archived
+                            toastArgs = listOf(succeeded.size)
                         }
-                    _uiState.update { it.copy(toastMessage = msg) }
+
+                        succeeded.isEmpty() -> {
+                            toastRes = R.string.kanban_bulk_archive_all_failed
+                            toastArgs = listOf(firstError.orEmpty())
+                        }
+
+                        else -> {
+                            toastRes = R.string.kanban_bulk_archive_partial
+                            toastArgs = listOf(succeeded.size, failed.size, firstError.orEmpty())
+                        }
+                    }
+                    _uiState.update { it.copy(toastRes = toastRes, toastArgs = toastArgs) }
                     reloadBoardSilently()
                     onComplete?.invoke(failed)
                 }
@@ -803,7 +865,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Bulk archive failed: ${res.error.message}",
+                            toastRes = R.string.kanban_bulk_archive_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                     onComplete?.invoke(taskIds.toSet())
@@ -832,14 +895,36 @@ class KanbanViewModel(
                     val succeeded = results.filter { it.ok }.map { it.id }.toSet()
                     val failed = results.filter { !it.ok }.map { it.id }.toSet()
                     val firstError = results.firstOrNull { !it.ok }?.error
-                    val actionName = if (!assignee.isNullOrBlank()) "Assigned" else "Unassigned"
-                    val msg =
-                        when {
-                            failed.isEmpty() -> "$actionName ${succeeded.size} tasks"
-                            succeeded.isEmpty() -> "Failed to update assignment: ${firstError ?: "unknown error"}"
-                            else -> "$actionName ${succeeded.size} tasks, ${failed.size} failed: ${firstError ?: ""}"
+                    val assigned = !assignee.isNullOrBlank()
+                    val toastRes: Int
+                    val toastArgs: List<Any>
+                    when {
+                        failed.isEmpty() -> {
+                            toastRes =
+                                if (assigned) {
+                                    R.string.kanban_bulk_assigned_all
+                                } else {
+                                    R.string.kanban_bulk_unassigned_all
+                                }
+                            toastArgs = listOf(succeeded.size)
                         }
-                    _uiState.update { it.copy(toastMessage = msg) }
+
+                        succeeded.isEmpty() -> {
+                            toastRes = R.string.kanban_bulk_assign_all_failed
+                            toastArgs = listOf(firstError.orEmpty())
+                        }
+
+                        else -> {
+                            toastRes =
+                                if (assigned) {
+                                    R.string.kanban_bulk_assigned_partial
+                                } else {
+                                    R.string.kanban_bulk_unassigned_partial
+                                }
+                            toastArgs = listOf(succeeded.size, failed.size, firstError.orEmpty())
+                        }
+                    }
+                    _uiState.update { it.copy(toastRes = toastRes, toastArgs = toastArgs) }
                     reloadBoardSilently()
                     onComplete?.invoke(failed)
                 }
@@ -848,7 +933,8 @@ class KanbanViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Bulk assign failed: ${res.error.message}",
+                            toastRes = R.string.kanban_bulk_assign_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                     onComplete?.invoke(taskIds.toSet())
@@ -881,13 +967,25 @@ class KanbanViewModel(
                 }
             }
 
-            val msg =
-                when {
-                    failed.isEmpty() -> "Deleted ${succeeded.size} tasks"
-                    succeeded.isEmpty() -> "Failed to delete tasks: ${firstError ?: "unknown error"}"
-                    else -> "Deleted ${succeeded.size} tasks, ${failed.size} failed: ${firstError ?: ""}"
+            val toastRes: Int
+            val toastArgs: List<Any>
+            when {
+                failed.isEmpty() -> {
+                    toastRes = R.string.kanban_bulk_delete_deleted_all
+                    toastArgs = listOf(succeeded.size)
                 }
-            _uiState.update { it.copy(toastMessage = msg) }
+
+                succeeded.isEmpty() -> {
+                    toastRes = R.string.kanban_bulk_delete_all_failed
+                    toastArgs = listOf(firstError.orEmpty())
+                }
+
+                else -> {
+                    toastRes = R.string.kanban_bulk_delete_partial
+                    toastArgs = listOf(succeeded.size, failed.size, firstError.orEmpty())
+                }
+            }
+            _uiState.update { it.copy(toastRes = toastRes, toastArgs = toastArgs) }
             reloadBoardSilently()
             onComplete?.invoke(failed)
         }
@@ -984,14 +1082,21 @@ class KanbanViewModel(
                         (result.error as? NetworkError.Http)
                             ?.takeIf { it.code == 409 }
                             ?.let { kanbanTransitionRefusal(it.message) }
-                    val message =
-                        if (refusal != null) {
-                            "Move blocked by parents ${refusal.blockingParentIds.joinToString()} " +
-                                "(${refusal.blockingParentStatuses.joinToString()}): ${result.error.message}"
-                        } else {
-                            "Move failed: ${result.error.message}"
-                        }
-                    revertTaskMove(task.id, originalStatus, originalBlockKind, message)
+                    val toastRes: Int
+                    val toastArgs: List<Any>
+                    if (refusal != null) {
+                        toastRes = R.string.kanban_move_blocked_by_parents
+                        toastArgs =
+                            listOf(
+                                refusal.blockingParentIds.joinToString(),
+                                refusal.blockingParentStatuses.joinToString(),
+                                result.error.message,
+                            )
+                    } else {
+                        toastRes = R.string.kanban_move_failed
+                        toastArgs = listOf(result.error.message)
+                    }
+                    revertTaskMove(task.id, originalStatus, originalBlockKind, toastRes, toastArgs)
                 }
             }
         }
@@ -1001,7 +1106,8 @@ class KanbanViewModel(
         taskId: String,
         originalStatus: String,
         originalBlockKind: String?,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
     ) {
         _uiState.update { state ->
             val updatedTasks =
@@ -1024,7 +1130,8 @@ class KanbanViewModel(
                 tasks = updatedTasks,
                 columns = updatedColumns,
                 operatingTaskIds = state.operatingTaskIds - taskId,
-                toastMessage = errorMsg,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
             )
         }
     }
@@ -1108,7 +1215,12 @@ class KanbanViewModel(
                 boards.find { it.id == result.data.current }
                     ?: boards.find { it.id.equals("default", ignoreCase = true) }
                     ?: boards.firstOrNull()
-            _uiState.update { it.copy(toastMessage = "Board \"${board.name ?: board.id}\" is no longer available") }
+            _uiState.update {
+                it.copy(
+                    toastRes = R.string.kanban_board_unavailable,
+                    toastArgs = listOf(board.name ?: board.id),
+                )
+            }
             if (fallback != null) {
                 selectBoard(fallback)
             } else {
@@ -1223,7 +1335,7 @@ class KanbanViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private companion object {

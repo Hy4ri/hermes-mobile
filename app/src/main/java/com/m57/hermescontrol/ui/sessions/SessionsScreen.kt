@@ -117,6 +117,7 @@ import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.sessions.components.BranchRow
 import com.m57.hermescontrol.ui.sessions.components.DeleteSessionDialog
 import com.m57.hermescontrol.ui.sessions.components.PinnedSectionHeader
@@ -289,7 +290,7 @@ fun SessionsScreen(
 
     // Toast effect
     ToastEffect(
-        toastMessage = state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = { viewModel.clearToast() },
     )
 

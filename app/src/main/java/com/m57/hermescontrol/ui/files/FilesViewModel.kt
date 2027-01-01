@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Base64
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -54,6 +55,8 @@ data class FilesUiState(
     val deleteTarget: ManagedFileEntry? = null,
     val openingPath: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
 )
 
 /** Decoded file ready to be written to disk and opened on-device. */
@@ -204,11 +207,11 @@ class FilesViewModel(
         val name = _uiState.value.newDirName.trim()
         val base = _uiState.value.currentPath
         if (name.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Folder name is required") }
+            _uiState.update { it.copy(toastRes = R.string.files_folder_name_required) }
             return
         }
         if (name.contains("/")) {
-            _uiState.update { it.copy(toastMessage = "Folder name cannot contain /") }
+            _uiState.update { it.copy(toastRes = R.string.files_folder_name_slash) }
             return
         }
         val target = if (base.isBlank()) name else "$base/$name"
@@ -220,7 +223,7 @@ class FilesViewModel(
                         ApiClient.hermesApi.createManagedDirectory(ManagedDirectoryCreate(target))
                     }
                 }
-            handleActionResult(result, "Folder created", "Failed to create folder")
+            handleActionResult(result, R.string.files_folder_created, R.string.files_folder_create_failed)
         }
     }
 
@@ -317,7 +320,7 @@ class FilesViewModel(
                             if (!result.data.ok) throw IOException("Gateway refused the upload")
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = "File uploaded",
+                                    toastRes = R.string.files_uploaded,
                                 )
                             }
                             refresh()
@@ -326,7 +329,8 @@ class FilesViewModel(
                         is NetworkResult.Failure -> {
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = "Failed to upload file: ${result.error.message}",
+                                    toastRes = R.string.files_upload_failed,
+                                    toastArgs = listOf(result.error.message),
                                 )
                             }
                         }
@@ -339,7 +343,8 @@ class FilesViewModel(
                     ) {
                         _uiState.update {
                             it.copy(
-                                toastMessage = "Failed to upload file: ${e.message}",
+                                toastRes = R.string.files_upload_failed,
+                                toastArgs = listOf(e.message.orEmpty()),
                             )
                         }
                     }
@@ -390,7 +395,8 @@ class FilesViewModel(
                     _uiState.update {
                         it.copy(
                             busyPaths = cleared,
-                            toastMessage = "Deleted ${target.name}",
+                            toastRes = R.string.files_deleted,
+                            toastArgs = listOf(target.name),
                         )
                     }
                     refresh()
@@ -400,7 +406,8 @@ class FilesViewModel(
                     _uiState.update {
                         it.copy(
                             busyPaths = cleared,
-                            toastMessage = "Failed to delete: ${result.error.message}",
+                            toastRes = R.string.files_delete_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -445,15 +452,15 @@ class FilesViewModel(
 
     private fun handleActionResult(
         result: NetworkResult<ManagedFileActionResponse>,
-        successMsg: String,
-        errorMsg: String,
+        successRes: Int,
+        errorRes: Int,
     ) {
         when (result) {
             is NetworkResult.Success -> {
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = successMsg,
+                        toastRes = successRes,
                     )
                 }
                 refresh()
@@ -463,7 +470,8 @@ class FilesViewModel(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        toastMessage = "$errorMsg: ${result.error.message}",
+                        toastRes = errorRes,
+                        toastArgs = listOf(result.error.message),
                     )
                 }
             }
@@ -475,7 +483,7 @@ class FilesViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     /** Reset transient state on screen re-entry (issue #619 pattern). */
@@ -488,6 +496,8 @@ class FilesViewModel(
             it.copy(
                 errorMessage = null,
                 toastMessage = null,
+                toastRes = 0,
+                toastArgs = emptyList(),
                 isCreatingDir = false,
                 newDirName = "",
                 isUploading = false,

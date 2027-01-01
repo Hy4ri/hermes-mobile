@@ -65,6 +65,7 @@ import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -109,7 +110,10 @@ fun FilesScreen(
 
     val hasEntries = state.entries.isNotEmpty()
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     // ── Create-directory dialog ────────────────────────────────────────
     if (state.isCreatingDir) {
@@ -511,7 +515,7 @@ private fun openManagedFile(
                 val data = result.data
                 val bytes = data.bytes
                 if (bytes == null) {
-                    viewModel.showToast("Could not decode file")
+                    viewModel.showToast(context.getString(R.string.files_decode_failed))
                     return@downloadFile
                 }
                 runCatching {
@@ -535,12 +539,12 @@ private fun openManagedFile(
                         }
                     context.startActivity(intent)
                 }.onFailure {
-                    viewModel.showToast("Could not open file: ${it.message}")
+                    viewModel.showToast(context.getString(R.string.files_open_error, it.message))
                 }
             }
 
             is com.m57.hermescontrol.data.remote.NetworkResult.Failure -> {
-                viewModel.showToast("Failed to open file: ${result.error.message}")
+                viewModel.showToast(context.getString(R.string.files_open_failed, result.error.message))
             }
         }
     }

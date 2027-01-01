@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.config
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -54,6 +55,8 @@ data class ConfigUiState(
     val yamlIsSaving: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val toastIsError: Boolean = false,
 ) {
     val isYamlDirty: Boolean
@@ -312,7 +315,8 @@ class ConfigViewModel(
                     isSchemaLoading = false,
                     errorMessage = "Failed to refresh config: $errorMsg",
                     toastIsError = true,
-                    toastMessage = "Failed to refresh config: $errorMsg",
+                    toastRes = R.string.config_refresh_failed,
+                    toastArgs = listOf(errorMsg),
                 )
             }
         }
@@ -511,7 +515,8 @@ class ConfigViewModel(
                         it.copy(
                             yamlIsLoading = false,
                             toastIsError = true,
-                            toastMessage = "Failed to load YAML: ${result.error.message}",
+                            toastRes = R.string.config_yaml_load_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -540,7 +545,7 @@ class ConfigViewModel(
                     pendingChanges.clear()
                     refreshAfterSave(
                         identity = identity,
-                        toastMessage = "Configuration saved successfully",
+                        toastRes = R.string.config_saved,
                         isYamlSave = false,
                     )
                 }
@@ -550,7 +555,8 @@ class ConfigViewModel(
                         it.copy(
                             isSaving = false,
                             toastIsError = true,
-                            toastMessage = "Failed to save: ${result.error.message}",
+                            toastRes = R.string.config_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -574,7 +580,7 @@ class ConfigViewModel(
                     pendingChanges.clear()
                     refreshAfterSave(
                         identity = identity,
-                        toastMessage = "YAML configuration saved",
+                        toastRes = R.string.config_yaml_saved,
                         isYamlSave = true,
                         savedYamlText = yamlText,
                     )
@@ -585,7 +591,8 @@ class ConfigViewModel(
                         it.copy(
                             yamlIsSaving = false,
                             toastIsError = true,
-                            toastMessage = "Failed to save YAML: ${result.error.message}",
+                            toastRes = R.string.config_yaml_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -595,7 +602,7 @@ class ConfigViewModel(
 
     private suspend fun refreshAfterSave(
         identity: RequestIdentity,
-        toastMessage: String,
+        toastRes: Int,
         isYamlSave: Boolean,
         savedYamlText: String? = null,
     ) = coroutineScope {
@@ -629,7 +636,9 @@ class ConfigViewModel(
                 uncoveredPaths = uncovered,
                 issues = refreshedIssues ?: state.issues,
                 modifiedKeys = emptySet(),
-                toastMessage = toastMessage,
+                toastRes = toastRes,
+                toastArgs = emptyList(),
+                toastMessage = null,
                 toastIsError = false,
             )
         }
@@ -660,22 +669,25 @@ class ConfigViewModel(
                 count++
             }
         }
-        _uiState.update {
-            it.copy(
-                values = updatedValues ?: it.values,
+        _uiState.update { state ->
+            val withResetToast =
+                if (count > 0) {
+                    state.copy(
+                        toastRes = R.string.config_reset_fields,
+                        toastArgs = listOf(count),
+                    )
+                } else {
+                    state
+                }
+            withResetToast.copy(
+                values = updatedValues ?: state.values,
                 modifiedKeys = pendingChanges.keys.toSet(),
-                toastMessage =
-                    if (count > 0) {
-                        "Reset $count field(s) to defaults (tap Save to apply)"
-                    } else {
-                        it.toastMessage
-                    },
             )
         }
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null, toastIsError = false) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList(), toastIsError = false) }
     }
 
     /** Build a nested JSON changeset from dot-path pending changes. */

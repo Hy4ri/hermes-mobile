@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.pairing
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.PairingApproveRequest
@@ -31,6 +32,8 @@ data class PairingUiState(
     val pairing: PairingResponse? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     /** Key of the item whose approve/revoke/clear action is in flight. */
     val actionKey: String? = null,
 )
@@ -101,7 +104,13 @@ class PairingViewModel :
         val capturedApi = ApiClient.hermesApi
         runAction(
             actionKey = "approve:$requestId",
-            onSuccess = { it.copy(toastMessage = "Pairing request approved") },
+            onSuccess = {
+                it.copy(
+                    toastRes = R.string.pairing_approved,
+                    toastArgs = emptyList(),
+                    toastMessage = null,
+                )
+            },
             apiCall = {
                 safeApiCall {
                     capturedApi.approvePairing(
@@ -125,7 +134,13 @@ class PairingViewModel :
         val capturedApi = ApiClient.hermesApi
         runAction(
             actionKey = "revoke:$platform:$userId",
-            onSuccess = { it.copy(toastMessage = "Access revoked for $userId") },
+            onSuccess = {
+                it.copy(
+                    toastRes = R.string.pairing_revoked,
+                    toastArgs = listOf(userId),
+                    toastMessage = null,
+                )
+            },
             apiCall = {
                 safeApiCall {
                     capturedApi.revokePairing(
@@ -145,7 +160,13 @@ class PairingViewModel :
         val capturedApi = ApiClient.hermesApi
         runAction(
             actionKey = "clear",
-            onSuccess = { it.copy(toastMessage = "Pending requests cleared") },
+            onSuccess = {
+                it.copy(
+                    toastRes = R.string.pairing_pending_cleared,
+                    toastArgs = emptyList(),
+                    toastMessage = null,
+                )
+            },
             apiCall = { safeApiCall { capturedApi.clearPendingPairing() } },
         )
     }
@@ -179,7 +200,9 @@ class PairingViewModel :
                         _uiState.update {
                             it.copy(
                                 actionKey = null,
-                                toastMessage = "Action failed: ${result.error.message}",
+                                toastRes = R.string.pairing_action_failed,
+                                toastArgs = listOf(result.error.message),
+                                toastMessage = null,
                             )
                         }
                     }
@@ -193,6 +216,6 @@ class PairingViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

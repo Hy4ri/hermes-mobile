@@ -78,6 +78,8 @@ data class SystemUiState(
     val debugShare: DebugShareResponse? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     // Form states
     val credProvider: String = "openrouter",
     val credKey: String = "",
@@ -301,11 +303,11 @@ class SystemViewModel(
     fun startMigration() {
         val plan = _uiState.value.migrationPlan ?: return
         if (plan.alreadyMultiplexed) {
-            _uiState.update { it.copy(toastMessage = "Gateway is already multiplexed") }
+            _uiState.update { it.copy(toastRes = R.string.system_gateway_multiplexed) }
             return
         }
         if (plan.blockers.isNotEmpty()) {
-            _uiState.update { it.copy(toastMessage = "Migration is blocked by the preflight plan") }
+            _uiState.update { it.copy(toastRes = R.string.system_migration_blocked) }
             return
         }
 
@@ -346,31 +348,43 @@ class SystemViewModel(
     // ── Gateway actions ────────────────────────────────────────────────
 
     fun startGateway() {
-        runGatewayAction("start") { safeApiCall { ApiClient.hermesApi.startGateway() } }
+        runGatewayAction(R.string.system_gateway_started, R.string.system_gateway_start_failed) {
+            safeApiCall { ApiClient.hermesApi.startGateway() }
+        }
     }
 
     fun stopGateway() {
-        runGatewayAction("stop") { safeApiCall { ApiClient.hermesApi.stopGateway() } }
+        runGatewayAction(R.string.system_gateway_stopped, R.string.system_gateway_stop_failed) {
+            safeApiCall { ApiClient.hermesApi.stopGateway() }
+        }
     }
 
     fun restartGateway() {
-        runGatewayAction("restart") { safeApiCall { ApiClient.hermesApi.restartGateway() } }
+        runGatewayAction(R.string.system_gateway_restarted, R.string.system_gateway_restart_failed) {
+            safeApiCall { ApiClient.hermesApi.restartGateway() }
+        }
     }
 
     private fun runGatewayAction(
-        name: String,
+        successRes: Int,
+        failureRes: Int,
         apiCall: suspend () -> NetworkResult<Unit>,
     ) {
         viewModelScope.launch {
             val result = withContext(ioDispatcher) { apiCall() }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Gateway ${name}ed successfully") }
+                    _uiState.update { it.copy(toastRes = successRes) }
                     loadStatus()
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to $name gateway: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = failureRes,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -399,7 +413,8 @@ class SystemViewModel(
                         it.copy(
                             changingUpdateChannel = false,
                             updateInfo = result.data,
-                            toastMessage = "Update channel set to $normalized",
+                            toastRes = R.string.system_update_channel_set,
+                            toastArgs = listOf(normalized),
                         )
                     }
                 }
@@ -408,7 +423,8 @@ class SystemViewModel(
                     _uiState.update {
                         it.copy(
                             changingUpdateChannel = false,
-                            toastMessage = "Failed to change update channel: ${result.error.message}",
+                            toastRes = R.string.system_update_channel_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -439,12 +455,19 @@ class SystemViewModel(
                             it.copy(
                                 checkingUpdate = false,
                                 updateInfo = null,
-                                toastMessage =
+                                toastRes =
                                     if (userRequested) {
-                                        "Update check failed: ${result.error.message}"
+                                        R.string.system_update_check_failed
                                     } else {
-                                        it.toastMessage
+                                        it.toastRes
                                     },
+                                toastArgs =
+                                    if (userRequested) {
+                                        listOf(result.error.message)
+                                    } else {
+                                        it.toastArgs
+                                    },
+                                toastMessage = if (userRequested) null else it.toastMessage,
                             )
                         }
                     }
@@ -465,14 +488,24 @@ class SystemViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Curator ${if (!currentlyPaused) "paused" else "resumed"}",
+                            toastRes =
+                                if (!currentlyPaused) {
+                                    R.string.system_curator_paused
+                                } else {
+                                    R.string.system_curator_resumed
+                                },
                         )
                     }
                     loadCurator()
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to toggle curator: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.system_curator_toggle_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -502,7 +535,7 @@ class SystemViewModel(
     fun addCredential() {
         val state = _uiState.value
         if (state.credKey.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Key/token is required") }
+            _uiState.update { it.copy(toastRes = R.string.system_cred_key_required) }
             return
         }
         _uiState.update { it.copy(addingCred = true) }
@@ -524,7 +557,7 @@ class SystemViewModel(
                             addingCred = false,
                             credKey = "",
                             credLabel = "",
-                            toastMessage = "Credential added",
+                            toastRes = R.string.system_cred_added,
                         )
                     }
                     loadCredentials()
@@ -532,7 +565,11 @@ class SystemViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(addingCred = false, toastMessage = "Failed to add credential: ${result.error.message}")
+                        it.copy(
+                            addingCred = false,
+                            toastRes = R.string.system_cred_add_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
                     }
                 }
             }
@@ -550,12 +587,17 @@ class SystemViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Credential removed") }
+                    _uiState.update { it.copy(toastRes = R.string.system_cred_removed) }
                     loadCredentials()
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to remove credential: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.system_cred_remove_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -646,7 +688,7 @@ class SystemViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Backup triggered",
+                            toastRes = R.string.system_backup_triggered,
                             backupArchive = result.data.archive,
                         )
                     }
@@ -654,7 +696,12 @@ class SystemViewModel(
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to trigger backup: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.system_backup_trigger_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -671,7 +718,7 @@ class SystemViewModel(
     fun downloadBackup(onBody: (body: okhttp3.ResponseBody, fileName: String) -> Unit) {
         val archive =
             _uiState.value.backupArchive ?: run {
-                _uiState.update { it.copy(toastMessage = "No backup archive available") }
+                _uiState.update { it.copy(toastRes = R.string.system_backup_none_available) }
                 return
             }
         // Single-flight: a second tap while a retry loop is running must not
@@ -702,20 +749,26 @@ class SystemViewModel(
                                     // 328MB backups took ~60s in testing.
                                     val elapsed = attempt * DOWNLOAD_RETRY_DELAY_MS / 1000
                                     _uiState.update {
-                                        it.copy(toastMessage = "Waiting for backup… ${elapsed}s")
+                                        it.copy(
+                                            toastRes = R.string.system_backup_waiting,
+                                            toastArgs = listOf(elapsed),
+                                        )
                                     }
                                     attempt++
                                     delay(DOWNLOAD_RETRY_DELAY_MS)
                                 } else {
                                     _uiState.update {
-                                        it.copy(toastMessage = "Failed to download backup: ${result.error.message}")
+                                        it.copy(
+                                            toastRes = R.string.system_backup_download_failed,
+                                            toastArgs = listOf(result.error.message),
+                                        )
                                     }
                                     return@launch
                                 }
                             }
                         }
                     }
-                    _uiState.update { it.copy(toastMessage = "Backup is still being created — try again in a moment") }
+                    _uiState.update { it.copy(toastRes = R.string.system_backup_still_creating) }
                 } finally {
                     _uiState.update { it.copy(isDownloading = false) }
                 }
@@ -837,13 +890,13 @@ class SystemViewModel(
                                 _uiState.update {
                                     it.copy(
                                         importFileName = null,
-                                        toastMessage = "Import started",
+                                        toastRes = R.string.system_import_started,
                                     )
                                 }
                             } else {
                                 _uiState.update {
                                     it.copy(
-                                        toastMessage = "Import failed",
+                                        toastRes = R.string.system_import_failed,
                                     )
                                 }
                             }
@@ -852,7 +905,8 @@ class SystemViewModel(
                         is NetworkResult.Failure -> {
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = "Import failed: ${result.error.message}",
+                                    toastRes = R.string.system_import_error,
+                                    toastArgs = listOf(result.error.message),
                                 )
                             }
                         }
@@ -862,7 +916,8 @@ class SystemViewModel(
                     if (gen == importGeneration && getCurrentScope() == expectedScope) {
                         _uiState.update {
                             it.copy(
-                                toastMessage = "Import failed: ${e.message}",
+                                toastRes = R.string.system_import_error,
+                                toastArgs = listOf(e.message.orEmpty()),
                             )
                         }
                     }
@@ -904,7 +959,7 @@ class SystemViewModel(
                         it.copy(
                             sharing = false,
                             debugShare = result.data,
-                            toastMessage = "Debug share created",
+                            toastRes = R.string.system_debug_share_created,
                         )
                     }
                 }
@@ -913,7 +968,8 @@ class SystemViewModel(
                     _uiState.update {
                         it.copy(
                             sharing = false,
-                            toastMessage = "Debug share failed: ${result.error.message}",
+                            toastRes = R.string.system_debug_share_error,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -959,7 +1015,7 @@ class SystemViewModel(
     fun createHook() {
         val state = _uiState.value
         if (state.hookCommand.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Command is required") }
+            _uiState.update { it.copy(toastRes = R.string.system_hook_command_required) }
             return
         }
         _uiState.update { it.copy(creatingHook = true) }
@@ -985,7 +1041,7 @@ class SystemViewModel(
                             hookCommand = "",
                             hookMatcher = "",
                             hookTimeout = "",
-                            toastMessage = "Hook created",
+                            toastRes = R.string.system_hook_created,
                         )
                     }
                     loadHooks()
@@ -995,7 +1051,8 @@ class SystemViewModel(
                     _uiState.update {
                         it.copy(
                             creatingHook = false,
-                            toastMessage = "Failed to create hook: ${result.error.message}",
+                            toastRes = R.string.system_hook_create_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -1014,12 +1071,17 @@ class SystemViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Hook deleted") }
+                    _uiState.update { it.copy(toastRes = R.string.system_hook_deleted) }
                     loadHooks()
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to delete hook: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.system_hook_delete_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -1103,7 +1165,7 @@ class SystemViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }
 

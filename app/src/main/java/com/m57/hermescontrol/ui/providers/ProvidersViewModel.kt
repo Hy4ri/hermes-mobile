@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.providers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.OAuthCliAccount
 import com.m57.hermescontrol.data.model.OAuthPollResponse
@@ -53,6 +54,8 @@ data class ProvidersUiState(
     val providers: List<OAuthProvider> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val actingId: String? = null,
     // ── Re-auth flow ──
     val flowPhase: OAuthFlowPhase = OAuthFlowPhase.IDLE,
@@ -147,7 +150,7 @@ class ProvidersViewModel :
                 _uiState.update {
                     it.copy(
                         actingId = null,
-                        toastMessage = "Disconnected",
+                        toastRes = R.string.providers_disconnected,
                     )
                 }
                 load(forceRefresh = true)
@@ -156,7 +159,8 @@ class ProvidersViewModel :
                 _uiState.update {
                     it.copy(
                         actingId = null,
-                        toastMessage = "Disconnect failed: $error",
+                        toastRes = R.string.providers_disconnect_failed,
+                        toastArgs = listOf(error),
                     )
                 }
             },
@@ -245,7 +249,8 @@ class ProvidersViewModel :
                         it.copy(
                             flowPhase = OAuthFlowPhase.IDLE,
                             flowErrorMessage = null,
-                            toastMessage = "Could not start sign-in: ${result.error.message}",
+                            toastRes = R.string.providers_sign_in_start_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -386,7 +391,7 @@ class ProvidersViewModel :
                 flowPhase = OAuthFlowPhase.DONE,
                 flowStatus = status,
                 flowErrorMessage = null,
-                toastMessage = "OAuth connected",
+                toastRes = R.string.providers_oauth_connected,
             )
         }
     }
@@ -412,7 +417,12 @@ class ProvidersViewModel :
                     )
                 }
             } else if (result is NetworkResult.Failure) {
-                _uiState.update { it.copy(toastMessage = "Accounts unavailable: ${result.error.message}") }
+                _uiState.update {
+                    it.copy(
+                        toastRes = R.string.providers_accounts_unavailable,
+                        toastArgs = listOf(result.error.message),
+                    )
+                }
             }
         }
     }
@@ -427,13 +437,18 @@ class ProvidersViewModel :
             _uiState.update { it.copy(actingId = null) }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Account removed") }
+                    _uiState.update { it.copy(toastRes = R.string.providers_account_removed) }
                     loadAccounts(providerId)
                     load(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Remove failed: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.providers_remove_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -482,7 +497,7 @@ class ProvidersViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private fun formatExpiry(seconds: Int?): String {

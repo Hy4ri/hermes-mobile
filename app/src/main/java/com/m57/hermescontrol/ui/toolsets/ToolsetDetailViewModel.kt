@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.toolsets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.EnvVarDeleteRequest
 import com.m57.hermescontrol.data.model.EnvVarRevealRequest
 import com.m57.hermescontrol.data.model.ToolsetConfigResponse
@@ -36,6 +37,8 @@ data class ToolsetDetailUiState(
     val config: ToolsetConfigResponse? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val expandedProvider: String? = null,
     val selectingProvider: String? = null,
     val savingEnvKey: String? = null,
@@ -135,11 +138,11 @@ class ToolsetDetailViewModel :
             _uiState.update { state ->
                 when (result) {
                     is NetworkResult.Success -> {
-                        val message =
+                        val (backendRes, backendArgs) =
                             if (result.data.needsNousAuth) {
-                                "Backend set to ${provider.name} — needs Nous Portal sign-in to activate"
+                                R.string.toolsets_backend_set_nous to listOf<Any>(provider.name)
                             } else {
-                                "Backend set to ${provider.name}"
+                                R.string.toolsets_backend_set to listOf<Any>(provider.name)
                             }
                         state.copy(
                             selectingProvider = null,
@@ -150,14 +153,16 @@ class ToolsetDetailViewModel :
                                         providers = cfg.providers.map { it.copy(isActive = it.name == provider.name) },
                                     )
                                 },
-                            toastMessage = message,
+                            toastRes = backendRes,
+                            toastArgs = backendArgs,
                         )
                     }
 
                     is NetworkResult.Failure -> {
                         state.copy(
                             selectingProvider = null,
-                            toastMessage = "Failed to select backend: ${result.error.message}",
+                            toastRes = R.string.toolsets_backend_select_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -185,14 +190,16 @@ class ToolsetDetailViewModel :
                         state.copy(
                             savingEnvKey = null,
                             config = state.config?.let { patchEnvIsSet(it, key, true) },
-                            toastMessage = "Saved $key",
+                            toastRes = R.string.toolsets_env_saved,
+                            toastArgs = listOf(key),
                         )
                     }
 
                     is NetworkResult.Failure -> {
                         state.copy(
                             savingEnvKey = null,
-                            toastMessage = "Failed to save $key: ${result.error.message}",
+                            toastRes = R.string.toolsets_env_save_failed,
+                            toastArgs = listOf(key, result.error.message),
                         )
                     }
                 }
@@ -211,14 +218,16 @@ class ToolsetDetailViewModel :
                             deletingEnvKey = null,
                             config = state.config?.let { patchEnvIsSet(it, key, false) },
                             revealedValues = state.revealedValues - key,
-                            toastMessage = "Cleared $key",
+                            toastRes = R.string.toolsets_env_cleared,
+                            toastArgs = listOf(key),
                         )
                     }
 
                     is NetworkResult.Failure -> {
                         state.copy(
                             deletingEnvKey = null,
-                            toastMessage = "Failed to clear $key: ${result.error.message}",
+                            toastRes = R.string.toolsets_env_clear_failed,
+                            toastArgs = listOf(key, result.error.message),
                         )
                     }
                 }
@@ -236,7 +245,10 @@ class ToolsetDetailViewModel :
                     }
 
                     is NetworkResult.Failure -> {
-                        state.copy(toastMessage = "Failed to reveal $key: ${result.error.message}")
+                        state.copy(
+                            toastRes = R.string.toolsets_env_reveal_failed,
+                            toastArgs = listOf(key, result.error.message),
+                        )
                     }
                 }
             }
@@ -273,7 +285,8 @@ class ToolsetDetailViewModel :
                         _uiState.update {
                             it.copy(
                                 postSetup = null,
-                                toastMessage = "Failed to start setup: ${spawn.error.message}",
+                                toastRes = R.string.toolsets_setup_start_failed,
+                                toastArgs = listOf(spawn.error.message),
                             )
                         }
                     }
@@ -283,7 +296,7 @@ class ToolsetDetailViewModel :
                             _uiState.update {
                                 it.copy(
                                     postSetup = null,
-                                    toastMessage = "Failed to start setup: spawn rejected",
+                                    toastRes = R.string.toolsets_setup_spawn_rejected,
                                 )
                             }
                             return@launch
@@ -322,7 +335,7 @@ class ToolsetDetailViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private fun patchEnvIsSet(

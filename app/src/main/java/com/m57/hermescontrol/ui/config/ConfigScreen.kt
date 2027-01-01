@@ -60,6 +60,7 @@ import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.rememberSyncedTextFieldState
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import kotlinx.serialization.json.JsonElement
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
@@ -115,7 +116,7 @@ internal fun ConfigBody(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     ToastEffect(
-        toastMessage = state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
         isError = state.toastIsError,
     )

@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.model
 
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.ActiveProfileResponse
@@ -260,8 +261,8 @@ class ModelViewModelTest {
         assertNull(state.pinnedModels.find { it.providerSlug == "overflow" })
 
         // Toast should be set
-        val toastMessage = state.toastMessage
-        assertTrue(toastMessage?.contains("15") == true)
+        assertEquals(R.string.model_pin_limit, state.toastRes)
+        assertEquals(listOf<Any>(15), state.toastArgs)
     }
 
     @Test
@@ -646,9 +647,9 @@ class ModelViewModelTest {
 
                 assertTrue(viewModel.uiState.value.showFallbackDialog)
                 assertFalse(viewModel.uiState.value.modelPickerBusy)
-                assertTrue(
-                    viewModel.uiState.value.toastMessage
-                        ?.contains("Failed to save fallback models") == true,
+                assertEquals(
+                    R.string.model_fallback_save_failed,
+                    viewModel.uiState.value.toastRes,
                 )
 
                 // Success updates state, preserves extra fields, and closes dialog

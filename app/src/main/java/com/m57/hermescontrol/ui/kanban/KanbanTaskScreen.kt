@@ -132,7 +132,12 @@ fun KanbanTaskScreen(
         viewModel.loadTask(boardSlug, taskId)
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage =
+            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
+                ?: state.toastMessage,
+        onClearToast = viewModel::clearToast,
+    )
 
     HermesScaffold(
         title = {
@@ -1247,7 +1252,10 @@ private fun TaskFilesTab(
                                 throw e
                             } catch (e: Exception) {
                                 viewModel.showToast(
-                                    resources.getString(R.string.kanban_attachment_error, e.message ?: "Unknown error"),
+                                    resources.getString(
+                                        R.string.kanban_attachment_error,
+                                        e.message ?: resources.getString(R.string.error_unknown),
+                                    ),
                                 )
                             }
                         }
@@ -1306,7 +1314,7 @@ private fun TaskFilesTab(
                         viewModel.showToast(
                             resources.getString(
                                 R.string.kanban_attachment_error,
-                                e.message ?: "Unknown error",
+                                e.message ?: resources.getString(R.string.error_unknown),
                             ),
                         )
                     }

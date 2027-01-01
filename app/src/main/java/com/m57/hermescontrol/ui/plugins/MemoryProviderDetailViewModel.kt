@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.plugins
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.MemoryProviderConfigResponse
 import com.m57.hermescontrol.data.model.MemoryProviderConfigUpdateRequest
 import com.m57.hermescontrol.data.model.MemoryProviderSetupRequest
@@ -25,6 +26,8 @@ data class MemoryProviderDetailUiState(
     val status: MemoryProviderStatusRow? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     /** In-progress edits, keyed by field key. Secrets only hold typed text. */
     val edits: Map<String, String> = emptyMap(),
     val saving: Boolean = false,
@@ -161,7 +164,7 @@ class MemoryProviderDetailViewModel :
                                 it.edits.filterKeys { key ->
                                     config.fields.none { f -> f.key == key && f.kind == "secret" }
                                 },
-                            toastMessage = "Memory provider settings saved",
+                            toastRes = R.string.memory_provider_settings_saved,
                         )
                     }
                 }
@@ -170,7 +173,8 @@ class MemoryProviderDetailViewModel :
                     _uiState.update {
                         it.copy(
                             saving = false,
-                            toastMessage = "Failed to save settings: ${result.error.message}",
+                            toastRes = R.string.memory_provider_settings_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -198,11 +202,11 @@ class MemoryProviderDetailViewModel :
                         it.copy(
                             runningSetup = false,
                             setupResult = result.data,
-                            toastMessage =
+                            toastRes =
                                 if (result.data.ok) {
-                                    "Setup completed"
+                                    R.string.memory_provider_setup_ok
                                 } else {
-                                    "Setup finished with failures"
+                                    R.string.memory_provider_setup_failed
                                 },
                         )
                     }
@@ -212,7 +216,8 @@ class MemoryProviderDetailViewModel :
                     _uiState.update {
                         it.copy(
                             runningSetup = false,
-                            toastMessage = "Setup failed: ${result.error.message}",
+                            toastRes = R.string.memory_provider_setup_run_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -222,7 +227,7 @@ class MemoryProviderDetailViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private fun refreshStatus(name: String) {

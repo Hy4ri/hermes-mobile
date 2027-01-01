@@ -148,6 +148,8 @@ data class SessionsUiState(
     val isCleaningEmpty: Boolean = false,
     val isDeletingBulk: Boolean = false,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val historyFeedback: HistoryActionFeedback? = null,
     val isChangingHistory: Boolean = false,
     val sessionToDeleteConfirm: String? = null,
@@ -999,7 +1001,12 @@ class SessionsViewModel(
         if (expectedOwner != null && owner != expectedOwner) return
         val api =
             runCatching { actionServiceFactory(owner) }.getOrElse { error ->
-                _uiState.update { it.copy(toastMessage = "Rename failed: ${error.message}") }
+                _uiState.update {
+                    it.copy(
+                        toastRes = R.string.sessions_rename_failed,
+                        toastArgs = listOf<Any>(error.message.orEmpty()),
+                    )
+                }
                 return
             }
         val storedTitle =
@@ -1053,7 +1060,7 @@ class SessionsViewModel(
                 it.copy(
                     renamingSessionId = null,
                     renameDraft = "",
-                    toastMessage = "Title cannot be empty",
+                    toastRes = R.string.sessions_title_empty,
                 )
             }
             return
@@ -1107,7 +1114,7 @@ class SessionsViewModel(
                                     it.searchResults.map { s ->
                                         if (s.session_id == sessionId) s.copy(title = newTitle) else s
                                     },
-                                toastMessage = "Session renamed",
+                                toastRes = R.string.sessions_renamed,
                             )
                         }
                         edit?.let { invalidateHistoryCaches(it.owner) }
@@ -1116,13 +1123,20 @@ class SessionsViewModel(
                     }
 
                     is NetworkResult.Failure -> {
+                        val (toastRes, toastArgs) =
+                            if (edit == null) {
+                                R.string.sessions_rename_failed to listOf<Any>(result.error.message)
+                            } else {
+                                0 to emptyList()
+                            }
                         _uiState.update {
                             it.copy(
                                 renamingSessionId = if (edit != null) it.renamingSessionId else null,
                                 renameDraft = if (edit != null) it.renameDraft else "",
                                 isRenaming = false,
                                 renameError = result.error.message.takeIf { edit != null },
-                                toastMessage = "Rename failed: ${result.error.message}".takeIf { edit == null },
+                                toastRes = toastRes,
+                                toastArgs = toastArgs,
                             )
                         }
                     }
@@ -1271,7 +1285,10 @@ class SessionsViewModel(
                 is NetworkResult.Failure -> {
                     if (currentActionScope() == owner && historySequence == id) {
                         _uiState.update {
-                            it.copy(toastMessage = "Project update failed: ${result.error.message}")
+                            it.copy(
+                                toastRes = R.string.sessions_project_update_failed,
+                                toastArgs = listOf(result.error.message),
+                            )
                         }
                     }
                 }
@@ -1416,8 +1433,13 @@ class SessionsViewModel(
 
                 is NetworkResult.Failure -> {
                     if (currentActionScope() == owner && historySequence == id) {
-                        val label = if (flag == HistoryFlag.PIN) "Pin" else "Archive"
-                        _uiState.update { it.copy(toastMessage = "$label failed: ${result.error.message}") }
+                        val flagRes =
+                            if (flag == HistoryFlag.PIN) {
+                                R.string.sessions_pin_failed
+                            } else {
+                                R.string.sessions_archive_failed
+                            }
+                        _uiState.update { it.copy(toastRes = flagRes, toastArgs = listOf(result.error.message)) }
                         invalidateHistoryCaches(owner)
                         if (!actionsOnly) {
                             fenceHistoryReads()
@@ -1605,7 +1627,7 @@ class SessionsViewModel(
                             searchResults = it.searchResults.filter { it.session_id != sessionId },
                             total = newTotal,
                             hasMore = it.hasMore && newTotal > updatedSessions.size,
-                            toastMessage = "Session deleted",
+                            toastRes = R.string.sessions_deleted,
                         )
                     }
                     ShortcutRefreshEvents.refresh()
@@ -1617,7 +1639,8 @@ class SessionsViewModel(
                     _uiState.update {
                         it.copy(
                             deletingSessionIds = it.deletingSessionIds - sessionId,
-                            toastMessage = "Delete failed: ${result.error.message}",
+                            toastRes = R.string.sessions_delete_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -1673,14 +1696,15 @@ class SessionsViewModel(
                     if (lastOpened != null && lastOpened in removedIds) {
                         AuthManager.clearLastOpenedSessionId()
                     }
-                    val toastMsg = bulkDeleteToast(result.data.deleted, skipped.size)
+                    val (toastRes, toastArgs) = bulkDeleteToast(result.data.deleted, skipped.size)
                     _uiState.update {
                         it.copy(
                             isDeletingBulk = false,
                             isSelecting = false,
                             selectedIds = emptySet(),
                             searchResults = it.searchResults.filter { hit -> hit.session_id !in removedIds },
-                            toastMessage = toastMsg,
+                            toastRes = toastRes,
+                            toastArgs = toastArgs,
                         )
                     }
                     loadSessions()
@@ -1691,7 +1715,8 @@ class SessionsViewModel(
                     _uiState.update {
                         it.copy(
                             isDeletingBulk = false,
-                            toastMessage = "Delete failed: ${result.error.message}",
+                            toastRes = R.string.sessions_delete_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -1702,10 +1727,24 @@ class SessionsViewModel(
     private fun bulkDeleteToast(
         deleted: Int,
         skipped: Int,
-    ): String {
-        val deletedText = if (deleted > 0) "$deleted session(s) deleted" else "No sessions were deleted"
-        return if (skipped > 0) "$deletedText, $skipped skipped (active)" else deletedText
-    }
+    ): Pair<Int, List<Any>> =
+        when {
+            deleted > 0 && skipped > 0 -> {
+                R.string.sessions_bulk_deleted_skipped to listOf<Any>(deleted, skipped)
+            }
+
+            deleted > 0 -> {
+                R.string.sessions_bulk_deleted to listOf<Any>(deleted)
+            }
+
+            skipped > 0 -> {
+                R.string.sessions_bulk_none_skipped to listOf<Any>(skipped)
+            }
+
+            else -> {
+                R.string.sessions_bulk_none to emptyList()
+            }
+        }
 
     // ── Prune ────────────────────────────────────────────────────────────
 
@@ -1901,22 +1940,57 @@ class SessionsViewModel(
         failed: Int = 0,
         failure: String? = null,
     ) {
-        val toast =
-            failure?.let { "Prune failed: $it" } ?: run {
-                val base = if (deleted > 0) "$deleted session(s) pruned" else "No sessions matched"
-                buildString {
-                    append(base)
-                    if (skipped > 0) append(", $skipped skipped (active)")
-                    if (failed > 0) append(", $failed failed")
+        val toastRes: Int
+        val toastArgs: List<Any>
+        if (failure != null) {
+            toastRes = R.string.sessions_prune_failed
+            toastArgs = listOf(failure)
+        } else {
+            val (res, args) =
+                when {
+                    deleted > 0 && skipped > 0 && failed > 0 -> {
+                        R.string.sessions_pruned_skipped_failed to listOf<Any>(deleted, skipped, failed)
+                    }
+
+                    deleted > 0 && skipped > 0 -> {
+                        R.string.sessions_pruned_skipped to listOf<Any>(deleted, skipped)
+                    }
+
+                    deleted > 0 && failed > 0 -> {
+                        R.string.sessions_pruned_failed to listOf<Any>(deleted, failed)
+                    }
+
+                    deleted > 0 -> {
+                        R.string.sessions_pruned to listOf<Any>(deleted)
+                    }
+
+                    skipped > 0 && failed > 0 -> {
+                        R.string.sessions_prune_none_skipped_failed to listOf<Any>(skipped, failed)
+                    }
+
+                    skipped > 0 -> {
+                        R.string.sessions_prune_none_skipped to listOf<Any>(skipped)
+                    }
+
+                    failed > 0 -> {
+                        R.string.sessions_prune_none_failed to listOf<Any>(failed)
+                    }
+
+                    else -> {
+                        R.string.sessions_prune_none to emptyList()
+                    }
                 }
-            }
+            toastRes = res
+            toastArgs = args
+        }
         _uiState.update {
             it.copy(
                 isPruning = false,
                 showPruneDialog = false,
                 pruneProgress = null,
                 prunePreview = null,
-                toastMessage = toast,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
             )
         }
         if (deleted > 0) {
@@ -1969,12 +2043,13 @@ class SessionsViewModel(
                         it.copy(
                             isCleaningEmpty = false,
                             emptyCount = 0,
-                            toastMessage =
+                            toastRes =
                                 if (deleted > 0) {
-                                    "Deleted $deleted empty sessions"
+                                    R.string.sessions_empty_deleted
                                 } else {
-                                    "No empty sessions to delete"
+                                    R.string.sessions_empty_none
                                 },
+                            toastArgs = if (deleted > 0) listOf<Any>(deleted) else emptyList(),
                         )
                     }
                     loadSessions()
@@ -1985,7 +2060,8 @@ class SessionsViewModel(
                     _uiState.update {
                         it.copy(
                             isCleaningEmpty = false,
-                            toastMessage = "Cleanup failed: $message",
+                            toastRes = R.string.sessions_cleanup_failed,
+                            toastArgs = listOf(message),
                         )
                     }
                 }
@@ -1996,7 +2072,7 @@ class SessionsViewModel(
     // ── Toast ────────────────────────────────────────────────────────────
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     // ── Live Session Status Tracking (issue #1101) ───────────────────────

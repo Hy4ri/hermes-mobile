@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.profiles
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.ActiveProfileResponse
 import com.m57.hermescontrol.data.model.PinnedModel
@@ -144,8 +145,9 @@ class ProfilesViewModelTest {
         vm.autoDescribeProfile("work")
         testDispatcher.scheduler.advanceUntilIdle()
 
+        assertEquals(R.string.profiles_toast_auto_describe_reason, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
+            vm.uiState.value.toastArgs
                 .contains("no aux client configured"),
         )
         assertFalse(vm.uiState.value.isAutoDescribing)
@@ -162,10 +164,7 @@ class ProfilesViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertNull(vm.uiState.value.activeProfileName)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Failed to switch profile"),
-        )
+        assertEquals(R.string.profiles_toast_switch_failed, vm.uiState.value.toastRes)
     }
 
     @Test

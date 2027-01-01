@@ -127,7 +127,12 @@ fun McpServersBody(
             }
         }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage =
+            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
+                ?: state.toastMessage,
+        onClearToast = viewModel::clearToast,
+    )
 
     Column(modifier = modifier.fillMaxSize()) {
         ExpressiveChoiceRow(

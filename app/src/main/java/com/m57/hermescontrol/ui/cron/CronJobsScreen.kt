@@ -78,6 +78,7 @@ import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
 import com.m57.hermescontrol.ui.common.rememberSyncedTextFieldState
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.util.CronExpressionFormatter
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -116,7 +117,10 @@ fun CronJobsScreen(
         }
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     HermesScaffold(
         title = { Text(stringResource(R.string.screen_cron)) },
@@ -525,7 +529,10 @@ fun CronJobEditorDialog(
     val skillsTextFieldState =
         rememberSyncedTextFieldState(state.skills) { onFieldChange("skills", it) }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = onClearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = onClearToast,
+    )
 
     Dialog(
         onDismissRequest = {

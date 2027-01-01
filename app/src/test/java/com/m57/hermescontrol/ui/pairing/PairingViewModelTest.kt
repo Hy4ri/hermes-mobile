@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.pairing
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.PairingApproveRequest
 import com.m57.hermescontrol.data.model.PairingItem
@@ -83,7 +84,7 @@ class PairingViewModelTest {
         assertEquals("work", requestSlot.captured.profile)
         assertNull(requestSlot.captured.code)
         coVerify(exactly = 1) { mockApi.getPairing() }
-        assertEquals("Pairing request approved", vm.uiState.value.toastMessage)
+        assertEquals(R.string.pairing_approved, vm.uiState.value.toastRes)
     }
 
     @Test
@@ -101,10 +102,8 @@ class PairingViewModelTest {
         assertEquals("u2", requestSlot.captured.userId)
         assertEquals("work", requestSlot.captured.profile)
         coVerify(exactly = 1) { mockApi.getPairing() }
-        assertTrue(
-            vm.uiState.value.toastMessage
-                ?.contains("u2") == true,
-        )
+        assertEquals(R.string.pairing_revoked, vm.uiState.value.toastRes)
+        assertEquals(listOf<Any>("u2"), vm.uiState.value.toastArgs)
     }
 
     @Test
@@ -126,6 +125,7 @@ class PairingViewModelTest {
         // Since profile/scope switched, old-scope completion must NOT contaminate state or reload pairing
         coVerify(exactly = 0) { mockApi.getPairing() }
         assertNull(vm.uiState.value.toastMessage)
+        assertEquals(0, vm.uiState.value.toastRes)
         assertNull(vm.uiState.value.actionKey)
     }
 }

@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.toolsets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -27,6 +28,8 @@ data class ToolsetsUiState(
     val toolsets: List<Toolset> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
 )
 
 class ToolsetsViewModel :
@@ -92,7 +95,12 @@ class ToolsetsViewModel :
                     toolsetsCache.put(requestScope.scopedKey("default"), updated)
                 }
             } else if (result is NetworkResult.Failure) {
-                revertToggle(toolset.name, originalEnabled, "Failed to toggle toolset: ${result.error.message}")
+                revertToggle(
+                    toolset.name,
+                    originalEnabled,
+                    R.string.toolsets_toggle_failed,
+                    listOf(result.error.message),
+                )
                 val reverted = _uiState.value.toolsets
                 if (requestScope != null) {
                     toolsetsCache.put(requestScope.scopedKey("default"), reverted)
@@ -104,7 +112,8 @@ class ToolsetsViewModel :
     private fun revertToggle(
         name: String,
         originalEnabled: Boolean,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
     ) {
         _uiState.update { state ->
             state.copy(
@@ -112,12 +121,13 @@ class ToolsetsViewModel :
                     state.toolsets.map {
                         if (it.name == name) it.copy(enabled = originalEnabled) else it
                     },
-                toastMessage = errorMsg,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
             )
         }
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

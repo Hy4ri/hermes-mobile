@@ -234,7 +234,7 @@ class SystemViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         coVerify(exactly = 1) { mockApi.triggerBackup(any()) }
-        assertEquals("Backup triggered", viewModel.uiState.value.toastMessage)
+        assertEquals(R.string.system_backup_triggered, viewModel.uiState.value.toastRes)
     }
 
     @Test
@@ -271,10 +271,6 @@ class SystemViewModelTest {
         viewModel.setUpdateChannel("main")
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(false, viewModel.uiState.value.changingUpdateChannel)
-        assertEquals(
-            true,
-            viewModel.uiState.value.toastMessage
-                ?.contains("Failed to change update channel"),
-        )
+        assertEquals(R.string.system_update_channel_failed, viewModel.uiState.value.toastRes)
     }
 }

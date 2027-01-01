@@ -3,6 +3,7 @@ package com.m57.hermescontrol.ui.cron
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -44,6 +45,8 @@ data class CronJobsUiState(
     val jobs: List<CronJob> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val stoppingJobIds: Set<String> = emptySet(),
     // Delete-confirm state (non-null while the confirm dialog is up)
     val deleteTarget: CronJob? = null,
@@ -60,6 +63,8 @@ data class CronJobEditorState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     // Inline field errors. scheduleError: null = none, blank = required, else server line.
     val promptError: Boolean = false,
     val scheduleError: String? = null,
@@ -255,7 +260,7 @@ class CronJobsViewModel(
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
             } else if (result is NetworkResult.Failure) {
-                revertJobs(originalJobs, "Failed to pause cron job: ${result.error.message}")
+                revertJobs(originalJobs, R.string.cron_pause_failed, listOf(result.error.message))
                 if (requestScope != null) {
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
@@ -286,7 +291,7 @@ class CronJobsViewModel(
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
             } else if (result is NetworkResult.Failure) {
-                revertJobs(originalJobs, "Failed to resume cron job: ${result.error.message}")
+                revertJobs(originalJobs, R.string.cron_resume_failed, listOf(result.error.message))
                 if (requestScope != null) {
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
@@ -302,11 +307,16 @@ class CronJobsViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Job triggered successfully") }
+                    _uiState.update { it.copy(toastRes = R.string.cron_job_triggered) }
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to trigger cron job: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.cron_trigger_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -329,19 +339,18 @@ class CronJobsViewModel(
             when (result) {
                 is NetworkResult.Success -> {
                     val cancelRes = result.data
-                    val message =
-                        if (cancelRes.cancelled) {
-                            getApplication<Application>().getString(com.m57.hermescontrol.R.string.cron_stop_requested)
-                        } else {
-                            cancelRes.detail
-                                ?: getApplication<Application>().getString(
-                                    com.m57.hermescontrol.R.string.cron_stop_nothing_to_stop,
-                                )
-                        }
+                    // The gateway's own cancel detail passes through verbatim when present.
+                    val detail = cancelRes.detail?.takeIf { !cancelRes.cancelled && it.isNotBlank() }
                     _uiState.update {
                         it.copy(
                             stoppingJobIds = it.stoppingJobIds - id,
-                            toastMessage = message,
+                            toastRes =
+                                if (cancelRes.cancelled) {
+                                    R.string.cron_stop_requested
+                                } else {
+                                    R.string.cron_stop_nothing_to_stop
+                                },
+                            toastMessage = detail,
                         )
                     }
                     loadCronJobs(forceRefresh = true)
@@ -351,11 +360,8 @@ class CronJobsViewModel(
                     _uiState.update {
                         it.copy(
                             stoppingJobIds = it.stoppingJobIds - id,
-                            toastMessage =
-                                getApplication<Application>().getString(
-                                    com.m57.hermescontrol.R.string.cron_stop_failed,
-                                    result.error.message,
-                                ),
+                            toastRes = R.string.cron_stop_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -381,7 +387,7 @@ class CronJobsViewModel(
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
             } else if (result is NetworkResult.Failure) {
-                revertJobs(originalJobs, "Failed to delete cron job: ${result.error.message}")
+                revertJobs(originalJobs, R.string.cron_delete_failed, listOf(result.error.message))
                 if (requestScope != null) {
                     jobsCache.put(requestScope.scopedKey("default"), _uiState.value.jobs)
                 }
@@ -438,7 +444,8 @@ class CronJobsViewModel(
                         it.copy(
                             editorState =
                                 it.editorState.copy(
-                                    toastMessage = "Failed to load blueprints: ${result.error.message}",
+                                    toastRes = R.string.cron_blueprints_load_failed,
+                                    toastArgs = listOf(result.error.message),
                                 ),
                         )
                     }
@@ -533,7 +540,8 @@ class CronJobsViewModel(
                                     isOpen = true,
                                     isNew = false,
                                     jobId = id,
-                                    toastMessage = "Failed to load job: ${result.error.message}",
+                                    toastRes = R.string.cron_job_load_failed,
+                                    toastArgs = listOf(result.error.message),
                                 ),
                         )
                     }
@@ -559,6 +567,8 @@ class CronJobsViewModel(
                         selectedBlueprintKey = key,
                         blueprintValues = values,
                         toastMessage = null,
+                        toastRes = 0,
+                        toastArgs = emptyList(),
                     ),
             )
         }
@@ -574,6 +584,8 @@ class CronJobsViewModel(
                     state.editorState.copy(
                         blueprintValues = state.editorState.blueprintValues + (name to value),
                         toastMessage = null,
+                        toastRes = 0,
+                        toastArgs = emptyList(),
                     ),
             )
         }
@@ -588,6 +600,8 @@ class CronJobsViewModel(
                 editorState =
                     state.editorState.applyFieldChange(name, value).copy(
                         toastMessage = null,
+                        toastRes = 0,
+                        toastArgs = emptyList(),
                         promptError =
                             state.editorState.promptError && name != "prompt" && name != "script" && name != "skills",
                         scheduleError = state.editorState.scheduleError.takeIf { name != "schedule" },
@@ -614,10 +628,7 @@ class CronJobsViewModel(
                         it.copy(
                             editorState =
                                 editor.copy(
-                                    toastMessage =
-                                        getApplication<Application>().getString(
-                                            com.m57.hermescontrol.R.string.cron_edit_error_grace_minutes,
-                                        ),
+                                    toastRes = R.string.cron_edit_error_grace_minutes,
                                 ),
                         )
                     }
@@ -693,8 +704,8 @@ class CronJobsViewModel(
                                     isSaving = false,
                                     promptError = mapped is CronSaveError.Prompt,
                                     scheduleError = (mapped as? CronSaveError.Schedule)?.line,
-                                    toastMessage =
-                                        if (mapped == null) "Failed to save: ${result.error.message}" else null,
+                                    toastRes = if (mapped == null) R.string.cron_save_failed else 0,
+                                    toastArgs = if (mapped == null) listOf(result.error.message) else emptyList(),
                                 ),
                         )
                     }
@@ -704,7 +715,16 @@ class CronJobsViewModel(
     }
 
     fun clearEditorToast() {
-        _uiState.update { it.copy(editorState = it.editorState.copy(toastMessage = null)) }
+        _uiState.update {
+            it.copy(
+                editorState =
+                    it.editorState.copy(
+                        toastMessage = null,
+                        toastRes = 0,
+                        toastArgs = emptyList(),
+                    ),
+            )
+        }
     }
 
     /**
@@ -770,14 +790,15 @@ class CronJobsViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private fun revertJobs(
         originalJobs: List<CronJob>,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
     ) {
-        _uiState.update { it.copy(jobs = originalJobs, toastMessage = errorMsg) }
+        _uiState.update { it.copy(jobs = originalJobs, toastRes = toastRes, toastArgs = toastArgs) }
     }
 
     private fun extractScheduleString(job: CronJob): String {
@@ -843,6 +864,8 @@ class CronJobsViewModel(
                     it.editorState.copy(
                         runContinuity = !it.editorState.runContinuity,
                         toastMessage = null,
+                        toastRes = 0,
+                        toastArgs = emptyList(),
                     ),
             )
         }

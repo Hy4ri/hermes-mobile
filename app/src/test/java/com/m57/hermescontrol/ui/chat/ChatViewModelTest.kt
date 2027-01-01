@@ -5,6 +5,7 @@ import android.content.ContentResolver
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
@@ -64,6 +65,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -1537,6 +1539,495 @@ class ChatViewModelTest {
                     ?.contains("session.branch_whole") == true,
             )
         }
+
+    private val steerAck = mapOf("status" to "queued", "execution_generation" to 7, "submission_id" to "s-one")
+
+    private fun storedSteer(vararg ids: String) =
+        SessionMessage(
+            id = 40,
+            role = "user",
+            content = JsonPrimitive("one"),
+            display_metadata =
+                buildJsonObject {
+                    put("submission_id", ids.first())
+                    put("submission_ids", kotlinx.serialization.json.JsonArray(ids.map(::JsonPrimitive)))
+                },
+        )
+
+    private fun historyIs(vararg rows: SessionMessage) {
+        coEvery { ApiClient.hermesApi.getSessionMessages(any(), any(), any(), any(), any()) } returns
+            Response.success(
+                SessionMessagesResponse(messages = rows.toList(), pagination = PaginationInfo(order = "latest")),
+            )
+    }
+
+    private fun steerCommandAnswers(answer: () -> String) {
+        val serializer =
+            com.m57.hermescontrol.data.ws.contract.SessionCorrectionResult
+                .serializer()
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        coEvery { HermesWsClient.call(RpcMethods.SESSION_STEER, any(), any(), any()) } answers
+            { json.decodeFromString(serializer, answer()) }
+    }
+
+    /** A turn of a session authority that is running; the history starts empty. */
+    private suspend fun TestScope.runningAuthorityTurn(store: ChatSendStore): ChatViewModel {
+        val (vm, session) = createViewModelWithSession(sendStore = store)
+        every { HermesWsClient.sessionAuthority } returns true
+        every { HermesWsClient.sendMessage(any(), any(), any(), any(), any<String>()) } answers {
+            arg<((String) -> Unit)?>(2)?.invoke("resent")
+            "resent"
+        }
+        historyIs()
+        mockEventsFlow.emit(WsEvent.MessageStart(session))
+        advanceUntilIdle()
+        return vm
+    }
+
+    /** Sends "one" to the running turn and returns the request, not answered yet. */
+    private suspend fun TestScope.correct(
+        vm: ChatViewModel,
+        mode: BusySendMode = BusySendMode.GUIDE,
+    ): String {
+        assertTrue(vm.sendMessage("one", mode))
+        advanceUntilIdle()
+        return sentRequestMethods
+            .last { it.first == WsMethods.SESSION_STEER || it.first == WsMethods.SESSION_REDIRECT }
+            .second
+    }
+
+    private suspend fun TestScope.emit(event: WsEvent) {
+        mockEventsFlow.emit(event)
+        advanceUntilIdle()
+    }
+
+    private suspend fun TestScope.endTurn() = emit(WsEvent.MessageComplete("Done", "session-123"))
+
+    private fun ChatSendStore.states() = all().map { it.text to it.state }
+
+    private fun assertNothingWasSentAgain() =
+        verify(exactly = 0) { HermesWsClient.sendMessage(any(), "one", any(), any(), any<String>()) }
+
+    @Test
+    fun aSteerCommandTheTurnDidNotReadWaitsAndGoesOnceWhenTapped() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            steerCommandAnswers { """{"status":"queued","execution_generation":7,"submission_id":"s-one"}""" }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            assertEquals(listOf("one" to PendingSendState.ACCEPTED), store.states())
+
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            assertNothingWasSentAgain()
+
+            vm.sendQueuedNow(store.all().single().id)
+            advanceUntilIdle()
+            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "one", any(), any(), any<String>()) }
+        }
+
+    @Test
+    fun aSteerCommandTheTurnReadLeavesNothingPending() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            steerCommandAnswers { """{"status":"queued","execution_generation":7,"submission_id":"s-one"}""" }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            // Read together with an earlier one, as a single row.
+            historyIs(storedSteer("s-zero", "s-one"))
+            endTurn()
+            assertEquals(emptyList<Any>(), store.states())
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun aSteerCommandWithoutAnAnswerIsUncertainAndARefusedOneIsNotDelivered() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            steerCommandAnswers { throw HermesWsClient.HermesRpcException("Connection lost") }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            // Only `delivered: false` proves that no agent took it.
+            steerCommandAnswers { """{"status":"rejected","execution_generation":7}""" }
+            assertTrue(vm.sendMessage("/steer unproven"))
+            advanceUntilIdle()
+            steerCommandAnswers { """{"status":"rejected","execution_generation":7,"delivered":false}""" }
+            assertTrue(vm.sendMessage("/steer two"))
+            advanceUntilIdle()
+            steerCommandAnswers { throw HermesWsClient.HermesRpcException("stale", 4009) }
+            assertTrue(vm.sendMessage("/steer three"))
+            advanceUntilIdle()
+            endTurn()
+            val expected =
+                listOf(
+                    "one" to PendingSendState.UNKNOWN,
+                    "unproven" to PendingSendState.UNKNOWN,
+                    "two" to PendingSendState.REJECTED,
+                    "three" to PendingSendState.REJECTED,
+                )
+            assertEquals(expected, store.states())
+        }
+
+    @Test
+    fun aSteerCommandIsNotSentWhenItCannotBeKept() =
+        runTest {
+            val store = spyk(ChatSendStore())
+            val vm = runningAuthorityTurn(store)
+            every { store.put(any()) } throws IllegalStateException("no space")
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            coVerify(exactly = 0) { HermesWsClient.call(RpcMethods.SESSION_STEER, any(), any(), any()) }
+            assertTrue(
+                vm.uiState.value.messages
+                    .any { it.content == "/steer: no space" },
+            )
+        }
+
+    @Test
+    fun aSteerCommandWhoseAnswerCannotBeStoredIsUncertainAndBlocksNothing() =
+        runTest {
+            val store = spyk(ChatSendStore())
+            val vm = runningAuthorityTurn(store)
+            steerCommandAnswers { """{"status":"queued","execution_generation":7,"submission_id":"s-one"}""" }
+            every { store.update(any(), any()) } throws IllegalStateException("no space")
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            assertEquals(
+                listOf(PendingSendState.UNKNOWN),
+                vm.uiState.value.pendingSends
+                    .map { it.state },
+            )
+
+            every { store.update(any(), any()) } answers { callOriginal() }
+            endTurn()
+            assertTrue(vm.sendMessage("later"))
+            advanceUntilIdle()
+            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "later", any(), any(), any<String>()) }
+
+            // Its id was kept too, so the history can still confirm it.
+            historyIs(storedSteer("s-one"))
+            endTurn()
+            assertFalse(store.all().any { it.text == "one" })
+        }
+
+    @Test
+    fun aSteerCommandSentAgainAfterAHalfStoredAnswerIsNotConfirmedByTheFirstWords() =
+        runTest {
+            val store = spyk(ChatSendStore())
+            val vm = runningAuthorityTurn(store)
+            steerCommandAnswers { """{"status":"queued","execution_generation":7}""" }
+            var n = 0
+            every { store.update(any(), any()) } answers {
+                if (++n == 2) throw IllegalStateException("no space")
+                callOriginal()
+            }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            endTurn()
+            vm.sendQueuedNow(store.all().single().id)
+            advanceUntilIdle()
+            emit(WsEvent.RpcResult("resent", mapOf("status" to "queued")))
+            historyIs(SessionMessage(id = 30, role = "user", content = JsonPrimitive("one")))
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.ACCEPTED), store.states())
+        }
+
+    @Test
+    fun aSteerCommandWaitsForItsAnswerAsLongAsAGuide() =
+        runTest {
+            val vm = runningAuthorityTurn(ChatSendStore())
+            steerCommandAnswers { """{"status":"queued","execution_generation":7,"submission_id":"s-one"}""" }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { HermesWsClient.call(RpcMethods.SESSION_STEER, any(), 30_000L, any()) }
+        }
+
+    @Test
+    fun aSteerCommandAnsweredAfterTheTurnIsUncertain() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            val answer = CompletableDeferred<com.m57.hermescontrol.data.ws.contract.SessionCorrectionResult>()
+            coEvery { HermesWsClient.call(RpcMethods.SESSION_STEER, any(), any(), any()) } coAnswers { answer.await() }
+            assertTrue(vm.sendMessage("/steer one"))
+            advanceUntilIdle()
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.SENDING), store.states())
+            answer.complete(
+                com.m57.hermescontrol.data.ws.contract
+                    .SessionCorrectionResult(status = "queued", submissionId = "s-one"),
+            )
+            advanceUntilIdle()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+        }
+
+    @Test
+    fun withoutAnIdInTheAnswerTheWordsInTheHistoryDecide() =
+        runTest {
+            val ack = steerAck - "submission_id"
+            val sends: List<suspend (ChatViewModel) -> Unit> =
+                listOf(
+                    { vm -> emit(WsEvent.RpcResult(correct(vm), ack)) },
+                    { vm ->
+                        emit(WsEvent.RpcResult(correct(vm, BusySendMode.CORRECT), ack + ("status" to "redirected")))
+                    },
+                    { vm ->
+                        steerCommandAnswers { """{"status":"queued","execution_generation":7}""" }
+                        assertTrue(vm.sendMessage("/steer one"))
+                        advanceUntilIdle()
+                    },
+                )
+            sends.forEach { send ->
+                val read = ChatSendStore()
+                send(runningAuthorityTurn(read))
+                historyIs(SessionMessage(id = 30, role = "user", content = JsonPrimitive("one")))
+                endTurn()
+                assertEquals(emptyList<Any>(), read.states())
+
+                val unread = ChatSendStore()
+                send(runningAuthorityTurn(unread))
+                endTurn()
+                assertEquals(listOf("one" to PendingSendState.UNKNOWN), unread.states())
+            }
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun aGuideRefusedWithoutProofWaitsAndAProvenOneIsQueued() =
+        runTest {
+            listOf(BusySendMode.GUIDE, BusySendMode.CORRECT).forEach { mode ->
+                val store = ChatSendStore()
+                val vm = runningAuthorityTurn(store)
+                emit(WsEvent.RpcResult(correct(vm, mode), steerAck + ("status" to "rejected")))
+                endTurn()
+                assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            }
+            assertNothingWasSentAgain()
+
+            val vm = runningAuthorityTurn(ChatSendStore())
+            emit(WsEvent.RpcResult(correct(vm), steerAck + mapOf("status" to "rejected", "delivered" to false)))
+            endTurn()
+            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "one", any(), any(), any<String>()) }
+        }
+
+    @Test
+    fun aPausedReplyMayStillReadACorrection() =
+        runTest {
+            val answers = mapOf(BusySendMode.GUIDE to "queued", BusySendMode.CORRECT to "redirected")
+            answers.forEach { (mode, status) ->
+                listOf(false, true).forEach { stopped ->
+                    val store = ChatSendStore()
+                    val vm = runningAuthorityTurn(store)
+                    emit(WsEvent.RpcResult(correct(vm, mode), steerAck + ("status" to status)))
+                    mockEventsFlow.emit(WsEvent.MessageComplete("Part", "session-123", paused = true))
+                    runCurrent()
+                    assertEquals(listOf("one" to PendingSendState.ACCEPTED), store.states())
+                    // It never went on: the cap passed, or the user stopped it.
+                    if (stopped) {
+                        vm.interruptSession()
+                        runCurrent()
+                    } else {
+                        advanceUntilIdle()
+                    }
+                    assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+                }
+            }
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun sendAgainDuringAnotherTurnIsANewMessage() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            emit(WsEvent.RpcResult(correct(vm), steerAck))
+            endTurn()
+            emit(WsEvent.MessageStart("session-123"))
+            vm.sendQueuedNow(store.all().single().id)
+            advanceUntilIdle()
+            val interrupt = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+            emit(WsEvent.RpcResult(interrupt, mapOf("status" to "interrupted")))
+            emit(WsEvent.RpcResult("resent", mapOf("status" to "queued")))
+            // The row of the first attempt does not confirm the second.
+            historyIs(storedSteer("s-one"))
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.ACCEPTED), store.states())
+            verify(exactly = 1) { HermesWsClient.sendMessage(any(), "one", any(), any(), any<String>()) }
+        }
+
+    @Test
+    fun theWordsOfTheFirstAttemptDoNotConfirmSendAgain() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            emit(WsEvent.RpcResult(correct(vm), steerAck - "submission_id"))
+            endTurn()
+            vm.sendQueuedNow(store.all().single().id)
+            advanceUntilIdle()
+            emit(WsEvent.RpcResult("resent", mapOf("status" to "queued")))
+            historyIs(SessionMessage(id = 30, role = "user", content = JsonPrimitive("one")))
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.ACCEPTED), store.states())
+        }
+
+    @Test
+    fun guidesReadTogetherLeaveOneBubble() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            emit(WsEvent.RpcResult(correct(vm), steerAck))
+            assertTrue(vm.sendMessage("two", BusySendMode.GUIDE))
+            advanceUntilIdle()
+            val second = sentRequestMethods.last { it.first == WsMethods.SESSION_STEER }.second
+            emit(WsEvent.RpcResult(second, steerAck + ("submission_id" to "s-two")))
+            val sent =
+                vm.uiState.value.messages
+                    .filter { it.role == MessageRole.USER }
+                    .map { it.id }
+            assertEquals(2, sent.size)
+            historyIs(storedSteer("s-one", "s-two"))
+            endTurn()
+            assertEquals(emptyList<Any>(), store.states())
+            // The first bubble becomes the row, with what only this device knows of it.
+            assertEquals(
+                sent.take(1),
+                vm.uiState.value.messages
+                    .filter { it.role == MessageRole.USER }
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun anAnswerThatComesAfterReopeningTheChatIsUncertain() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            val request = correct(vm)
+            vm.switchSession("other")
+            advanceUntilIdle()
+            vm.switchSession("session-123")
+            reopen()
+            assertEquals(listOf("one" to PendingSendState.SENDING), store.states())
+            emit(WsEvent.RpcResult(request, steerAck))
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+        }
+
+    @Test
+    fun anUnreadGuideOrCorrectWaitsForTheReaderAfterTheTurn() =
+        runTest {
+            val answers = mapOf(BusySendMode.GUIDE to "queued", BusySendMode.CORRECT to "redirected")
+            answers.forEach { (mode, status) ->
+                val store = ChatSendStore()
+                val vm = runningAuthorityTurn(store)
+                emit(WsEvent.RpcResult(correct(vm, mode), steerAck + ("status" to status)))
+                // The same words in another message do not prove that this one was read.
+                historyIs(SessionMessage(id = 30, role = "user", content = JsonPrimitive("one")))
+                endTurn()
+                assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            }
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun aGuideTheTurnReadIsConfirmedByItsIdAndShownOnce() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            emit(WsEvent.RpcResult(correct(vm), steerAck))
+            historyIs(storedSteer("s-one"))
+            endTurn()
+            assertEquals(emptyList<Any>(), store.states())
+            assertEquals(
+                1,
+                vm.uiState.value.messages
+                    .count { it.role == MessageRole.USER && it.content == "one" },
+            )
+        }
+
+    @Test
+    fun theSameWordsInTheHistoryDoNotConfirmAGuideBeforeItsAnswer() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            val request = correct(vm)
+            historyIs(SessionMessage(id = 30, role = "user", content = JsonPrimitive("one")))
+            endTurn()
+            assertEquals(listOf("one" to PendingSendState.SENDING), store.states())
+            emit(WsEvent.RpcResult(request, steerAck))
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+        }
+
+    @Test
+    fun stopAndResumeDoNotSendAnUnreadGuide() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            coEvery { HermesWsClient.call(RpcMethods.PROMPT_RESUME_QUEUE, any(), any(), any()) } returns
+                mockk(relaxed = true)
+            emit(WsEvent.RpcResult(correct(vm), steerAck))
+            vm.interruptSession()
+            advanceUntilIdle()
+            endTurn()
+            vm.resumeQueue()
+            advanceUntilIdle()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun aConnectionLostBeforeTheAnswerDoesNotHideTheGuide() =
+        runTest {
+            val store = ChatSendStore()
+            val vm = runningAuthorityTurn(store)
+            val request = correct(vm)
+            every { HermesWsClient.sessionAuthority } returns false
+            mockConnectionStatus.value = ConnectionStatus.DISCONNECTED
+            advanceUntilIdle()
+            // Already received, but handled after the disconnect.
+            emit(WsEvent.RpcResult(request, steerAck))
+            every { HermesWsClient.sessionAuthority } returns true
+            reopen()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), store.states())
+            assertNothingWasSentAgain()
+        }
+
+    @Test
+    fun aRestartedAppShowsAGuideWhoseTurnEndedMeanwhile() =
+        runTest {
+            val saved = mutableMapOf<String, String>()
+            val prefs = mockk<SharedPreferences>()
+            val editor = mockk<SharedPreferences.Editor>()
+            every { prefs.getString(any(), any()) } answers { saved[arg<String>(0)] }
+            every { prefs.edit() } returns editor
+            every { editor.putString(any(), any()) } answers {
+                saved[arg(0)] = arg(1)
+                editor
+            }
+            every { editor.commit() } returns true
+            val vm = runningAuthorityTurn(ChatSendStore(prefs))
+            emit(WsEvent.RpcResult(correct(vm), steerAck))
+
+            vm.viewModelScope.cancel()
+            val restored = ChatSendStore(prefs)
+            val restarted = createViewModel(sendStore = restored)
+            restarted.switchSession("session-123")
+            reopen()
+            assertEquals(listOf("one" to PendingSendState.UNKNOWN), restored.states())
+            assertNothingWasSentAgain()
+        }
+
+    /** Connects again and resumes the chat, whose turn is over. */
+    private suspend fun TestScope.reopen() {
+        mockConnectionStatus.value = ConnectionStatus.CONNECTED
+        emit(WsEvent.GatewayReady(null))
+        val resume = sentRequestMethods.last { it.first == WsMethods.SESSION_RESUME }.second
+        emit(WsEvent.RpcResult(resume, mapOf("session_id" to "session-123", "running" to false)))
+    }
 
     @Test
     fun testSlashCommand_stop_alsoKillsBackgroundProcesses() =
@@ -5690,6 +6181,7 @@ class ChatViewModelTest {
                     mode = BusySendMode.QUEUE,
                     state = PendingSendState.UNKNOWN,
                     userOrderingReleased = true,
+                    correctionId = "s-one",
                 ),
             )
             vm.sendQueuedNow("attachment-ack")
@@ -5701,6 +6193,7 @@ class ChatViewModelTest {
             }
             assertEquals("attachment-retry-submit", submittedRequestId)
             assertEquals(1, store.all().single().attempts)
+            assertNull(store.all().single().correctionId)
             assertEquals(PendingSendState.SENDING, store.all().single().state)
             assertEquals(false, store.all().single().userOrderingReleased)
             vm.expireOutgoingRequest(requireNotNull(submittedRequestId))

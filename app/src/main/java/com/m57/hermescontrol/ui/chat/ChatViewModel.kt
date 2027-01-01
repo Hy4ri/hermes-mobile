@@ -180,6 +180,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -2840,10 +2841,56 @@ class ChatViewModel(
                 state = PendingSendState.ACCEPTED,
                 userRowId = positiveRowId(resultMap?.get("user_row_id")) ?: it.userRowId,
                 requiresExactReconciliation = true,
+                correctionId = correctionIdOf(method, resultMap, messageId),
             )
         }
         publishPendingSends()
-        if (receipt.sessionId == _uiState.value.currentSessionId) drainPendingQueue()
+        if (receipt.sessionId == _uiState.value.currentSessionId) {
+            if (method != WsMethods.PROMPT_SUBMIT && !mainTurnBusy) refreshSendReceipts()
+            drainPendingQueue()
+        }
+    }
+
+    /** Null for a prompt, and on a legacy gateway, which runs by itself what the turn did not read. */
+    private fun correctionIdOf(
+        method: String,
+        ack: Map<*, *>?,
+        messageId: String,
+    ): String? =
+        (ack?.get("submission_id") as? String ?: messageId)
+            .takeIf { method != WsMethods.PROMPT_SUBMIT && ack?.get("execution_generation") != null }
+
+    /** A session authority adds `delivered: false` when no agent saw it. Its plain `rejected` may follow delivery. */
+    private fun isProvenUnread(ack: Map<*, *>?): Boolean =
+        ack?.get("status") == "rejected" && (ack["delivered"] == false || ack["execution_generation"] == null)
+
+    /** The row it becomes finds its receipt and its bubble by this id. */
+    private fun nameCorrection(
+        messageId: String,
+        correctionId: String?,
+    ) {
+        if (correctionId == null) return
+        sendStore.update(messageId) {
+            // Without an id from the gateway only the words can confirm it.
+            it.copy(correctionId = correctionId, requiresExactReconciliation = correctionId != messageId)
+        }
+        _uiState.update { state ->
+            state.copy(
+                messages = state.messages.map { if (it.id == messageId) it.copy(submissionId = correctionId) else it },
+            )
+        }
+    }
+
+    /** No turn is running or paused, so a correction still not in the history may never have been read. */
+    private fun showUnreadCorrections() {
+        if (mainTurnBusy || replyPaused) return
+        val sessionId = _uiState.value.currentSessionId
+        sendStore
+            .all()
+            .filter {
+                it.scope == sendScope() && it.sessionId == sessionId &&
+                    it.state == PendingSendState.ACCEPTED && it.correctionId != null
+            }.forEach { markPendingSend(it.id, PendingSendState.UNKNOWN) }
     }
 
     private fun settleOutgoingResult(
@@ -2890,6 +2937,7 @@ class ChatViewModel(
                         )
                     }
                 }
+                nameCorrection(messageId, correctionIdOf(method, resultMap, messageId))
                 markPendingSend(messageId, PendingSendState.ACCEPTED)
                 if (method == WsMethods.PROMPT_SUBMIT) setQueueHeld(false)
                 if (status == "terminal" ||
@@ -2899,14 +2947,15 @@ class ChatViewModel(
                 }
             }
 
-            status == "rejected" && method != WsMethods.PROMPT_SUBMIT -> {
+            method != WsMethods.PROMPT_SUBMIT && isProvenUnread(resultMap) -> {
                 removeUnconfirmedBubble(messageId)
                 sendStore.update(messageId) { it.copy(mode = BusySendMode.QUEUE, state = PendingSendState.QUEUED) }
                 publishPendingSends()
                 drainPendingQueue()
             }
 
-            status == "rejected" || isRejectedOutgoingStatus(method, status, outcome) -> {
+            (status == "rejected" && method == WsMethods.PROMPT_SUBMIT) ||
+                isRejectedOutgoingStatus(method, status, outcome) -> {
                 markPendingSend(messageId, PendingSendState.REJECTED)
                 removeUnconfirmedBubble(messageId)
             }
@@ -4080,7 +4129,16 @@ class ChatViewModel(
         state: PendingSendState,
         refusalReason: String? = null,
     ) {
-        sendStore.update(messageId) { it.copy(state = state, refusalReason = refusalReason) }
+        sendStore.update(messageId) {
+            it.copy(
+                state = state,
+                refusalReason = refusalReason,
+                // A prompt always has its own id: sent again, the words of this attempt must not confirm it.
+                requiresExactReconciliation =
+                    it.requiresExactReconciliation ||
+                        (state == PendingSendState.UNKNOWN && it.correctionId != null),
+            )
+        }
         if (state != PendingSendState.ACCEPTED) acceptedTurnEpochById.remove(messageId)
         publishPendingSends()
         // #1427: settled/uncertain receipts remain recoverable, but cannot freeze later sends.
@@ -4511,6 +4569,7 @@ class ChatViewModel(
                             mode = if (wasStreaming) BusySendMode.INTERRUPT else BusySendMode.QUEUE,
                             state = PendingSendState.SENDING,
                             attempts = row.attempts + 1,
+                            correctionId = null,
                             // A retry is a new attempt; the earlier local acknowledgment is not transferable.
                             userOrderingReleased = false,
                         ),
@@ -4539,6 +4598,7 @@ class ChatViewModel(
                         state = PendingSendState.SENDING,
                         attempts = row.attempts + 1,
                         userOrderingReleased = false,
+                        correctionId = null,
                     ),
                     row,
                     deleteSnapshotOnRollback = false,
@@ -4985,7 +5045,10 @@ class ChatViewModel(
         replyPauseJob =
             viewModelScope.launch {
                 delay(REPLY_PAUSE_CAP_MS)
-                if (generation == sessionGeneration && replyPaused) endReplyPause(continued = false)
+                if (generation == sessionGeneration && replyPaused) {
+                    endReplyPause(continued = false)
+                    refreshSendReceipts()
+                }
             }
     }
 
@@ -5075,7 +5138,8 @@ class ChatViewModel(
                 tokenCount = TokenEstimator.estimate(text).takeIf { it > 0 },
                 messageProvenance = MessageProvenance.LOCAL_PENDING,
             )
-        val attemptedReceipt =
+        val isCorrection = wasStreaming && mode != BusySendMode.QUEUE && mode != BusySendMode.INTERRUPT && !queued
+        val receipt =
             pendingReceipt
                 ?: sendStore.all().firstOrNull { it.id == msgToPersist.id }?.copy(state = PendingSendState.SENDING)
                 ?: PendingSend(
@@ -5088,13 +5152,16 @@ class ChatViewModel(
                     state = PendingSendState.SENDING,
                 )
 
+        // A correction's answer names its row; another message may have the same words.
+        val attemptedReceipt =
+            if (isCorrection && wsClient.sessionAuthority) receipt.copy(requiresExactReconciliation = true) else receipt
+
         // PR #1254: callers draining FIFO work retain ownership until preparation/enqueue ends.
         return viewModelScope.launch(ioDispatcher) {
             val fileRefs = mutableListOf<String>()
             val imageRefs = mutableListOf<PromptImageRef>()
             val correctionAttachments = mutableListOf<CanonicalAttachment>()
             val hasNativeMedia = attachments.any { it.isImage || it.isAudio || it.isVideo }
-            val isCorrection = wasStreaming && mode != BusySendMode.QUEUE && mode != BusySendMode.INTERRUPT && !queued
             // The session authority has no media.attach: images, audio and video all travel as prompt attachments.
             val authorityMedia = hasNativeMedia && wsClient.sessionAuthority && !isCorrection
             val preparedAttachments = mutableListOf<PreparedAttachment>()
@@ -6888,19 +6955,76 @@ class ChatViewModel(
             addAssistantMessage("No active session to steer.")
             return
         }
+        // The command shows no bubble: without this the text is gone if the turn ends before reading it.
+        val kept =
+            try {
+                _uiState.value.currentSessionId
+                    ?.takeIf { wsClient.sessionAuthority }
+                    ?.let { keepSteer(it, text) }
+            } catch (e: IllegalStateException) {
+                addAssistantMessage("/steer: ${e.message}")
+                return
+            }
         viewModelScope.launch(ioDispatcher) {
             try {
                 val result =
                     wsClient.call(
                         RpcMethods.SESSION_STEER,
                         SessionCorrectionParams(sessionId = sessionId, text = text),
+                        timeoutMs = 30_000L,
                     )
+                when {
+                    kept == null -> Unit
+                    result.status == "queued" -> settleSteer(kept, PendingSendState.ACCEPTED, result.submissionId)
+                    result.delivered == false -> settleSteer(kept, PendingSendState.REJECTED)
+                    else -> settleSteer(kept, PendingSendState.UNKNOWN)
+                }
                 val status = result.status?.takeIf { it.isNotBlank() } ?: "steered"
                 addAssistantMessage("Steered active turn ($status).")
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                val isRefused = e is HermesWsClient.HermesRpcException && e.code in 4000..4999
+                kept?.let { settleSteer(it, if (isRefused) PendingSendState.REJECTED else PendingSendState.UNKNOWN) }
                 addAssistantMessage("/steer: ${e.message ?: "failed"}")
             }
         }
+    }
+
+    private fun keepSteer(
+        sessionId: String,
+        text: String,
+    ): String {
+        val row =
+            PendingSend(
+                id = UUID.randomUUID().toString(),
+                scope = sendScope(),
+                sessionId = sessionId,
+                text = text,
+                mode = BusySendMode.GUIDE,
+                state = PendingSendState.SENDING,
+                createdAt = nextPendingSendCreatedAt(),
+                requiresExactReconciliation = true,
+            )
+        sendStore.put(row)
+        publishPendingSends()
+        return row.id
+    }
+
+    private suspend fun settleSteer(
+        id: String,
+        state: PendingSendState,
+        submissionId: String? = null,
+    ) = withContext(Dispatchers.Main.immediate) {
+        try {
+            nameCorrection(id, submissionId ?: id)
+            markPendingSend(id, state)
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Could not store what became of a steer: ${e.message}")
+            sendStore.markUnknownInMemory(id, submissionId ?: id)
+            publishPendingSends()
+        }
+        // The turn may have ended before this answer came. This also lets the queue go on.
+        if (!mainTurnBusy) refreshSendReceipts()
     }
 
     private fun handleBackgroundCommand(text: String) {
@@ -7406,7 +7530,8 @@ class ChatViewModel(
 
     fun interruptSession() {
         // The user's own Stop wins over a pending continuation.
-        if (replyPaused) endReplyPause(continued = false, drain = false)
+        val wasPaused = replyPaused
+        if (wasPaused) endReplyPause(continued = false, drain = false)
         val sessionId = runtimeSessionId ?: return
         _uiState.value.currentSessionId?.let { storageId ->
             val scope = sendScope()
@@ -7414,6 +7539,7 @@ class ChatViewModel(
             sendStore.park(scope, storageId)
             publishPendingSends()
         }
+        if (wasPaused) refreshSendReceipts()
         // Stop holds the owner's shared queue; send-now keeps its plain interrupt.
         val epoch = mainTurnEpoch
         val hold = wsClient.sessionAuthority
@@ -8944,7 +9070,7 @@ class ChatViewModel(
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
-                            persistHistoryPage(page, sessionId)
+                            persistHistoryPage(page, sessionId, raw.flatMap { it.submissionIds })
                             if (!valid()) return@launch
                             latestPaging = useLatest
                             pagingProtocolProbed = true
@@ -8993,6 +9119,7 @@ class ChatViewModel(
     private suspend fun persistHistoryPage(
         page: List<ChatMessage>,
         sessionId: String,
+        submissionIds: List<String>,
     ) {
         val scope = sendScope()
         val generation = sessionGeneration
@@ -9011,13 +9138,17 @@ class ChatViewModel(
         val scopedPending =
             sendStore.all().filter { it.scope == scope && it.sessionId == sessionId }
         val pageRowIds = page.mapNotNull { it.serverRowId }.toSet()
-        val pageSubmissionIds = page.mapNotNull { it.submissionId }.toSet()
+        val pageSubmissionIds = submissionIds.toSet()
         // Canonical rows can prove restored receipts by exact row or submission identity.
         (
             pendingSendIdsConfirmedByDurableAliases(aliases + page, scopedPending) +
                 pendingSendIdsConfirmedByRowIds(pageRowIds, scopedPending) +
                 pendingSendIdsConfirmedBySubmissionIds(pageSubmissionIds, scopedPending)
-        ).forEach(::removePendingSend)
+        ).forEach { id ->
+            removePendingSend(id)
+            // Read together with another one, it has no row of its own.
+            if (scopedPending.any { it.id == id && it.correctionId != null }) removeUnconfirmedBubble(id)
+        }
         publishPendingSends()
         drainPendingQueue()
         reconcileOlderPendingReceipts(sessionId)
@@ -9403,6 +9534,7 @@ class ChatViewModel(
                 isSessionReady = runtimeSessionId != null,
             )
         }
+        showUnreadCorrections()
         drainPendingQueue()
     }
 
@@ -9659,7 +9791,7 @@ class ChatViewModel(
                                         mediaUrl = ::gatewayMediaUrl,
                                     )
                                 } ?: return@launch
-                            persistHistoryPage(page, sessionId)
+                            persistHistoryPage(page, sessionId, raw.flatMap { it.submissionIds })
                             if (!valid()) return@launch
                             loadedMessageOffset = if (useLatest) returnedOffset + raw.size else returnedOffset
                             serverHasOlder = raw.isNotEmpty() &&
@@ -9789,7 +9921,7 @@ class ChatViewModel(
                                     mediaUrl = ::gatewayMediaUrl,
                                 )
                             } ?: return@launch
-                        persistHistoryPage(page, sessionId)
+                        persistHistoryPage(page, sessionId, result.data.messages.flatMap { it.submissionIds })
                         if (switchedToLatest && valid()) {
                             latestPaging = true
                             pagingProtocolProbed = true
@@ -9798,7 +9930,8 @@ class ChatViewModel(
                             serverHasOlder = result.data.messages.size >= MESSAGE_PAGE_SIZE
                             publishHistoryAvailability()
                         }
-                        if (valid() && !mainTurnBusy && mainTurnEpoch == completedTurnEpoch) {
+                        val isIdle = !mainTurnBusy && !replyPaused
+                        if (valid() && isIdle && mainTurnEpoch == completedTurnEpoch) {
                             unverifiedAccepted.forEach { receipt ->
                                 // A gateway-issued user_row_id means the row is stored: never walk back to UNKNOWN.
                                 if (canDemoteAcceptedReceipt(receipt) && sendStore.all().any { it == receipt }) {
@@ -9810,6 +9943,7 @@ class ChatViewModel(
                         // Append-only growth shifts from-end offsets toward newer rows: the next older
                         // request may overlap, but stable IDs remove echoes without skipping any history.
                     }
+                    if (valid() && mainTurnEpoch == completedTurnEpoch) showUnreadCorrections()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

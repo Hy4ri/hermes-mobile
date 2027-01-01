@@ -95,6 +95,13 @@ data class SessionMessage(
                 ?.takeIf { it.isNotEmpty() }
         }
 
+    /** All of them: corrections read together become one row. */
+    val submissionIds: List<String>
+        get() {
+            val all = (display_metadata as? JsonObject)?.get("submission_ids") as? JsonArray
+            return listOfNotNull(submissionId) + all.orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
+        }
+
     /** Optional `display.runtime_footer` persisted on an assistant row (`display_metadata.runtime_footer`). */
     val runtimeFooter: String?
         get() {

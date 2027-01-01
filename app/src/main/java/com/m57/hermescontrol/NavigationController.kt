@@ -49,6 +49,14 @@ object NavigationController {
     var backStack: NavBackStack<NavKey>? = null
 
     /**
+     * The [NavKey] the current [backStack] was built for. MainNavigation restores the
+     * stack across activity recreation (rotation, locale/theme recreate) while this
+     * still matches the resolved start screen; an auth flip changes it, so login/logout
+     * and a cold start begin from a clean stack.
+     */
+    var backStackStartScreen: NavKey? = null
+
+    /**
      * Signed-in root destination for this app session (Chat by default, or History
      * when selected in Settings > General > Start screen). Primary screens stack on
      * top of this root so system Back returns here before double-back exits.

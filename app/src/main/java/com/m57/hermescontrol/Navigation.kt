@@ -376,8 +376,22 @@ fun MainNavigation(sessionId: String? = null) {
     val defaultStartScreen by AuthManager.defaultStartScreenFlow.collectAsState()
     val startScreen: NavKey = remember(hasToken) { resolveStartScreen(hasToken, defaultStartScreen) }
 
-    val backStack = remember(startScreen) { NavBackStack(startScreen) }
+    // Activity recreation (rotation, locale/theme recreate) rebuilds this composition,
+    // but NavigationController is a process singleton still holding the previous stack.
+    // Restore it while the auth state is unchanged; a cold start (no previous stack) or
+    // an auth flip (start screen changed) begins from a clean stack.
+    val backStack =
+        remember(startScreen) {
+            val previous = NavigationController.backStack
+            val sameAuthState = NavigationController.backStackStartScreen == startScreen
+            if (previous != null && previous.isNotEmpty() && sameAuthState) {
+                previous
+            } else {
+                NavBackStack(startScreen)
+            }
+        }
     NavigationController.backStack = backStack
+    NavigationController.backStackStartScreen = startScreen
     NavigationController.rootScreen = if (startScreen == LandingScreen) ChatScreen else startScreen
     LauncherShortcutNavigationEffect(hasToken)
     NewChatWidgetNavigation()

@@ -6302,6 +6302,91 @@ class ChatViewModelTest {
         }
 
     @Test
+    fun racedStopRetriesOnceWithRefusalGenerationAndKeepsQueueHeld() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            val firstId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+
+            val staleGen9 =
+                JsonRpcError(
+                    code = 4001,
+                    message = "stale_generation",
+                    data =
+                        buildJsonObject {
+                            put("reason", "stale_generation")
+                            put("field", "execution_generation")
+                            put("execution_generation", 9)
+                        },
+                )
+            mockEventsFlow.emit(WsEvent.RpcError(firstId, staleGen9))
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.queueHeld)
+            assertNull(viewModel.uiState.value.errorMessage)
+            verify(exactly = 1) {
+                HermesWsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    match<SessionInterruptParams> { it.holdQueue && it.executionGeneration == 9 },
+                    any(),
+                )
+            }
+
+            // A second stale_generation refusal must not loop: release the hold and stop retrying.
+            val retryId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+            val staleGen10 =
+                JsonRpcError(
+                    code = 4001,
+                    message = "stale_generation",
+                    data =
+                        buildJsonObject {
+                            put("reason", "stale_generation")
+                            put("field", "execution_generation")
+                            put("execution_generation", 10)
+                        },
+                )
+            mockEventsFlow.emit(WsEvent.RpcError(retryId, staleGen10))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.queueHeld)
+            assertEquals(2, sentRequestMethods.count { it.first == WsMethods.SESSION_INTERRUPT })
+        }
+
+    @Test
+    fun stopStaleGenerationWithoutExecutionGenerationDoesNotRetry() =
+        runTest {
+            val (viewModel, sessionId) = createViewModelWithSession()
+            every { HermesWsClient.sessionAuthority } returns true
+            mockEventsFlow.emit(WsEvent.MessageStart(sessionId))
+            advanceUntilIdle()
+
+            viewModel.interruptSession()
+            advanceUntilIdle()
+            val firstId = sentRequestMethods.last { it.first == WsMethods.SESSION_INTERRUPT }.second
+
+            val alreadyIdle =
+                JsonRpcError(
+                    code = 4001,
+                    message = "stale_generation",
+                    data =
+                        buildJsonObject {
+                            put("reason", "stale_generation")
+                            put("field", "execution_state")
+                        },
+                )
+            mockEventsFlow.emit(WsEvent.RpcError(firstId, alreadyIdle))
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.queueHeld)
+            assertEquals(1, sentRequestMethods.count { it.first == WsMethods.SESSION_INTERRUPT })
+        }
+
+    @Test
     fun cancelledPromptSubmitMarksRejectedInsteadOfUnknown() =
         runTest {
             val (viewModel, sessionId) = createViewModelWithSession()

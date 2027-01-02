@@ -2406,6 +2406,7 @@
     <string name="settings_default_start_screen_history">History</string>
     <string name="settings_sidebar_title">Sidebar</string>
     <string name="settings_sidebar_desc">Turn an entry off to hide it from the sidebar. Chat stays pinned.</string>
+    <string name="settings_sidebar_plugins_title">Plugins section</string>
     <string name="settings_summary_sidebar_all_shown">All entries shown</string>
     <string name="settings_summary_sidebar_hidden_count">%1$d hidden</string>
     <string name="settings_assistant_launch_title">When opened as assistant</string>

@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,6 +89,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.navigation3.runtime.serialization.NavKeySerializer
 import androidx.navigation3.ui.NavDisplay
 import com.m57.hermescontrol.assistant.AssistantLaunch
 import com.m57.hermescontrol.data.config.DefaultStartScreen
@@ -151,6 +154,9 @@ import com.m57.hermescontrol.widget.NewChatWidgetNavigation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import com.m57.hermescontrol.ui.authlogin.AuthLoginScreen as AuthLoginScreenContent
 import com.m57.hermescontrol.ui.common.ExpressiveFilledTonalButton as FilledTonalButton
 import com.m57.hermescontrol.ui.landing.LandingScreen as LandingScreenContent
@@ -171,6 +177,87 @@ internal fun resolveStartScreen(
         defaultStartScreen == DefaultStartScreen.HISTORY -> HistoryScreen
         else -> ChatScreen
     }
+
+internal data class SessionNavigationState(
+    val hasToken: Boolean,
+    val startScreenPref: DefaultStartScreen,
+    val startScreen: NavKey,
+    val backStack: NavBackStack<NavKey>,
+)
+
+private object NavKeyBackStackSerializer :
+    KSerializer<NavBackStack<NavKey>> by NavBackStackSerializer(NavKeySerializer())
+
+@Serializable
+private data class SavedSessionNavigation(
+    val hasToken: Boolean,
+    val startScreenPref: DefaultStartScreen,
+    @Serializable(with = NavKeyBackStackSerializer::class)
+    val backStack: NavBackStack<NavKey>,
+)
+
+private val navStateJson = Json { ignoreUnknownKeys = true }
+
+internal fun encodeSessionNavigationState(state: SessionNavigationState): String =
+    navStateJson.encodeToString(
+        SavedSessionNavigation.serializer(),
+        SavedSessionNavigation(
+            hasToken = state.hasToken,
+            startScreenPref = state.startScreenPref,
+            backStack = state.backStack,
+        ),
+    )
+
+internal fun decodeSessionNavigationState(
+    encoded: String,
+    expectedHasToken: Boolean,
+): SessionNavigationState? {
+    val saved =
+        runCatching {
+            navStateJson.decodeFromString(SavedSessionNavigation.serializer(), encoded)
+        }.getOrNull() ?: return null
+    if (saved.hasToken != expectedHasToken || saved.backStack.isEmpty()) return null
+    return SessionNavigationState(
+        hasToken = expectedHasToken,
+        startScreenPref = saved.startScreenPref,
+        startScreen = resolveStartScreen(expectedHasToken, saved.startScreenPref),
+        backStack = saved.backStack,
+    )
+}
+
+/**
+ * Owns the navigation back stack and session start screen in Compose SavedState, keyed on
+ * [hasToken]:
+ * - Activity recreation (rotation, locale/theme/font change) and process death restore the
+ *   back stack and original session root even if [defaultStartScreen] changed mid-session.
+ * - Auth flips (login/logout) invalidate [rememberSaveable]'s `hasToken` input, creating a
+ *   fresh [NavBackStack] instead of mutating the old instance in place (#424).
+ * - Auth loss across process death consumes and discards the stale saved state so a later
+ *   login starts cleanly instead of resurrecting a previous session's screens.
+ * - Fresh launches after `Activity.finish()` start cleanly from the resolved start screen.
+ */
+@Composable
+internal fun rememberSessionNavigationState(
+    hasToken: Boolean,
+    defaultStartScreen: DefaultStartScreen,
+): SessionNavigationState {
+    val saver =
+        remember(hasToken) {
+            Saver<SessionNavigationState, String>(
+                save = { encodeSessionNavigationState(it) },
+                restore = { decodeSessionNavigationState(it, expectedHasToken = hasToken) },
+            )
+        }
+    return rememberSaveable(hasToken, saver = saver) {
+        val startScreen = resolveStartScreen(hasToken, defaultStartScreen)
+        SessionNavigationState(
+            hasToken = hasToken,
+            startScreenPref = defaultStartScreen,
+            startScreen = startScreen,
+            backStack = NavBackStack(startScreen),
+        )
+    }
+}
 
 private fun appEntryProvider(
     sessionId: String?,
@@ -371,12 +458,16 @@ fun MainNavigation(sessionId: String? = null) {
     val token by AuthManager.tokenFlow.collectAsState()
     val hasToken = !token.isNullOrBlank()
     // Default start destination (Settings → General → Start screen). Captured once per
-    // auth state: flipping the pref mid-session must not rebuild the back stack, so the
-    // stack stays keyed on hasToken rather than on the preference flow.
+    // auth state in SavedState: flipping the pref mid-session must not rebuild the back
+    // stack, even across activity recreation.
     val defaultStartScreen by AuthManager.defaultStartScreenFlow.collectAsState()
-    val startScreen: NavKey = remember(hasToken) { resolveStartScreen(hasToken, defaultStartScreen) }
-
-    val backStack = remember(startScreen) { NavBackStack(startScreen) }
+    val sessionNav =
+        rememberSessionNavigationState(
+            hasToken = hasToken,
+            defaultStartScreen = defaultStartScreen,
+        )
+    val startScreen = sessionNav.startScreen
+    val backStack = sessionNav.backStack
     NavigationController.backStack = backStack
     NavigationController.rootScreen = if (startScreen == LandingScreen) ChatScreen else startScreen
     LauncherShortcutNavigationEffect(hasToken)
@@ -1034,7 +1125,13 @@ private fun NavigationDrawerBody(
                         }
                     }
                 }
-            if (hasToken && pluginNavEntries.isNotEmpty() && !lockState.locked) {
+            if (ScreenRegistry.isPluginsSectionShown(
+                    hasToken = hasToken,
+                    hasPluginEntries = pluginNavEntries.isNotEmpty(),
+                    locked = lockState.locked,
+                    hiddenIds = hiddenSidebarIds,
+                )
+            ) {
                 if (renderedSection) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),

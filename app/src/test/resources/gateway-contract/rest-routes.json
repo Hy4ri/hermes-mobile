@@ -1981,6 +1981,36 @@
       "source": "hermes_cli/web_routers/profiles.py"
     },
     {
+      "method": "GET",
+      "path": "/api/profiles/catalog",
+      "normalized_path": "/api/profiles/catalog",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/catalog",
+      "normalized_path": "/api/profiles/catalog",
+      "source": "hermes_cli/web_routers/profiles.py"
+    },
+    {
+      "method": "GET",
+      "path": "/api/profiles/catalog/setup",
+      "normalized_path": "/api/profiles/catalog/setup",
+      "source": "hermes_cli/web_routers/market_setup.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/catalog/setup",
+      "normalized_path": "/api/profiles/catalog/setup",
+      "source": "hermes_cli/web_routers/market_setup.py"
+    },
+    {
+      "method": "POST",
+      "path": "/api/profiles/catalog/update",
+      "normalized_path": "/api/profiles/catalog/update",
+      "source": "hermes_cli/web_routers/market_setup.py"
+    },
+    {
       "method": "POST",
       "path": "/api/profiles/import",
       "normalized_path": "/api/profiles/import",

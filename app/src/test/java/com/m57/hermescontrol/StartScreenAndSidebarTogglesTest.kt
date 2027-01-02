@@ -93,6 +93,16 @@ class StartScreenAndSidebarTogglesTest {
     }
 
     @Test
+    fun `plugins section is hideable while unlocked only`() {
+        assertTrue(ScreenRegistry.PLUGINS_SECTION_ID in ScreenRegistry.HIDEABLE_SIDEBAR_IDS)
+        assertFalse(ScreenRegistry.PLUGINS_SECTION_ID in ScreenRegistry.hideableSidebarIds(locked = true))
+        assertTrue(ScreenRegistry.isPluginsSectionShown(true, true, false, emptySet()))
+        assertFalse(ScreenRegistry.isPluginsSectionShown(true, true, false, setOf("plugins")))
+        assertFalse(ScreenRegistry.isPluginsSectionShown(true, true, true, emptySet()))
+        assertFalse(ScreenRegistry.isPluginsSectionShown(false, true, false, emptySet()))
+    }
+
+    @Test
     fun `signed-out and locked filters still apply alongside hidden entries`() {
         assertTrue(
             ScreenRegistry

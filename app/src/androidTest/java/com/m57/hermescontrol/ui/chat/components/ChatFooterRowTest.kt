@@ -71,13 +71,16 @@ class ChatFooterRowTest {
             providerChip.fetchSemanticsNode().boundsInRoot.height <= maxHeightPx,
         )
 
-        // The long chip wraps whole to the line below the workspace badge
-        // instead of starving it (#2030).
+        // Both chips share one horizontal row without wrapping vertically or colliding.
         val workspaceBounds = workspace.fetchSemanticsNode().boundsInRoot
         val providerBounds = providerChip.fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "provider chip did not wrap below workspace: workspace=$workspaceBounds provider=$providerBounds",
-            providerBounds.top >= workspaceBounds.bottom,
+            "chips did not stay on the same row: workspace=$workspaceBounds provider=$providerBounds",
+            providerBounds.top < workspaceBounds.bottom && workspaceBounds.top < providerBounds.bottom,
+        )
+        assertTrue(
+            "chips overlapped horizontally: workspace=$workspaceBounds provider=$providerBounds",
+            workspaceBounds.right <= providerBounds.left,
         )
     }
 }

@@ -49,11 +49,8 @@ data class ServerStoreState(
     // Which screen the app opens on once signed in. The History tab (the session
     // list, SessionsScreen) when HISTORY; Chat otherwise.
     val defaultStartScreen: DefaultStartScreen = DefaultStartScreen.CHAT,
-    // Chat top bar: show the per-chat Artifacts button (the overflow menu still
-    // carries its own Artifacts entry when this is off).
-    val showChatArtifactsButton: Boolean = true,
-    // Chat top bar: show the session-activity bell. It has no menu fallback, so
-    // turning this off removes that entry point entirely.
+    // Chat top bar: show the session-activity bell when other sessions are active
+    // or have unread updates. Turning this off hides it completely.
     val showChatActivityBellButton: Boolean = true,
     // Sidebar entries hidden from the navigation drawer and the wide-window
     // rail. Values are ScreenDefinition.id (e.g. "kanban").

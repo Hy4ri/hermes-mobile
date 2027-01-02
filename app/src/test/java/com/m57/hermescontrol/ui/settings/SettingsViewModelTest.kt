@@ -79,8 +79,6 @@ class SettingsViewModelTest {
         every { AuthManager.setRestoreLastSession(any()) } returns Unit
         every { AuthManager.getDefaultStartScreen() } returns DefaultStartScreen.CHAT
         every { AuthManager.setDefaultStartScreen(any()) } returns Unit
-        every { AuthManager.isChatArtifactsButtonShown() } returns true
-        every { AuthManager.setChatArtifactsButtonShown(any()) } returns Unit
         every { AuthManager.isChatActivityBellShown() } returns true
         every { AuthManager.setChatActivityBellShown(any()) } returns Unit
         every { AuthManager.getHiddenSidebarEntries() } returns emptyList()

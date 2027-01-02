@@ -57,6 +57,11 @@ import kotlin.math.min
  * @param promptCacheMiss latest prompt-cache miss ledger from `session.usage`
  * @param promptCacheWarmUntil epoch seconds until which the prompt cache stays warm
  */
+internal fun shouldShowInlinePromptCache(
+    isCold: Boolean,
+    surprises: Long,
+): Boolean = isCold || surprises > 0L
+
 @Composable
 fun ContextUsageChip(
     usedTokens: Long?,
@@ -80,6 +85,9 @@ fun ContextUsageChip(
             pct >= 70 -> statusColors.warning
             else -> MaterialTheme.colorScheme.primary
         }
+    val isCacheCold = rememberPromptCacheIsCold(promptCacheWarmUntil)
+    val surprises = promptCacheMiss?.surprises ?: 0L
+    val showCacheNotice = shouldShowInlinePromptCache(isCacheCold, surprises)
 
     Column(
         modifier =
@@ -89,16 +97,16 @@ fun ContextUsageChip(
                     if (onClick != null) {
                         Modifier
                             .clickable(onClick = onClick)
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .padding(horizontal = 12.dp, vertical = 3.dp)
                     } else {
-                        Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
                     },
                 ),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -112,11 +120,45 @@ fun ContextUsageChip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (showCacheNotice) {
+                    val coldText = if (isCacheCold) stringResource(R.string.prompt_cache_cold) else null
+                    val missesText =
+                        if (surprises > 0L) {
+                            pluralStringResource(
+                                R.plurals.prompt_cache_misses_badge,
+                                surprises.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                surprises,
+                            )
+                        } else {
+                            null
+                        }
+                    val cacheNoticeText = listOfNotNull(coldText, missesText).joinToString(" · ")
+                    Row(
+                        modifier = Modifier.testTag("context_usage_prompt_cache"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(6.dp)
+                                    .background(color = statusColors.warning, shape = CircleShape),
+                        )
+                        Text(
+                            text = cacheNoticeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColors.warning,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (compressionCount != null && compressionCount > 0) {
                     Text(
                         text = stringResource(R.string.context_compressed, compressionCount),
@@ -155,50 +197,6 @@ fun ContextUsageChip(
                             shape = RoundedCornerShape(2.dp),
                         ),
             )
-        }
-        val cacheLabel = rememberPromptCacheLabel(promptCacheWarmUntil, promptCacheMiss)
-        if (cacheLabel != null) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .testTag("context_usage_prompt_cache"),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(6.dp)
-                                .background(color = cacheLabel.color, shape = CircleShape),
-                    )
-                    Text(
-                        text = cacheLabel.text,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cacheLabel.color,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val surprises = promptCacheMiss?.surprises ?: 0L
-                if (surprises > 0L) {
-                    Text(
-                        text =
-                            pluralStringResource(
-                                R.plurals.prompt_cache_misses_badge,
-                                surprises.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                                surprises,
-                            ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusColors.warning,
-                        maxLines = 1,
-                    )
-                }
-            }
         }
     }
 }
@@ -246,24 +244,34 @@ private fun ContextUsageChipPromptCachePreview() {
     HermesControlTheme {
         Surface {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Warm cache with zero surprises: inline cache notice stays hidden.
+                ContextUsageChip(
+                    usedTokens = 24_000L,
+                    fullTokens = 128_000L,
+                    promptCacheMiss = cleanMiss,
+                    promptCacheWarmUntil = liveWarmUntil,
+                )
+                // Warm cache with surprise misses: shows misses inline.
                 ContextUsageChip(
                     usedTokens = 64_000L,
                     fullTokens = 128_000L,
-                    compressionCount = 1,
                     promptCacheMiss = sampleMiss,
                     promptCacheWarmUntil = liveWarmUntil,
                 )
+                // Cold cache: shows Cold inline.
                 ContextUsageChip(
                     usedTokens = 98_000L,
                     fullTokens = 128_000L,
                     promptCacheMiss = cleanMiss,
                     promptCacheWarmUntil = 1_700_000_000.0,
                 )
+                // Cold cache + misses + compressed: all fit on the same line.
                 ContextUsageChip(
-                    usedTokens = 24_000L,
+                    usedTokens = 112_000L,
                     fullTokens = 128_000L,
-                    promptCacheMiss = cleanMiss,
-                    promptCacheWarmUntil = null,
+                    compressionCount = 1,
+                    promptCacheMiss = sampleMiss,
+                    promptCacheWarmUntil = 1_700_000_000.0,
                 )
             }
         }

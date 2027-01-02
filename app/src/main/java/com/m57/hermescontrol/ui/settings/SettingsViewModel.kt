@@ -51,7 +51,6 @@ data class SettingsUiState(
     val autoReconnect: Boolean = true,
     val restoreLastSession: Boolean = false,
     val defaultStartScreen: DefaultStartScreen = DefaultStartScreen.CHAT,
-    val showChatArtifactsButton: Boolean = true,
     val showChatActivityBellButton: Boolean = true,
     val hiddenSidebarEntries: List<String> = emptyList(),
     val themePreference: ThemePreference = ThemePreference.SYSTEM,
@@ -165,7 +164,6 @@ class SettingsViewModel(
         val autoReconnect = AuthManager.isAutoReconnect()
         val restoreLastSession = AuthManager.isRestoreLastSession()
         val defaultStartScreen = AuthManager.getDefaultStartScreen()
-        val showChatArtifactsButton = AuthManager.isChatArtifactsButtonShown()
         val showChatActivityBellButton = AuthManager.isChatActivityBellShown()
         val hiddenSidebarEntries = AuthManager.getHiddenSidebarEntries()
         val themePreference = AuthManager.getThemePreference()
@@ -217,7 +215,6 @@ class SettingsViewModel(
                 autoReconnect = autoReconnect,
                 restoreLastSession = restoreLastSession,
                 defaultStartScreen = defaultStartScreen,
-                showChatArtifactsButton = showChatArtifactsButton,
                 showChatActivityBellButton = showChatActivityBellButton,
                 hiddenSidebarEntries = hiddenSidebarEntries,
                 themePreference = themePreference,
@@ -442,11 +439,6 @@ class SettingsViewModel(
     fun onDefaultStartScreenChange(screen: DefaultStartScreen) {
         _uiState.update { it.copy(defaultStartScreen = screen, isSaved = false) }
         AuthManager.setDefaultStartScreen(screen)
-    }
-
-    fun onShowChatArtifactsButtonChange(shown: Boolean) {
-        _uiState.update { it.copy(showChatArtifactsButton = shown, isSaved = false) }
-        AuthManager.setChatArtifactsButtonShown(shown)
     }
 
     fun onShowChatActivityBellChange(shown: Boolean) {
@@ -714,7 +706,6 @@ class SettingsViewModel(
         AuthManager.setAutoReconnect(state.autoReconnect)
         AuthManager.setRestoreLastSession(state.restoreLastSession)
         AuthManager.setDefaultStartScreen(state.defaultStartScreen)
-        AuthManager.setChatArtifactsButtonShown(state.showChatArtifactsButton)
         AuthManager.setChatActivityBellShown(state.showChatActivityBellButton)
         // B6 (Jun 18 2026, kanban t_86e9be9b): persist theme choice so it
         // survives a cold start (was previously dropped on save()).

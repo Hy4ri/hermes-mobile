@@ -73,7 +73,7 @@ internal fun shouldShowChatEmptyState(
     transcript: TranscriptUiState,
     hasReplyError: Boolean,
 ): Boolean =
-    transcript.messages.isEmpty() &&
+    transcript.messages.none { !it.isHiddenSessionCreatedMarker() } &&
         transcript.streamingState.streamingMessage == null &&
         !transcript.isLoading &&
         !transcript.isAgentTyping &&

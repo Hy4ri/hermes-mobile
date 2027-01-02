@@ -155,17 +155,6 @@ internal fun FullBleedAgentMessage(
         }
 
         if (!message.isStreaming) {
-            message.runtimeFooter?.takeIf { it.isNotBlank() }?.let { footer ->
-                Text(
-                    text = footer,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .padding(top = 4.dp)
-                            .testTag("fullbleed_runtime_footer"),
-                )
-            }
             MessageReactionChips(message.reactions, Modifier.padding(top = 2.dp))
         }
 

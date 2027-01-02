@@ -572,8 +572,7 @@ class ChatCompressRpcTest {
             vm.sendMessage("/compress")
             advanceUntilIdle()
 
-            // The session-start marker is local user data, not disposable server history.
-            val expected = listOf("Summary", "Fresh answer", "Session created", "/compress", "Compressed.")
+            val expected = listOf("Summary", "Fresh answer", "/compress", "Compressed.")
             assertEquals(
                 expected,
                 vm.uiState.value.messages
@@ -668,7 +667,7 @@ class ChatCompressRpcTest {
             val once = mergeTranscriptWithLive(refreshed, restored)
             val twice = mergeTranscriptWithLive(refreshed, once)
             val expected =
-                listOf("Summary", "Fresh answer", "Session created") + local.map { it.content } +
+                listOf("Summary", "Fresh answer") + local.map { it.content } +
                     listOf("/compress", "Compressed.")
             assertEquals(
                 expected,
@@ -723,7 +722,7 @@ class ChatCompressRpcTest {
             vm.sendMessage("/compress")
             advanceUntilIdle()
             assertEquals(1, callbackCount)
-            val expected = listOf("Summary", "Fresh answer", "Session created", "/compress", "/update", "Compressed.")
+            val expected = listOf("Summary", "Fresh answer", "/compress", "/update", "Compressed.")
             val command =
                 vm.uiState.value.messages
                     .single { it.content == "/update" }

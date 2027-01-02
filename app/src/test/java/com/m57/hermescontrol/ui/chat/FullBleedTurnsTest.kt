@@ -3,12 +3,14 @@ package com.m57.hermescontrol.ui.chat
 import com.m57.hermescontrol.ui.chat.fullbleed.AgentEntry
 import com.m57.hermescontrol.ui.chat.fullbleed.AgentStatus
 import com.m57.hermescontrol.ui.chat.fullbleed.ChatTurn
+import com.m57.hermescontrol.ui.chat.fullbleed.TranscriptUiState
 import com.m57.hermescontrol.ui.chat.fullbleed.currentMatchMessageId
 import com.m57.hermescontrol.ui.chat.fullbleed.deriveAgentStatus
 import com.m57.hermescontrol.ui.chat.fullbleed.groupIntoTurns
 import com.m57.hermescontrol.ui.chat.fullbleed.groupIntoTurnsWithStreaming
 import com.m57.hermescontrol.ui.chat.fullbleed.matchedMessageIds
 import com.m57.hermescontrol.ui.chat.fullbleed.messageIdToLazyIndex
+import com.m57.hermescontrol.ui.chat.fullbleed.shouldShowChatEmptyState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -357,5 +359,29 @@ class FullBleedTurnsTest {
 
         val finishing = waitState.copy(isFinishing = true)
         assertEquals(AgentStatus.Finishing, deriveAgentStatus(true, finishing, emptyList()))
+    }
+
+    @Test
+    fun `legacy Session created marker is hidden while Session branched remains visible`() {
+        val created = msg("s1", MessageRole.SYSTEM).copy(content = "Session created")
+        val branched = msg("s2", MessageRole.SYSTEM).copy(content = "Session branched")
+        val user = msg("u1", MessageRole.USER).copy(content = "Hello")
+
+        val turns = groupIntoTurns(listOf(created, branched, user))
+        assertEquals(2, turns.size)
+        val systemEntries = (turns[0] as ChatTurn.Agent).entries
+        assertEquals(1, systemEntries.size)
+        assertEquals("Session branched", (systemEntries[0] as AgentEntry.SystemEvent).message.content)
+        assertEquals("Hello", (turns[1] as ChatTurn.User).message.content)
+
+        val emptyWithCreatedOnly =
+            TranscriptUiState.resolve(
+                ChatUiState(messages = listOf(created)),
+                ChatTimelineState(),
+                StreamingState(),
+                null,
+                null,
+            )
+        assertEquals(true, shouldShowChatEmptyState(emptyWithCreatedOnly, hasReplyError = false))
     }
 }

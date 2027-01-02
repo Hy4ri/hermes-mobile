@@ -2614,13 +2614,6 @@
     <string name="chat_artifacts_action_open">Открыть</string>
     <string name="chat_artifacts_action_save">Сохранить на устройство</string>
     <string name="chat_artifacts_action_view">Просмотр</string>
-    <plurals name="chat_artifacts_button_badge_desc">
-        <item quantity="one">Открыть артефакты чата: %1$d артефакт</item>
-        <item quantity="few">Открыть артефакты чата: %1$d артефакта</item>
-        <item quantity="many">Открыть артефакты чата: %1$d артефактов</item>
-        <item quantity="other">Открыть артефакты чата: %1$d артефакт</item>
-    </plurals>
-    <string name="chat_artifacts_button_desc">Открыть артефакты чата</string>
     <string name="chat_artifacts_clear_search">Очистить фильтр</string>
     <string name="chat_artifacts_copied_toast">Скопировано в буфер обмена</string>
     <string name="chat_artifacts_empty_subtitle">Здесь появятся изображения, файлы, предпросмотры HTML/SVG/Mermaid и ссылки, общие или созданные в этом чате.</string>
@@ -3265,8 +3258,6 @@
     <string name="settings_behavior_group_top_bar">Верхняя панель чата</string>
     <string name="settings_chat_activity_bell_desc">Показывать колокольчик активности других сессий на верхней панели чата. При выключении точка входа исчезает.</string>
     <string name="settings_chat_activity_bell_title">Колокольчик активности сессий</string>
-    <string name="settings_chat_artifacts_button_desc">Показывать кнопку «Артефакты» на верхней панели чата. Артефакты останутся доступны из меню сессии.</string>
-    <string name="settings_chat_artifacts_button_title">Кнопка «Артефакты»</string>
     <string name="settings_chat_bubble_neutral">Нейтральные</string>
     <string name="settings_chat_bubble_sample">Привет, Hermes</string>
     <string name="settings_chat_bubble_soft">Мягкие</string>

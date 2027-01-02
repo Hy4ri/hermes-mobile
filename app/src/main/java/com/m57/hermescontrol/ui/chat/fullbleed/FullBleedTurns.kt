@@ -69,6 +69,10 @@ internal fun ChatMessage.isSyntheticSystemRow(): Boolean =
 
 private const val HIDDEN_TOOL_NAME = "react_to_message"
 
+/** Legacy local start marker kept out of the visible transcript. */
+internal fun ChatMessage.isHiddenSessionCreatedMarker(): Boolean =
+    role == MessageRole.SYSTEM && content == "Session created"
+
 /** Tool rows that never get a transcript bubble. */
 internal fun ChatMessage.isHiddenTool(): Boolean = role == MessageRole.TOOL && toolName == HIDDEN_TOOL_NAME
 
@@ -109,7 +113,7 @@ fun groupIntoTurns(
 
     messages.forEach { message ->
         when {
-            message.displayKind == DisplayKind.HIDDEN -> {
+            message.displayKind == DisplayKind.HIDDEN || message.isHiddenSessionCreatedMarker() -> {
                 // Draws nothing, so it must not split the tool run around it.
             }
 

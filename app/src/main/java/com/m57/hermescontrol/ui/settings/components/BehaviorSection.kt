@@ -346,34 +346,21 @@ private fun androidAlertState(context: Context): Int? {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ChatTopBarSection(
-    showArtifactsButton: Boolean,
-    onShowArtifactsButtonChange: (Boolean) -> Unit,
     showActivityBell: Boolean,
     onShowActivityBellChange: (Boolean) -> Unit,
 ) {
-    val artifactsLabel = stringResource(R.string.settings_chat_artifacts_button_title)
     val bellLabel = stringResource(R.string.settings_chat_activity_bell_title)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
     ) {
         SettingsSegmentedSwitchItem(
-            title = artifactsLabel,
-            subtitle = stringResource(R.string.settings_chat_artifacts_button_desc),
-            checked = showArtifactsButton,
-            onCheckedChange = onShowArtifactsButtonChange,
-            index = 0,
-            count = 2,
-            switchContentDescription = artifactsLabel,
-            modifier = Modifier.testTag("settings_chat_artifacts_button_switch"),
-        )
-        SettingsSegmentedSwitchItem(
             title = bellLabel,
             subtitle = stringResource(R.string.settings_chat_activity_bell_desc),
             checked = showActivityBell,
             onCheckedChange = onShowActivityBellChange,
-            index = 1,
-            count = 2,
+            index = 0,
+            count = 1,
             switchContentDescription = bellLabel,
             modifier = Modifier.testTag("settings_chat_activity_bell_switch"),
         )

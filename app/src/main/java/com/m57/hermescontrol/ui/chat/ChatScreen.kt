@@ -128,35 +128,29 @@ import com.m57.hermescontrol.theme.chatFontScaleForIndex
 import com.m57.hermescontrol.theme.chatFontScaleIndex
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactModel
 import com.m57.hermescontrol.ui.chat.artifacts.ArtifactPreviewDialog
-import com.m57.hermescontrol.ui.chat.artifacts.ChatArtifactsButton
+import com.m57.hermescontrol.ui.chat.artifacts.ChatArtifactsSeenStore
 import com.m57.hermescontrol.ui.chat.artifacts.ChatArtifactsSheet
 import com.m57.hermescontrol.ui.chat.artifacts.SessionArtifactExtractor
-import com.m57.hermescontrol.ui.chat.components.ChatActivityBellButton
 import com.m57.hermescontrol.ui.chat.components.ChatActivitySheet
 import com.m57.hermescontrol.ui.chat.components.ChatAppUpdateSection
 import com.m57.hermescontrol.ui.chat.components.ChatConnectionBanner
-import com.m57.hermescontrol.ui.chat.components.ChatFooterRow
 import com.m57.hermescontrol.ui.chat.components.ChatHistoryWindowBanner
 import com.m57.hermescontrol.ui.chat.components.ChatInputBar
 import com.m57.hermescontrol.ui.chat.components.ChatLifecycleEffects
 import com.m57.hermescontrol.ui.chat.components.ChatLoadingOverlay
-import com.m57.hermescontrol.ui.chat.components.ChatOverflowMenuContent
+import com.m57.hermescontrol.ui.chat.components.ChatMetadataStrip
 import com.m57.hermescontrol.ui.chat.components.ChatResumeErrorOverlay
 import com.m57.hermescontrol.ui.chat.components.ChatScrollToBottomFab
 import com.m57.hermescontrol.ui.chat.components.ChatSeenEffect
-import com.m57.hermescontrol.ui.chat.components.ChatSessionActions
 import com.m57.hermescontrol.ui.chat.components.ChatTimelineSheet
+import com.m57.hermescontrol.ui.chat.components.ChatTopBarActions
+import com.m57.hermescontrol.ui.chat.components.ChatTopBarTitle
 import com.m57.hermescontrol.ui.chat.components.ConnectionQuickSwitcherSheet
 import com.m57.hermescontrol.ui.chat.components.ConnectionSetupSheet
 import com.m57.hermescontrol.ui.chat.components.ContextDetailSheet
-import com.m57.hermescontrol.ui.chat.components.ContextUsageChip
 import com.m57.hermescontrol.ui.chat.components.McpQuickToggleSheet
 import com.m57.hermescontrol.ui.chat.components.MediaViewerDialog
 import com.m57.hermescontrol.ui.chat.components.PendingSendRecovery
-import com.m57.hermescontrol.ui.chat.components.ProjectBadge
-import com.m57.hermescontrol.ui.chat.components.ProjectPickerChip
-import com.m57.hermescontrol.ui.chat.components.ProjectPickerSheet
-import com.m57.hermescontrol.ui.chat.components.ProviderUsageChip
 import com.m57.hermescontrol.ui.chat.components.ProviderUsageDetailSheet
 import com.m57.hermescontrol.ui.chat.components.ReactionHeartsOverlay
 import com.m57.hermescontrol.ui.chat.components.ReloginDialog
@@ -269,9 +263,8 @@ fun ChatScreen(
     val activityViewModel: SessionActivityViewModel = viewModel()
     val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
     val profileLockState by ProfileLock.state.collectAsStateWithLifecycle()
-    // Settings → General → Chat top bar: user can hide the Artifacts button and the
-    // activity bell. Read straight off the store flows so the bar reacts immediately.
-    val showArtifactsButton by AuthManager.chatArtifactsButtonShownFlow.collectAsStateWithLifecycle()
+    // Settings → General → Chat top bar: user can hide the session activity bell.
+    // Read straight off the store flow so the bar reacts immediately.
     val showActivityBell by AuthManager.chatActivityBellShownFlow.collectAsStateWithLifecycle()
     val voiceNoteMaxDuration by AuthManager.voiceNoteMaxDurationFlow.collectAsStateWithLifecycle()
     var showActivitySheet by remember { mutableStateOf(false) }
@@ -596,6 +589,21 @@ fun ChatScreen(
         remember(transcriptState.messages, settingsState.baseUrl, settingsState.selectedProfileId) {
             SessionArtifactExtractor.extract(transcriptState.messages)
         }
+    val seenArtifactsBySession by ChatArtifactsSeenStore.seenBySession.collectAsStateWithLifecycle()
+    val artifactsSessionKey =
+        remember(dataScope, state.currentSessionId) {
+            val sessionPart = state.currentSessionId ?: "draft"
+            dataScope?.inMemoryKey(sessionPart) ?: ChatArtifactsSeenStore.sessionKey(null, state.currentSessionId)
+        }
+    val unseenArtifactsCount =
+        remember(seenArtifactsBySession, artifactsSessionKey, sessionArtifacts) {
+            ChatArtifactsSeenStore.unseenCount(seenArtifactsBySession, artifactsSessionKey, sessionArtifacts)
+        }
+    LaunchedEffect(showArtifactsSheet, artifactsSessionKey, sessionArtifacts) {
+        if (showArtifactsSheet && sessionArtifacts.isNotEmpty()) {
+            ChatArtifactsSeenStore.markSeen(artifactsSessionKey, sessionArtifacts)
+        }
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val imagePaste =
         rememberChatImagePaste(viewModel) { message ->
@@ -881,60 +889,21 @@ fun ChatScreen(
         modifier = modifier,
         pinTopBar = true,
         title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // #1747: an untitled chat shows the active profile's agent name.
-                val agentName by AgentDisplayName.current.collectAsStateWithLifecycle()
-                Box(modifier = Modifier.weight(1f)) {
-                    AutoScrollingTitleText(
-                        text = state.chatTitle.ifBlank { agentName },
-                        modifier = Modifier.testTag("chat_session_title"),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        onLongClickLabel = stringResource(R.string.chat_session_actions_open),
-                        onLongClick = if (savedSessionId == null) null else ({ showTitleActions = true }),
-                    )
-                    ChatSessionActions(
-                        owner = dataScope,
-                        sessionId = savedSessionId,
-                        expanded = showTitleActions,
-                        onDismiss = { showTitleActions = false },
-                        canCloseSession = canCloseSession,
-                        snackbar = snackbarHostState,
-                        projects = state.allProjects,
-                        onRenamed = viewModel::onChatTitleRenamed,
-                        onArchived = viewModel::onChatArchived,
-                        onProjectChanged = viewModel::onSessionProjectChanged,
-                    )
-                }
-                // Connection status dot — red when offline, hidden when connected
-                if (!state.isConnected) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(LocalHermesStatusColors.current.error),
-                    )
-                }
-                // Terminal backend chip (issue #860) — ssh/docker/... next to the
-                // title; hidden when local (default) or absent.
-                val terminalBackend = state.terminalBackend
-                if (!terminalBackend.isNullOrBlank() && terminalBackend != "local") {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Text(
-                            text = terminalBackend,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            ChatTopBarTitle(
+                chatTitle = state.chatTitle,
+                isConnected = state.isConnected,
+                terminalBackend = state.terminalBackend,
+                dataScope = dataScope,
+                savedSessionId = savedSessionId,
+                showTitleActions = showTitleActions,
+                onShowTitleActionsChange = { showTitleActions = it },
+                canCloseSession = canCloseSession,
+                snackbarHostState = snackbarHostState,
+                projects = state.allProjects,
+                onRenamed = viewModel::onChatTitleRenamed,
+                onArchived = viewModel::onChatArchived,
+                onProjectChanged = viewModel::onSessionProjectChanged,
+            )
         },
         navigationIcon = onOpenDrawer?.let { NavIcon.Menu(it) },
         snackbarHost = {
@@ -955,148 +924,94 @@ fun ChatScreen(
             }
         },
         actions = {
-            if (showArtifactsButton) {
-                ChatArtifactsButton(
-                    count = sessionArtifacts.size,
-                    onClick = {
-                        focusManager.clearFocus(force = true)
-                        softwareKeyboard?.hide()
-                        showArtifactsSheet = true
-                    },
-                )
-            }
-
-            if (showActivityBell) {
-                val activityBadgeItems =
-                    remember(activityState.items, state.currentSessionId) {
-                        activityState.badgeItemsExcluding(state.currentSessionId)
-                    }
-                ChatActivityBellButton(
-                    badgeItems = activityBadgeItems,
-                    onClick = {
-                        focusManager.clearFocus(force = true)
-                        softwareKeyboard?.hide()
-                        activityViewModel.refresh()
-                        showActivitySheet = true
-                    },
-                )
-            }
-
-            HermesIconButton(
-                imageVector = Icons.Filled.Add,
-                label = stringResource(R.string.content_desc_new_chat),
-                onClick = { viewModel.createNewSession() },
-            )
-
-            // Session actions overflow menu (issue #1091, #1886)
-            var showSessionMenu by remember { mutableStateOf(false) }
-            Box {
-                HermesIconButton(
-                    imageVector = Icons.Filled.MoreVert,
-                    label = stringResource(R.string.content_desc_session_options),
-                    onClick = {
-                        settingsViewModel.refreshConnectionProfiles()
-                        settingsViewModel.refreshKeepScreenAwake()
-                        settingsViewModel.refreshKeepConnectedInBackground()
-                        showSessionMenu = true
-                    },
-                    modifier = Modifier.testTag("chat_session_menu_button"),
-                )
-                DropdownMenu(
-                    expanded = showSessionMenu,
-                    onDismissRequest = { showSessionMenu = false },
-                ) {
-                    val activeConnection =
-                        activeConnectionProfile(settingsState.profiles, settingsState.selectedProfileId)
-                    val activeConnectionName =
-                        connectionDisplayName(activeConnection, settingsState.baseUrl)
-                    val exportShareTitle = stringResource(R.string.chat_export_share_chooser)
-                    val exportFailedMessage = stringResource(R.string.chat_export_failed)
-
-                    ChatOverflowMenuContent(
-                        activeConnectionName = activeConnectionName,
-                        profileLocked = profileLocked,
-                        hasCurrentSession = state.currentSessionId != null,
-                        isSearchActive = searchState.isActive,
-                        isHistoricalTimeline = timelineState.isHistorical,
-                        canManageSession = savedSessionId != null,
-                        artifactsCount = sessionArtifacts.size,
-                        keepScreenAwake = settingsState.keepScreenAwake,
-                        keepConnectedInBackground = settingsState.keepConnectedInBackground,
-                        onOpenConnectionSwitcher = {
-                            showSessionMenu = false
-                            showConnectionSwitcher = true
-                        },
-                        onOpenArtifacts = {
-                            showSessionMenu = false
-                            focusManager.clearFocus(force = true)
-                            softwareKeyboard?.hide()
-                            showArtifactsSheet = true
-                        },
-                        onOpenMcpToggle = {
-                            showSessionMenu = false
-                            showMcpToggle = true
-                        },
-                        onOpenTimeline = {
-                            showSessionMenu = false
-                            viewModel.openTimeline()
-                        },
-                        onToggleSearch = {
-                            showSessionMenu = false
-                            viewModel.toggleSearch()
-                        },
-                        onOpenIntegrations = {
-                            showSessionMenu = false
-                            connectorsViewModel.show()
-                        },
-                        onExportChat = {
-                            showSessionMenu = false
-                            val sessionId = state.currentSessionId
-                            if (sessionId != null) {
-                                scrollScope.launch {
-                                    try {
-                                        val result =
-                                            HermesWsClient.call(
-                                                RpcMethods.SESSION_EXPORT,
-                                                SessionExportParams(
-                                                    sessionId = sessionId,
-                                                    format = "md",
-                                                    redact = true,
-                                                ),
-                                            )
-                                        val text =
-                                            result.content ?: result.file
-                                                ?: resources.getString(R.string.chat_export_completed)
-                                        val sendIntent =
-                                            Intent().apply {
-                                                action = Intent.ACTION_SEND
-                                                putExtra(Intent.EXTRA_TEXT, text)
-                                                type = "text/plain"
-                                            }
-                                        launchExternalActivity {
-                                            context.startActivity(Intent.createChooser(sendIntent, exportShareTitle))
-                                        }
-                                    } catch (e: Exception) {
-                                        val msg = e.message ?: "Unknown error"
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                String.format(exportFailedMessage, msg),
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                    }
-                                }
-                            }
-                        },
-                        onManageSession = {
-                            showSessionMenu = false
-                            showTitleActions = true
-                        },
-                        onKeepScreenAwakeChange = settingsViewModel::onKeepScreenAwakeChange,
-                        onKeepConnectedInBackgroundChange = settingsViewModel::onKeepConnectedInBackgroundChange,
-                    )
+            val activityBadgeItems =
+                remember(activityState.items, state.currentSessionId) {
+                    activityState.badgeItemsExcluding(state.currentSessionId)
                 }
-            }
+            val activeConnection =
+                activeConnectionProfile(settingsState.profiles, settingsState.selectedProfileId)
+            val activeConnectionName =
+                connectionDisplayName(activeConnection, settingsState.baseUrl)
+            val exportShareTitle = stringResource(R.string.chat_export_share_chooser)
+            val exportFailedMessage = stringResource(R.string.chat_export_failed)
+
+            ChatTopBarActions(
+                showActivityBell = showActivityBell,
+                activityBadgeItems = activityBadgeItems,
+                onOpenActivitySheet = {
+                    focusManager.clearFocus(force = true)
+                    softwareKeyboard?.hide()
+                    activityViewModel.refresh()
+                    showActivitySheet = true
+                },
+                onCreateNewSession = { viewModel.createNewSession() },
+                activeConnectionName = activeConnectionName,
+                profileLocked = profileLocked,
+                hasCurrentSession = state.currentSessionId != null,
+                isSearchActive = searchState.isActive,
+                isHistoricalTimeline = timelineState.isHistorical,
+                canManageSession = savedSessionId != null,
+                unseenArtifactsCount = unseenArtifactsCount,
+                hasArtifacts = sessionArtifacts.isNotEmpty(),
+                keepScreenAwake = settingsState.keepScreenAwake,
+                keepConnectedInBackground = settingsState.keepConnectedInBackground,
+                onPrepareOverflowMenu = {
+                    settingsViewModel.refreshConnectionProfiles()
+                    settingsViewModel.refreshKeepScreenAwake()
+                    settingsViewModel.refreshKeepConnectedInBackground()
+                },
+                onOpenConnectionSwitcher = { showConnectionSwitcher = true },
+                onOpenArtifacts = {
+                    focusManager.clearFocus(force = true)
+                    softwareKeyboard?.hide()
+                    showArtifactsSheet = true
+                },
+                onOpenMcpToggle = { showMcpToggle = true },
+                onOpenTimeline = { viewModel.openTimeline() },
+                onToggleSearch = { viewModel.toggleSearch() },
+                onOpenIntegrations = { connectorsViewModel.show() },
+                onExportChat = {
+                    val sessionId = state.currentSessionId
+                    if (sessionId != null) {
+                        scrollScope.launch {
+                            try {
+                                val result =
+                                    HermesWsClient.call(
+                                        RpcMethods.SESSION_EXPORT,
+                                        SessionExportParams(
+                                            sessionId = sessionId,
+                                            format = "md",
+                                            redact = true,
+                                        ),
+                                    )
+                                val text =
+                                    result.content ?: result.file
+                                        ?: resources.getString(R.string.chat_export_completed)
+                                val sendIntent =
+                                    Intent().apply {
+                                        action = Intent.ACTION_SEND
+                                        putExtra(Intent.EXTRA_TEXT, text)
+                                        type = "text/plain"
+                                    }
+                                launchExternalActivity {
+                                    context.startActivity(Intent.createChooser(sendIntent, exportShareTitle))
+                                }
+                            } catch (e: Exception) {
+                                val msg = e.message ?: "Unknown error"
+                                Toast
+                                    .makeText(
+                                        context,
+                                        String.format(exportFailedMessage, msg),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                            }
+                        }
+                    }
+                },
+                onManageSession = { showTitleActions = true },
+                onKeepScreenAwakeChange = settingsViewModel::onKeepScreenAwakeChange,
+                onKeepConnectedInBackgroundChange = settingsViewModel::onKeepConnectedInBackgroundChange,
+            )
         },
     ) { _ ->
         Column(
@@ -1417,82 +1332,23 @@ fun ChatScreen(
                     viewModel.refreshAccountUsage()
                 }
             }
-            // #2030: equal weighted shares so the long provider chip cannot starve
-            // the workspace label into a per-character vertical wrap.
-            ChatFooterRow(
-                workspace = {
-                    if (!state.hasConversation && !timelineState.isHistorical) {
-                        ProjectPickerChip(
-                            projects = state.startableProjects,
-                            selected = state.stagedProject,
-                            onSelect = viewModel::selectStagedProject,
-                        )
-                    } else {
-                        val sessionProject =
-                            remember(
-                                state.explicitProjectId,
-                                state.sessionProjectId,
-                                state.stagedProject,
-                                state.allProjects,
-                            ) {
-                                when (val explicit = state.explicitProjectId?.trim()) {
-                                    "" -> {
-                                        null
-                                    }
-
-                                    null -> {
-                                        state.allProjects.firstOrNull { it.id == state.sessionProjectId }
-                                            ?: state.stagedProject
-                                    }
-
-                                    else -> {
-                                        state.allProjects.firstOrNull { it.id == explicit }
-                                            ?: state.allProjects.firstOrNull { it.id == state.sessionProjectId }
-                                            ?: state.stagedProject
-                                    }
-                                }
-                            }
-                        var showMoveSheet by remember { mutableStateOf(false) }
-                        if (state.startableProjects.isNotEmpty() && !timelineState.isHistorical) {
-                            ProjectBadge(
-                                project = sessionProject,
-                                onLongClick = { showMoveSheet = true },
-                            )
-                        } else {
-                            sessionProject?.let { ProjectBadge(it) }
-                        }
-                        if (showMoveSheet) {
-                            ProjectPickerSheet(
-                                title = stringResource(R.string.chat_project_move_title),
-                                projects = state.startableProjects,
-                                selected = sessionProject,
-                                allowDefault = false,
-                                onSelect = { it?.let(viewModel::moveSessionToProject) },
-                                onDismiss = { showMoveSheet = false },
-                            )
-                        }
-                    }
-                },
-                providerUsage = {
-                    ProviderUsageChip(
-                        accountUsage = state.accountUsage,
-                        sessionUsage = state.sessionUsage,
-                        onClick = { showProviderUsageSheet = true },
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                },
-            )
-
-            // Context-window meter (used / full) — sits above the composer so it
-            // stays visible while the session is active, grouped with the model
-            // it belongs to without crowding the title or the control row.
-            ContextUsageChip(
-                usedTokens = state.usedContextTokens,
-                fullTokens = state.fullContextTokens,
+            ChatMetadataStrip(
+                hasConversation = state.hasConversation,
+                isHistoricalTimeline = timelineState.isHistorical,
+                startableProjects = state.startableProjects,
+                allProjects = state.allProjects,
+                stagedProject = state.stagedProject,
+                explicitProjectId = state.explicitProjectId,
+                sessionProjectId = state.sessionProjectId,
+                accountUsage = state.accountUsage,
+                sessionUsage = state.sessionUsage,
+                usedContextTokens = state.usedContextTokens,
+                fullContextTokens = state.fullContextTokens,
                 compressionCount = state.compressionCount,
-                promptCacheMiss = state.sessionUsage?.promptCacheMiss,
-                promptCacheWarmUntil = state.sessionUsage?.promptCacheWarmUntil,
-                onClick = {
+                onSelectStagedProject = viewModel::selectStagedProject,
+                onMoveSessionToProject = viewModel::moveSessionToProject,
+                onOpenProviderUsage = { showProviderUsageSheet = true },
+                onOpenContextDetails = {
                     showContextSheet = true
                     viewModel.fetchSessionDetailBreakdown()
                 },

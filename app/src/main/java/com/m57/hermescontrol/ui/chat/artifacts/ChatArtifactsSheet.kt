@@ -93,55 +93,6 @@ import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as Ci
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
-/**
- * Top-bar button that opens the per-chat [ChatArtifactsSheet], showing a count
- * badge whenever the active chat contains artifacts (#2162).
- */
-@Composable
-fun ChatArtifactsButton(
-    count: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val description =
-        if (count > 0) {
-            pluralStringResource(R.plurals.chat_artifacts_button_badge_desc, count, count)
-        } else {
-            stringResource(R.string.chat_artifacts_button_desc)
-        }
-    val icon = if (count > 0) Icons.Filled.Layers else Icons.Outlined.Layers
-
-    HermesTooltip(description) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = modifier,
-        ) {
-            IconButton(
-                onClick = onClick,
-                modifier = Modifier.testTag("chat_artifacts_button"),
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = description,
-                )
-            }
-            if (count > 0) {
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 6.dp, end = 4.dp)
-                            .testTag("chat_artifacts_badge"),
-                ) {
-                    Text(if (count > 99) "99+" else count.toString())
-                }
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatArtifactsSheet(
@@ -1126,43 +1077,6 @@ private fun ChatArtifactsSheetEmptyPreview() {
                 onCopyText = {},
                 onJumpToMessage = {},
             )
-        }
-    }
-}
-
-@Preview(name = "Top bar Light", widthDp = 360, heightDp = 96)
-@Preview(name = "Top bar Dark", widthDp = 360, heightDp = 96, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-private fun ChatArtifactsTopBarPreview() {
-    HermesControlTheme {
-        HermesScaffold(
-            showConnectionBanner = false,
-            pinTopBar = true,
-            title = {
-                Text(
-                    text = "Architecture review",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            navigationIcon = NavIcon.Menu {},
-            actions = {
-                ChatArtifactsButton(count = 5, onClick = {})
-                ChatActivityBellButton(badgeItems = emptyList(), onClick = {})
-                HermesIconButton(
-                    imageVector = Icons.Filled.Add,
-                    label = stringResource(R.string.content_desc_new_chat),
-                    onClick = {},
-                )
-                HermesIconButton(
-                    imageVector = Icons.Filled.MoreVert,
-                    label = stringResource(R.string.content_desc_session_options),
-                    onClick = {},
-                )
-            },
-        ) {
-            Spacer(modifier = Modifier.fillMaxSize())
         }
     }
 }

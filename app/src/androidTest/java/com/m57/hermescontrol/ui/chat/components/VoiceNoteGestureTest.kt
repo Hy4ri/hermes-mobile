@@ -64,6 +64,7 @@ class VoiceNoteGestureTest {
     private var holdEnds = 0
     private var holdCancels = 0
     private var sendCount = 0
+    private var stopCount = 0
     private var locks = 0
 
     /**
@@ -74,6 +75,7 @@ class VoiceNoteGestureTest {
     private fun setComposer(
         initiallyLocked: Boolean = false,
         draft: String = "",
+        canInterrupt: Boolean = false,
     ) {
         // The lock-hint tooltip hides after the first successful lock and
         // persists that; start every run from a clean slate so the rendered
@@ -106,7 +108,9 @@ class VoiceNoteGestureTest {
                     inputState = rememberTextFieldState(initialText = draft),
                     onSend = { sendCount++ },
                     onMicTap = onMicTap,
-                    isAgentTyping = false,
+                    isAgentTyping = canInterrupt,
+                    canInterrupt = canInterrupt,
+                    onStopGeneration = { stopCount++ },
                     isConnected = true,
                     commandCatalog = CommandCatalog(),
                     isSessionReady = true,
@@ -348,6 +352,44 @@ class VoiceNoteGestureTest {
         composeTestRule.runOnIdle {
             assertEquals("the tap must finish the voice note", 1, micTaps)
             assertEquals("the draft text must not be sent", 0, sendCount)
+        }
+    }
+
+    @Test
+    fun holdToRecordWhileStreaming_sendsWithoutTriggeringMicTapOrStop() {
+        setComposer(canInterrupt = true)
+        val tapsBefore = micTaps
+
+        composeTestRule.onNodeWithTag("stop_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(600)
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.runOnIdle {
+            assertEquals("hold must start recording", 1, holdStarts)
+            assertEquals("release must submit the note", 1, holdEnds)
+            assertEquals("stationary hold-release must not fire a tap", tapsBefore, micTaps)
+            assertEquals("hold must not interrupt generation", 0, stopCount)
+        }
+    }
+
+    @Test
+    fun lockedRecordingWhileStreaming_actionButtonFinishesVoiceNoteWithoutStopping() {
+        setComposer(canInterrupt = true)
+
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { down(center) }
+        composeTestRule.mainClock.advanceTimeBy(600)
+        composeTestRule.onNodeWithTag("mic_button").performTouchInput { moveBy(Offset(0f, -240f)) }
+        composeTestRule.onRoot().performTouchInput { up() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed().performClick()
+        composeTestRule.runOnIdle {
+            assertEquals("slide up must lock recording", 1, locks)
+            assertEquals("the tap must finish the voice note", 1, micTaps)
+            assertEquals("finishing the voice note must not stop generation", 0, stopCount)
         }
     }
 }

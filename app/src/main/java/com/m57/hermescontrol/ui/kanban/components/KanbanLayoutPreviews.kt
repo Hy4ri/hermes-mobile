@@ -79,3 +79,30 @@ fun KanbanLayoutPartsPreview() = KanbanLayoutSample()
 @Preview(name = "Large text narrow", widthDp = 320, heightDp = 220, fontScale = 1.5f)
 @Composable
 fun KanbanPriorityChipsPreview() = KanbanPrioritySample()
+
+@Composable
+private fun KanbanWorkdirPresetChipsSample() {
+    HermesControlTheme {
+        Surface {
+            Column(Modifier.padding(16.dp)) {
+                KanbanWorkdirPresetChips(
+                    presets =
+                        listOf(
+                            "/home/m57/Projects/hermes-mobile",
+                            "/srv/homelab/paperclip",
+                            "/home/m57/Projects/a-very-long-repository-name-that-overflows",
+                        ),
+                    selectedPath = "/srv/homelab/paperclip",
+                    onSelect = {},
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Light", widthDp = 360, heightDp = 220)
+@Preview(name = "Dark", widthDp = 360, heightDp = 220, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Large text narrow", widthDp = 320, heightDp = 300, fontScale = 1.5f)
+@Preview(name = "RTL", widthDp = 360, heightDp = 220, locale = "ar")
+@Composable
+fun KanbanWorkdirPresetChipsPreview() = KanbanWorkdirPresetChipsSample()

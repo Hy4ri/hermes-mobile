@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
@@ -115,6 +117,11 @@ fun KanbanCreateTaskDialog(
     val writableColumns =
         remember(columns) {
             columns.filter { KanbanStatusConstraints.isUserWritableTarget(it.name) }
+        }
+
+    val workdirPresets =
+        remember(boardDefaultWorkdir, existingTasks) {
+            kanbanWorkdirPresets(boardDefaultWorkdir, existingTasks)
         }
 
     AlertDialog(
@@ -443,6 +450,21 @@ fun KanbanCreateTaskDialog(
                                 singleLine = true,
                                 enabled = !isCreating,
                             )
+                            if (workdirPresets.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.kanban_workspace_presets),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                KanbanWorkdirPresetChips(
+                                    presets = workdirPresets,
+                                    selectedPath = workspacePath,
+                                    onSelect = { workspacePath = it },
+                                    enabled = !isCreating,
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -590,6 +612,49 @@ fun KanbanCreateTaskDialog(
             }
         },
     )
+}
+
+/**
+ * Candidate workdirs for the path field: the board default first, then the distinct
+ * workspace paths already used by tasks on this board, so repeat projects are one tap
+ * instead of retyping the full path (#2262).
+ */
+internal fun kanbanWorkdirPresets(
+    boardDefaultWorkdir: String?,
+    tasks: List<KanbanTask>,
+): List<String> =
+    buildList {
+        boardDefaultWorkdir?.trim()?.takeIf { it.isNotEmpty() }?.let { add(it) }
+        tasks.forEach { task ->
+            val path = task.workspacePath?.trim()?.takeIf { it.isNotEmpty() }
+            if (path != null && path !in this) add(path)
+        }
+    }
+
+/** Preset chips that fill the workspace path field on tap (#2262). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun KanbanWorkdirPresetChips(
+    presets: List<String>,
+    selectedPath: String,
+    onSelect: (String) -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier.fillMaxWidth().testTag("kanban_workspace_presets"),
+    ) {
+        presets.forEach { preset ->
+            FilterChip(
+                selected = selectedPath == preset,
+                onClick = { onSelect(preset) },
+                label = { Text(preset, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+                enabled = enabled,
+                modifier = Modifier.widthIn(max = 260.dp),
+            )
+        }
+    }
 }
 
 /** Priority chips wrap onto extra lines so every label stays fully visible at any width or font scale. */

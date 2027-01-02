@@ -94,6 +94,10 @@ data class KanbanTask(
     val sessionId: String? = null,
     /** Why a blocked card is blocked (`tasks.block_kind`); read it through [KanbanBlockKind.of]. */
     val blockKind: String? = null,
+    /** Workspace kind the worker uses (`tasks.workspace_kind`); null means scratch. */
+    val workspaceKind: String? = null,
+    /** Workspace path chosen at creation (`tasks.workspace_path`); null when scratch. */
+    val workspacePath: String? = null,
 ) {
     val description: String? get() = body
     val assignedTo: String? get() = assignee

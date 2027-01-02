@@ -1090,5 +1090,21 @@ internal fun SettingsSidebarContent(
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
+        if (!profileLocked) {
+            val pluginsLabel = stringResource(R.string.settings_sidebar_plugins_title)
+            SettingsGroupHeader(title = stringResource(R.string.screen_plugins))
+            SettingsSegmentedSwitchItem(
+                title = pluginsLabel,
+                subtitle = null,
+                checked = ScreenRegistry.PLUGINS_SECTION_ID !in hidden,
+                onCheckedChange = { visible ->
+                    onHiddenChange(ScreenRegistry.PLUGINS_SECTION_ID, !visible)
+                },
+                index = 0,
+                count = 1,
+                modifier = Modifier.testTag("settings_sidebar_entry_${ScreenRegistry.PLUGINS_SECTION_ID}"),
+                switchContentDescription = pluginsLabel,
+            )
+        }
     }
 }

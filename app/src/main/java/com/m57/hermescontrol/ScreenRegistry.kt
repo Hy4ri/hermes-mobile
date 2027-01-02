@@ -68,18 +68,29 @@ data class ScreenDefinition(
 object ScreenRegistry {
     internal const val CHAT_SCREEN_ID = "chat"
 
+    /**
+     * Sidebar toggle id for the plugin entries group. Plugins are discovered at
+     * runtime, so they are not [ScreenDefinition]s; this id gates the whole
+     * Plugins section in the drawer.
+     */
+    internal const val PLUGINS_SECTION_ID = "plugins"
+
     /** Screen ids that a sidebar toggle may hide. Chat stays pinned — it is the root. */
     val HIDEABLE_SIDEBAR_IDS: List<String>
         get() = hideableSidebarIds(locked = false)
 
-    /** Hideable sidebar screen ids, respecting [ProfileLock] when [locked] is true. */
+    /**
+     * Hideable sidebar screen ids, respecting [ProfileLock] when [locked] is true.
+     * The Plugins section id is appended while unlocked; a profile lock hides that
+     * section outright, so there is nothing to toggle.
+     */
     fun hideableSidebarIds(locked: Boolean = false): List<String> =
         ALL_SCREENS
             .filter { screen ->
                 screen.drawerSection != null &&
                     screen.id != CHAT_SCREEN_ID &&
                     (!locked || ProfileLock.isAllowedWhileLocked(screen.key))
-            }.map { it.id }
+            }.map { it.id } + if (locked) emptyList() else listOf(PLUGINS_SECTION_ID)
 
     /** Hideable sidebar screens in [section], respecting [ProfileLock] when [locked] is true. */
     fun hideableSidebarScreens(
@@ -91,6 +102,20 @@ object ScreenRegistry {
                 screen.id != CHAT_SCREEN_ID &&
                 (!locked || ProfileLock.isAllowedWhileLocked(screen.key))
         }
+
+    /**
+     * Whether the runtime plugin entries group shows in the drawer: signed in,
+     * unlocked, has entries, and not hidden from the Sidebar settings.
+     */
+    fun isPluginsSectionShown(
+        hasToken: Boolean,
+        hasPluginEntries: Boolean,
+        locked: Boolean,
+        hiddenIds: Set<String>,
+    ): Boolean {
+        if (!hasToken || locked || !hasPluginEntries) return false
+        return PLUGINS_SECTION_ID !in hiddenIds
+    }
 
     /**
      * Drawer / rail entries for [section] after auth, profile-lock and the user's

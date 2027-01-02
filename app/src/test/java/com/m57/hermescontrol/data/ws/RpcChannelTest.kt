@@ -947,6 +947,45 @@ class RpcChannelTest {
         }
 
     @Test
+    fun stopGenerationOverrideRidesOnlyOnAuthorityAndDoesNotMutateCache() =
+        runTest {
+            val gateway = FakeGateway(this, testJson)
+            val tracker = ReplayTracker(this, { SessionEventsSinceResult() }, {})
+
+            val legacyEncoded =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams("s1", holdQueue = true, executionGeneration = 7),
+                )
+            assertEquals(setOf("session_id"), legacyEncoded.keys)
+
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"gateway.ready","payload":{"session_authority":true}}}""",
+                tracker,
+            ) {}
+            gateway.channel.handleIncomingFrame(
+                """{"method":"event","params":{"type":"message.start","session_id":"s1","payload":{"execution_generation":4}}}""",
+                tracker,
+            ) {}
+
+            val retryEncoded =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams("s1", holdQueue = true, executionGeneration = 7),
+                )
+            assertEquals(JsonPrimitive(7), retryEncoded["execution_generation"])
+            assertEquals(JsonPrimitive(true), retryEncoded["hold_queue"])
+
+            // Cached generation stays at 4 until a real turn event or snapshot advances it.
+            val nextEncoded =
+                gateway.channel.encodeParams(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams("s1"),
+                )
+            assertEquals(JsonPrimitive(4), nextEncoded["execution_generation"])
+        }
+
+    @Test
     fun authorityBranchUsesResumeSnapshotFencesWithoutSessionInfoEvent() =
         runTest {
             val gateway = FakeGateway(this, testJson)

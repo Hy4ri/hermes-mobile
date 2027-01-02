@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
 
 /** The receipt stays on device until REST confirms a user row; a gateway queue is only volatile. */
 @Serializable
@@ -316,3 +317,32 @@ internal fun refusalReasonOf(data: JsonElement?): String? {
     val reason = (data as? JsonObject)?.get("reason") as? JsonPrimitive ?: return null
     return reason.takeIf { it.isString }?.content
 }
+
+/**
+ * Fresh `execution_generation` named on a `stale_generation` refusal (#1418).
+ * Present only when the turn's generation moved; absent when the turn is no longer running.
+ */
+internal fun refusalExecutionGenerationOf(error: Any?): Int? =
+    when (error) {
+        is JsonRpcError -> {
+            if (refusalReasonOf(error) != "stale_generation") {
+                null
+            } else {
+                val raw = (error.data as? JsonObject)?.get("execution_generation") as? JsonPrimitive
+                raw?.takeUnless { it.isString }?.intOrNull
+            }
+        }
+
+        is Map<*, *> -> {
+            val data = error["data"] as? Map<*, *>
+            if (data?.get("reason") != "stale_generation") {
+                null
+            } else {
+                (data["execution_generation"] as? Number)?.toInt()
+            }
+        }
+
+        else -> {
+            null
+        }
+    }

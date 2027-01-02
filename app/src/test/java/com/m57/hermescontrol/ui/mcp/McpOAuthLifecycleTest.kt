@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.mcp
 
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.McpOAuthCancelResponse
@@ -30,7 +31,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
@@ -245,10 +245,12 @@ class McpOAuthLifecycleTest {
         vm.dismissOAuthFlow()
         dispatcher.scheduler.runCurrent()
 
-        // Toast message must indicate cancellation failure honestly
-        val toast = vm.uiState.value.toastMessage
-        assertNotNull("Failed cancel must surface toast message", toast)
-        assertTrue("Toast should reflect cancel failure", toast!!.contains("Failed to cancel OAuth"))
+        // Toast must indicate cancellation failure honestly
+        assertEquals(
+            "Failed cancel must surface toast",
+            R.string.mcp_oauth_cancel_refused,
+            vm.uiState.value.toastRes,
+        )
 
         // Retry must not proceed to execute new POST while uncancelled prior flow exists
         vm.startMcpOAuthFlow(oauthServer) {}
@@ -279,9 +281,7 @@ class McpOAuthLifecycleTest {
         vm.dismissOAuthFlow()
         dispatcher.scheduler.runCurrent()
 
-        val toast = vm.uiState.value.toastMessage
-        assertNotNull(toast)
-        assertTrue(toast!!.contains("Failed to cancel OAuth"))
+        assertEquals(R.string.mcp_oauth_cancel_failed, vm.uiState.value.toastRes)
 
         vm.startMcpOAuthFlow(oauthServer) {}
         dispatcher.scheduler.runCurrent()
@@ -501,5 +501,8 @@ class McpOAuthLifecycleTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertNull(vm.uiState.value.keptSignInPrompt)
+        assertEquals(0, vm.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), vm.uiState.value.toastArgs)
+        assertEquals("access_denied", vm.uiState.value.toastMessage)
     }
 }

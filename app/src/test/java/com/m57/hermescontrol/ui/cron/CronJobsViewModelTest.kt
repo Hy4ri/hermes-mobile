@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.cron
 
 import android.app.Application
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.CronBlueprint
 import com.m57.hermescontrol.data.model.CronBlueprintField
 import com.m57.hermescontrol.data.model.CronBlueprintListResponse
@@ -158,10 +159,11 @@ class CronJobsViewModelTest {
         vm.saveEditor()
         settle()
 
-        val toast =
-            vm.uiState.value.editorState.toastMessage
-                .orEmpty()
-        assertTrue(toast, toast.contains("invalid time '25:00'"))
+        assertEquals(R.string.cron_save_failed, vm.uiState.value.editorState.toastRes)
+        assertTrue(
+            vm.uiState.value.editorState.toastArgs
+                .any { it.toString().contains("invalid time '25:00'") },
+        )
         assertFalse(vm.uiState.value.editorState.isSaving)
     }
 
@@ -214,11 +216,7 @@ class CronJobsViewModelTest {
 
         coVerify { mockApi.deleteCronJob("j5") }
         assertTrue(vm.uiState.value.editorState.isOpen)
-        assertTrue(
-            vm.uiState.value.editorState.toastMessage
-                .orEmpty()
-                .contains("Failed to save"),
-        )
+        assertEquals(R.string.cron_save_failed, vm.uiState.value.editorState.toastRes)
     }
 
     // ── Cron loading and mutations ──────────────────────────────────────
@@ -241,10 +239,10 @@ class CronJobsViewModelTest {
             vm.uiState.value.jobs[0]
                 .state,
         )
-        assertNotNull(vm.uiState.value.toastMessage)
+        assertEquals(R.string.cron_pause_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("HTTP 500"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("HTTP 500") },
         )
     }
 
@@ -262,10 +260,10 @@ class CronJobsViewModelTest {
         settle()
 
         assertEquals(1, vm.uiState.value.jobs.size)
-        assertNotNull(vm.uiState.value.toastMessage)
+        assertEquals(R.string.cron_delete_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("HTTP 500"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("HTTP 500") },
         )
     }
 
@@ -291,6 +289,41 @@ class CronJobsViewModelTest {
     }
 
     @Test
+    fun `stopCronJob surfaces gateway detail when not cancelled instead of generic fallback`() {
+        val vm = createViewModel()
+        coEvery { mockApi.cancelCronJob("job-detail") } returns
+            Response.success(
+                CronCancelResult(
+                    cancelled = false,
+                    job_id = "job-detail",
+                    detail = "Job is not running",
+                ),
+            )
+        coEvery { mockApi.cancelCronJob("job-empty") } returns
+            Response.success(
+                CronCancelResult(
+                    cancelled = false,
+                    job_id = "job-empty",
+                    detail = null,
+                ),
+            )
+        coEvery { mockApi.getCronJobs() } returns Response.success(emptyList())
+
+        vm.stopCronJob("job-detail")
+        settle()
+
+        assertEquals(0, vm.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), vm.uiState.value.toastArgs)
+        assertEquals("Job is not running", vm.uiState.value.toastMessage)
+
+        vm.stopCronJob("job-empty")
+        settle()
+
+        assertEquals(R.string.cron_stop_nothing_to_stop, vm.uiState.value.toastRes)
+        assertEquals(null, vm.uiState.value.toastMessage)
+    }
+
+    @Test
     fun `invalid cron grace intervals keep the editor open and never submit`() {
         val vm = createViewModel()
         vm.openNewJobDialog()
@@ -309,8 +342,8 @@ class CronJobsViewModelTest {
             assertTrue(value, vm.uiState.value.editorState.isOpen)
             assertEquals(
                 value,
-                "Grace window must be a whole number between 0 and 1440 minutes",
-                vm.uiState.value.editorState.toastMessage,
+                R.string.cron_edit_error_grace_minutes,
+                vm.uiState.value.editorState.toastRes,
             )
         }
     }

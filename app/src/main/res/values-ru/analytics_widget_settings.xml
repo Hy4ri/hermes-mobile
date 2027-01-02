@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_title_tokens">Использование токенов</string>
+    <string name="widget_title_daily_activity">Ежедневная активность</string>
+    <string name="widget_settings_title">Диапазон использования токенов</string>
+    <string name="widget_last_24_hours">Последние 24 часа</string>
+    <string name="widget_last_7_days">Последние 7 дней</string>
+    <string name="widget_last_30_days">Последние 30 дней</string>
+    <string name="widget_last_90_days">Последние 90 дней</string>
+    <string name="widget_last_year">Последние 365 дней</string>
+    <string name="widget_24_hours">24 часа</string>
+    <string name="widget_7_days">7 дней</string>
+    <string name="widget_30_days">30 дней</string>
+    <string name="widget_90_days">90 дней</string>
+    <string name="widget_1_year">1 год</string>
+    <string name="widget_all_time">За всё время</string>
+    <string name="widget_loading">Проверка шлюза…</string>
+    <string name="widget_no_connection">Подключиться к Hermes</string>
+    <string name="widget_unavailable">Данные шлюза недоступны</string>
+    <string name="widget_gateway_upgrade">«За всё время» требует обновления шлюза</string>
+    <string name="widget_hidden_by_app_lock">Скрыто блокировкой приложения</string>
+    <string name="widget_updated_at">Обновлено %1$s</string>
+    <string name="widget_stale_at">Устарело · %1$s</string>
+    <string name="widget_save">Сохранить</string>
+</resources>

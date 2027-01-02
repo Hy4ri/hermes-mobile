@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.mcp
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.McpServer
@@ -253,9 +254,10 @@ class McpOwnershipTest {
         vm.removeEnvVar(config.name, "KEY")
         dispatcher.scheduler.advanceUntilIdle()
         coVerify(exactly = 0) { api.replaceMcpServers(any()) }
+        assertEquals(R.string.mcp_servers_env_remove_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("not editable"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("not editable") },
         )
     }
 
@@ -273,9 +275,10 @@ class McpOwnershipTest {
         vm.addEnvVar(config.name)
         dispatcher.scheduler.advanceUntilIdle()
         coVerify(exactly = 0) { api.replaceMcpServers(any()) }
+        assertEquals(R.string.mcp_servers_env_add_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("profile changed"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("profile changed") },
         )
     }
 
@@ -294,9 +297,10 @@ class McpOwnershipTest {
         vm.addEnvVar(config.name)
         dispatcher.scheduler.advanceUntilIdle()
         coVerify(exactly = 0) { api.replaceMcpServers(any()) }
+        assertEquals(R.string.mcp_servers_env_add_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Server or profile changed"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("Server or profile changed") },
         )
     }
 

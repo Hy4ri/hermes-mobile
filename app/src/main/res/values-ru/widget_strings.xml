@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_tokens_title">Токены</string>
+    <string name="widget_tokens_edit_range_cd">Изменить диапазон токенов</string>
+    <string name="widget_tokens_in_label">Ввод</string>
+    <string name="widget_tokens_out_label">Вывод</string>
+    <string name="widget_tokens_empty_value">--</string>
+    <string name="widget_tokens_no_data">Нет данных о токенах</string>
+    <string name="widget_activity_title">Ежедневная активность</string>
+    <string name="widget_activity_subtitle">%1$d нед. · вызовы API</string>
+    <string name="widget_activity_active_days">Активных: %1$d</string>
+    <string name="widget_activity_no_snapshot">Нет снимка активности</string>
+    <string name="widget_activity_less">Меньше</string>
+    <string name="widget_activity_more">Больше</string>
+    <string name="widget_activity_date_range_cd">%1$s — %2$s, вызовы API шлюза</string>
+    <string name="widget_activity_grid_cd">Сетка активности шлюза за %1$d нед., активных дней: %2$d</string>
+    <string name="widget_sessions_title">Активность сессий</string>
+    <string name="widget_sessions_heading">Сессии</string>
+    <string name="widget_sessions_now">Сейчас</string>
+    <string name="widget_sessions_running">Выполняется</string>
+    <string name="widget_sessions_waiting">Ожидание</string>
+    <string name="widget_sessions_today">Сегодня (UTC)</string>
+    <string name="widget_sessions_day">%1$s (UTC)</string>
+    <string name="widget_sessions_finished">Завершено</string>
+    <string name="widget_sessions_failed">Ошибка</string>
+    <string name="widget_sessions_unknown">–</string>
+    <string name="widget_sessions_unknown_cd">Недоступно</string>
+    <string name="widget_sessions_choose_profile">Выберите профиль Hermes</string>
+    <string name="widget_sessions_edit_profile">Изменить профиль Hermes</string>
+    <string name="widget_sessions_profile">Профиль</string>
+    <string name="widget_sessions_no_snapshot">Активность недоступна</string>
+    <string name="widget_sessions_no_profiles">Нет видимых профилей</string>
+    <string name="widget_sessions_locked">Скрыто блокировкой приватности</string>
+    <string name="widget_sessions_profile_privacy">На главном экране отображаются только счётчики. Активность обновляется, когда приложение обновляет виджет.</string>
+</resources>

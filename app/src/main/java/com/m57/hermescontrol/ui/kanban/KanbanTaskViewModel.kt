@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.kanban
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.model.KanbanProfile
 import com.m57.hermescontrol.data.model.KanbanRun
@@ -43,6 +44,8 @@ data class KanbanTaskUiState(
     val isDeleting: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val isSubmittingComment: Boolean = false,
     val isSavingDescription: Boolean = false,
     val isReclaiming: Boolean = false,
@@ -359,7 +362,7 @@ class KanbanTaskViewModel(
                                 state.detail?.let { d ->
                                     d.copy(task = d.task.copy(body = newBody))
                                 },
-                            toastMessage = "Description saved",
+                            toastRes = R.string.kanban_description_saved,
                         )
                     }
                 }
@@ -368,7 +371,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSavingDescription = false,
-                            toastMessage = "Failed to save: ${result.error.message}",
+                            toastRes = R.string.kanban_description_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -393,14 +397,29 @@ class KanbanTaskViewModel(
                     )
             ) {
                 is NetworkResult.Success -> {
-                    val msg = if (profile != null) "Task reassigned to $profile" else "Task unassigned"
-                    _uiState.update { it.copy(isReassigning = false, toastMessage = msg) }
+                    val profileName = profile
+                    _uiState.update {
+                        it.copy(
+                            isReassigning = false,
+                            toastRes =
+                                if (profileName != null) {
+                                    R.string.kanban_task_reassigned
+                                } else {
+                                    R.string.kanban_task_unassigned
+                                },
+                            toastArgs = if (profileName != null) listOf(profileName) else emptyList(),
+                        )
+                    }
                     loadTask(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isReassigning = false, toastMessage = "Failed to reassign: ${result.error.message}")
+                        it.copy(
+                            isReassigning = false,
+                            toastRes = R.string.kanban_reassign_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
                     }
                 }
             }
@@ -417,14 +436,18 @@ class KanbanTaskViewModel(
             when (val res = repository.updateTask(taskId = taskId, board = board, body = override.toUpdateTaskBody())) {
                 is NetworkResult.Success -> {
                     _uiState.update {
-                        it.copy(isUpdatingModel = false, toastMessage = "Model override updated")
+                        it.copy(isUpdatingModel = false, toastRes = R.string.kanban_model_override_updated)
                     }
                     loadTask(board, taskId)
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isUpdatingModel = false, toastMessage = "Failed to update model: ${res.error.message}")
+                        it.copy(
+                            isUpdatingModel = false,
+                            toastRes = R.string.kanban_model_update_failed,
+                            toastArgs = listOf(res.error.message),
+                        )
                     }
                 }
             }
@@ -444,7 +467,7 @@ class KanbanTaskViewModel(
                         it.copy(
                             isEstimating = false,
                             estimate = res.data,
-                            toastMessage = "Estimate completed",
+                            toastRes = R.string.kanban_estimate_completed,
                         )
                     }
                 }
@@ -453,7 +476,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isEstimating = false,
-                            toastMessage = "Estimation failed: ${res.error.message}",
+                            toastRes = R.string.kanban_estimate_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -471,7 +495,7 @@ class KanbanTaskViewModel(
         viewModelScope.launch {
             when (val res = repository.deleteTask(taskId = taskId, board = board)) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(isDeleting = false, toastMessage = "Task deleted") }
+                    _uiState.update { it.copy(isDeleting = false, toastRes = R.string.kanban_task_deleted) }
                     onSuccess()
                 }
 
@@ -479,7 +503,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isDeleting = false,
-                            toastMessage = "Failed to delete task: ${res.error.message}",
+                            toastRes = R.string.kanban_task_delete_failed,
+                            toastArgs = listOf(res.error.message),
                         )
                     }
                 }
@@ -500,7 +525,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
-                            toastMessage = "Comment added",
+                            toastRes = R.string.kanban_comment_added,
                         )
                     }
                     loadTask(board, taskId)
@@ -510,7 +535,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
-                            toastMessage = "Failed to add comment: ${result.error.message}",
+                            toastRes = R.string.kanban_comment_add_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -531,7 +557,8 @@ class KanbanTaskViewModel(
                 _uiState.update {
                     it.copy(
                         isSubmittingComment = false,
-                        toastMessage = "Failed to post note: ${commentRes.error.message}",
+                        toastRes = R.string.kanban_note_post_failed,
+                        toastArgs = listOf(commentRes.error.message),
                     )
                 }
                 return@launch
@@ -543,7 +570,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
-                            toastMessage = "Note posted & task requeued",
+                            toastRes = R.string.kanban_note_posted_requeued,
                         )
                     }
                     loadTask(board, taskId)
@@ -553,7 +580,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSubmittingComment = false,
-                            toastMessage = "Note posted, but reclaim failed: ${reclaimRes.error.message}",
+                            toastRes = R.string.kanban_note_posted_reclaim_failed,
+                            toastArgs = listOf(reclaimRes.error.message),
                         )
                     }
                 }
@@ -573,7 +601,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isReclaiming = false,
-                            toastMessage = "Task reclaimed",
+                            toastRes = R.string.kanban_task_reclaimed,
                         )
                     }
                     loadTask(board, taskId)
@@ -583,7 +611,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isReclaiming = false,
-                            toastMessage = "Failed to reclaim: ${result.error.message}",
+                            toastRes = R.string.kanban_reclaim_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -603,7 +632,7 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isUploadingAttachment = false,
-                            toastMessage = "Attachment uploaded",
+                            toastRes = R.string.kanban_attachment_uploaded,
                         )
                     }
                     if (activeTaskId == taskId && activeBoard == board) {
@@ -615,7 +644,8 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isUploadingAttachment = false,
-                            toastMessage = "Failed to upload: ${result.error.message}",
+                            toastRes = R.string.kanban_upload_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -660,7 +690,9 @@ class KanbanTaskViewModel(
 
                 is NetworkResult.Failure -> {
                     attachmentsLastFreshMs = null
-                    _uiState.update { it.copy(toastMessage = result.error.message) }
+                    _uiState.update {
+                        it.copy(toastMessage = result.error.message, toastRes = 0, toastArgs = emptyList())
+                    }
                 }
             }
         }
@@ -679,7 +711,12 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isDeletingAttachment = false,
-                            toastMessage = if (result.data.ok) "Attachment deleted" else "Attachment was not deleted",
+                            toastRes =
+                                if (result.data.ok) {
+                                    R.string.kanban_attachment_deleted
+                                } else {
+                                    R.string.kanban_attachment_not_deleted
+                                },
                         )
                     }
                     if (result.data.ok) refreshAttachments(board, taskId)
@@ -687,7 +724,12 @@ class KanbanTaskViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isDeletingAttachment = false, toastMessage = result.error.message)
+                        it.copy(
+                            isDeletingAttachment = false,
+                            toastMessage = result.error.message,
+                            toastRes = 0,
+                            toastArgs = emptyList(),
+                        )
                     }
                 }
             }
@@ -700,7 +742,7 @@ class KanbanTaskViewModel(
     ): NetworkResult<ResponseBody> = repository.downloadAttachment(attachmentId, board)
 
     fun showToast(message: String) {
-        _uiState.update { it.copy(toastMessage = message) }
+        _uiState.update { it.copy(toastMessage = message, toastRes = 0, toastArgs = emptyList()) }
     }
 
     fun inspectRun(
@@ -722,6 +764,8 @@ class KanbanTaskViewModel(
                     toastMessage =
                         (run as? NetworkResult.Failure)?.error?.message
                             ?: (inspection as? NetworkResult.Failure)?.error?.message,
+                    toastRes = 0,
+                    toastArgs = emptyList(),
                 )
             }
         }
@@ -744,7 +788,12 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isTerminatingRun = false,
-                            toastMessage = if (result.data.ok) "Run terminated" else "Run was not terminated",
+                            toastRes =
+                                if (result.data.ok) {
+                                    R.string.kanban_run_terminated
+                                } else {
+                                    R.string.kanban_run_not_terminated
+                                },
                         )
                     }
                     if (result.data.ok && result.data.taskId == taskId &&
@@ -758,7 +807,12 @@ class KanbanTaskViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isTerminatingRun = false, toastMessage = result.error.message)
+                        it.copy(
+                            isTerminatingRun = false,
+                            toastMessage = result.error.message,
+                            toastRes = 0,
+                            toastArgs = emptyList(),
+                        )
                     }
                 }
             }
@@ -777,13 +831,14 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isSpecifying = false,
-                            toastMessage =
-                                if (result.data.ok) {
-                                    "Task specified"
-                                } else {
-                                    result.data.reason
-                                        ?: "Specification failed"
+                            toastRes =
+                                when {
+                                    result.data.ok -> R.string.kanban_task_specified
+                                    result.data.reason != null -> 0
+                                    else -> R.string.kanban_specification_failed
                                 },
+                            toastArgs = emptyList(),
+                            toastMessage = if (!result.data.ok) result.data.reason else null,
                         )
                     }
                     if (result.data.ok && activeTaskId == taskId &&
@@ -795,7 +850,12 @@ class KanbanTaskViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isSpecifying = false, toastMessage = result.error.message)
+                        it.copy(
+                            isSpecifying = false,
+                            toastMessage = result.error.message,
+                            toastRes = 0,
+                            toastArgs = emptyList(),
+                        )
                     }
                 }
             }
@@ -815,11 +875,11 @@ class KanbanTaskViewModel(
                     _uiState.update {
                         it.copy(
                             isLinking = false,
-                            toastMessage =
+                            toastRes =
                                 when {
-                                    !result.data.ok -> "Parent link was not created"
-                                    result.data.gated -> "Linked; task gated by parent"
-                                    else -> "Parent linked"
+                                    !result.data.ok -> R.string.kanban_parent_link_not_created
+                                    result.data.gated -> R.string.kanban_linked_task_gated
+                                    else -> R.string.kanban_parent_linked
                                 },
                         )
                     }
@@ -834,7 +894,12 @@ class KanbanTaskViewModel(
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
-                        it.copy(isLinking = false, toastMessage = result.error.message)
+                        it.copy(
+                            isLinking = false,
+                            toastMessage = result.error.message,
+                            toastRes = 0,
+                            toastArgs = emptyList(),
+                        )
                     }
                 }
             }
@@ -867,7 +932,7 @@ class KanbanTaskViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     private companion object {

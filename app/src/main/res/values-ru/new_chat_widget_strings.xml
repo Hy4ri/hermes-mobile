@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_new_chat_title">Новый чат</string>
+    <string name="widget_new_chat_choose">Выбрать профиль</string>
+    <string name="widget_new_chat_open">Открыть Hermes</string>
+    <string name="widget_new_chat_sign_in">Войти</string>
+    <string name="widget_new_chat_retry">Повторить</string>
+    <string name="widget_new_chat_privacy">Имя вашего профиля не появится на главном экране.</string>
+    <string name="widget_new_chat_rebind">Этому виджету нужен видимый профиль Hermes. Выберите профиль для новых чатов.</string>
+    <string name="widget_new_chat_wrong_connection">Этот виджет принадлежит другому подключению. Вернитесь к нему в Hermes или выберите профиль в текущем подключении.</string>
+    <string name="widget_new_chat_sign_in_help">Войдите в подключение Hermes виджета, затем нажмите на виджет ещё раз.</string>
+    <string name="widget_new_chat_setup_sign_in">Откройте Hermes и войдите, прежде чем добавлять этот виджет.</string>
+    <string name="widget_new_chat_locked_help">Чат на главном экране недоступен, пока включены блокировка приложения или блокировка профиля. Начать чат внутри Hermes по-прежнему можно.</string>
+    <string name="widget_new_chat_try_again">Не удалось подтвердить профиль или связаться со шлюзом. Проверьте подключение и повторите попытку.</string>
+</resources>

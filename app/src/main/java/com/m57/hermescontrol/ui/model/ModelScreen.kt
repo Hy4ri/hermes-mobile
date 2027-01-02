@@ -79,6 +79,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.localmodels.LocalModelsBody
 import com.m57.hermescontrol.ui.localmodels.LocalModelsViewModel
 import com.m57.hermescontrol.ui.model.components.AuxTaskEditDialog
@@ -152,7 +153,10 @@ fun ModelScreen(
         }
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     val isRefreshing =
         when (selectedTab) {
@@ -362,12 +366,12 @@ fun ModelScreen(
             text = { Text(state.modelPickerConfirmMessage!!) },
             confirmButton = {
                 Button(onClick = { viewModel.confirmModelPickerExpensive() }) {
-                    Text("Continue")
+                    Text(stringResource(R.string.model_confirm_continue))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissModelPickerConfirm() }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             },
         )

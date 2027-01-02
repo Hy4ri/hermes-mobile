@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.plugins
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.AgentPluginInstallBody
 import com.m57.hermescontrol.data.model.PluginCapabilityDisclosure
 import com.m57.hermescontrol.data.model.PluginCatalogCapabilities
@@ -105,7 +106,7 @@ class PluginsViewModelTest {
         viewModel.confirmPluginUpdate()
         testDispatcher.scheduler.advanceUntilIdle()
         assertNull(viewModel.uiState.value.updateConsent)
-        assertEquals("Plugin updated successfully", viewModel.uiState.value.toastMessage)
+        assertEquals(R.string.plugins_update_success, viewModel.uiState.value.toastRes)
         coVerify(exactly = 1) { mockApi.updatePlugin("snyk", PluginUpdateRequest(false)) }
         coVerify(exactly = 1) { mockApi.updatePlugin("snyk", PluginUpdateRequest(true)) }
         coVerify(exactly = 1) { mockApi.getPlugins() }
@@ -133,7 +134,11 @@ class PluginsViewModelTest {
         val viewModel = PluginsViewModel()
         viewModel.updatePlugin("snyk")
         testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("Failed to update plugin: Update refused", viewModel.uiState.value.toastMessage)
+        assertEquals(R.string.plugins_update_failed, viewModel.uiState.value.toastRes)
+        assertTrue(
+            viewModel.uiState.value.toastArgs
+                .contains("Update refused"),
+        )
         assertNull(viewModel.uiState.value.rowBusy)
         coVerify(exactly = 0) { mockApi.getPlugins() }
     }
@@ -179,7 +184,7 @@ class PluginsViewModelTest {
             viewModel.uiState.value.plugins
                 .isEmpty(),
         )
-        assertEquals("Plugin uninstalled successfully", viewModel.uiState.value.toastMessage)
+        assertEquals(R.string.plugins_uninstalled, viewModel.uiState.value.toastRes)
         assertNull(viewModel.uiState.value.rowBusy)
         coVerify(exactly = 1) { removal.remove("snyk") }
         coVerify(exactly = 2) { mockApi.getPlugins() }
@@ -220,8 +225,9 @@ class PluginsViewModelTest {
         viewModel.confirmRemovePlugin()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.plugins.size)
+        assertEquals(R.string.plugins_uninstall_failed, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage!!
+            viewModel.uiState.value.toastArgs
                 .contains("not a user install"),
         )
 
@@ -230,8 +236,9 @@ class PluginsViewModelTest {
         viewModel.confirmRemovePlugin()
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.plugins.size)
+        assertEquals(R.string.plugins_uninstall_failed, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage!!
+            viewModel.uiState.value.toastArgs
                 .contains("socket disconnected"),
         )
         coVerify(exactly = 1) { mockApi.getPlugins() }
@@ -252,10 +259,7 @@ class PluginsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(1, viewModel.uiState.value.plugins.size)
-        assertTrue(
-            viewModel.uiState.value.toastMessage!!
-                .contains("still appears"),
-        )
+        assertEquals(R.string.plugins_uninstall_still_listed, viewModel.uiState.value.toastRes)
     }
 
     @Test
@@ -276,10 +280,7 @@ class PluginsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(1, viewModel.uiState.value.plugins.size)
-        assertTrue(
-            viewModel.uiState.value.toastMessage!!
-                .contains("could not verify"),
-        )
+        assertEquals(R.string.plugins_removal_unverified, viewModel.uiState.value.toastRes)
     }
 
     @Test
@@ -392,8 +393,9 @@ class PluginsViewModelTest {
                 .autoApply,
         )
         assertFalse(viewModel.uiState.value.autoUpdateBusy)
+        assertEquals(R.string.plugins_auto_update_save_failed, viewModel.uiState.value.toastRes)
         assertTrue(
-            viewModel.uiState.value.toastMessage!!
+            viewModel.uiState.value.toastArgs
                 .contains("managed by a package manager"),
         )
     }
@@ -474,6 +476,24 @@ class PluginsViewModelTest {
 
         assertNull(viewModel.uiState.value.installConsent)
         assertNull(installedBodies.single().capabilityConsent)
+    }
+
+    @Test
+    fun `checkUpdates clears stale resource toast before starting`() {
+        val manage = mockk<PluginManageRepository>()
+        coEvery { manage.checkUpdates(any()) } returns emptyList()
+
+        val viewModel = PluginsViewModel(pluginManage = manage)
+        viewModel.installPluginFromUrl()
+        assertEquals(R.string.plugins_identifier_required, viewModel.uiState.value.toastRes)
+
+        viewModel.checkUpdates()
+        assertEquals(0, viewModel.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), viewModel.uiState.value.toastArgs)
+        assertNull(viewModel.uiState.value.toastMessage)
+
+        settleRealIo { !viewModel.uiState.value.checkUpdatesBusy }
+        assertEquals(R.string.plugins_all_installed_up_to_date, viewModel.uiState.value.toastRes)
     }
 
     private fun settleRealIo(condition: () -> Boolean) {

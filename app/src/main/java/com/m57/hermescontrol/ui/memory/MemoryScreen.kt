@@ -58,6 +58,7 @@ import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.plugins.memoryProviderStatusLabel
 import com.m57.hermescontrol.ui.plugins.memoryProviderStatusType
 import com.m57.hermescontrol.util.formatBytes
@@ -83,7 +84,10 @@ fun MemoryScreen(
         viewModel.load()
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     resetTarget?.let { target ->
         AlertDialog(

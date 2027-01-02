@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.webhooks
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.MessagingPlatformUpdate
@@ -123,7 +124,7 @@ class WebhooksViewModelTest {
 
         assertFalse(vm.uiState.value.isActionRunning)
         assertTrue(vm.uiState.value.enabled)
-        assertEquals("Webhooks global status enabled", vm.uiState.value.toastMessage)
+        assertEquals(R.string.webhooks_status_enabled, vm.uiState.value.toastRes)
         assertFalse(vm.uiState.value.toastIsError)
 
         coVerify(exactly = 1) {
@@ -175,7 +176,7 @@ class WebhooksViewModelTest {
 
         assertFalse(vm.uiState.value.isActionRunning)
         assertFalse(vm.uiState.value.enabled)
-        assertEquals("Webhooks global status disabled", vm.uiState.value.toastMessage)
+        assertEquals(R.string.webhooks_status_disabled, vm.uiState.value.toastRes)
 
         coVerify(exactly = 1) {
             mockApi.configurePlatform(
@@ -225,11 +226,12 @@ class WebhooksViewModelTest {
         assertFalse(vm.uiState.value.isActionRunning)
         // Rolled back to original state
         assertFalse(vm.uiState.value.enabled)
-        assertEquals("Failed to toggle webhooks: Gateway refused update", vm.uiState.value.toastMessage)
+        assertEquals(R.string.webhooks_toggle_refused, vm.uiState.value.toastRes)
         assertTrue(vm.uiState.value.toastIsError)
 
         vm.clearToast()
         assertNull(vm.uiState.value.toastMessage)
+        assertEquals(0, vm.uiState.value.toastRes)
         assertFalse(vm.uiState.value.toastIsError)
     }
 
@@ -262,10 +264,7 @@ class WebhooksViewModelTest {
         assertFalse(vm.uiState.value.isActionRunning)
         // Rolled back to original state
         assertTrue(vm.uiState.value.enabled)
-        assertTrue(
-            vm.uiState.value.toastMessage
-                ?.startsWith("Failed to toggle webhooks:") == true,
-        )
+        assertEquals(R.string.webhooks_toggle_failed, vm.uiState.value.toastRes)
         assertTrue(vm.uiState.value.toastIsError)
     }
 
@@ -340,6 +339,7 @@ class WebhooksViewModelTest {
 
         // Result publication is fenced: success toast must NOT be published into switched scope
         assertNull(vm.uiState.value.toastMessage)
+        assertEquals(0, vm.uiState.value.toastRes)
     }
 
     @Test
@@ -369,5 +369,6 @@ class WebhooksViewModelTest {
 
         // Publication fenced due to profile mismatch
         assertNull(vm.uiState.value.toastMessage)
+        assertEquals(0, vm.uiState.value.toastRes)
     }
 }

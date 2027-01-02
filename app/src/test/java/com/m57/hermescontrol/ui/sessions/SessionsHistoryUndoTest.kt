@@ -147,7 +147,7 @@ class SessionsHistoryUndoTest {
         idle()
         coVerify(exactly = 1) { api.deleteSession("s", any<String>(), 5, 0) }
         coVerify(exactly = 0) { ambientApi.deleteSession(any(), any(), any(), any()) }
-        assertEquals("Session deleted", vm.uiState.value.toastMessage)
+        assertEquals(R.string.sessions_deleted, vm.uiState.value.toastRes)
     }
 
     @Test
@@ -289,10 +289,7 @@ class SessionsHistoryUndoTest {
         idle()
         assertNull(vm.uiState.value.historyFeedback)
         assertFalse(rows.getValue("s").pinned == true)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Pin failed"),
-        )
+        assertEquals(R.string.sessions_pin_failed, vm.uiState.value.toastRes)
         coVerify(exactly = 1) { api.setSessionPinned(any(), any()) }
     }
 
@@ -928,8 +925,7 @@ class SessionsHistoryUndoTest {
             vm.uiState.value.sessions
                 .first { it.id == "s" }
         assertEquals("p_alpha", keptSession.project_id)
-        val toast = vm.uiState.value.toastMessage
-        assertTrue(toast?.contains("Project update failed") == true)
+        assertEquals(R.string.sessions_project_update_failed, vm.uiState.value.toastRes)
         assertNull(vm.uiState.value.historyFeedback)
     }
 

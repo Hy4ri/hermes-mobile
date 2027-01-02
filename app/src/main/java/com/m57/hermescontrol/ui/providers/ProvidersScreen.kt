@@ -56,6 +56,7 @@ import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
@@ -75,7 +76,10 @@ fun ProvidersScreen(
         viewModel.load()
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     // Re-auth dialog
     if (state.flowPhase != OAuthFlowPhase.IDLE && state.flowProvider != null) {

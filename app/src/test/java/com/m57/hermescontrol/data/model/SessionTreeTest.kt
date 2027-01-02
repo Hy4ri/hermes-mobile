@@ -32,8 +32,10 @@ class SessionTreeTest {
         // unrelated is 10.0 -> unrelated first, then parent family
         assertEquals(listOf("unrelated", "parent", "branch-a", "nested", "branch-b"), tree.map { it.session.id })
         assertEquals(listOf(0, 0, 1, 2, 1), tree.map { it.depth })
+        // Unnamed fork branches carry a number; the localized label resolves at render.
+        assertEquals(listOf<Int?>(null, null, 1, null, 2), tree.map { it.branchNumber })
         assertEquals(
-            listOf("Recent root", "Original", "branch 1", "Named nested branch", "branch 2"),
+            listOf("Recent root", "Original", null, "Named nested branch", null),
             tree.map { it.displayTitle },
         )
         // Fork flag + nesting depth

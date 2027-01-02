@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.mcp
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -61,7 +62,9 @@ enum class McpTab { INSTALLED, CATALOG }
 
 data class McpKeptSignInPrompt(
     val serverName: String,
-    val failureMessage: String,
+    val failureRes: Int = 0,
+    val failureArgs: List<Any> = emptyList(),
+    val failureMessage: String? = null,
     val isSigningOut: Boolean = false,
 )
 
@@ -71,6 +74,8 @@ data class McpServersUiState(
     val servers: List<McpServer> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     // Add server form
     val showAddForm: Boolean = false,
     val addMode: AddServerMode = AddServerMode.HTTP,
@@ -235,14 +240,22 @@ class McpServersViewModel(
                     _uiState.update {
                         it.copy(
                             serverTestResults = it.serverTestResults - server.name,
-                            toastMessage = "Server '${server.name}' ${if (targetEnabled) "enabled" else "disabled"}",
+                            toastRes =
+                                if (targetEnabled) {
+                                    R.string.mcp_server_enabled
+                                } else {
+                                    R.string.mcp_server_disabled
+                                },
+                            toastArgs = listOf(server.name),
                         )
                     }
                     refreshRuntimeStatus()
                 }
 
                 is NetworkResult.Failure -> {
-                    revertToggle(server.name, originalEnabled, mutationError(result.error, "Failed to toggle server"))
+                    val (toggleRes, toggleArgs, toggleMessage) =
+                        mutationToast(result.error, R.string.mcp_servers_toggle_failed)
+                    revertToggle(server.name, originalEnabled, toggleRes, toggleArgs, toggleMessage)
                 }
             }
         }
@@ -253,7 +266,8 @@ class McpServersViewModel(
             _uiState.update {
                 it.copy(
                     testingServers = it.testingServers + name,
-                    toastMessage = "Testing server '$name'…",
+                    toastRes = R.string.mcp_testing_server,
+                    toastArgs = listOf(name),
                 )
             }
             val result =
@@ -267,14 +281,21 @@ class McpServersViewModel(
                     val tokenEst = McpTokenEstimator.estimateTokens(response.tools)
                     val tokenStr = McpTokenEstimator.formatTokenOverhead(toolCount, tokenEst)
                     _uiState.update { state ->
+                        val testError = response.error
                         state.copy(
                             serverTestResults = state.serverTestResults + (name to response),
                             testingServers = state.testingServers - name,
-                            toastMessage =
-                                if (response.ok) {
-                                    "Server '$name' tested — OK ($tokenStr)"
-                                } else {
-                                    "Server '$name' test failed: ${response.error ?: "unknown error"}"
+                            toastRes =
+                                when {
+                                    response.ok -> R.string.mcp_server_test_ok
+                                    testError != null -> R.string.mcp_server_test_failed
+                                    else -> R.string.mcp_server_test_failed_unknown
+                                },
+                            toastArgs =
+                                when {
+                                    response.ok -> listOf(name, tokenStr)
+                                    testError != null -> listOf(name, testError)
+                                    else -> listOf(name)
                                 },
                         )
                     }
@@ -286,7 +307,8 @@ class McpServersViewModel(
                         state.copy(
                             serverTestResults = state.serverTestResults + (name to errResp),
                             testingServers = state.testingServers - name,
-                            toastMessage = "Server '$name' test failed: ${result.error.message}",
+                            toastRes = R.string.mcp_server_test_failed,
+                            toastArgs = listOf(name, result.error.message),
                         )
                     }
                 }
@@ -297,7 +319,7 @@ class McpServersViewModel(
     fun testAllServers() {
         val enabledServers = _uiState.value.servers.filter { it.enabled }
         if (enabledServers.isEmpty()) {
-            _uiState.update { it.copy(toastMessage = "No enabled servers to test") }
+            _uiState.update { it.copy(toastRes = R.string.mcp_no_servers_to_test) }
             return
         }
 
@@ -307,7 +329,8 @@ class McpServersViewModel(
                 it.copy(
                     isTestingAll = true,
                     testingServers = it.testingServers + names,
-                    toastMessage = "Testing ${enabledServers.size} server(s)…",
+                    toastRes = R.string.mcp_testing_all,
+                    toastArgs = listOf(enabledServers.size),
                 )
             }
 
@@ -342,8 +365,8 @@ class McpServersViewModel(
                     isTestingAll = false,
                     serverTestResults = state.serverTestResults + newResults,
                     testingServers = state.testingServers - names,
-                    toastMessage =
-                        "Tested ${enabledServers.size} servers: $passCount passed, $failCount failed",
+                    toastRes = R.string.mcp_test_all_summary,
+                    toastArgs = listOf(enabledServers.size, passCount, failCount),
                 )
             }
         }
@@ -358,12 +381,21 @@ class McpServersViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Server '$name' deleted") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.mcp_server_deleted,
+                            toastArgs = listOf(name),
+                        )
+                    }
                     loadServers(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = mutationError(result.error, "Failed to delete server")) }
+                    val (deleteRes, deleteArgs, deleteMessage) =
+                        mutationToast(result.error, R.string.mcp_servers_delete_failed)
+                    _uiState.update {
+                        it.copy(toastRes = deleteRes, toastArgs = deleteArgs, toastMessage = deleteMessage)
+                    }
                 }
             }
         }
@@ -383,7 +415,7 @@ class McpServersViewModel(
         val input = _uiState.value.importJsonInput
         val requests = McpJsonParser.parse(input)
         if (requests.isEmpty()) {
-            _uiState.update { it.copy(toastMessage = "Invalid JSON or no MCP servers found in input") }
+            _uiState.update { it.copy(toastRes = R.string.mcp_import_invalid_json) }
             return
         }
 
@@ -409,12 +441,31 @@ class McpServersViewModel(
             }
 
             _uiState.update { state ->
-                val msg = McpImportSummary.formatSummary(successCount, errors)
+                val errSummary = errors.joinToString("; ")
+                val importRes: Int
+                val importArgs: List<Any>
+                when {
+                    errors.isEmpty() -> {
+                        importRes = R.string.mcp_import_summary_ok
+                        importArgs = listOf(successCount)
+                    }
+
+                    successCount > 0 -> {
+                        importRes = R.string.mcp_import_summary_partial
+                        importArgs = listOf(successCount, errors.size, errSummary)
+                    }
+
+                    else -> {
+                        importRes = R.string.mcp_import_summary_failed
+                        importArgs = listOf(errSummary)
+                    }
+                }
                 state.copy(
                     isImportingJson = false,
                     showImportDialog = false,
                     importJsonInput = "",
-                    toastMessage = msg,
+                    toastRes = importRes,
+                    toastArgs = importArgs,
                 )
             }
             if (successCount > 0) {
@@ -460,7 +511,7 @@ class McpServersViewModel(
     fun submitAddServer() {
         val state = _uiState.value
         if (state.addServerName.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Server name is required") }
+            _uiState.update { it.copy(toastRes = R.string.mcp_server_name_required) }
             return
         }
         _uiState.update { it.copy(addingServer = true) }
@@ -482,17 +533,22 @@ class McpServersViewModel(
                             addServerArgs = "",
                             addServerAuth = "none",
                             addServerBearerToken = "",
-                            toastMessage = "Server '${request.name}' added",
+                            toastRes = R.string.mcp_server_added,
+                            toastArgs = listOf(request.name),
                         )
                     }
                     loadServers(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
+                    val (addRes, addArgs, addMessage) =
+                        mutationToast(result.error, R.string.mcp_servers_add_failed)
                     _uiState.update {
                         it.copy(
                             addingServer = false,
-                            toastMessage = mutationError(result.error, "Failed to add server"),
+                            toastRes = addRes,
+                            toastArgs = addArgs,
+                            toastMessage = addMessage,
                         )
                     }
                 }
@@ -525,7 +581,7 @@ class McpServersViewModel(
         val key = state.envKeyInput.trim()
         val value = state.envValueInput.trim()
         if (key.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Key is required") }
+            _uiState.update { it.copy(toastRes = R.string.mcp_env_key_required) }
             return
         }
         val scope = AuthManager.currentDataScope()
@@ -543,14 +599,23 @@ class McpServersViewModel(
                         it.copy(
                             envKeyInput = "",
                             envValueInput = "",
-                            toastMessage = "Env var '$key' added",
+                            toastRes = R.string.mcp_env_var_added,
+                            toastArgs = listOf(key),
                         )
                     }
                     loadServers(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = mutationError(result.error, "Failed to add env var")) }
+                    val (envAddRes, envAddArgs, envAddMessage) =
+                        mutationToast(result.error, R.string.mcp_servers_env_add_failed)
+                    _uiState.update {
+                        it.copy(
+                            toastRes = envAddRes,
+                            toastArgs = envAddArgs,
+                            toastMessage = envAddMessage,
+                        )
+                    }
                 }
             }
         }
@@ -572,12 +637,25 @@ class McpServersViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Env var '$key' removed") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.mcp_env_var_removed,
+                            toastArgs = listOf(key),
+                        )
+                    }
                     loadServers(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = mutationError(result.error, "Failed to remove env var")) }
+                    val (envRmRes, envRmArgs, envRmMessage) =
+                        mutationToast(result.error, R.string.mcp_servers_env_remove_failed)
+                    _uiState.update {
+                        it.copy(
+                            toastRes = envRmRes,
+                            toastArgs = envRmArgs,
+                            toastMessage = envRmMessage,
+                        )
+                    }
                 }
             }
         }
@@ -675,7 +753,8 @@ class McpServersViewModel(
                         it.copy(
                             installingCatalogEntry = null,
                             catalogInstallEnv = emptyMap(),
-                            toastMessage = "Catalog entry '${entry.name}' installed",
+                            toastRes = R.string.mcp_catalog_installed,
+                            toastArgs = listOf(entry.name),
                         )
                     }
                     loadServers(forceRefresh = true)
@@ -686,7 +765,8 @@ class McpServersViewModel(
                     _uiState.update {
                         it.copy(
                             installingCatalogEntry = null,
-                            toastMessage = "Failed to install: ${result.error.message}",
+                            toastRes = R.string.mcp_catalog_install_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -785,20 +865,23 @@ class McpServersViewModel(
                             if (!oauthCleared && generation == currentOAuthGeneration &&
                                 AuthManager.currentDataScope() == session.scope
                             ) {
-                                val message =
+                                val (cancelRes, cancelArgs, cancelMessage) =
                                     when (result) {
                                         is NetworkResult.Failure -> {
-                                            mutationError(
-                                                result.error,
-                                                "Failed to cancel OAuth",
-                                            )
+                                            mutationToast(result.error, R.string.mcp_oauth_cancel_failed)
                                         }
 
                                         is NetworkResult.Success -> {
-                                            "Failed to cancel OAuth: Gateway refused cancellation"
+                                            Triple(R.string.mcp_oauth_cancel_refused, emptyList(), null)
                                         }
                                     }
-                                _uiState.update { it.copy(toastMessage = message) }
+                                _uiState.update {
+                                    it.copy(
+                                        toastRes = cancelRes,
+                                        toastArgs = cancelArgs,
+                                        toastMessage = cancelMessage,
+                                    )
+                                }
                             }
                         }
                         released
@@ -808,9 +891,16 @@ class McpServersViewModel(
                     if (!oauthCleared && generation == currentOAuthGeneration &&
                         AuthManager.currentDataScope() == session.scope
                     ) {
+                        val exceptionMessage = e.message
                         _uiState.update {
                             it.copy(
-                                toastMessage = "Failed to cancel OAuth: ${e.message ?: "Unknown error"}",
+                                toastRes =
+                                    if (exceptionMessage != null) {
+                                        R.string.mcp_oauth_cancel_failed
+                                    } else {
+                                        R.string.mcp_oauth_cancel_unknown
+                                    },
+                                toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
                             )
                         }
                     }
@@ -831,7 +921,12 @@ class McpServersViewModel(
             try {
                 captureCurrentOAuthService()
             } catch (e: Exception) {
-                _uiState.update { it.copy(toastMessage = "Failed to start OAuth: ${e.message}") }
+                _uiState.update {
+                    it.copy(
+                        toastRes = R.string.mcp_oauth_start_failed,
+                        toastArgs = listOf(e.message.orEmpty()),
+                    )
+                }
                 return
             }
         val priorCleanup = cancelCurrentOAuthFlowInternal()
@@ -839,12 +934,12 @@ class McpServersViewModel(
         currentOAuthSession = session
         keptSignInService = null
         keptSignInScope = null
-        _uiState.update { it.copy(keptSignInPrompt = null, toastMessage = "Starting OAuth authorization…") }
+        _uiState.update { it.copy(keptSignInPrompt = null, toastRes = R.string.mcp_oauth_starting) }
         oauthScope.launch {
             try {
                 if (priorCleanup?.await() == false) {
                     if (ownsOAuthSession(session)) {
-                        _uiState.update { it.copy(toastMessage = "Failed to cancel previous OAuth authorization") }
+                        _uiState.update { it.copy(toastRes = R.string.mcp_oauth_cancel_previous_failed) }
                     }
                     if (currentOAuthSession === session) currentOAuthSession = null
                     return@launch
@@ -874,6 +969,8 @@ class McpServersViewModel(
                             _uiState.update {
                                 it.copy(
                                     activeOAuthFlow = null,
+                                    toastRes = 0,
+                                    toastArgs = emptyList(),
                                     toastMessage = failureMsg,
                                 )
                             }
@@ -882,7 +979,7 @@ class McpServersViewModel(
                             ) {
                                 loadServers(forceRefresh = true)
                             } else {
-                                maybePromptKeptSignIn(session, "OAuth failed: $failureMsg")
+                                maybePromptKeptSignIn(session, R.string.mcp_oauth_failed, listOf(failureMsg), null)
                             }
                             return@launch
                         }
@@ -890,7 +987,7 @@ class McpServersViewModel(
                         if (url.isNullOrBlank() || flow.flowId.isBlank()) {
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = "Failed to start OAuth: No authorization URL returned",
+                                    toastRes = R.string.mcp_oauth_no_url,
                                 )
                             }
                             cancelCurrentOAuthFlowInternal()
@@ -903,20 +1000,34 @@ class McpServersViewModel(
 
                     is NetworkResult.Failure -> {
                         if (ownsOAuthSession(session)) {
-                            val failureMsg = mutationError(result.error, "Failed to start OAuth")
+                            val (startRes, startArgs, startMessage) =
+                                mutationToast(result.error, R.string.mcp_oauth_start_failed)
                             _uiState.update {
                                 it.copy(
-                                    toastMessage = failureMsg,
+                                    toastRes = startRes,
+                                    toastArgs = startArgs,
+                                    toastMessage = startMessage,
                                 )
                             }
-                            maybePromptKeptSignIn(session, failureMsg)
+                            maybePromptKeptSignIn(session, startRes, startArgs, startMessage)
                         }
                         if (currentOAuthSession === session) currentOAuthSession = null
                     }
                 }
             } catch (e: Exception) {
                 if (ownsOAuthSession(session)) {
-                    _uiState.update { it.copy(toastMessage = "Failed to start OAuth: ${e.message ?: "Unknown error"}") }
+                    val exceptionMessage = e.message
+                    _uiState.update {
+                        it.copy(
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.mcp_oauth_start_failed
+                                } else {
+                                    R.string.mcp_oauth_start_unknown
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
+                        )
+                    }
                 }
                 if (currentOAuthSession === session) cancelCurrentOAuthFlowInternal()
                 if (e is CancellationException && e !is TimeoutCancellationException) throw e
@@ -962,7 +1073,7 @@ class McpServersViewModel(
                                     _uiState.update {
                                         it.copy(
                                             activeOAuthFlow = null,
-                                            toastMessage = "OAuth authorization successful!",
+                                            toastRes = R.string.mcp_oauth_success,
                                         )
                                     }
                                     loadServers(forceRefresh = true)
@@ -972,14 +1083,21 @@ class McpServersViewModel(
                                     polling = false
                                     session.terminal = true
                                     currentOAuthSession = null
-                                    val failureMsg = "OAuth failed: ${flow.error ?: "Unknown error"}"
+                                    val flowError = flow.error
+                                    val (failedRes, failedArgs) =
+                                        if (flowError != null) {
+                                            R.string.mcp_oauth_failed to listOf(flowError)
+                                        } else {
+                                            R.string.mcp_oauth_failed_unknown to emptyList()
+                                        }
                                     _uiState.update {
                                         it.copy(
                                             activeOAuthFlow = null,
-                                            toastMessage = failureMsg,
+                                            toastRes = failedRes,
+                                            toastArgs = failedArgs,
                                         )
                                     }
-                                    maybePromptKeptSignIn(session, failureMsg)
+                                    maybePromptKeptSignIn(session, failedRes, failedArgs, null)
                                 }
 
                                 "authorization_required" -> {
@@ -999,7 +1117,7 @@ class McpServersViewModel(
                                 _uiState.update {
                                     it.copy(
                                         activeOAuthFlow = null,
-                                        toastMessage = "OAuth polling timed out after repeated network failures",
+                                        toastRes = R.string.mcp_oauth_polling_timeout,
                                     )
                                 }
                             }
@@ -1037,7 +1155,8 @@ class McpServersViewModel(
                     _uiState.update {
                         it.copy(
                             keptSignInPrompt = null,
-                            toastMessage = "Signed out of '${prompt.serverName}'.",
+                            toastRes = R.string.mcp_signed_out,
+                            toastArgs = listOf(prompt.serverName),
                         )
                     }
                     if (originScope == null ||
@@ -1048,10 +1167,14 @@ class McpServersViewModel(
                 }
 
                 is NetworkResult.Failure -> {
+                    val (signOutRes, signOutArgs, signOutMessage) =
+                        mutationToast(result.error, R.string.mcp_sign_out_failed)
                     _uiState.update {
                         it.copy(
                             keptSignInPrompt = prompt.copy(isSigningOut = false),
-                            toastMessage = mutationError(result.error, "Failed to sign out"),
+                            toastRes = signOutRes,
+                            toastArgs = signOutArgs,
+                            toastMessage = signOutMessage,
                         )
                     }
                 }
@@ -1061,7 +1184,9 @@ class McpServersViewModel(
 
     private fun maybePromptKeptSignIn(
         session: OAuthFlowSession,
-        failureMessage: String,
+        failureRes: Int,
+        failureArgs: List<Any>,
+        failureMessage: String?,
     ) {
         if (oauthCleared) return
         viewModelScope.launch {
@@ -1081,6 +1206,8 @@ class McpServersViewModel(
                         keptSignInPrompt =
                             McpKeptSignInPrompt(
                                 serverName = session.serverName,
+                                failureRes = failureRes,
+                                failureArgs = failureArgs,
                                 failureMessage = failureMessage,
                             ),
                     )
@@ -1113,15 +1240,23 @@ class McpServersViewModel(
     private fun isPluginOwned(name: String): Boolean =
         _uiState.value.servers.any { it.name == name && it.isPluginOwned }
 
-    private fun mutationError(
+    private fun mutationToast(
         error: NetworkError,
-        prefix: String,
-    ): String = if (error is NetworkError.Http && error.code == 409) error.message else "$prefix: ${error.message}"
+        prefixRes: Int,
+    ): Triple<Int, List<Any>, String?> =
+        if (error is NetworkError.Http && error.code == 409) {
+            // 409 conflict: the gateway message is already descriptive — show it as-is.
+            Triple(0, emptyList(), error.message)
+        } else {
+            Triple(prefixRes, listOf(error.message), null)
+        }
 
     private fun revertToggle(
         name: String,
         originalEnabled: Boolean,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
+        toastMessage: String?,
     ) {
         _uiState.update { state ->
             state.copy(
@@ -1129,12 +1264,14 @@ class McpServersViewModel(
                     state.servers.map {
                         if (it.name == name) it.copy(enabled = originalEnabled) else it
                     },
-                toastMessage = errorMsg,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
+                toastMessage = toastMessage,
             )
         }
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

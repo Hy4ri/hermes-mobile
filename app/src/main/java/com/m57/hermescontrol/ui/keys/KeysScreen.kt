@@ -99,6 +99,7 @@ import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.maskedSecret
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
@@ -190,7 +191,10 @@ internal fun KeysBody(
         viewModel.loadKeys()
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     // ── Delete Confirmation Dialog ──────────────────────────────────────────
     state.deleteTargetKey?.let { key ->

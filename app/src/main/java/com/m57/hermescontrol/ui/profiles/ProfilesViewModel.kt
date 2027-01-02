@@ -2,7 +2,7 @@ package com.m57.hermescontrol.ui.profiles
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.m57.hermescontrol.data.local.AgentDisplayName
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -10,12 +10,9 @@ import com.m57.hermescontrol.data.model.CreateProfileRequest
 import com.m57.hermescontrol.data.model.HubSkill
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
-import com.m57.hermescontrol.data.model.ProfileDescribeAutoRequest
 import com.m57.hermescontrol.data.model.ProfileInfo
 import com.m57.hermescontrol.data.model.ProfilesResponse
-import com.m57.hermescontrol.data.model.RenameProfileRequest
 import com.m57.hermescontrol.data.model.Skill
-import com.m57.hermescontrol.data.model.UpdateProfileDescriptionRequest
 import com.m57.hermescontrol.data.model.UpdateProfileModelRequest
 import com.m57.hermescontrol.data.model.UpdateProfileSoulRequest
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -45,6 +42,8 @@ data class ProfilesUiState(
     val isLoadingSoul: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val showHidden: Boolean = false,
     val hiddenProfiles: Set<String> = emptySet(),
     // Rename / delete / auto-describe / setup-command states
@@ -84,10 +83,14 @@ private fun normalizeSharedGatewayProfiles(names: List<String>?): List<String> =
         .toList()
 
 class ProfilesViewModel(
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel(),
     ToastHost {
     private val _uiState = MutableStateFlow(ProfilesUiState())
+
+    // Mutable state handle for the lifecycle extensions in ProfilesLifecycle.kt.
+    internal val lifecycleState: MutableStateFlow<ProfilesUiState> = _uiState
+
     val uiState: StateFlow<ProfilesUiState> = _uiState.asStateFlow()
 
     init {
@@ -103,7 +106,8 @@ class ProfilesViewModel(
         _uiState.update {
             it.copy(
                 hiddenProfiles = AuthManager.getHiddenProfiles().toSet(),
-                toastMessage = "Profile $name hidden",
+                toastRes = R.string.profiles_toast_hidden,
+                toastArgs = listOf(name),
             )
         }
     }
@@ -113,7 +117,8 @@ class ProfilesViewModel(
         _uiState.update {
             it.copy(
                 hiddenProfiles = AuthManager.getHiddenProfiles().toSet(),
-                toastMessage = "Profile $name unhidden",
+                toastRes = R.string.profiles_toast_unhidden,
+                toastArgs = listOf(name),
             )
         }
     }
@@ -236,7 +241,12 @@ class ProfilesViewModel(
             // re-dial (desktop's requestFreshSession + socket swap).
             when (val result = ProfileSwitchCoordinator.switchProfile(name)) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Switched to profile $name") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.profiles_toast_switched,
+                            toastArgs = listOf(name),
+                        )
+                    }
                     loadProfiles(forceRefresh = true)
                 }
 
@@ -244,7 +254,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             activeProfileName = originalActive,
-                            toastMessage = "Failed to switch profile: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_switch_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -273,7 +284,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             isLoadingSoul = false,
-                            toastMessage = "Failed to load soul: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_soul_load_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -300,7 +312,7 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             selectedSoulContent = null,
-                            toastMessage = "Soul updated successfully",
+                            toastRes = R.string.profiles_toast_soul_saved,
                         )
                     }
                     loadProfiles(forceRefresh = true)
@@ -309,7 +321,8 @@ class ProfilesViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to save soul: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_soul_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -334,14 +347,15 @@ class ProfilesViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Model settings updated") }
+                    _uiState.update { it.copy(toastRes = R.string.profiles_toast_model_updated) }
                     loadProfiles(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to update model settings: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_model_update_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -350,205 +364,11 @@ class ProfilesViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     fun closeSoulDialog() {
         _uiState.update { it.copy(selectedSoulContent = null) }
-    }
-
-    fun cloneProfile(
-        sourceProfileName: String,
-        newProfileName: String,
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall {
-                        ApiClient.hermesApi.createProfile(
-                            CreateProfileRequest(
-                                name = newProfileName,
-                                clone_from = sourceProfileName,
-                            ),
-                        )
-                    }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            toastMessage = "Profile '$sourceProfileName' cloned successfully to '$newProfileName'",
-                        )
-                    }
-                    loadProfiles(forceRefresh = true)
-                }
-
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            toastMessage = "Failed to clone profile '$sourceProfileName': ${result.error.message}",
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun updateProfileDescription(
-        profileName: String,
-        description: String,
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall {
-                        ApiClient.hermesApi.updateProfileDescription(
-                            profileName,
-                            UpdateProfileDescriptionRequest(description),
-                        )
-                    }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    _uiState.update {
-                        it.copy(
-                            toastMessage = "Profile '$profileName' description updated",
-                        )
-                    }
-                    loadProfiles(forceRefresh = true)
-                }
-
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            toastMessage = "Failed to update description for '$profileName': ${result.error.message}",
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun renameProfile(
-        oldName: String,
-        newName: String,
-    ) {
-        if (oldName == newName) return
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall {
-                        ApiClient.hermesApi.renameProfile(
-                            oldName,
-                            RenameProfileRequest(newName),
-                        )
-                    }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    AgentDisplayName.rename(AuthManager.dataScopeFlow.value?.connectionProfileId, oldName, newName)
-                    _uiState.update {
-                        it.copy(
-                            toastMessage = "Profile '$oldName' renamed to '$newName'",
-                        )
-                    }
-                    loadProfiles(forceRefresh = true)
-                }
-
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            toastMessage = "Failed to rename profile '$oldName': ${result.error.message}",
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun deleteProfile(name: String) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true) }
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall { ApiClient.hermesApi.deleteProfile(name) }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    AgentDisplayName.set(AuthManager.dataScopeFlow.value?.connectionProfileId, name, null)
-                    _uiState.update {
-                        it.copy(
-                            toastMessage = "Profile '$name' deleted",
-                        )
-                    }
-                    loadProfiles(forceRefresh = true)
-                }
-
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            toastMessage = "Failed to delete profile '$name': ${result.error.message}",
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun autoDescribeProfile(name: String) {
-        _uiState.update { it.copy(isAutoDescribing = true) }
-        viewModelScope.launch {
-            val result =
-                withContext(ioDispatcher) {
-                    safeApiCall {
-                        ApiClient.hermesApi.describeProfileAuto(
-                            name,
-                            ProfileDescribeAutoRequest(overwrite = true),
-                        )
-                    }
-                }
-            when (result) {
-                is NetworkResult.Success -> {
-                    val body = result.data
-                    if (body.ok) {
-                        _uiState.update {
-                            it.copy(
-                                isAutoDescribing = false,
-                                toastMessage = "Auto-described profile '$name'",
-                            )
-                        }
-                        loadProfiles(forceRefresh = true)
-                    } else {
-                        // Backend returns generation failures as ok:false + reason,
-                        // NOT an HTTP error — surface the reason to the user.
-                        _uiState.update {
-                            it.copy(
-                                isAutoDescribing = false,
-                                toastMessage =
-                                    "Auto-describe failed for '$name': " +
-                                        (body.reason ?: "unknown reason"),
-                            )
-                        }
-                    }
-                }
-
-                is NetworkResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isAutoDescribing = false,
-                            toastMessage = "Failed to auto-describe profile '$name': ${result.error.message}",
-                        )
-                    }
-                }
-            }
-        }
     }
 
     fun fetchSetupCommand(name: String) {
@@ -572,7 +392,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             isLoadingSetupCommand = false,
-                            toastMessage = "Failed to fetch setup command: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_setup_command_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -604,7 +425,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             isLoadingBuilderData = false,
-                            toastMessage = "Failed to load models: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_models_load_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -692,7 +514,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             isSearchingHub = false,
-                            toastMessage = "Failed to search skills hub: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_skills_search_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -714,7 +537,8 @@ class ProfilesViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Profile ${request.name} created successfully",
+                            toastRes = R.string.profiles_toast_created,
+                            toastArgs = listOf(request.name),
                         )
                     }
                     loadProfiles(forceRefresh = true)
@@ -725,7 +549,8 @@ class ProfilesViewModel(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            toastMessage = "Failed to create profile: ${result.error.message}",
+                            toastRes = R.string.profiles_toast_create_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }

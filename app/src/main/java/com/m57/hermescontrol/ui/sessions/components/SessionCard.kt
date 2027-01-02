@@ -107,18 +107,22 @@ fun sourceIcon(source: String?): ImageVector? =
         else -> null
     }
 
+/** Localized label for a session source; unknown sources pass through capitalized. */
+@Composable
 fun sourceLabel(source: String?): String =
     when (source?.lowercase()) {
-        null, "" -> "Unknown"
+        null, "" -> stringResource(R.string.sessions_source_unknown)
         "telegram", "tg" -> "Telegram"
-        "web", "dashboard", "webui" -> "Web"
+        "web", "dashboard", "webui" -> stringResource(R.string.sessions_source_web)
         "api", "rest", "api_server" -> "API"
         "cli", "terminal" -> "CLI"
         "tui" -> "TUI"
-        "desktop" -> "Desktop"
+        "desktop" -> stringResource(R.string.sessions_source_desktop)
         "acp" -> "ACP"
         "cron" -> "Cron"
-        "bot_room" -> "Bot room"
+        "bot_room" -> stringResource(R.string.sessions_source_bot_room)
+        "local" -> stringResource(R.string.sessions_source_local)
+        "oneshot" -> stringResource(R.string.sessions_source_oneshot)
         else -> source.replace('_', ' ').replaceFirstChar { it.uppercase() }
     }
 

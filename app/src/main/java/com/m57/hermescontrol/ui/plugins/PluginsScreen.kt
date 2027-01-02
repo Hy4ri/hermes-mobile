@@ -70,6 +70,7 @@ import com.m57.hermescontrol.ui.common.StatusFilter
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.common.toDetailRows
 import com.m57.hermescontrol.ui.plugins.components.CatalogPluginsView
 import com.m57.hermescontrol.ui.plugins.components.PluginDetailDialog
@@ -151,7 +152,10 @@ fun PluginsBody(
             }
         }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     val pendingDeepLink by PluginDeepLinkInbox.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDeepLink) {
@@ -192,7 +196,12 @@ fun PluginsBody(
                                 finding.description.takeIf { it.isNotBlank() },
                             ).joinToString(" - ")
                         Text(
-                            text = "• $title${if (detail.isNotBlank()) ": $detail" else ""}",
+                            text =
+                                if (detail.isNotBlank()) {
+                                    stringResource(R.string.plugins_finding_brief_detail, title, detail)
+                                } else {
+                                    stringResource(R.string.plugins_finding_brief, title)
+                                },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

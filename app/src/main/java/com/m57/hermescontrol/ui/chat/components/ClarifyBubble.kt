@@ -133,7 +133,7 @@ fun ClarifyBubble(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Answered: $lockedAnswer",
+                                text = stringResource(R.string.clarify_answered, lockedAnswer),
                                 style =
                                     MaterialTheme.typography.bodySmall.copy(
                                         textDirection =
@@ -151,7 +151,7 @@ fun ClarifyBubble(
                     if (q.multiSelect) {
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Select all that apply",
+                            text = stringResource(R.string.clarify_select_all),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
@@ -294,10 +294,10 @@ fun ClarifyBubble(
                     },
                     enabled = hasAnyInput,
                 ) {
-                    Text(if (isBatch) "Submit All" else "Send")
+                    Text(stringResource(if (isBatch) R.string.clarify_submit_all else R.string.chat_send))
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Dismiss")
+                    Text(stringResource(R.string.action_dismiss))
                 }
             }
         }

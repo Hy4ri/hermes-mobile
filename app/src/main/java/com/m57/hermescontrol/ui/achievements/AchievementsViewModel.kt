@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.achievements
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.Achievement
@@ -47,6 +48,8 @@ data class AchievementsUiState(
     val isRescanning: Boolean = false,
     val isResetting: Boolean = false,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
 )
 
 internal const val SCAN_POLL_INTERVAL_MS = 3_000L
@@ -212,7 +215,7 @@ class AchievementsViewModel :
                         scanLastDurationMs = data.scanMeta?.status?.lastDurationMs,
                         scanRunCount = data.scanMeta?.status?.runCount ?: 0,
                         categories = categories,
-                        toastMessage = "Rescan complete",
+                        toastRes = R.string.achievements_rescan_complete,
                     )
                 }
             },
@@ -220,7 +223,8 @@ class AchievementsViewModel :
                 _uiState.update {
                     it.copy(
                         isRescanning = false,
-                        toastMessage = "Rescan failed: $errorMsg",
+                        toastRes = R.string.achievements_rescan_failed,
+                        toastArgs = listOf(errorMsg),
                     )
                 }
             },
@@ -238,7 +242,7 @@ class AchievementsViewModel :
                 _uiState.update {
                     AchievementsUiState(
                         isLoading = true,
-                        toastMessage = "Achievement state reset",
+                        toastRes = R.string.achievements_reset,
                     )
                 }
                 loadAchievements(forceRefresh = true)
@@ -247,7 +251,8 @@ class AchievementsViewModel :
                 _uiState.update {
                     it.copy(
                         isResetting = false,
-                        toastMessage = "Reset failed: $errorMsg",
+                        toastRes = R.string.achievements_reset_failed,
+                        toastArgs = listOf(errorMsg),
                     )
                 }
             },
@@ -263,6 +268,6 @@ class AchievementsViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

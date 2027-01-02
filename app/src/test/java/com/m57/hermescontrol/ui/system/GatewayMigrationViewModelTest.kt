@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.system
 
 import android.app.Application
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.GatewayMigrationPlan
 import com.m57.hermescontrol.data.model.GatewayMigrationProfile
 import com.m57.hermescontrol.data.model.GatewayMigrationStartResponse
@@ -153,10 +154,7 @@ class GatewayMigrationViewModelTest {
         testDispatcher.scheduler.runCurrent()
 
         assertFalse(viewModel.migrationProgress.state.value.visible)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                ?.contains("already multiplexed") == true,
-        )
+        assertEquals(R.string.system_gateway_multiplexed, viewModel.uiState.value.toastRes)
         coVerify(exactly = 0) { mockApi.startGatewayMigration() }
     }
 
@@ -173,10 +171,7 @@ class GatewayMigrationViewModelTest {
         testDispatcher.scheduler.runCurrent()
 
         assertFalse(viewModel.migrationProgress.state.value.visible)
-        assertTrue(
-            viewModel.uiState.value.toastMessage
-                ?.contains("blocked") == true,
-        )
+        assertEquals(R.string.system_migration_blocked, viewModel.uiState.value.toastRes)
         coVerify(exactly = 0) { mockApi.startGatewayMigration() }
     }
 }

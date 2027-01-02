@@ -123,7 +123,11 @@ fun McpDialogs(
             text = {
                 Column {
                     Text(
-                        text = prompt.failureMessage,
+                        text =
+                            prompt.failureRes
+                                .takeIf { it != 0 }
+                                ?.let { stringResource(it, *prompt.failureArgs.toTypedArray()) }
+                                ?: prompt.failureMessage.orEmpty(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )

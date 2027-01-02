@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.kanban
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.AttachmentListResponse
 import com.m57.hermescontrol.data.model.AttachmentUploadResponse
 import com.m57.hermescontrol.data.model.KanbanAttachment
@@ -199,10 +200,7 @@ class KanbanTaskViewModelTest {
             vm.createParentLink("dev", "t_1", "parent")
             testDispatcher.scheduler.runCurrent()
 
-            assertTrue(
-                vm.uiState.value.toastMessage
-                    ?.contains("gated") == true,
-            )
+            assertEquals(R.string.kanban_linked_task_gated, vm.uiState.value.toastRes)
             coVerify { mockRepository.getTask("t_1", "dev", any(), any()) }
             vm.onCleared()
         }
@@ -265,7 +263,7 @@ class KanbanTaskViewModelTest {
             // Exactly one authoritative reconciliation read after the upload.
             coVerify(exactly = 2) { mockRepository.getTask("t_1", "dev") }
             coVerify(exactly = 0) { mockRepository.listAttachments(any(), any()) }
-            assertEquals("Attachment uploaded", vm.uiState.value.toastMessage)
+            assertEquals(R.string.kanban_attachment_uploaded, vm.uiState.value.toastRes)
             vm.onCleared()
         }
 

@@ -294,7 +294,7 @@ private fun IdentityStep(
             value = name,
             onValueChange = onNameChange,
             label = { Text(stringResource(R.string.profiles_builder_label_profile_name)) },
-            placeholder = { Text("my-agent-profile") },
+            placeholder = { Text(stringResource(R.string.profiles_builder_name_placeholder)) },
             isError = nameError != null,
             supportingText = nameError?.let { { Text(it) } },
             modifier = Modifier.fillMaxWidth(),
@@ -379,7 +379,7 @@ private fun ModelStep(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
+                                        contentDescription = stringResource(R.string.profiles_builder_selected),
                                         tint = MaterialTheme.colorScheme.secondary,
                                     )
                                 }
@@ -460,7 +460,7 @@ private fun McpStep(
                                 )
                                 if (server.transport == "sse") {
                                     Text(
-                                        text = "URL：${server.url}",
+                                        text = stringResource(R.string.profile_url, server.url ?: ""),
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 } else {
@@ -521,7 +521,7 @@ private fun AddMcpDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.profiles_builder_mcp_name)) },
-                    placeholder = { Text("postgres-mcp") },
+                    placeholder = { Text(stringResource(R.string.profiles_builder_mcp_name_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )

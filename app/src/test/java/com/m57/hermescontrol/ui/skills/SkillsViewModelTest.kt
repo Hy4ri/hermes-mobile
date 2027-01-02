@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.skills
 
 import android.app.Application
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.HubSkill
 import com.m57.hermescontrol.data.model.LockSkillRequest
 import com.m57.hermescontrol.data.model.LockSkillResponse
@@ -217,10 +218,10 @@ class SkillsViewModelTest {
             vm.uiState.value.skills[0]
                 .enabled,
         )
-        assertNotNull(vm.uiState.value.toastMessage)
+        assertEquals(R.string.skills_toggle_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("HTTP 500"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("HTTP 500") },
         )
     }
 
@@ -274,6 +275,7 @@ class SkillsViewModelTest {
         assertEquals(false, vm.uiState.value.isLocking)
         assertNull(vm.uiState.value.lockingSkillName)
         assertNull(vm.uiState.value.toastMessage)
+        assertEquals(0, vm.uiState.value.toastRes)
     }
 
     @Test
@@ -329,10 +331,10 @@ class SkillsViewModelTest {
         )
         assertEquals(false, vm.uiState.value.isLocking)
         assertNull(vm.uiState.value.lockingSkillName)
-        assertNotNull(vm.uiState.value.toastMessage)
+        assertEquals(R.string.skills_lock_failed, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("skills/.usage.json is not writable"),
+            vm.uiState.value.toastArgs
+                .any { it.toString().contains("skills/.usage.json is not writable") },
         )
     }
 
@@ -416,11 +418,7 @@ class SkillsViewModelTest {
                 .locked,
         )
         assertEquals(false, vm.uiState.value.isLocking)
-        assertNotNull(vm.uiState.value.toastMessage)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Invalid server response"),
-        )
+        assertEquals(R.string.skills_lock_invalid_response, vm.uiState.value.toastRes)
     }
 
     @Test

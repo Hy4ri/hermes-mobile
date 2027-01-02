@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.kanban
 
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.InMemoryKanbanPreferencesStore
 import com.m57.hermescontrol.data.model.BulkTaskResult
 import com.m57.hermescontrol.data.model.BulkTasksResponse
@@ -81,9 +82,10 @@ class KanbanMutationTest {
             vm.createTask("Bad task", null, "todo")
             testDispatcher.scheduler.advanceUntilIdle()
 
+            assertEquals(R.string.kanban_task_create_failed, vm.uiState.value.toastRes)
             assertTrue(
-                vm.uiState.value.toastMessage
-                    ?.contains("Validation failed") == true,
+                vm.uiState.value.toastArgs
+                    .contains("Validation failed"),
             )
             assertFalse(vm.uiState.value.isCreatingTask)
         }
@@ -198,9 +200,10 @@ class KanbanMutationTest {
                     .tasks
                     .none { it.id == "t_1" },
             )
+            assertEquals(R.string.kanban_move_failed, vm.uiState.value.toastRes)
             assertTrue(
-                vm.uiState.value.toastMessage
-                    ?.contains("Parent blocked") == true,
+                vm.uiState.value.toastArgs
+                    .contains("Parent blocked"),
             )
             assertFalse(
                 vm.uiState.value.operatingTaskIds
@@ -277,10 +280,7 @@ class KanbanMutationTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             coVerify(exactly = 0) { mockRepository.deleteBoard(any(), any()) }
-            assertTrue(
-                vm.uiState.value.toastMessage
-                    ?.contains("default board") == true,
-            )
+            assertEquals(R.string.kanban_default_board_protected, vm.uiState.value.toastRes)
         }
 
     @Test
@@ -310,10 +310,7 @@ class KanbanMutationTest {
             testDispatcher.scheduler.advanceUntilIdle()
 
             assertEquals(setOf("t_2"), reportedFailed)
-            assertTrue(
-                vm.uiState.value.toastMessage
-                    ?.contains("1 failed") == true,
-            )
+            assertEquals(R.string.kanban_bulk_move_partial, vm.uiState.value.toastRes)
         }
 
     @Test
@@ -335,7 +332,7 @@ class KanbanMutationTest {
 
             coVerify(exactly = 0) { mockRepository.bulkTasks(any(), any()) }
             assertEquals(setOf("t_1", "t_2"), reportedFailed)
-            assertEquals("Completion summary is required", vm.uiState.value.toastMessage)
+            assertEquals(R.string.kanban_completion_summary_required, vm.uiState.value.toastRes)
         }
 
     @Test

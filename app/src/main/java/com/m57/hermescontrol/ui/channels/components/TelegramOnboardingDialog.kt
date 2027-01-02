@@ -117,7 +117,7 @@ internal fun TelegramOnboardingDialog(
                         state.onboardingDetectedOwnerId?.let { ownerId ->
                             if (state.onboardingAllowedIds.contains(ownerId)) {
                                 Text(
-                                    text = "$ownerId (owner detected)",
+                                    text = stringResource(R.string.tg_onboarding_owner_detected, ownerId),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
@@ -203,11 +203,11 @@ internal fun TelegramOnboardingDialog(
         dismissButton = {
             when (state.onboardingPhase) {
                 OnboardingPhase.READY -> {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
                 }
 
                 OnboardingPhase.WAITING -> {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
                 }
 
                 OnboardingPhase.IDLE, OnboardingPhase.STARTING, OnboardingPhase.APPLYING -> {}

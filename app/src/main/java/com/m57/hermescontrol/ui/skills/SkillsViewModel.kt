@@ -50,6 +50,8 @@ data class SkillsUiState(
     val skills: List<Skill> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val isLoadingContent: Boolean = false,
     val editingSkillName: String? = null,
     val skillContent: String? = null,
@@ -371,7 +373,8 @@ class SkillsViewModel(
                         it.copy(
                             isInstalling = false,
                             installingSkillName = null,
-                            toastMessage = "Installed: $identifier",
+                            toastRes = R.string.skills_installed,
+                            toastArgs = listOf(identifier),
                         )
                     }
                     // Refresh installed skills
@@ -383,7 +386,8 @@ class SkillsViewModel(
                         it.copy(
                             isInstalling = false,
                             installingSkillName = null,
-                            toastMessage = "Failed to install $identifier: ${result.error.message}",
+                            toastRes = R.string.skills_install_failed,
+                            toastArgs = listOf(identifier, result.error.message),
                         )
                     }
                 }
@@ -409,7 +413,8 @@ class SkillsViewModel(
                         it.copy(
                             isUninstalling = false,
                             uninstallingSkillName = null,
-                            toastMessage = "Uninstalled: $name",
+                            toastRes = R.string.skills_uninstalled,
+                            toastArgs = listOf(name),
                         )
                     }
                     loadSkills(forceRefresh = true)
@@ -420,7 +425,8 @@ class SkillsViewModel(
                         it.copy(
                             isUninstalling = false,
                             uninstallingSkillName = null,
-                            toastMessage = "Failed to uninstall $name: ${result.error.message}",
+                            toastRes = R.string.skills_uninstall_failed,
+                            toastArgs = listOf(name, result.error.message),
                         )
                     }
                 }
@@ -471,7 +477,8 @@ class SkillsViewModel(
                 revertSkillToggle(
                     skill.name,
                     originalEnabled,
-                    "Failed to toggle skill: ${result.error.message}",
+                    R.string.skills_toggle_failed,
+                    listOf(result.error.message),
                 )
                 val reverted = _uiState.value.skills
                 if (requestScope != null) {
@@ -484,7 +491,8 @@ class SkillsViewModel(
     private fun revertSkillToggle(
         name: String,
         originalEnabled: Boolean,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
     ) {
         _uiState.update { state ->
             state.copy(
@@ -492,7 +500,8 @@ class SkillsViewModel(
                     state.skills.map {
                         if (it.name == name) it.copy(enabled = originalEnabled) else it
                     },
-                toastMessage = errorMsg,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
             )
         }
     }
@@ -549,28 +558,23 @@ class SkillsViewModel(
                                 skillsCache.put(requestScope.scopedKey(activeProfile), updated)
                             }
                         } else {
-                            val app = getApplication<Application>()
                             _uiState.update { state ->
                                 state.copy(
                                     isLocking = false,
                                     lockingSkillName = null,
-                                    toastMessage =
-                                        app.getString(
-                                            R.string.skills_lock_failed,
-                                            "Invalid server response",
-                                        ),
+                                    toastRes = R.string.skills_lock_invalid_response,
                                 )
                             }
                         }
                     }
 
                     is NetworkResult.Failure -> {
-                        val app = getApplication<Application>()
                         _uiState.update { state ->
                             state.copy(
                                 isLocking = false,
                                 lockingSkillName = null,
-                                toastMessage = app.getString(R.string.skills_lock_failed, result.error.message),
+                                toastRes = R.string.skills_lock_failed,
+                                toastArgs = listOf(result.error.message),
                             )
                         }
                     }
@@ -607,7 +611,8 @@ class SkillsViewModel(
                         it.copy(
                             isLoadingContent = false,
                             editingSkillName = null,
-                            toastMessage = "Failed to load skill content: ${result.error.message}",
+                            toastRes = R.string.skills_content_load_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -639,7 +644,7 @@ class SkillsViewModel(
                             isSavingContent = false,
                             saveContentSuccess = true,
                             skillContent = content,
-                            toastMessage = "Skill saved successfully",
+                            toastRes = R.string.skills_saved,
                         )
                     }
                 }
@@ -648,7 +653,8 @@ class SkillsViewModel(
                     _uiState.update {
                         it.copy(
                             isSavingContent = false,
-                            toastMessage = "Failed to save skill content: ${result.error.message}",
+                            toastRes = R.string.skills_content_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -658,19 +664,24 @@ class SkillsViewModel(
 
     fun updateSkillsFromHub() {
         viewModelScope.launch {
-            _uiState.update { it.copy(toastMessage = "Updating skills from hub…") }
+            _uiState.update { it.copy(toastRes = R.string.skills_updating) }
             val result =
                 withContext(ioDispatcher) {
                     safeApiCall { ApiClient.hermesApi.updateSkillsFromHub() }
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Skills updated") }
+                    _uiState.update { it.copy(toastRes = R.string.skills_updated) }
                     loadSkills(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Update failed: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.skills_update_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -693,6 +704,6 @@ class SkillsViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

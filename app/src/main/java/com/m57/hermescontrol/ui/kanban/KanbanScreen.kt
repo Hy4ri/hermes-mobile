@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,6 +84,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.kanban.components.KanbanBoardSettingsDialog
 import com.m57.hermescontrol.ui.kanban.components.KanbanBoardTabs
 import com.m57.hermescontrol.ui.kanban.components.KanbanCollapsedColumnLabel
@@ -121,6 +123,7 @@ fun KanbanScreen(
     val nowSeconds =
         rememberKanbanNowSeconds(state.tasks.any { it.status.equals(KanbanStatus.RUNNING, ignoreCase = true) })
     val context = LocalContext.current
+    val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
 
     var query by remember { mutableStateOf("") }
@@ -201,11 +204,16 @@ fun KanbanScreen(
                                 }
                             } ?: error("Unable to open selected destination")
                         }
-                        viewModel.showToast("Board exported successfully")
+                        viewModel.showToast(resources.getString(R.string.kanban_board_exported))
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        viewModel.showToast("Failed to save export: ${e.message}")
+                        viewModel.showToast(
+                            resources.getString(
+                                R.string.kanban_export_save_failed,
+                                e.message ?: resources.getString(R.string.error_unknown),
+                            ),
+                        )
                     } finally {
                         pendingExportPath = null
                     }
@@ -276,7 +284,12 @@ fun KanbanScreen(
                                         ) { "Archive cleanup failed (HTTP ${response.code()})" }
                                     },
                                     onCleanupFailure = {
-                                        viewModel.showToast("Temporary import archive cleanup failed: ${it.message}")
+                                        viewModel.showToast(
+                                            resources.getString(
+                                                R.string.kanban_import_cleanup_failed,
+                                                it.message ?: resources.getString(R.string.error_unknown),
+                                            ),
+                                        )
                                     },
                                 ) {
                                     val importResult = viewModel.importBoard(serverPath)
@@ -284,14 +297,27 @@ fun KanbanScreen(
                                     when (importResult) {
                                         is NetworkResult.Success -> {
                                             val res = importResult.data
-                                            var msg = "Board '${res.name}' imported"
-                                            if (res.renamed) msg += " (as ${res.board})"
-                                            viewModel.showToast(msg)
+                                            viewModel.showToast(
+                                                if (res.renamed) {
+                                                    resources.getString(
+                                                        R.string.kanban_board_imported_as,
+                                                        res.name,
+                                                        res.board,
+                                                    )
+                                                } else {
+                                                    resources.getString(R.string.kanban_board_imported, res.name)
+                                                },
+                                            )
                                             viewModel.loadBoards()
                                         }
 
                                         is NetworkResult.Failure -> {
-                                            viewModel.showToast("Import failed: ${importResult.error.message}")
+                                            viewModel.showToast(
+                                                resources.getString(
+                                                    R.string.kanban_import_failed,
+                                                    importResult.error.message,
+                                                ),
+                                            )
                                         }
                                     }
                                 }
@@ -299,13 +325,23 @@ fun KanbanScreen(
 
                             is NetworkResult.Failure -> {
                                 coroutineContext.ensureActive()
-                                viewModel.showToast("Failed to upload archive: ${uploadResult.error.message}")
+                                viewModel.showToast(
+                                    resources.getString(
+                                        R.string.kanban_import_upload_failed,
+                                        uploadResult.error.message,
+                                    ),
+                                )
                             }
                         }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        viewModel.showToast("Import failed: ${e.message}")
+                        viewModel.showToast(
+                            resources.getString(
+                                R.string.kanban_import_failed,
+                                e.message ?: resources.getString(R.string.error_unknown),
+                            ),
+                        )
                     }
                 }
             }
@@ -320,7 +356,10 @@ fun KanbanScreen(
         viewModel.loadBoards()
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = viewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = viewModel::clearToast,
+    )
 
     HermesScaffold(
         title = {
@@ -396,12 +435,19 @@ fun KanbanScreen(
                                                     pendingExportPath = download.file.cacheFile.absolutePath
                                                     exportLauncher.launch("${b.slug}.tar.gz")
                                                 } else {
-                                                    viewModel.showToast("Failed to download board export")
+                                                    viewModel.showToast(
+                                                        resources.getString(R.string.kanban_export_download_failed),
+                                                    )
                                                 }
                                             }
 
                                             is NetworkResult.Failure -> {
-                                                viewModel.showToast("Export failed: ${res.error.message}")
+                                                viewModel.showToast(
+                                                    resources.getString(
+                                                        R.string.kanban_export_failed,
+                                                        res.error.message,
+                                                    ),
+                                                )
                                             }
                                         }
                                     }
@@ -426,7 +472,15 @@ fun KanbanScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isMultiSelectMode) "Exit Multi-Select" else "Select Multiple") },
+                        text = {
+                            val multiSelectLabel =
+                                if (isMultiSelectMode) {
+                                    R.string.kanban_multi_select_exit
+                                } else {
+                                    R.string.kanban_multi_select_enter
+                                }
+                            Text(stringResource(multiSelectLabel))
+                        },
                         onClick = {
                             showBoardMenu = false
                             isMultiSelectMode = !isMultiSelectMode

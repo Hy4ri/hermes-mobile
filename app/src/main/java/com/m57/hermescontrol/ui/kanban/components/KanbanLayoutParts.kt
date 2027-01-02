@@ -39,6 +39,16 @@ internal fun kanbanColumnLabel(name: String): String {
     return res?.let { stringResource(it) } ?: name.replaceFirstChar { it.uppercase() }
 }
 
+/** Localized workspace-kind name for the task detail meta row; unknown kinds pass through. */
+@Composable
+internal fun kanbanWorkspaceKindLabel(name: String): String =
+    when (name.lowercase()) {
+        "scratch" -> stringResource(R.string.kanban_workspace_scratch)
+        "worktree" -> stringResource(R.string.kanban_workspace_worktree)
+        "dir" -> stringResource(R.string.kanban_workspace_dir)
+        else -> name
+    }
+
 /** Status dot and label color shared by a card and its column header; other statuses use the outline color. */
 @Composable
 internal fun kanbanStatusTone(status: String): Color {

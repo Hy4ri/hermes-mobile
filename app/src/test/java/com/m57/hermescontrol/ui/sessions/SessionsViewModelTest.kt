@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.sessions
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.LiveSessionSnapshot
 import com.m57.hermescontrol.data.model.LiveWorkCounts
@@ -326,7 +327,8 @@ class SessionsViewModelTest {
             com.m57.hermescontrol.data.local.AuthManager
                 .clearLastOpenedSessionId()
         }
-        assertEquals("1 session(s) deleted, 1 skipped (active)", vm.uiState.value.toastMessage)
+        assertEquals(R.string.sessions_bulk_deleted_skipped, vm.uiState.value.toastRes)
+        assertEquals(listOf<Any>(1, 1), vm.uiState.value.toastArgs)
     }
 
     @Test
@@ -357,7 +359,8 @@ class SessionsViewModelTest {
             vm.uiState.value.searchResults
                 .map { it.session_id },
         )
-        assertEquals("No sessions were deleted, 2 skipped (active)", vm.uiState.value.toastMessage)
+        assertEquals(R.string.sessions_bulk_none_skipped, vm.uiState.value.toastRes)
+        assertEquals(listOf<Any>(2), vm.uiState.value.toastArgs)
     }
 
     @Test
@@ -679,11 +682,7 @@ class SessionsViewModelTest {
             vm.uiState.value.sessions[1]
                 .pinned ?: false,
         )
-        assertNotNull(vm.uiState.value.toastMessage)
-        assertTrue(
-            vm.uiState.value.toastMessage!!
-                .contains("Pin failed"),
-        )
+        assertEquals(R.string.sessions_pin_failed, vm.uiState.value.toastRes)
     }
 
     @Test

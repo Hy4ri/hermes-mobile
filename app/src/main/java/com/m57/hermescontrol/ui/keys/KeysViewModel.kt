@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.keys
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.SwrCache
 import com.m57.hermescontrol.data.model.EnvVarConfig
 import com.m57.hermescontrol.data.model.EnvVarDeleteRequest
@@ -42,6 +43,8 @@ data class KeysUiState(
     val isRestartingGateway: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
 )
 
 private val CATEGORY_ORDER =
@@ -185,7 +188,7 @@ class KeysViewModel :
         val key = _uiState.value.newKeyName.trim()
         val value = _uiState.value.newKeyValue.trim()
         if (key.isBlank() || value.isBlank()) {
-            _uiState.update { it.copy(toastMessage = "Key and value are required") }
+            _uiState.update { it.copy(toastRes = R.string.keys_key_value_required) }
             return
         }
 
@@ -204,7 +207,7 @@ class KeysViewModel :
                             newKeyName = "",
                             newKeyValue = "",
                             keysChanged = true,
-                            toastMessage = "Key added successfully",
+                            toastRes = R.string.keys_added,
                         )
                     }
                     loadKeys(forceRefresh = true)
@@ -214,7 +217,8 @@ class KeysViewModel :
                     _uiState.update {
                         it.copy(
                             isAddingKey = false,
-                            toastMessage = "Failed to add key: ${result.error.message}",
+                            toastRes = R.string.keys_add_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -249,7 +253,7 @@ class KeysViewModel :
                         it.copy(
                             deletingKeys = it.deletingKeys - key,
                             keysChanged = true,
-                            toastMessage = "Key deleted successfully",
+                            toastRes = R.string.keys_deleted,
                         )
                     }
                     loadKeys(forceRefresh = true)
@@ -259,7 +263,8 @@ class KeysViewModel :
                     _uiState.update {
                         it.copy(
                             deletingKeys = it.deletingKeys - key,
-                            toastMessage = "Failed to delete key: ${result.error.message}",
+                            toastRes = R.string.keys_delete_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -284,7 +289,12 @@ class KeysViewModel :
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to reveal key: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.keys_reveal_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
@@ -309,19 +319,24 @@ class KeysViewModel :
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(keysChanged = true, toastMessage = "Key updated successfully") }
+                    _uiState.update { it.copy(keysChanged = true, toastRes = R.string.keys_updated) }
                     loadKeys(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to update key: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.keys_update_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                 }
             }
         }
     }
 
     fun showToast(message: String) {
-        _uiState.update { it.copy(toastMessage = message) }
+        _uiState.update { it.copy(toastMessage = message, toastRes = 0, toastArgs = emptyList()) }
     }
 
     fun restartGateway() {
@@ -337,7 +352,7 @@ class KeysViewModel :
                         it.copy(
                             isRestartingGateway = false,
                             keysChanged = false,
-                            toastMessage = "Gateway restart initiated",
+                            toastRes = R.string.keys_gateway_restart_initiated,
                         )
                     }
                 }
@@ -346,7 +361,8 @@ class KeysViewModel :
                     _uiState.update {
                         it.copy(
                             isRestartingGateway = false,
-                            toastMessage = "Failed to restart gateway: ${result.error.message}",
+                            toastRes = R.string.keys_gateway_restart_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -355,6 +371,6 @@ class KeysViewModel :
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

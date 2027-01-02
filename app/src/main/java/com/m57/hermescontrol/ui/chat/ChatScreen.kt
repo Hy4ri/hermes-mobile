@@ -72,6 +72,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -293,6 +294,7 @@ fun ChatScreen(
     val displayedMessages = transcriptState.messages
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val focusManager = LocalFocusManager.current
     val softwareKeyboard = LocalSoftwareKeyboardController.current
 
@@ -1062,7 +1064,9 @@ fun ChatScreen(
                                                     redact = true,
                                                 ),
                                             )
-                                        val text = result.content ?: result.file ?: "Chat export completed"
+                                        val text =
+                                            result.content ?: result.file
+                                                ?: resources.getString(R.string.chat_export_completed)
                                         val sendIntent =
                                             Intent().apply {
                                                 action = Intent.ACTION_SEND

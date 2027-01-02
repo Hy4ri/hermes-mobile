@@ -90,14 +90,12 @@ private fun SessionInfo.toTreeItem(
 ): SessionTreeItem {
     // G4 fix: fork identity from the field itself, never from load-set membership.
     val isFork = forkParentId() != null
-    val title =
+    val titled =
         title?.takeIf(String::isNotBlank)
             ?: display_name?.takeIf(String::isNotBlank)
-            ?: if (isFork && depth > 0) {
-                "branch ${siblingIndex + 1}"
-            } else {
-                preview?.takeIf(String::isNotBlank)?.take(80) ?: "Untitled"
-            }
+    // Unnamed fork branches get a number instead of the preview; the localized
+    // "Untitled" / "Branch N" labels are resolved at render time.
+    val isForkBranch = isFork && depth > 0
     return SessionTreeItem(
         session = this,
         depth = depth,
@@ -111,6 +109,9 @@ private fun SessionInfo.toTreeItem(
             },
         isFork = isFork,
         forkDepth = if (depth > 0) depth else 0,
-        displayTitle = title,
+        displayTitle =
+            titled
+                ?: if (isForkBranch) null else preview?.takeIf(String::isNotBlank)?.take(80),
+        branchNumber = if (isForkBranch && titled == null) siblingIndex + 1 else null,
     )
 }

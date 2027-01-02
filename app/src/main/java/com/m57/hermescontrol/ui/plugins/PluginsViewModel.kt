@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.plugins
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
@@ -100,6 +101,8 @@ data class PluginsUiState(
     val orphanPlugins: List<PluginInfo> = emptyList(),
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     // Install state
     val installUrl: String = "",
     val installForce: Boolean = false,
@@ -274,7 +277,7 @@ class PluginsViewModel(
     fun installPluginFromUrl() {
         val url = _uiState.value.installUrl.trim()
         if (url.isEmpty()) {
-            _uiState.update { it.copy(toastMessage = "Please enter a plugin identifier") }
+            _uiState.update { it.copy(toastRes = R.string.plugins_identifier_required) }
             return
         }
         val body =
@@ -417,12 +420,13 @@ class PluginsViewModel(
                             installUrl = if (isCatalog) it.installUrl else "",
                             installBusy = false,
                             catalogInstallingName = null,
-                            toastMessage =
+                            toastRes =
                                 if (isCatalog) {
-                                    "Plugin \"$displayName\" installed successfully"
+                                    R.string.plugins_install_success_named
                                 } else {
-                                    "Plugin installed successfully"
+                                    R.string.plugins_install_success
                                 },
+                            toastArgs = if (isCatalog) listOf(displayName) else emptyList(),
                         )
                     }
                     loadPlugins(forceRefresh = true)
@@ -436,11 +440,17 @@ class PluginsViewModel(
                         it.copy(
                             installBusy = false,
                             catalogInstallingName = null,
-                            toastMessage =
+                            toastRes =
                                 if (isCatalog) {
-                                    "Failed to install \"$displayName\": ${result.error.message}"
+                                    R.string.plugins_catalog_install_error
                                 } else {
-                                    "Failed to install plugin: ${result.error.message}"
+                                    R.string.plugins_install_failed
+                                },
+                            toastArgs =
+                                if (isCatalog) {
+                                    listOf(displayName, result.error.message)
+                                } else {
+                                    listOf(result.error.message)
                                 },
                         )
                     }
@@ -474,7 +484,7 @@ class PluginsViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(providerBusy = false, toastMessage = "Plugin providers saved") }
+                    _uiState.update { it.copy(providerBusy = false, toastRes = R.string.plugins_providers_saved) }
                     loadPlugins(forceRefresh = true)
                 }
 
@@ -482,7 +492,8 @@ class PluginsViewModel(
                     _uiState.update {
                         it.copy(
                             providerBusy = false,
-                            toastMessage = "Failed to save providers: ${result.error.message}",
+                            toastRes = R.string.plugins_providers_save_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -499,7 +510,7 @@ class PluginsViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(rescanBusy = false, toastMessage = "Plugins rescanned") }
+                    _uiState.update { it.copy(rescanBusy = false, toastRes = R.string.plugins_rescanned) }
                     loadPlugins(forceRefresh = true)
                 }
 
@@ -507,7 +518,8 @@ class PluginsViewModel(
                     _uiState.update {
                         it.copy(
                             rescanBusy = false,
-                            toastMessage = "Failed to rescan: ${result.error.message}",
+                            toastRes = R.string.plugins_rescan_failed,
+                            toastArgs = listOf(result.error.message),
                         )
                     }
                 }
@@ -551,7 +563,12 @@ class PluginsViewModel(
                     pluginsCache.put(requestScope.scopedKey("default"), PluginsHubResponse(plugins = updated))
                 }
             } else if (result is NetworkResult.Failure) {
-                revertPluginToggle(plugin.name, originalEnabled, "Failed to toggle plugin: ${result.error.message}")
+                revertPluginToggle(
+                    plugin.name,
+                    originalEnabled,
+                    R.string.plugins_toggle_failed,
+                    listOf(result.error.message),
+                )
                 val reverted = _uiState.value.plugins
                 if (requestScope != null) {
                     pluginsCache.put(requestScope.scopedKey("default"), PluginsHubResponse(plugins = reverted))
@@ -566,11 +583,16 @@ class PluginsViewModel(
             onStart = { setRowBusy(plugin.name) },
             apiCall = { safeApiCall { ApiClient.hermesApi.enablePlugin(plugin.name) } },
             onSuccess = {
-                _uiState.update { it.copy(toastMessage = "Plugin enabled successfully") }
+                _uiState.update { it.copy(toastRes = R.string.plugins_enabled) }
                 loadPlugins(forceRefresh = true)
             },
             onError = { error ->
-                _uiState.update { it.copy(toastMessage = "Failed to enable plugin: $error") }
+                _uiState.update {
+                    it.copy(
+                        toastRes = R.string.plugins_enable_failed,
+                        toastArgs = listOf(error),
+                    )
+                }
             },
             onComplete = { clearRowBusy(plugin.name) },
         )
@@ -606,9 +628,16 @@ class PluginsViewModel(
                     return@launch
                 }
                 if (!result.ok) {
+                    val removalError = result.error
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to uninstall plugin: ${result.error ?: "Gateway refused removal"}",
+                            toastRes =
+                                if (removalError != null) {
+                                    R.string.plugins_uninstall_failed
+                                } else {
+                                    R.string.plugins_uninstall_refused
+                                },
+                            toastArgs = if (removalError != null) listOf(removalError) else emptyList(),
                         )
                     }
                     return@launch
@@ -624,6 +653,7 @@ class PluginsViewModel(
                         val data = refreshed.data
                         requestScope?.let { pluginsCache.put(it.scopedKey("default"), data) }
                         _uiState.update { state ->
+                            val stillListed = data.plugins.any { it.name == name }
                             state.copy(
                                 plugins = data.plugins,
                                 orphanPlugins =
@@ -638,12 +668,13 @@ class PluginsViewModel(
                                 memoryOptions = data.providers?.memoryOptions.orEmpty(),
                                 contextEngine = data.providers?.contextEngine ?: "compressor",
                                 contextOptions = data.providers?.contextOptions.orEmpty(),
-                                toastMessage =
-                                    if (data.plugins.none { it.name == name }) {
-                                        "Plugin uninstalled successfully"
+                                toastRes =
+                                    if (stillListed) {
+                                        R.string.plugins_uninstall_still_listed
                                     } else {
-                                        "Removal returned success, but $name still appears in the plugin list"
+                                        R.string.plugins_uninstalled
                                     },
+                                toastArgs = if (stillListed) listOf(name) else emptyList(),
                             )
                         }
                     }
@@ -651,7 +682,8 @@ class PluginsViewModel(
                     is NetworkResult.Failure -> {
                         _uiState.update {
                             it.copy(
-                                toastMessage = "Removal sent; could not verify plugin list: ${refreshed.error.message}",
+                                toastRes = R.string.plugins_removal_unverified,
+                                toastArgs = listOf(refreshed.error.message),
                             )
                         }
                     }
@@ -660,9 +692,16 @@ class PluginsViewModel(
                 throw e
             } catch (e: Exception) {
                 if (generation == scopeGeneration) {
+                    val exceptionMessage = e.message
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to uninstall plugin: ${e.message ?: "Gateway unavailable"}",
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.plugins_uninstall_failed
+                                } else {
+                                    R.string.plugins_uninstall_unavailable
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
                         )
                     }
                 }
@@ -708,7 +747,14 @@ class PluginsViewModel(
         val generation = scopeGeneration
         val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         val profile = AuthManager.activeProfileId.value
-        _uiState.update { it.copy(autoUpdateBusy = true, toastMessage = null) }
+        _uiState.update {
+            it.copy(
+                autoUpdateBusy = true,
+                toastMessage = null,
+                toastRes = 0,
+                toastArgs = emptyList(),
+            )
+        }
         viewModelScope.launch {
             try {
                 val state = pluginManage.setAutoUpdate(enabled, profile)
@@ -722,9 +768,16 @@ class PluginsViewModel(
                 throw e
             } catch (e: Exception) {
                 if (generation == scopeGeneration) {
+                    val exceptionMessage = e.message
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to save auto-update: ${e.message ?: "Gateway unavailable"}",
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.plugins_auto_update_save_failed
+                                } else {
+                                    R.string.plugins_auto_update_save_unavailable
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
                         )
                     }
                 }
@@ -742,7 +795,15 @@ class PluginsViewModel(
         val generation = scopeGeneration
         val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         val profile = AuthManager.activeProfileId.value
-        _uiState.update { it.copy(updateAllBusy = true, updateAllSummary = null, toastMessage = null) }
+        _uiState.update {
+            it.copy(
+                updateAllBusy = true,
+                updateAllSummary = null,
+                toastMessage = null,
+                toastRes = 0,
+                toastArgs = emptyList(),
+            )
+        }
         viewModelScope.launch {
             try {
                 val result = pluginManage.updateAll(profile)
@@ -752,7 +813,7 @@ class PluginsViewModel(
                     return@launch
                 }
                 if (result.results.isEmpty() && result.skipped.isEmpty()) {
-                    _uiState.update { it.copy(toastMessage = "All plugins are up to date") }
+                    _uiState.update { it.copy(toastRes = R.string.plugins_all_up_to_date) }
                     return@launch
                 }
                 _uiState.update {
@@ -765,9 +826,16 @@ class PluginsViewModel(
                 throw e
             } catch (e: Exception) {
                 if (generation == scopeGeneration) {
+                    val exceptionMessage = e.message
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to update plugins: ${e.message ?: "Gateway unavailable"}",
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.plugins_update_all_error
+                                } else {
+                                    R.string.plugins_update_all_unavailable
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
                         )
                     }
                 }
@@ -818,7 +886,7 @@ class PluginsViewModel(
         if (_uiState.value.checkUpdatesBusy) return
         val generation = scopeGeneration
         val profile = AuthManager.activeProfileId.value
-        _uiState.update { it.copy(checkUpdatesBusy = true, toastMessage = null) }
+        _uiState.update { it.copy(checkUpdatesBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
         viewModelScope.launch {
             try {
                 val rows = withContext(Dispatchers.IO) { pluginManage.checkUpdates(profile) }
@@ -826,12 +894,13 @@ class PluginsViewModel(
                 val availableCount = rows.count { it.updateAvailable == true }
                 _uiState.update {
                     it.copy(
-                        toastMessage =
+                        toastRes =
                             if (availableCount > 0) {
-                                "$availableCount plugin update(s) available"
+                                R.string.plugins_updates_available
                             } else {
-                                "All installed plugins are up to date"
+                                R.string.plugins_all_installed_up_to_date
                             },
+                        toastArgs = if (availableCount > 0) listOf(availableCount) else emptyList(),
                     )
                 }
                 if (availableCount > 0) loadPlugins(forceRefresh = true)
@@ -839,7 +908,18 @@ class PluginsViewModel(
                 throw e
             } catch (e: Exception) {
                 if (generation == scopeGeneration) {
-                    _uiState.update { it.copy(toastMessage = "Update check failed: ${e.message ?: "Unavailable"}") }
+                    val exceptionMessage = e.message
+                    _uiState.update {
+                        it.copy(
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.plugins_update_check_failed
+                                } else {
+                                    R.string.plugins_update_check_unavailable
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
+                        )
+                    }
                 }
             } finally {
                 if (generation == scopeGeneration) {
@@ -851,17 +931,24 @@ class PluginsViewModel(
 
     fun reconcileDesktopUis() {
         if (_uiState.value.reconcileDesktopBusy) return
-        _uiState.update { it.copy(reconcileDesktopBusy = true, toastMessage = null) }
+        _uiState.update {
+            it.copy(reconcileDesktopBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList())
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { safeApiCall { ApiClient.hermesApi.reconcileDesktopPlugins() } }
             PluginHostRuntime.refreshForCurrentScope(force = true)
             _uiState.update {
                 it.copy(
                     reconcileDesktopBusy = false,
-                    toastMessage =
+                    toastRes =
                         when (res) {
-                            is NetworkResult.Success -> "Desktop plugin UIs synced"
-                            is NetworkResult.Failure -> "Desktop UI sync: ${res.error.message}"
+                            is NetworkResult.Success -> R.string.plugins_desktop_ui_synced
+                            is NetworkResult.Failure -> R.string.plugins_desktop_ui_sync_failed
+                        },
+                    toastArgs =
+                        when (res) {
+                            is NetworkResult.Failure -> listOf(res.error.message)
+                            else -> emptyList()
                         },
                 )
             }
@@ -879,7 +966,7 @@ class PluginsViewModel(
         val profile = AuthManager.activeProfileId.value
         val displayLabel = link.catalogName ?: link.repo ?: return
         viewModelScope.launch {
-            _uiState.update { it.copy(installBusy = true, toastMessage = null) }
+            _uiState.update { it.copy(installBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
             try {
                 val resolvedBody =
                     if (link.catalogName != null) {
@@ -893,7 +980,8 @@ class PluginsViewModel(
                             _uiState.update {
                                 it.copy(
                                     installBusy = false,
-                                    toastMessage = "Plugin \"${link.catalogName}\" was not found in the catalog.",
+                                    toastRes = R.string.plugins_catalog_not_found,
+                                    toastArgs = listOf(link.catalogName),
                                 )
                             }
                             return@launch
@@ -955,10 +1043,17 @@ class PluginsViewModel(
                 throw e
             } catch (e: Exception) {
                 if (generation == scopeGeneration) {
+                    val exceptionMessage = e.message
                     _uiState.update {
                         it.copy(
                             installBusy = false,
-                            toastMessage = "Could not inspect plugin link: ${e.message ?: "Unavailable"}",
+                            toastRes =
+                                if (exceptionMessage != null) {
+                                    R.string.plugins_link_inspect_failed
+                                } else {
+                                    R.string.plugins_link_inspect_unavailable
+                                },
+                            toastArgs = if (exceptionMessage != null) listOf(exceptionMessage) else emptyList(),
                         )
                     }
                 }
@@ -976,7 +1071,7 @@ class PluginsViewModel(
         val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         val api = ApiClient.hermesApi
         setRowBusy(name)
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
         viewModelScope.launch {
             try {
                 val result = safeApiCall { api.updatePlugin(name, PluginUpdateRequest(acceptCapabilities, force)) }
@@ -1005,33 +1100,43 @@ class PluginsViewModel(
                             }
 
                             !update.ok -> {
+                                val updateError = update.error
                                 _uiState.update {
                                     it.copy(
-                                        toastMessage = "Failed to update plugin: ${update.error ?: "Update refused"}",
+                                        toastRes =
+                                            if (updateError != null) {
+                                                R.string.plugins_update_failed
+                                            } else {
+                                                R.string.plugins_update_refused
+                                            },
+                                        toastArgs = if (updateError != null) listOf(updateError) else emptyList(),
                                     )
                                 }
                             }
 
                             else -> {
-                                val hotReloadNotes =
-                                    buildList {
-                                        update.platformsRestarted?.takeIf { it.isNotEmpty() }?.let {
-                                            add("platforms restarted: ${it.joinToString()}")
-                                        }
-                                        update.activation?.dashboardApiFailed?.takeIf { it.isNotEmpty() }?.let {
-                                            add("dashboard API failed: ${it.joinToString()}")
-                                        }
-                                    }
+                                val platformsNote =
+                                    update.platformsRestarted
+                                        ?.takeIf { it.isNotEmpty() }
+                                        ?.joinToString()
+                                val dashboardNote =
+                                    update.activation
+                                        ?.dashboardApiFailed
+                                        ?.takeIf { it.isNotEmpty() }
+                                        ?.joinToString()
                                 _uiState.update {
                                     it.copy(
-                                        toastMessage =
-                                            (
-                                                if (update.unchanged) {
-                                                    "Plugin is already up to date"
-                                                } else {
-                                                    "Plugin updated successfully"
-                                                }
-                                            ) + hotReloadNotes.joinToString(separator = "") { " · $it" },
+                                        toastRes =
+                                            pluginUpdateResultRes(
+                                                update.unchanged,
+                                                platformsNote,
+                                                dashboardNote,
+                                            ),
+                                        toastArgs =
+                                            buildList {
+                                                platformsNote?.let { add(it) }
+                                                dashboardNote?.let { add(it) }
+                                            },
                                     )
                                 }
                                 loadPlugins(forceRefresh = true)
@@ -1042,7 +1147,10 @@ class PluginsViewModel(
 
                     is NetworkResult.Failure -> {
                         _uiState.update {
-                            it.copy(toastMessage = "Failed to update plugin: ${result.error.message}")
+                            it.copy(
+                                toastRes = R.string.plugins_update_failed,
+                                toastArgs = listOf(result.error.message),
+                            )
                         }
                     }
                 }
@@ -1067,13 +1175,18 @@ class PluginsViewModel(
                 }
             when (result) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Plugin visibility updated") }
+                    _uiState.update { it.copy(toastRes = R.string.plugins_visibility_updated) }
                     clearRowBusy(plugin.name)
                     loadPlugins(forceRefresh = true)
                 }
 
                 is NetworkResult.Failure -> {
-                    _uiState.update { it.copy(toastMessage = "Failed to update visibility: ${result.error.message}") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.plugins_visibility_update_failed,
+                            toastArgs = listOf(result.error.message),
+                        )
+                    }
                     clearRowBusy(plugin.name)
                 }
             }
@@ -1083,7 +1196,8 @@ class PluginsViewModel(
     private fun revertPluginToggle(
         name: String,
         originalEnabled: Boolean,
-        errorMsg: String,
+        toastRes: Int,
+        toastArgs: List<Any>,
     ) {
         _uiState.update { state ->
             state.copy(
@@ -1095,7 +1209,8 @@ class PluginsViewModel(
                             it
                         }
                     },
-                toastMessage = errorMsg,
+                toastRes = toastRes,
+                toastArgs = toastArgs,
             )
         }
     }
@@ -1362,7 +1477,7 @@ class PluginsViewModel(
                                 isPluginDetailSaving = false,
                                 pluginDetailRow = refreshed,
                                 pluginDetailEdits = newEdits,
-                                toastMessage = "Plugin settings saved",
+                                toastRes = R.string.plugins_settings_saved,
                             )
                         }
                         return@launch
@@ -1377,7 +1492,7 @@ class PluginsViewModel(
                             it.pluginDetailEdits.filterKeys { k ->
                                 schema.none { f -> f.key == k && f.type == PluginSettingFieldType.SECRET }
                             },
-                        toastMessage = "Plugin settings saved",
+                        toastRes = R.string.plugins_settings_saved,
                     )
                 }
             } catch (e: CancellationException) {
@@ -1386,14 +1501,50 @@ class PluginsViewModel(
                 _uiState.update {
                     it.copy(
                         isPluginDetailSaving = false,
-                        toastMessage = "Failed to save settings: ${e.message}",
+                        toastRes = R.string.plugins_settings_save_failed,
+                        toastArgs = listOf(e.message.orEmpty()),
                     )
                 }
             }
         }
     }
 
+    private fun pluginUpdateResultRes(
+        unchanged: Boolean,
+        platformsNote: String?,
+        dashboardNote: String?,
+    ): Int =
+        when {
+            platformsNote != null && dashboardNote != null -> {
+                if (unchanged) R.string.plugins_update_unchanged_both else R.string.plugins_update_success_both
+            }
+
+            platformsNote != null -> {
+                if (unchanged) {
+                    R.string.plugins_update_unchanged_platforms
+                } else {
+                    R.string.plugins_update_success_platforms
+                }
+            }
+
+            dashboardNote != null -> {
+                if (unchanged) {
+                    R.string.plugins_update_unchanged_dashboard
+                } else {
+                    R.string.plugins_update_success_dashboard
+                }
+            }
+
+            unchanged -> {
+                R.string.plugins_update_unchanged
+            }
+
+            else -> {
+                R.string.plugins_update_success
+            }
+        }
+
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 }

@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.kanban
 
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.KanbanBoard
 import com.m57.hermescontrol.data.model.KanbanBoardResponse
 import com.m57.hermescontrol.data.model.KanbanBoardsResponse
@@ -153,7 +154,8 @@ class KanbanViewModelTest {
             vm.uiState.value.boards
                 .map { it.id },
         )
-        assertEquals("Board \"Work\" is no longer available", vm.uiState.value.toastMessage)
+        assertEquals(R.string.kanban_board_unavailable, vm.uiState.value.toastRes)
+        assertEquals(listOf("Work"), vm.uiState.value.toastArgs)
         verify { mockEventsClient.connect(any(), eq("ops"), any(), any(), any()) }
     }
 
@@ -315,10 +317,7 @@ class KanbanViewModelTest {
                 .first { it.id == "t1" }
                 .status,
         )
-        assertTrue(
-            vm.uiState.value.toastMessage
-                ?.contains("Move failed") == true,
-        )
+        assertEquals(R.string.kanban_move_failed, vm.uiState.value.toastRes)
     }
 
     @Test
@@ -340,9 +339,9 @@ class KanbanViewModelTest {
                 .single()
                 .status,
         )
+        assertEquals(R.string.kanban_move_blocked_by_parents, vm.uiState.value.toastRes)
         assertTrue(
-            vm.uiState.value.toastMessage
-                .orEmpty()
+            vm.uiState.value.toastArgs
                 .contains("t_parent"),
         )
     }

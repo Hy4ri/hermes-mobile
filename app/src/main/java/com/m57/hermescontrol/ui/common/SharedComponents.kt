@@ -444,3 +444,21 @@ fun ToastEffect(
         }
     }
 }
+
+/**
+ * Resolves a ViewModel toast pair (`toastRes` + `toastArgs`) into the display
+ * string. Falls back to the raw server message ([fallback]) when no resource id
+ * is set (`toastRes == 0`). Keeps [ToastEffect] call sites one line long and out
+ * of the screens' cyclomatic complexity budget.
+ */
+@Composable
+fun resolvedToastMessage(
+    toastRes: Int,
+    toastArgs: List<Any>,
+    fallback: String?,
+): String? =
+    if (toastRes == 0) {
+        fallback
+    } else {
+        stringResource(toastRes, *toastArgs.toTypedArray())
+    }

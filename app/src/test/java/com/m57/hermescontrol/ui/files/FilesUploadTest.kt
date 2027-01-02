@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.ManagedFileActionResponse
 import com.m57.hermescontrol.data.model.ManagedFileEntry
 import com.m57.hermescontrol.data.model.ManagedFilesListResponse
@@ -220,7 +221,7 @@ class FilesUploadTest {
             assertTrue("Input stream must be closed after writing to sink", streamClosed.get())
             assertFalse(viewModel.uiState.value.isUploading)
             assertNull(viewModel.uiState.value.uploadProgress)
-            assertEquals("File uploaded", viewModel.uiState.value.toastMessage)
+            assertEquals(R.string.files_uploaded, viewModel.uiState.value.toastRes)
         }
 
     @Test
@@ -349,7 +350,7 @@ class FilesUploadTest {
             assertTrue("Stream must be closed", streamClosed.get())
             assertFalse(viewModel.uiState.value.isUploading)
             assertNull(viewModel.uiState.value.uploadProgress)
-            assertEquals("File uploaded", viewModel.uiState.value.toastMessage)
+            assertEquals(R.string.files_uploaded, viewModel.uiState.value.toastRes)
         }
 
     @Test
@@ -499,12 +500,14 @@ class FilesUploadTest {
 
             assertFalse(viewModel.uiState.value.isUploading)
             assertNull(viewModel.uiState.value.uploadProgress)
+            assertEquals(R.string.files_upload_failed, viewModel.uiState.value.toastRes)
             assertTrue(
                 "Toast message must indicate size limit error",
-                viewModel.uiState.value.toastMessage
-                    ?.contains("exceeds", ignoreCase = true) == true ||
-                    viewModel.uiState.value.toastMessage
-                        ?.contains("size limit", ignoreCase = true) == true,
+                viewModel.uiState.value.toastArgs
+                    .any {
+                        it.toString().contains("exceeds", ignoreCase = true) ||
+                            it.toString().contains("size limit", ignoreCase = true)
+                    },
             )
         }
 
@@ -583,14 +586,11 @@ class FilesUploadTest {
             assertEquals("SafeApiCall retries must be 0 for upload mutation", 1, invocationCount.get())
             assertFalse(viewModel.uiState.value.isUploading)
             assertNull(viewModel.uiState.value.uploadProgress)
+            assertEquals(R.string.files_upload_failed, viewModel.uiState.value.toastRes)
             assertTrue(
                 "Toast message should reflect failure",
-                viewModel.uiState.value.toastMessage
-                    ?.contains("failed", ignoreCase = true) == true ||
-                    viewModel.uiState.value.toastMessage
-                        ?.contains("error", ignoreCase = true) == true ||
-                    viewModel.uiState.value.toastMessage
-                        ?.contains("Socket broken", ignoreCase = true) == true,
+                viewModel.uiState.value.toastArgs
+                    .any { it.toString().contains("Socket broken", ignoreCase = true) },
             )
         }
 

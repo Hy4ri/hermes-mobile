@@ -62,6 +62,7 @@ import com.m57.hermescontrol.profilelock.ProfileLockCard
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SshTunnelButton
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.settings.components.AboutSection
 import com.m57.hermescontrol.ui.settings.components.AppearanceSection
 import com.m57.hermescontrol.ui.settings.components.AssistantLaunchSection
@@ -764,8 +765,9 @@ internal fun SettingsVaultPage(
     val savedMessage = stringResource(R.string.vault_edit_saved)
     val readOnlyMessage = stringResource(R.string.vault_edit_readonly)
 
-    LaunchedEffect(state.toastMessage) {
-        state.toastMessage?.let { message ->
+    val resolvedToast = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage)
+    LaunchedEffect(resolvedToast) {
+        resolvedToast?.let { message ->
             snackbarHostState.showSnackbar(message)
             viewModel.clearToast()
         }

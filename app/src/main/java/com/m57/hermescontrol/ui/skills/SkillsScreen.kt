@@ -19,6 +19,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.skills.components.HubBrowseView
 import com.m57.hermescontrol.ui.skills.components.InstalledSkillsView
 import com.m57.hermescontrol.ui.skills.components.SkillEditorDialog
@@ -137,7 +138,7 @@ fun SkillsBody(
     }
 
     ToastEffect(
-        toastMessage = state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
     )
 }

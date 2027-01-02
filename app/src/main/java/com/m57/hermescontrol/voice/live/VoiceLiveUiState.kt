@@ -42,7 +42,11 @@ data class VoiceLiveUiState(
     val elapsedSeconds: Long = 0L,
     val micLevel: Float = 0f,
     val assistantLevel: Float = 0f,
+    /** Raw tool-status text (e.g. a server-supplied progress preview); loses to [activeToolStatusRes]. */
     val activeToolStatus: String? = null,
+    /** Localized template for the tool status; the pill/sheet resolve it in the active in-app locale. */
+    @StringRes val activeToolStatusRes: Int? = null,
+    val activeToolStatusArgs: List<Any> = emptyList(),
     val captions: List<VoiceLiveCaption> = emptyList(),
     val liveHearingText: String = "",
     val errorMessage: String? = null,

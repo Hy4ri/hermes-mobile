@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -49,6 +50,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.PressureBanner
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.common.selectPressureTrigger
 import com.m57.hermescontrol.ui.config.ConfigActions
 import com.m57.hermescontrol.ui.config.ConfigBody
@@ -243,10 +245,14 @@ private fun SystemOverviewBody(
         resolvedViewModel.loadAll()
     }
 
-    ToastEffect(toastMessage = state.toastMessage, onClearToast = resolvedViewModel::clearToast)
+    ToastEffect(
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
+        onClearToast = resolvedViewModel::clearToast,
+    )
 
     // ── Backup import (issue #786) ────────────────────────────────────────
     val context = LocalContext.current
+    val resources = LocalResources.current
     val importScope = rememberCoroutineScope()
     var pendingImport by remember { mutableStateOf<PendingImport?>(null) }
     val importPickerLauncher =
@@ -264,7 +270,9 @@ private fun SystemOverviewBody(
                         pendingImport = PendingImport(uri = uri, name = it.name, mime = it.mimeType)
                         resolvedViewModel.setImportFile(it.name)
                     },
-                    onFailure = { resolvedViewModel.showToast("Could not read selected file: ${it.message}") },
+                    onFailure = {
+                        resolvedViewModel.showToast(resources.getString(R.string.system_file_read_failed, it.message))
+                    },
                 )
             }
         }
@@ -446,9 +454,11 @@ private fun SystemOverviewBody(
                                         }.getOrNull()
                                     }
                                 if (uri != null) {
-                                    resolvedViewModel.showToast("Backup saved to Downloads")
+                                    resolvedViewModel.showToast(
+                                        resources.getString(R.string.system_backup_saved_downloads),
+                                    )
                                 } else {
-                                    resolvedViewModel.showToast("Could not save backup to Downloads")
+                                    resolvedViewModel.showToast(resources.getString(R.string.system_backup_save_failed))
                                 }
                             }
                         }

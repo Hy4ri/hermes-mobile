@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.model
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.model.AuxiliaryTaskAssignment
@@ -44,6 +45,8 @@ data class ModelUiState(
     val activeProfile: ProfileInfo? = null,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val pinnedModels: List<PinnedModel> = emptyList(),
     // Main model
     val mainModelProvider: String = "",
@@ -423,7 +426,8 @@ class ModelViewModel(
                     } else {
                         _uiState.update {
                             it.copy(
-                                toastMessage = "Main model set to $provider / $model",
+                                toastRes = R.string.model_main_set,
+                                toastArgs = listOf(provider, model),
                                 showMainModelPicker = false,
                                 modelPickerBusy = false,
                             )
@@ -435,7 +439,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to set main model: ${result.error.message}",
+                            toastRes = R.string.model_main_set_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -466,7 +471,8 @@ class ModelViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Main model set to $provider / $model",
+                            toastRes = R.string.model_main_set,
+                            toastArgs = listOf(provider, model),
                             showMainModelPicker = false,
                             modelPickerBusy = false,
                         )
@@ -477,7 +483,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to set main model: ${result.error.message}",
+                            toastRes = R.string.model_main_set_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -585,15 +592,25 @@ class ModelViewModel(
                             } else {
                                 "$provider / $model"
                             }
-                        val effortDesc =
+                        val (auxRes, auxArgs) =
                             when (reasoningEffort) {
-                                ReasoningEffortUpdate.Unchanged -> ""
-                                ReasoningEffortUpdate.Inherit -> " · effort inherit"
-                                is ReasoningEffortUpdate.Level -> " · effort ${reasoningEffort.value}"
+                                ReasoningEffortUpdate.Unchanged -> {
+                                    R.string.model_aux_updated to listOf<Any>(label, routeDesc)
+                                }
+
+                                ReasoningEffortUpdate.Inherit -> {
+                                    R.string.model_aux_updated_effort_inherit to listOf<Any>(label, routeDesc)
+                                }
+
+                                is ReasoningEffortUpdate.Level -> {
+                                    R.string.model_aux_updated_effort to
+                                        listOf<Any>(label, routeDesc, reasoningEffort.value)
+                                }
                             }
                         _uiState.update {
                             it.copy(
-                                toastMessage = "$label updated ($routeDesc$effortDesc)",
+                                toastRes = auxRes,
+                                toastArgs = auxArgs,
                                 editingAuxTaskKey = null,
                                 modelPickerBusy = false,
                             )
@@ -605,7 +622,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to set aux task: ${result.error.message}",
+                            toastRes = R.string.model_aux_set_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -635,7 +653,7 @@ class ModelViewModel(
                 is NetworkResult.Success -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "All auxiliary tasks reset to auto",
+                            toastRes = R.string.model_aux_reset,
                             editingAuxTaskKey = null,
                             modelPickerBusy = false,
                         )
@@ -646,7 +664,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to reset aux tasks: ${result.error.message}",
+                            toastRes = R.string.model_aux_reset_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -690,7 +709,7 @@ class ModelViewModel(
                     _uiState.update {
                         it.copy(
                             fallbackConfig = updated,
-                            toastMessage = "Fallback models saved",
+                            toastRes = R.string.model_fallback_saved,
                             showFallbackDialog = false,
                             modelPickerBusy = false,
                         )
@@ -700,7 +719,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to save fallback models: ${result.error.message}",
+                            toastRes = R.string.model_fallback_save_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -733,7 +753,7 @@ class ModelViewModel(
                     _uiState.update {
                         it.copy(
                             moaConfig = result.data,
-                            toastMessage = "MOA config saved",
+                            toastRes = R.string.model_moa_saved,
                             showMoaDialog = false,
                             modelPickerBusy = false,
                         )
@@ -743,7 +763,8 @@ class ModelViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to save MOA config: ${result.error.message}",
+                            toastRes = R.string.model_moa_save_failed,
+                            toastArgs = listOf(result.error.message),
                             modelPickerBusy = false,
                         )
                     }
@@ -772,8 +793,8 @@ class ModelViewModel(
                         is NetworkResult.Failure -> {
                             _uiState.update {
                                 it.copy(
-                                    toastMessage =
-                                        "Failed to fetch active profile: ${activeProfileNameResResult.error.message}",
+                                    toastRes = R.string.model_profile_fetch_failed,
+                                    toastArgs = listOf(activeProfileNameResResult.error.message),
                                 )
                             }
                             return@launch
@@ -796,14 +817,20 @@ class ModelViewModel(
                 }
             when (updateResResult) {
                 is NetworkResult.Success -> {
-                    _uiState.update { it.copy(toastMessage = "Successfully set profile model to $modelName") }
+                    _uiState.update {
+                        it.copy(
+                            toastRes = R.string.model_profile_model_set,
+                            toastArgs = listOf(modelName),
+                        )
+                    }
                     loadQuick()
                 }
 
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
-                            toastMessage = "Failed to set profile model: ${updateResResult.error.message}",
+                            toastRes = R.string.model_profile_model_set_failed,
+                            toastArgs = listOf(updateResResult.error.message),
                         )
                     }
                 }
@@ -812,7 +839,7 @@ class ModelViewModel(
     }
 
     override fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     companion object {
@@ -828,7 +855,10 @@ class ModelViewModel(
         if (currentPinned.contains(newPin)) return
         if (currentPinned.size >= MAX_PINNED_MODELS) {
             _uiState.update {
-                it.copy(toastMessage = "Maximum of $MAX_PINNED_MODELS pinned models reached")
+                it.copy(
+                    toastRes = R.string.model_pin_limit,
+                    toastArgs = listOf(MAX_PINNED_MODELS),
+                )
             }
             return
         }

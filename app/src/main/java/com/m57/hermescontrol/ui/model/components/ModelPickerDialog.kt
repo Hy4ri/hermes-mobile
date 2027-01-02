@@ -236,7 +236,7 @@ fun ModelPickerDialog(
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
-                                        text = "Pinned",
+                                        text = stringResource(R.string.model_pinned),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary,

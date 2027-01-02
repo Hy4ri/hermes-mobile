@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.VaultItem
 import com.m57.hermescontrol.data.model.VaultSource
 import com.m57.hermescontrol.data.ws.HermesWsClient
@@ -23,6 +24,8 @@ data class SettingsVaultUiState(
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
     val toastMessage: String? = null,
+    val toastRes: Int = 0,
+    val toastArgs: List<Any> = emptyList(),
     val notice: VaultNotice? = null,
     val unlockDialogSource: VaultSource? = null,
     val editDraft: VaultEditDraft? = null,
@@ -84,7 +87,8 @@ class SettingsVaultViewModel(
                 _uiState.update {
                     it.copy(
                         isActionInProgress = false,
-                        toastMessage = "Failed to update ${source.displayName}: ${e.message}",
+                        toastRes = R.string.vault_update_failed,
+                        toastArgs = listOf<Any>(source.displayName, e.message.orEmpty()),
                     )
                 }
             }
@@ -111,14 +115,16 @@ class SettingsVaultViewModel(
                         sources = sources,
                         items = items,
                         isActionInProgress = false,
-                        toastMessage = if (success) "Unlocked $name" else "Failed to unlock $name",
+                        toastRes = if (success) R.string.vault_unlocked else R.string.vault_unlock_failed,
+                        toastArgs = listOf<Any>(name),
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isActionInProgress = false,
-                        toastMessage = "Error unlocking $name: ${e.message}",
+                        toastRes = R.string.vault_unlock_error,
+                        toastArgs = listOf<Any>(name, e.message.orEmpty()),
                     )
                 }
             }
@@ -142,14 +148,16 @@ class SettingsVaultViewModel(
                         sources = sources,
                         items = items,
                         isActionInProgress = false,
-                        toastMessage = if (name != null) "Locked $name" else "All password managers locked",
+                        toastRes = if (name != null) R.string.vault_locked else R.string.vault_all_locked,
+                        toastArgs = if (name != null) listOf<Any>(name) else emptyList(),
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
                         isActionInProgress = false,
-                        toastMessage = "Error locking vault: ${e.message}",
+                        toastRes = R.string.vault_lock_error,
+                        toastArgs = listOf<Any>(e.message.orEmpty()),
                     )
                 }
             }
@@ -165,7 +173,7 @@ class SettingsVaultViewModel(
     }
 
     fun clearToast() {
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
     }
 
     fun clearNotice() {

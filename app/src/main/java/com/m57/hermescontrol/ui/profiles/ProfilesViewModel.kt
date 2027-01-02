@@ -6,8 +6,12 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.SwrCache
+import com.m57.hermescontrol.data.model.AgentCatalogEntry
+import com.m57.hermescontrol.data.model.CatalogModelKey
+import com.m57.hermescontrol.data.model.CatalogSetupResponse
 import com.m57.hermescontrol.data.model.CreateProfileRequest
 import com.m57.hermescontrol.data.model.HubSkill
+import com.m57.hermescontrol.data.model.InstalledCatalogAgent
 import com.m57.hermescontrol.data.model.ModelProvider
 import com.m57.hermescontrol.data.model.PinnedModel
 import com.m57.hermescontrol.data.model.ProfileInfo
@@ -33,7 +37,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class ProfilesTab {
+    PROFILES,
+    MARKETPLACE,
+}
+
 data class ProfilesUiState(
+    val selectedTab: ProfilesTab = ProfilesTab.PROFILES,
     val isLoading: Boolean = false,
     val profiles: List<ProfileInfo> = emptyList(),
     val activeProfileName: String? = null,
@@ -58,6 +68,22 @@ data class ProfilesUiState(
     val availableSkills: List<Skill> = emptyList(),
     val hubSearchResults: List<HubSkill> = emptyList(),
     val isSearchingHub: Boolean = false,
+    // Agents Marketplace (/api/profiles/catalog, #1417)
+    val isCatalogLoading: Boolean = false,
+    val catalogLoaded: Boolean = false,
+    val catalogUnsupported: Boolean = false,
+    val catalogErrorMessage: String? = null,
+    val catalogEntries: List<AgentCatalogEntry> = emptyList(),
+    val installedCatalogAgents: List<InstalledCatalogAgent> = emptyList(),
+    val catalogModelKey: CatalogModelKey? = null,
+    val catalogQuery: String = "",
+    val catalogTierFilter: String? = null,
+    val isInstallingCatalogAgent: Boolean = false,
+    val catalogSetup: CatalogSetupResponse? = null,
+    val isLoadingCatalogSetup: Boolean = false,
+    val catalogSetupError: String? = null,
+    val busyCatalogPluginName: String? = null,
+    val isUpdatingCatalogAgent: Boolean = false,
 ) {
     val hasHiddenProfiles: Boolean
         get() = profiles.any { it.name in hiddenProfiles || it.botMeta()?.hidden == true }
@@ -71,6 +97,40 @@ data class ProfilesUiState(
                     !(profile.name in hiddenProfiles || profile.botMeta()?.hidden == true)
                 }
             }
+
+    val installedByCatalogId: Map<String, List<InstalledCatalogAgent>>
+        get() = installedCatalogAgents.groupBy { it.id }
+
+    val recalledCatalogAgents: List<InstalledCatalogAgent>
+        get() = installedCatalogAgents.filter { !it.recalled.isNullOrBlank() }
+
+    val filteredCatalogEntries: List<AgentCatalogEntry>
+        get() = filterAgentCatalogEntries(catalogEntries, catalogQuery, catalogTierFilter)
+}
+
+internal fun filterAgentCatalogEntries(
+    entries: List<AgentCatalogEntry>,
+    query: String,
+    tierFilter: String?,
+): List<AgentCatalogEntry> {
+    val needle = query.trim()
+    return entries
+        .filter { entry ->
+            val matchesTier =
+                tierFilter == null || entry.tier.equals(tierFilter, ignoreCase = true)
+            val matchesQuery =
+                needle.isEmpty() ||
+                    entry.effectiveTitle.contains(needle, ignoreCase = true) ||
+                    entry.name.contains(needle, ignoreCase = true) ||
+                    entry.description.contains(needle, ignoreCase = true) ||
+                    entry.category.contains(needle, ignoreCase = true) ||
+                    entry.maintainer.contains(needle, ignoreCase = true) ||
+                    entry.tags.any { it.contains(needle, ignoreCase = true) }
+            matchesTier && matchesQuery
+        }.sortedWith(
+            compareBy<AgentCatalogEntry> { it.featured ?: Int.MAX_VALUE }
+                .thenBy { it.effectiveTitle.lowercase() },
+        )
 }
 
 private fun normalizeSharedGatewayProfiles(names: List<String>?): List<String> =
@@ -124,6 +184,8 @@ class ProfilesViewModel(
     }
 
     private val profilesCache = SwrCache<String, ProfilesResponse>()
+    internal val catalog =
+        ProfilesCatalogDelegate(viewModelScope, ioDispatcher, _uiState) { loadProfiles(forceRefresh = true) }
 
     /**
      * Reset state owned by the previous server/profile context (PR #1192 cache scoping).
@@ -131,6 +193,7 @@ class ProfilesViewModel(
      * server that served them and must not be shown for a new context.
      */
     fun clearScopeOwnedState() {
+        catalog.clearScopeOwnedState()
         _uiState.update {
             it.copy(
                 isLoading = false,

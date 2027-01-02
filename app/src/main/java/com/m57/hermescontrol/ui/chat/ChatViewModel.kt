@@ -1291,12 +1291,16 @@ class ChatViewModel(
         val messageId: String,
         val mainTurnEpoch: Long,
         val owner: SendOwner,
+        val generationRetried: Boolean = false,
     )
 
-    /** A Stop that asked the owner to hold its queue; a refusal retries it without the hold. */
-    private data class HoldInterrupt(
+    /** A Stop interrupt; tracks queue-hold fallback (#1142) and one-shot generation retry (#1418). */
+    private data class StopInterrupt(
         val mainTurnEpoch: Long,
         val agentSessionId: String,
+        val holdQueue: Boolean,
+        val generationRetried: Boolean = false,
+        val holdRetried: Boolean = false,
     )
 
     private data class PendingSendReservation(
@@ -1329,7 +1333,7 @@ class ChatViewModel(
     private val settledClarifyIds = SettledClarifyIds()
     private val acceptedTurnEpochById = ConcurrentHashMap<String, Long>()
     private val hardInterruptRequestById = ConcurrentHashMap<String, HardInterruptRequest>()
-    private val holdInterruptById = ConcurrentHashMap<String, HoldInterrupt>()
+    private val stopInterruptById = ConcurrentHashMap<String, StopInterrupt>()
     private val queuedStagingIds = ConcurrentHashMap.newKeySet<String>()
     private val pendingSendReservationLock = Any()
     private val pendingSendReservations = mutableListOf<PendingSendReservation>()
@@ -2258,13 +2262,14 @@ class ChatViewModel(
         ) {
             outgoingRequestById.remove(responseId)
             hardInterruptRequestById.remove(responseId)
+            stopInterruptById.remove(responseId)
             forgetRequest(responseId)
             return
         }
         // RpcError is reduced before ViewModel request handling. A stale
         // session error may settle its own receipt but must not touch this UI.
         // Neither must a refused correction that goes back in the queue: it is still on its way.
-        if (event is WsEvent.RpcError && (isStaleSessionRequest(event.id) || isRequeuedCorrection(event))) {
+        if (event is WsEvent.RpcError && shouldBypassRpcErrorReducer(event)) {
             handleRpcError(event.id, event.error)
             return
         }
@@ -3771,7 +3776,7 @@ class ChatViewModel(
             }
 
             WsMethods.SESSION_INTERRUPT -> {
-                val held = holdInterruptById.remove(id)
+                val held = stopInterruptById.remove(id)?.takeIf { it.holdQueue }
                 val hardInterrupt = hardInterruptRequestById.remove(id)
                 val resultMap = rpcResultMap(result)
                 val status = resultMap?.get("status")
@@ -3967,6 +3972,106 @@ class ChatViewModel(
             (event.error as? JsonRpcError)?.code in REQUEUED_CORRECTION_CODES
     }
 
+    private fun shouldBypassRpcErrorReducer(event: WsEvent.RpcError): Boolean =
+        isStaleSessionRequest(event.id) || isRequeuedCorrection(event) || isRetriableStopInterrupt(event)
+
+    private fun isRetriableStopInterrupt(event: WsEvent.RpcError): Boolean {
+        if (refusalExecutionGenerationOf(event.error) == null) return false
+        val stop = stopInterruptById[event.id]
+        if (stop != null) {
+            return !stop.generationRetried &&
+                stop.mainTurnEpoch == mainTurnEpoch &&
+                stop.agentSessionId == runtimeSessionId
+        }
+        val hard = hardInterruptRequestById[event.id] ?: return false
+        return !hard.generationRetried &&
+            hard.mainTurnEpoch == mainTurnEpoch &&
+            hard.owner.agentSessionId == runtimeSessionId
+    }
+
+    private fun handleStopInterruptError(
+        id: String,
+        error: Any?,
+        errorCode: Int?,
+    ): Boolean {
+        val stop = stopInterruptById.remove(id) ?: return false
+        val sameTurn = stop.mainTurnEpoch == mainTurnEpoch && stop.agentSessionId == runtimeSessionId
+        val freshGeneration = refusalExecutionGenerationOf(error)
+        // A Stop that lost the turn-claim race retries once against the refusal's generation
+        // without adopting it into RpcChannel.generations (#1418).
+        if (freshGeneration != null && !stop.generationRetried && sameTurn) {
+            viewModelScope.launch(ioDispatcher) {
+                wsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams(
+                        sessionId = stop.agentSessionId,
+                        holdQueue = stop.holdQueue,
+                        executionGeneration = freshGeneration,
+                    ),
+                    onSent = { retryId ->
+                        trackRequest(retryId, WsMethods.SESSION_INTERRUPT)
+                        stopInterruptById[retryId] = stop.copy(generationRetried = true)
+                    },
+                )
+            }
+            return true
+        }
+        if (stop.holdQueue) {
+            setQueueHeld(false)
+            val refusalReason =
+                (error as? JsonRpcError)?.let(::refusalReasonOf)
+                    ?: ((error as? Map<*, *>)?.get("data") as? Map<*, *>)?.get("reason") as? String
+            val canRetryWithoutHold = errorCode == 4001 && refusalReason != "stale_generation"
+            // An owner that predates the hold refuses `hold_queue`; still stop the turn.
+            if (canRetryWithoutHold && !stop.holdRetried && sameTurn) {
+                viewModelScope.launch(ioDispatcher) {
+                    wsClient.send(
+                        RpcMethods.SESSION_INTERRUPT,
+                        SessionInterruptParams(stop.agentSessionId),
+                        onSent = { retryId ->
+                            trackRequest(retryId, WsMethods.SESSION_INTERRUPT)
+                            stopInterruptById[retryId] = stop.copy(holdQueue = false, holdRetried = true)
+                        },
+                    )
+                }
+            }
+        }
+        return false
+    }
+
+    private fun handleHardInterruptError(
+        id: String,
+        error: Any?,
+    ): Boolean {
+        val tracked = hardInterruptRequestById.remove(id) ?: return false
+        val sameTurn = tracked.mainTurnEpoch == mainTurnEpoch && tracked.owner.agentSessionId == runtimeSessionId
+        val freshGeneration = refusalExecutionGenerationOf(error)
+        if (freshGeneration != null && !tracked.generationRetried && sameTurn) {
+            viewModelScope.launch(ioDispatcher) {
+                wsClient.send(
+                    RpcMethods.SESSION_INTERRUPT,
+                    SessionInterruptParams(
+                        sessionId = tracked.owner.agentSessionId,
+                        executionGeneration = freshGeneration,
+                    ),
+                    onSent = { retryId ->
+                        trackHardInterrupt(
+                            requestId = retryId,
+                            messageId = tracked.messageId,
+                            owner = tracked.owner,
+                            interruptedTurnEpoch = tracked.mainTurnEpoch,
+                            generationRetried = true,
+                        )
+                    },
+                )
+            }
+            return true
+        }
+        markPendingSend(tracked.messageId, PendingSendState.UNKNOWN)
+        removeUnconfirmedBubble(tracked.messageId)
+        return false
+    }
+
     private fun handleRpcError(
         id: String,
         error: Any?,
@@ -3974,6 +4079,7 @@ class ChatViewModel(
         if (!ownsTrackedResponseReceipt(id) || hasAcceptedTrackedResponseReceipt(id)) {
             outgoingRequestById.remove(id)
             hardInterruptRequestById.remove(id)
+            stopInterruptById.remove(id)
             forgetRequest(id)
             return
         }
@@ -3981,22 +4087,7 @@ class ChatViewModel(
         val errorCode =
             (error as? JsonRpcError)?.code
                 ?: (error as? Map<*, *>)?.get("code") as? Int
-        holdInterruptById.remove(id)?.let { held ->
-            setQueueHeld(false)
-            // An owner that predates the hold refuses `hold_queue`; still stop the turn.
-            if (errorCode == 4001 &&
-                held.mainTurnEpoch == mainTurnEpoch &&
-                held.agentSessionId == runtimeSessionId
-            ) {
-                viewModelScope.launch(ioDispatcher) {
-                    wsClient.send(
-                        RpcMethods.SESSION_INTERRUPT,
-                        SessionInterruptParams(held.agentSessionId),
-                        onSent = { retryId -> trackRequest(retryId, WsMethods.SESSION_INTERRUPT) },
-                    )
-                }
-            }
-        }
+        if (handleStopInterruptError(id, error, errorCode)) return
         // A failed catalog fetch releases the coalescing guard so a later trigger can retry.
         if (method == WsMethods.COMMANDS_CATALOG) settleCatalogRequest(id)
         val request = sessionRequestById.remove(id)
@@ -4054,11 +4145,19 @@ class ChatViewModel(
                 removeUnconfirmedBubble(messageId)
             }
         }
-        hardInterruptRequestById.remove(id)?.let { tracked ->
-            markPendingSend(tracked.messageId, PendingSendState.UNKNOWN)
-            removeUnconfirmedBubble(tracked.messageId)
+        if (!handleHardInterruptError(id, error)) {
+            finishRpcError(id, method, request, pendingBranch, error, errorMsg)
         }
+    }
 
+    private fun finishRpcError(
+        id: String,
+        method: String,
+        request: SessionRequest?,
+        pendingBranch: PendingBranchRequest?,
+        error: Any?,
+        errorMsg: String,
+    ) {
         if (method == WsMethods.PROMPT_SUBMIT && !mainTurnBusy) {
             // A prompt rejection can arrive before message.start, leaving the
             // UI with only the optimistic typing state. Clear the live tail so
@@ -4533,8 +4632,10 @@ class ChatViewModel(
         messageId: String,
         owner: SendOwner,
         interruptedTurnEpoch: Long,
+        generationRetried: Boolean = false,
     ) {
-        hardInterruptRequestById[requestId] = HardInterruptRequest(messageId, interruptedTurnEpoch, owner)
+        hardInterruptRequestById[requestId] =
+            HardInterruptRequest(messageId, interruptedTurnEpoch, owner, generationRetried)
         val receipt = sendStore.all().firstOrNull { it.id == messageId }
         trackSessionRequest(
             requestId,
@@ -7964,7 +8065,7 @@ class ChatViewModel(
                 SessionInterruptParams(sessionId, holdQueue = hold),
                 onSent = { id ->
                     trackRequest(id, WsMethods.SESSION_INTERRUPT)
-                    if (hold) holdInterruptById[id] = HoldInterrupt(epoch, sessionId)
+                    stopInterruptById[id] = StopInterrupt(epoch, sessionId, holdQueue = hold)
                 },
             )
         }

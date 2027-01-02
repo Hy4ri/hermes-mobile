@@ -16,9 +16,19 @@ data class SessionInterruptParams(
      * and travels as [AuthorityWireExtras] on the authority route only.
      */
     @Transient val holdQueue: Boolean = false,
+    /**
+     * One-shot execution generation override from a `stale_generation` refusal (#1418).
+     * Rides on the authority route only and never mutates `RpcChannel.generations`.
+     */
+    @Transient val executionGeneration: Int? = null,
 ) : AuthorityWireExtras {
     override fun extras(): Map<String, JsonElement> =
-        if (holdQueue) mapOf("hold_queue" to JsonPrimitive(true)) else emptyMap()
+        buildMap {
+            if (holdQueue) put("hold_queue", JsonPrimitive(true))
+            if (executionGeneration != null) {
+                put("execution_generation", JsonPrimitive(executionGeneration))
+            }
+        }
 }
 
 /** One staged media file (`{path, mime}`) attached to a mid-turn correction. */

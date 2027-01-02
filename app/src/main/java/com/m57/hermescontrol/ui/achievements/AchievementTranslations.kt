@@ -343,6 +343,9 @@ internal val METRIC_LABEL_RU: Map<String, String> =
         "sessions started late night or before dawn" to "сессий, начатых поздней ночью или перед рассветом",
     )
 
+private val METRIC_LABEL_RU_BY_LENGTH: List<Map.Entry<String, String>> =
+    METRIC_LABEL_RU.entries.sortedByDescending { it.key.length }
+
 private const val CRITERIA_SECRET_EN =
     "Secret: exact requirement hidden until Hermes sees the first matching signal. " +
         "Keep using Hermes across debugging, tools, memory, skills, plugins, and model workflows to reveal it."
@@ -394,7 +397,7 @@ internal class AchievementLocale(
             )
         result = result.replace("Requirement: ", "Условие: ")
         // Longest metric labels first: a short label must not clobber a longer one.
-        for ((en, ruLabel) in METRIC_LABEL_RU.entries.sortedByDescending { it.key.length }) {
+        for ((en, ruLabel) in METRIC_LABEL_RU_BY_LENGTH) {
             result = result.replace(en, ruLabel)
         }
         for ((en, ruTier) in TIER_RU) {

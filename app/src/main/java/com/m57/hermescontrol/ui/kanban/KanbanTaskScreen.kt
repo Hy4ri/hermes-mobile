@@ -91,6 +91,7 @@ import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.kanban.components.KanbanModelOverrideEditor
 import com.m57.hermescontrol.ui.kanban.components.kanbanColumnLabel
 import com.m57.hermescontrol.ui.kanban.components.kanbanDetailStatusLabel
@@ -135,9 +136,7 @@ fun KanbanTaskScreen(
     }
 
     ToastEffect(
-        toastMessage =
-            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
-                ?: state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
     )
 

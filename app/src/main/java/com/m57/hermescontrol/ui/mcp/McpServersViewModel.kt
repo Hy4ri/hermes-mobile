@@ -969,6 +969,8 @@ class McpServersViewModel(
                             _uiState.update {
                                 it.copy(
                                     activeOAuthFlow = null,
+                                    toastRes = 0,
+                                    toastArgs = emptyList(),
                                     toastMessage = failureMsg,
                                 )
                             }

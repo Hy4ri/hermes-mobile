@@ -936,7 +936,7 @@ class SystemViewModel(
     }
 
     fun showToast(message: String) {
-        _uiState.update { it.copy(toastMessage = message) }
+        _uiState.update { it.copy(toastMessage = message, toastRes = 0, toastArgs = emptyList()) }
     }
 
     // ── Debug share actions ────────────────────────────────────────────
@@ -1129,6 +1129,8 @@ class SystemViewModel(
                     result.data.name?.let { pollActionStatus(it) }
                     _uiState.update {
                         it.copy(
+                            toastRes = 0,
+                            toastArgs = emptyList(),
                             toastMessage =
                                 getApplication<Application>().getString(
                                     R.string.system_action_started,
@@ -1141,6 +1143,8 @@ class SystemViewModel(
                 is NetworkResult.Failure -> {
                     _uiState.update {
                         it.copy(
+                            toastRes = 0,
+                            toastArgs = emptyList(),
                             toastMessage =
                                 getApplication<Application>().getString(
                                     R.string.system_action_failed,

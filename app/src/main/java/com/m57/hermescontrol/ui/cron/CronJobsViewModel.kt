@@ -345,11 +345,12 @@ class CronJobsViewModel(
                         it.copy(
                             stoppingJobIds = it.stoppingJobIds - id,
                             toastRes =
-                                if (cancelRes.cancelled) {
-                                    R.string.cron_stop_requested
-                                } else {
-                                    R.string.cron_stop_nothing_to_stop
+                                when {
+                                    cancelRes.cancelled -> R.string.cron_stop_requested
+                                    detail != null -> 0
+                                    else -> R.string.cron_stop_nothing_to_stop
                                 },
+                            toastArgs = emptyList(),
                             toastMessage = detail,
                         )
                     }

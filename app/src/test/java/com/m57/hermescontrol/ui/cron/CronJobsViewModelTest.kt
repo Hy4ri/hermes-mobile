@@ -289,6 +289,41 @@ class CronJobsViewModelTest {
     }
 
     @Test
+    fun `stopCronJob surfaces gateway detail when not cancelled instead of generic fallback`() {
+        val vm = createViewModel()
+        coEvery { mockApi.cancelCronJob("job-detail") } returns
+            Response.success(
+                CronCancelResult(
+                    cancelled = false,
+                    job_id = "job-detail",
+                    detail = "Job is not running",
+                ),
+            )
+        coEvery { mockApi.cancelCronJob("job-empty") } returns
+            Response.success(
+                CronCancelResult(
+                    cancelled = false,
+                    job_id = "job-empty",
+                    detail = null,
+                ),
+            )
+        coEvery { mockApi.getCronJobs() } returns Response.success(emptyList())
+
+        vm.stopCronJob("job-detail")
+        settle()
+
+        assertEquals(0, vm.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), vm.uiState.value.toastArgs)
+        assertEquals("Job is not running", vm.uiState.value.toastMessage)
+
+        vm.stopCronJob("job-empty")
+        settle()
+
+        assertEquals(R.string.cron_stop_nothing_to_stop, vm.uiState.value.toastRes)
+        assertEquals(null, vm.uiState.value.toastMessage)
+    }
+
+    @Test
     fun `invalid cron grace intervals keep the editor open and never submit`() {
         val vm = createViewModel()
         vm.openNewJobDialog()

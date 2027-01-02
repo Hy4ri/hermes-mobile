@@ -886,7 +886,7 @@ class PluginsViewModel(
         if (_uiState.value.checkUpdatesBusy) return
         val generation = scopeGeneration
         val profile = AuthManager.activeProfileId.value
-        _uiState.update { it.copy(checkUpdatesBusy = true, toastMessage = null) }
+        _uiState.update { it.copy(checkUpdatesBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
         viewModelScope.launch {
             try {
                 val rows = withContext(Dispatchers.IO) { pluginManage.checkUpdates(profile) }
@@ -931,7 +931,9 @@ class PluginsViewModel(
 
     fun reconcileDesktopUis() {
         if (_uiState.value.reconcileDesktopBusy) return
-        _uiState.update { it.copy(reconcileDesktopBusy = true, toastMessage = null) }
+        _uiState.update {
+            it.copy(reconcileDesktopBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList())
+        }
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { safeApiCall { ApiClient.hermesApi.reconcileDesktopPlugins() } }
             PluginHostRuntime.refreshForCurrentScope(force = true)
@@ -964,7 +966,7 @@ class PluginsViewModel(
         val profile = AuthManager.activeProfileId.value
         val displayLabel = link.catalogName ?: link.repo ?: return
         viewModelScope.launch {
-            _uiState.update { it.copy(installBusy = true, toastMessage = null) }
+            _uiState.update { it.copy(installBusy = true, toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
             try {
                 val resolvedBody =
                     if (link.catalogName != null) {
@@ -1069,7 +1071,7 @@ class PluginsViewModel(
         val requestScope = runCatching { AuthManager.currentDataScope() }.getOrNull()
         val api = ApiClient.hermesApi
         setRowBusy(name)
-        _uiState.update { it.copy(toastMessage = null) }
+        _uiState.update { it.copy(toastMessage = null, toastRes = 0, toastArgs = emptyList()) }
         viewModelScope.launch {
             try {
                 val result = safeApiCall { api.updatePlugin(name, PluginUpdateRequest(acceptCapabilities, force)) }

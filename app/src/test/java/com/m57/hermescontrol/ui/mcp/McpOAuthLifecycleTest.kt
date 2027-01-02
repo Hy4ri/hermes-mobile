@@ -501,5 +501,8 @@ class McpOAuthLifecycleTest {
         dispatcher.scheduler.advanceUntilIdle()
 
         assertNull(vm.uiState.value.keptSignInPrompt)
+        assertEquals(0, vm.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), vm.uiState.value.toastArgs)
+        assertEquals("access_denied", vm.uiState.value.toastMessage)
     }
 }

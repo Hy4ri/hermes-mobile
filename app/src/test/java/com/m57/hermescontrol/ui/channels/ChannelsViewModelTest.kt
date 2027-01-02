@@ -6,6 +6,7 @@ import com.m57.hermescontrol.data.model.EnvVarField
 import com.m57.hermescontrol.data.model.MessagingLiveApply
 import com.m57.hermescontrol.data.model.MessagingPlatform
 import com.m57.hermescontrol.data.model.MessagingPlatformResponse
+import com.m57.hermescontrol.data.model.MessagingPlatformTestResult
 import com.m57.hermescontrol.data.model.MessagingPlatformUpdate
 import com.m57.hermescontrol.data.model.MessagingPlatformUpdateResponse
 import com.m57.hermescontrol.data.remote.ApiClient
@@ -309,5 +310,31 @@ class ChannelsViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(setOf("telegram"), viewModel.uiState.value.restartPendingPlatforms)
+    }
+
+    @Test
+    fun `testPlatform success clears stale resource toast so server verdict is shown`() {
+        coEvery { mockApi.configurePlatform("telegram", any()) } returns
+            Response.success(MessagingPlatformUpdateResponse(ok = true, hotServed = false))
+        coEvery { mockApi.testMessagingPlatform("telegram") } returns
+            Response.success(
+                MessagingPlatformTestResult(
+                    ok = true,
+                    state = "connected",
+                    message = "Connected to Telegram",
+                ),
+            )
+
+        val viewModel = ChannelsViewModel()
+        viewModel.configurePlatform("telegram", MessagingPlatformUpdate(enabled = true))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.toastRes != 0)
+
+        viewModel.testPlatform("telegram")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(0, viewModel.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), viewModel.uiState.value.toastArgs)
+        assertEquals("Connected to Telegram", viewModel.uiState.value.toastMessage)
     }
 }

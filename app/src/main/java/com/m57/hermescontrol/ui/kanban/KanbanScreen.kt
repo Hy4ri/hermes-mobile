@@ -84,6 +84,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.kanban.components.KanbanBoardSettingsDialog
 import com.m57.hermescontrol.ui.kanban.components.KanbanBoardTabs
 import com.m57.hermescontrol.ui.kanban.components.KanbanCollapsedColumnLabel
@@ -207,7 +208,12 @@ fun KanbanScreen(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        viewModel.showToast(resources.getString(R.string.kanban_export_save_failed, e.message))
+                        viewModel.showToast(
+                            resources.getString(
+                                R.string.kanban_export_save_failed,
+                                e.message ?: resources.getString(R.string.error_unknown),
+                            ),
+                        )
                     } finally {
                         pendingExportPath = null
                     }
@@ -279,7 +285,10 @@ fun KanbanScreen(
                                     },
                                     onCleanupFailure = {
                                         viewModel.showToast(
-                                            resources.getString(R.string.kanban_import_cleanup_failed, it.message),
+                                            resources.getString(
+                                                R.string.kanban_import_cleanup_failed,
+                                                it.message ?: resources.getString(R.string.error_unknown),
+                                            ),
                                         )
                                     },
                                 ) {
@@ -327,7 +336,12 @@ fun KanbanScreen(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        viewModel.showToast(resources.getString(R.string.kanban_import_failed, e.message))
+                        viewModel.showToast(
+                            resources.getString(
+                                R.string.kanban_import_failed,
+                                e.message ?: resources.getString(R.string.error_unknown),
+                            ),
+                        )
                     }
                 }
             }
@@ -343,9 +357,7 @@ fun KanbanScreen(
     }
 
     ToastEffect(
-        toastMessage =
-            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
-                ?: state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
     )
 

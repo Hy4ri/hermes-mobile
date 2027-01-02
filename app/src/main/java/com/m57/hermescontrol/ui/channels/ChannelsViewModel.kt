@@ -338,7 +338,7 @@ class ChannelsViewModel :
                 val msg = result.message
                 _uiState.update {
                     // Server-side connectivity verdict — shown verbatim.
-                    it.copy(testingId = null, toastMessage = msg)
+                    it.copy(testingId = null, toastRes = 0, toastArgs = emptyList(), toastMessage = msg)
                 }
             },
             onError = { error ->

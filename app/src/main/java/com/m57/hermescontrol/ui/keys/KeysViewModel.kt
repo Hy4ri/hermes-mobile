@@ -336,7 +336,7 @@ class KeysViewModel :
     }
 
     fun showToast(message: String) {
-        _uiState.update { it.copy(toastMessage = message) }
+        _uiState.update { it.copy(toastMessage = message, toastRes = 0, toastArgs = emptyList()) }
     }
 
     fun restartGateway() {

@@ -52,6 +52,7 @@ import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveSwitch as Switch
@@ -73,9 +74,7 @@ fun MemoryProviderDetailScreen(
     val config = state.config
 
     ToastEffect(
-        toastMessage =
-            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
-                ?: state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
     )
 

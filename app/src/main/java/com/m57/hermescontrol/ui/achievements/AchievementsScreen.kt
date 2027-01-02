@@ -76,7 +76,8 @@ fun AchievementsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dataScope by AuthManager.dataScopeFlow.collectAsStateWithLifecycle()
-    val localeLang = LocalConfiguration.current.locales[0].language
+    val locales = LocalConfiguration.current.locales
+    val localeLang = if (locales.isEmpty) null else locales[0]?.language
     val loc = remember(localeLang) { AchievementLocale(localeLang == "ru") }
     var query by remember { mutableStateOf("") }
     var showMenu by remember { mutableStateOf(false) }

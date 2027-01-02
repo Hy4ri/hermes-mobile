@@ -44,6 +44,7 @@ import com.m57.hermescontrol.ui.common.StatusFilter
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.mcp.components.AddServerSection
 import com.m57.hermescontrol.ui.mcp.components.CatalogView
 import com.m57.hermescontrol.ui.mcp.components.McpDialogs
@@ -128,9 +129,7 @@ fun McpServersBody(
         }
 
     ToastEffect(
-        toastMessage =
-            state.toastRes.takeIf { it != 0 }?.let { stringResource(it, *state.toastArgs.toTypedArray()) }
-                ?: state.toastMessage,
+        toastMessage = resolvedToastMessage(state.toastRes, state.toastArgs, state.toastMessage),
         onClearToast = viewModel::clearToast,
     )
 

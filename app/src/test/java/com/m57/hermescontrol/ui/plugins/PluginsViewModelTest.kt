@@ -478,6 +478,24 @@ class PluginsViewModelTest {
         assertNull(installedBodies.single().capabilityConsent)
     }
 
+    @Test
+    fun `checkUpdates clears stale resource toast before starting`() {
+        val manage = mockk<PluginManageRepository>()
+        coEvery { manage.checkUpdates(any()) } returns emptyList()
+
+        val viewModel = PluginsViewModel(pluginManage = manage)
+        viewModel.installPluginFromUrl()
+        assertEquals(R.string.plugins_identifier_required, viewModel.uiState.value.toastRes)
+
+        viewModel.checkUpdates()
+        assertEquals(0, viewModel.uiState.value.toastRes)
+        assertEquals(emptyList<Any>(), viewModel.uiState.value.toastArgs)
+        assertNull(viewModel.uiState.value.toastMessage)
+
+        settleRealIo { !viewModel.uiState.value.checkUpdatesBusy }
+        assertEquals(R.string.plugins_all_installed_up_to_date, viewModel.uiState.value.toastRes)
+    }
+
     private fun settleRealIo(condition: () -> Boolean) {
         val deadline = System.nanoTime() + 5_000_000_000L
         while (System.nanoTime() < deadline) {

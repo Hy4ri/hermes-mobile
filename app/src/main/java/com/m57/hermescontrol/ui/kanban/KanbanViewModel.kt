@@ -526,6 +526,7 @@ class KanbanViewModel(
                         _uiState.update {
                             it.copy(
                                 toastRes = if (res.data.reason == null) R.string.kanban_auto_describe_failed else 0,
+                                toastArgs = emptyList(),
                                 toastMessage = res.data.reason,
                             )
                         }
@@ -1331,7 +1332,7 @@ class KanbanViewModel(
     }
 
     fun showToast(message: String) {
-        _uiState.update { it.copy(toastMessage = message) }
+        _uiState.update { it.copy(toastMessage = message, toastRes = 0, toastArgs = emptyList()) }
     }
 
     override fun clearToast() {

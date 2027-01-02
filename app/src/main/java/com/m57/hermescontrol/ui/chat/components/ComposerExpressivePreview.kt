@@ -43,6 +43,7 @@ private fun ComposerExpressivePreview() {
                         locked = true,
                     )
                     ComposerFixture(draft = "", connected = true, transcribing = true)
+                    ComposerFixture(draft = "", connected = true, streaming = true, transcribing = true)
                 }
             }
         }

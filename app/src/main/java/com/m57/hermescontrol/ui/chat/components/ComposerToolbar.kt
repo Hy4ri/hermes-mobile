@@ -184,7 +184,8 @@ fun ComposerToolbar(
             micHoldHandler(
                 isEnabled = {
                     currentEnableVoiceNoteHold.value &&
-                        currentIsConnected.value && currentShowSend.value && !currentCanInterrupt.value &&
+                        currentIsConnected.value &&
+                        (currentShowSend.value != currentCanInterrupt.value) &&
                         !currentIsVoiceNoteLocked.value && !currentIsTranscribingVoiceNote.value
                 },
                 onHoldStart = { currentOnMicHoldStart.value() },
@@ -562,18 +563,20 @@ fun ComposerToolbar(
                     }
                 }
 
-                // Flat slot — mic while idle. While a generation can be interrupted and a
-                // draft exists, Stop moves here so the rightmost action button stays
-                // Send (desktop parity: a payload keeps Send primary mid-turn; an empty
-                // draft makes Stop primary). During session preparation the mic stays
-                // here and the action button is a disabled send: Stop must not appear
-                // when there is nothing to interrupt (review, PR #1250).
+                // Flat slot — mic when a draft exists or while a generation can be
+                // interrupted with an empty input (#2267). When both a draft exists
+                // and a generation can be interrupted, Stop moves here so the rightmost
+                // action button stays Send (desktop parity: a payload keeps Send
+                // primary mid-turn; an empty draft makes Stop primary). During session
+                // preparation the mic stays here and the action button is a disabled
+                // send: Stop must not appear when there is nothing to interrupt
+                // (review, PR #1250).
                 AnimatedVisibility(
-                    visible = showSend,
+                    visible = showSend || canInterrupt,
                     enter = fadeIn() + scaleIn(initialScale = 0.8f),
                     exit = fadeOut() + scaleOut(targetScale = 0.8f),
                 ) {
-                    if (canInterrupt) {
+                    if (canInterrupt && showSend) {
                         FilledIconButton(
                             onClick = onStopGeneration,
                             shapes = IconButtonDefaults.shapes(),
@@ -589,11 +592,11 @@ fun ComposerToolbar(
                             )
                         }
                     } else if (isRecordingVoice && isVoiceNoteLocked) {
-                        // A locked voice note is recording while a draft is present:
-                        // the recording strip owns Cancel and the rightmost action
-                        // button owns Send, so a second mic control here would only
-                        // duplicate the stop affordance. Unlocked holds keep the mic
-                        // node composed because it owns the active gesture.
+                        // A locked voice note is recording while a draft is present or
+                        // the agent is working: the recording strip owns Cancel and the
+                        // rightmost action button owns Send, so a second mic control
+                        // here would only duplicate the stop affordance. Unlocked holds
+                        // keep the mic node composed because it owns the active gesture.
                     } else if (isTranscribingVoiceNote) {
                         // Server transcription is single-flight and cannot be
                         // stopped by tapping: show progress in the mic slot and
@@ -652,7 +655,7 @@ fun ComposerToolbar(
                 // Stop owns the action button only when there is no draft to send;
                 // with a draft it lives in the flat slot above.
                 val actionStops = canInterrupt && !showSend
-                val actionTranscribing = isTranscribingVoiceNote && !showSend
+                val actionTranscribing = isTranscribingVoiceNote && !showSend && !canInterrupt
                 val actionEnabled =
                     if (actionTranscribing) {
                         false
@@ -668,8 +671,9 @@ fun ComposerToolbar(
                 val actionCorner by animateDpAsState(
                     targetValue =
                         when {
+                            isVoiceNoteLocked -> 16.dp
                             actionStops -> 12.dp
-                            showSend || isVoiceNoteLocked -> 16.dp
+                            showSend -> 16.dp
                             else -> 24.dp
                         },
                     animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),

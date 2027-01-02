@@ -76,9 +76,11 @@ class ComposerReadinessTest {
             )
         }
         compose.onNodeWithTag("stop_button").assertExists()
+        compose.onNodeWithTag("mic_button").assertExists()
         compose.onNodeWithTag("send_button").assertDoesNotExist()
         compose.onNodeWithTag("chat_input").performTextInput("next")
         compose.onNodeWithTag("send_button").assertExists()
         compose.onNodeWithTag("stop_button").assertExists()
+        compose.onNodeWithTag("mic_button").assertDoesNotExist()
     }
 }

@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -62,6 +63,7 @@ class ComposerInteractionTest {
 
     private var micTaps = 0
     private var sends = 0
+    private var stops = 0
     private var modelTaps = 0
     private var selectedLevel: String? = null
     private var cameraTaps = 0
@@ -111,6 +113,7 @@ class ComposerInteractionTest {
         showModelProvider: Boolean = false,
         fontScale: Float = 1f,
         initiallyTranscribing: Boolean = false,
+        canInterrupt: Boolean = false,
         fastMode: Boolean = false,
         showLiveCallButton: Boolean = false,
     ) {
@@ -151,7 +154,9 @@ class ComposerInteractionTest {
                         isRecordingVoice = recording,
                         isVoiceNoteLocked = locked,
                         isTranscribingVoiceNote = initiallyTranscribing,
-                        isAgentTyping = false,
+                        isAgentTyping = canInterrupt,
+                        canInterrupt = canInterrupt,
+                        onStopGeneration = { stops++ },
                         isConnected = true,
                         isSessionReady = true,
                         commandCatalog = CommandCatalog(),
@@ -274,6 +279,44 @@ class ComposerInteractionTest {
         composeTestRule.onNodeWithTag("mic_button").assertIsNotEnabled().performClick()
         composeTestRule.runOnIdle { assertEquals("transcription is single-flight", 0, micTaps) }
         composeTestRule.onNodeWithTag("send_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun emptyDraftWhileStreaming_micTapStartsLockedVoiceNote_andFinishDoesNotStop() {
+        setComposer(canInterrupt = true)
+
+        composeTestRule.onNodeWithTag("stop_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed().performClick()
+
+        composeTestRule.onNodeWithTag("voice_note_recording_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("stop_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("mic_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("voice_note_send_button").assertIsDisplayed().performClick()
+
+        composeTestRule.runOnIdle {
+            assertEquals("start + finish must both reach onMicTap", 2, micTaps)
+            assertEquals("voice note flow must not stop generation", 0, stops)
+        }
+        composeTestRule.onNodeWithTag("stop_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun transcribingVoiceNoteWhileStreaming_showsProgressInFlatSlot_andKeepsStopEnabled() {
+        setComposer(initiallyTranscribing = true, canInterrupt = true)
+
+        composeTestRule.onNodeWithTag("voice_transcribing_indicator").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("mic_button").assertIsNotEnabled().performClick()
+        composeTestRule
+            .onNodeWithTag("stop_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeTestRule.runOnIdle {
+            assertEquals("transcription is single-flight", 0, micTaps)
+            assertEquals("stop must stay active while transcribing", 1, stops)
+        }
     }
 
     @Test

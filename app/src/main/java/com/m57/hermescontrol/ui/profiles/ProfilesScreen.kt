@@ -65,9 +65,12 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.DropdownMenu
 import com.m57.hermescontrol.data.local.AuthManager
+import com.m57.hermescontrol.data.model.AgentCatalogEntry
+import com.m57.hermescontrol.data.model.InstalledCatalogAgent
 import com.m57.hermescontrol.profilelock.ProfileLockSetDialog
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
+import com.m57.hermescontrol.ui.common.ExpressiveChoiceRow
 import com.m57.hermescontrol.ui.common.HermesIconButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.HermesTooltip
@@ -76,6 +79,9 @@ import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.resolvedToastMessage
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
+import com.m57.hermescontrol.ui.profiles.components.AgentCatalogDetailDialog
+import com.m57.hermescontrol.ui.profiles.components.AgentCatalogInstallDialog
+import com.m57.hermescontrol.ui.profiles.components.AgentsMarketplaceView
 import com.m57.hermescontrol.ui.profiles.components.ProfileBuilderView
 import com.m57.hermescontrol.ui.profiles.components.validateProfileName
 import kotlinx.coroutines.launch
@@ -118,11 +124,16 @@ fun ProfilesScreen(
     var isBuildingProfile by remember { mutableStateOf(false) }
     var lockProfileName by remember { mutableStateOf<String?>(null) }
     var agentNameProfile by remember { mutableStateOf<String?>(null) }
+    var installCatalogEntry by remember { mutableStateOf<AgentCatalogEntry?>(null) }
+    var detailCatalogTarget by remember { mutableStateOf<Pair<AgentCatalogEntry?, InstalledCatalogAgent?>?>(null) }
     val context = LocalContext.current
 
     LaunchedEffect(dataScope) {
         viewModel.clearScopeOwnedState()
         viewModel.loadProfiles()
+        if (state.selectedTab == ProfilesTab.MARKETPLACE) {
+            viewModel.catalog.loadCatalog(forceRefresh = true)
+        }
     }
 
     ToastEffect(
@@ -173,16 +184,29 @@ fun ProfilesScreen(
             } else {
                 onOpenDrawer?.let { NavIcon.Menu(it) }
             },
-        isRefreshing = if (isBuildingProfile) false else state.isLoading,
+        isRefreshing =
+            when {
+                isBuildingProfile -> false
+                state.selectedTab == ProfilesTab.MARKETPLACE -> state.isCatalogLoading
+                else -> state.isLoading
+            },
         onRefresh =
-            if (isBuildingProfile) {
-                null
-            } else {
-                { viewModel.loadProfiles(forceRefresh = true) }
+            when {
+                isBuildingProfile -> {
+                    null
+                }
+
+                state.selectedTab == ProfilesTab.MARKETPLACE -> {
+                    { viewModel.catalog.loadCatalog(forceRefresh = true) }
+                }
+
+                else -> {
+                    { viewModel.loadProfiles(forceRefresh = true) }
+                }
             },
         actions = {
             if (!isBuildingProfile) {
-                if (state.hasHiddenProfiles) {
+                if (state.selectedTab == ProfilesTab.PROFILES && state.hasHiddenProfiles) {
                     HermesIconButton(
                         imageVector =
                             if (state.showHidden) {
@@ -220,468 +244,534 @@ fun ProfilesScreen(
                 onCancel = { isBuildingProfile = false },
             )
         } else {
-            when {
-                state.isLoading && state.profiles.isEmpty() -> {
-                    SkeletonListState()
-                }
+            Column(modifier = Modifier.fillMaxSize()) {
+                ExpressiveChoiceRow(
+                    options =
+                        listOf(
+                            stringResource(R.string.profiles_tab_mine),
+                            stringResource(R.string.profiles_tab_marketplace),
+                        ),
+                    selectedIndex = if (state.selectedTab == ProfilesTab.PROFILES) 0 else 1,
+                    onSelect = { index ->
+                        viewModel.catalog.setTab(if (index == 0) ProfilesTab.PROFILES else ProfilesTab.MARKETPLACE)
+                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
 
-                state.errorMessage != null -> {
-                    ErrorState(
-                        message = state.errorMessage ?: "",
-                        onRetry = { viewModel.loadProfiles() },
-                    )
-                }
+                when {
+                    state.selectedTab == ProfilesTab.MARKETPLACE -> {
+                        AgentsMarketplaceView(
+                            entries = state.filteredCatalogEntries,
+                            installedByCatalogId = state.installedByCatalogId,
+                            recalledAgents = state.recalledCatalogAgents,
+                            query = state.catalogQuery,
+                            tierFilter = state.catalogTierFilter,
+                            isLoading = state.isCatalogLoading,
+                            isUnsupported = state.catalogUnsupported,
+                            errorMessage = state.catalogErrorMessage,
+                            onQueryChange = viewModel.catalog::setQuery,
+                            onTierFilterChange = viewModel.catalog::setTierFilter,
+                            onInstall = { installCatalogEntry = it },
+                            onOpenDetail = { entry, installedName ->
+                                val copy =
+                                    installedName?.let { name ->
+                                        state.installedByCatalogId[entry.name]?.firstOrNull { it.name == name }
+                                    }
+                                detailCatalogTarget = entry to copy
+                                viewModel.catalog.loadSetup(id = entry.name, installedName = copy?.name)
+                            },
+                            onOpenRecalled = { recalled ->
+                                val matchingEntry = state.catalogEntries.firstOrNull { it.name == recalled.id }
+                                detailCatalogTarget = matchingEntry to recalled
+                                viewModel.catalog.loadSetup(id = recalled.id, installedName = recalled.name)
+                            },
+                            onRetry = { viewModel.catalog.loadCatalog(forceRefresh = true) },
+                        )
+                    }
 
-                state.profiles.isEmpty() -> {
-                    EmptyState(
-                        title = stringResource(R.string.profiles_empty_title),
-                        subtitle = stringResource(R.string.profiles_empty_desc),
-                        onAction = { viewModel.loadProfiles() },
-                        actionLabel = stringResource(R.string.content_desc_refresh),
-                    )
-                }
+                    state.isLoading && state.profiles.isEmpty() -> {
+                        SkeletonListState()
+                    }
 
-                state.displayProfiles.isEmpty() -> {
-                    EmptyState(
-                        title = stringResource(R.string.profiles_empty_title),
-                        subtitle = stringResource(R.string.profiles_all_hidden_desc),
-                        onAction = { viewModel.toggleShowHidden() },
-                        actionLabel = stringResource(R.string.profiles_show_hidden),
-                    )
-                }
+                    state.errorMessage != null -> {
+                        ErrorState(
+                            message = state.errorMessage ?: "",
+                            onRetry = { viewModel.loadProfiles() },
+                        )
+                    }
 
-                else -> {
-                    Box(Modifier.fillMaxSize()) {
-                        if (state.isLoading && state.profiles.isEmpty()) {
-                            CircularProgressIndicator()
-                        } else if (state.errorMessage != null && state.profiles.isEmpty()) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(text = state.errorMessage ?: "", color = MaterialTheme.colorScheme.error)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(onClick = { viewModel.loadProfiles() }) {
-                                    Text(stringResource(R.string.action_retry))
+                    state.profiles.isEmpty() -> {
+                        EmptyState(
+                            title = stringResource(R.string.profiles_empty_title),
+                            subtitle = stringResource(R.string.profiles_empty_desc),
+                            onAction = { viewModel.loadProfiles() },
+                            actionLabel = stringResource(R.string.content_desc_refresh),
+                        )
+                    }
+
+                    state.displayProfiles.isEmpty() -> {
+                        EmptyState(
+                            title = stringResource(R.string.profiles_empty_title),
+                            subtitle = stringResource(R.string.profiles_all_hidden_desc),
+                            onAction = { viewModel.toggleShowHidden() },
+                            actionLabel = stringResource(R.string.profiles_show_hidden),
+                        )
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (state.sharedGatewayProfiles.isNotEmpty()) {
+                                item(key = "shared_gateway_summary") {
+                                    SharedGatewaySummary(state.sharedGatewayProfiles)
                                 }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                if (state.sharedGatewayProfiles.isNotEmpty()) {
-                                    item(key = "shared_gateway_summary") {
-                                        SharedGatewaySummary(state.sharedGatewayProfiles)
-                                    }
-                                }
 
-                                items(state.displayProfiles, key = { it.name }) { profile ->
-                                    val isActive = profile.name == state.activeProfileName
-                                    val isProfileShared = profile.name in state.sharedGatewayProfiles
-                                    Card(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (isActive) {
-                                                        MaterialTheme.colorScheme.primaryContainer
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surfaceVariant
-                                                    },
-                                            ),
-                                        onClick = {
-                                            if (!isActive) {
-                                                viewModel.selectActiveProfile(profile.name)
-                                            }
-                                        },
+                            items(state.displayProfiles, key = { it.name }) { profile ->
+                                val isActive = profile.name == state.activeProfileName
+                                val isProfileShared = profile.name in state.sharedGatewayProfiles
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor =
+                                                if (isActive) {
+                                                    MaterialTheme.colorScheme.primaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                },
+                                        ),
+                                    onClick = {
+                                        if (!isActive) {
+                                            viewModel.selectActiveProfile(profile.name)
+                                        }
+                                    },
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
                                     ) {
-                                        Column(
-                                            modifier =
-                                                Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(16.dp),
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Text(
-                                                            text = profile.name.replaceFirstChar { it.uppercase() },
-                                                            style = MaterialTheme.typography.titleLarge,
-                                                            fontWeight = FontWeight.Bold,
-                                                        )
-                                                        val isProfileHidden =
-                                                            profile.name in state.hiddenProfiles ||
-                                                                profile.botMeta()?.hidden == true
-                                                        if (isProfileHidden) {
-                                                            Spacer(modifier = Modifier.width(8.dp))
-                                                            Box(
-                                                                modifier =
-                                                                    Modifier
-                                                                        .clip(RoundedCornerShape(4.dp))
-                                                                        .background(
-                                                                            MaterialTheme.colorScheme.surfaceVariant,
-                                                                        ).padding(horizontal = 6.dp, vertical = 2.dp),
-                                                            ) {
-                                                                Text(
-                                                                    text =
-                                                                        stringResource(
-                                                                            R.string.profiles_hidden_badge,
-                                                                        ),
-                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                )
-                                                            }
-                                                        }
-                                                        if (isProfileShared) {
-                                                            val sharedGatewayContainer =
-                                                                MaterialTheme.colorScheme.secondaryContainer
-                                                            val onSharedGatewayContainer =
-                                                                MaterialTheme.colorScheme.onSecondaryContainer
-                                                            val sharedGatewayLabel =
-                                                                stringResource(R.string.profiles_shared_gateway_badge)
-                                                            Spacer(modifier = Modifier.width(8.dp))
-                                                            Box(
-                                                                modifier =
-                                                                    Modifier
-                                                                        .clip(RoundedCornerShape(4.dp))
-                                                                        .background(sharedGatewayContainer)
-                                                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                                            ) {
-                                                                Text(
-                                                                    text = sharedGatewayLabel,
-                                                                    color = onSharedGatewayContainer,
-                                                                    style = MaterialTheme.typography.labelSmall,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                    val descriptionText =
-                                                        if (!profile.description.isNullOrBlank()) {
-                                                            profile.description
-                                                        } else {
-                                                            stringResource(R.string.profiles_description_placeholder)
-                                                        }
-                                                    val isPlaceholder = profile.description.isNullOrBlank()
-                                                    Spacer(modifier = Modifier.height(4.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(
-                                                        text = descriptionText,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontStyle =
-                                                            if (isPlaceholder) {
-                                                                FontStyle.Italic
-                                                            } else {
-                                                                FontStyle.Normal
+                                                        text =
+                                                            profile.name.replaceFirstChar {
+                                                                it
+                                                                    .uppercase()
                                                             },
-                                                        color =
-                                                            if (isPlaceholder) {
-                                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                                    alpha = 0.6f,
-                                                                )
-                                                            } else {
-                                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                                            },
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        fontWeight = FontWeight.Bold,
                                                     )
-                                                    if (profile.description_auto == true) {
-                                                        Spacer(modifier = Modifier.height(6.dp))
+                                                    val isProfileHidden =
+                                                        profile.name in state.hiddenProfiles ||
+                                                            profile.botMeta()?.hidden == true
+                                                    if (isProfileHidden) {
+                                                        Spacer(modifier = Modifier.width(8.dp))
                                                         Box(
                                                             modifier =
                                                                 Modifier
                                                                     .clip(RoundedCornerShape(4.dp))
                                                                     .background(
-                                                                        MaterialTheme.colorScheme.errorContainer,
-                                                                    ).padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                        MaterialTheme.colorScheme.surfaceVariant,
+                                                                    ).padding(
+                                                                        horizontal = 6.dp,
+                                                                        vertical = 2.dp,
+                                                                    ),
                                                         ) {
                                                             Text(
                                                                 text =
                                                                     stringResource(
-                                                                        R.string.profiles_badge_auto_generated,
+                                                                        R.string.profiles_hidden_badge,
                                                                     ),
-                                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                            )
+                                                        }
+                                                    }
+                                                    if (isProfileShared) {
+                                                        val sharedGatewayContainer =
+                                                            MaterialTheme.colorScheme.secondaryContainer
+                                                        val onSharedGatewayContainer =
+                                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                                        val sharedGatewayLabel =
+                                                            stringResource(
+                                                                R.string.profiles_shared_gateway_badge,
+                                                            )
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Box(
+                                                            modifier =
+                                                                Modifier
+                                                                    .clip(RoundedCornerShape(4.dp))
+                                                                    .background(sharedGatewayContainer)
+                                                                    .padding(
+                                                                        horizontal = 6.dp,
+                                                                        vertical = 2.dp,
+                                                                    ),
+                                                        ) {
+                                                            Text(
+                                                                text = sharedGatewayLabel,
+                                                                color = onSharedGatewayContainer,
                                                                 style = MaterialTheme.typography.labelSmall,
                                                                 fontWeight = FontWeight.Bold,
                                                             )
                                                         }
                                                     }
                                                 }
-                                                if (isActive) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Check,
-                                                        contentDescription =
-                                                            stringResource(
-                                                                R.string.profiles_content_desc_active,
-                                                            ),
-                                                        tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.padding(start = 8.dp),
-                                                    )
-                                                }
-
-                                                var showMenu by remember { mutableStateOf(false) }
-
-                                                Box {
-                                                    HermesTooltip(
-                                                        label =
-                                                            stringResource(
-                                                                R.string.profiles_more_options,
-                                                            ),
-                                                    ) {
-                                                        IconButton(onClick = { showMenu = true }) {
-                                                            Icon(
-                                                                imageVector = Icons.Default.MoreVert,
-                                                                contentDescription =
-                                                                    stringResource(
-                                                                        R.string.profiles_more_options,
-                                                                    ),
-                                                            )
-                                                        }
+                                                val descriptionText =
+                                                    if (!profile.description.isNullOrBlank()) {
+                                                        profile.description
+                                                    } else {
+                                                        stringResource(
+                                                            R.string.profiles_description_placeholder,
+                                                        )
                                                     }
-
-                                                    DropdownMenu(
-                                                        expanded = showMenu,
-                                                        onDismissRequest = { showMenu = false },
+                                                val isPlaceholder = profile.description.isNullOrBlank()
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = descriptionText,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontStyle =
+                                                        if (isPlaceholder) {
+                                                            FontStyle.Italic
+                                                        } else {
+                                                            FontStyle.Normal
+                                                        },
+                                                    color =
+                                                        if (isPlaceholder) {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                                alpha = 0.6f,
+                                                            )
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                )
+                                                if (profile.description_auto == true) {
+                                                    Spacer(modifier = Modifier.height(6.dp))
+                                                    Box(
+                                                        modifier =
+                                                            Modifier
+                                                                .clip(RoundedCornerShape(4.dp))
+                                                                .background(
+                                                                    MaterialTheme.colorScheme.errorContainer,
+                                                                ).padding(
+                                                                    horizontal = 6.dp,
+                                                                    vertical = 2.dp,
+                                                                ),
                                                     ) {
-                                                        // #1643: lock this device to the active profile.
-                                                        if (isActive) {
-                                                            DropdownMenuItem(
-                                                                text = {
-                                                                    Text(
-                                                                        stringResource(R.string.profile_lock_menu_item),
-                                                                    )
-                                                                },
-                                                                leadingIcon = {
-                                                                    Icon(
-                                                                        Icons.Default.Lock,
-                                                                        contentDescription = null,
-                                                                    )
-                                                                },
-                                                                onClick = {
-                                                                    showMenu = false
-                                                                    lockProfileName = profile.name
-                                                                },
-                                                                modifier = Modifier.testTag("profiles_action_lock"),
-                                                            )
-                                                        }
-                                                        // #1747: device-local agent name for this profile.
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(stringResource(R.string.agent_name_menu_item))
-                                                            },
-                                                            onClick = {
-                                                                showMenu = false
-                                                                agentNameProfile = profile.name
-                                                            },
-                                                            modifier = Modifier.testTag("profiles_action_agent_name"),
+                                                        Text(
+                                                            text =
+                                                                stringResource(
+                                                                    R.string.profiles_badge_auto_generated,
+                                                                ),
+                                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
                                                         )
-                                                        if (profile.is_default != true) {
-                                                            DropdownMenuItem(
-                                                                text = {
-                                                                    Text(
-                                                                        stringResource(
-                                                                            R.string.profiles_action_rename,
-                                                                        ),
-                                                                    )
-                                                                },
-                                                                onClick = {
-                                                                    showMenu = false
-                                                                    renameProfileName = profile.name
-                                                                    newRenameName = profile.name
-                                                                },
-                                                            )
-                                                        }
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    stringResource(
-                                                                        R.string.profiles_action_auto_describe,
-                                                                    ),
-                                                                )
-                                                            },
-                                                            enabled = !state.isAutoDescribing,
-                                                            onClick = {
-                                                                showMenu = false
-                                                                viewModel.autoDescribeProfile(profile.name)
-                                                            },
-                                                        )
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    stringResource(
-                                                                        R.string.profiles_action_edit_description,
-                                                                    ),
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showMenu = false
-                                                                descEditProfileName = profile.name
-                                                                tempDescription = profile.description ?: ""
-                                                            },
-                                                        )
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    stringResource(R.string.profiles_action_clone),
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showMenu = false
-                                                                cloneProfileName = profile.name
-                                                                newCloneName = ""
-                                                            },
-                                                        )
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    stringResource(
-                                                                        R.string.profiles_action_setup_command,
-                                                                    ),
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showMenu = false
-                                                                setupCmdProfileName = profile.name
-                                                            },
-                                                        )
-                                                        val isProfileHidden =
-                                                            profile.name in state.hiddenProfiles ||
-                                                                profile.botMeta()?.hidden == true
-                                                        DropdownMenuItem(
-                                                            text = {
-                                                                Text(
-                                                                    stringResource(
-                                                                        if (isProfileHidden) {
-                                                                            R.string.profiles_action_unhide
-                                                                        } else {
-                                                                            R.string.profiles_action_hide
-                                                                        },
-                                                                    ),
-                                                                )
-                                                            },
-                                                            onClick = {
-                                                                showMenu = false
-                                                                if (isProfileHidden) {
-                                                                    viewModel.unhideProfile(profile.name)
-                                                                } else {
-                                                                    viewModel.hideProfile(profile.name)
-                                                                }
-                                                            },
-                                                        )
-                                                        if (profile.is_default != true) {
-                                                            HorizontalDivider()
-                                                            DropdownMenuItem(
-                                                                text = {
-                                                                    Text(
-                                                                        stringResource(R.string.action_delete),
-                                                                        color = MaterialTheme.colorScheme.error,
-                                                                    )
-                                                                },
-                                                                onClick = {
-                                                                    showMenu = false
-                                                                    deleteProfileName = profile.name
-                                                                },
-                                                            )
-                                                        }
                                                     }
                                                 }
                                             }
+                                            if (isActive) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Check,
+                                                    contentDescription =
+                                                        stringResource(
+                                                            R.string.profiles_content_desc_active,
+                                                        ),
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(start = 8.dp),
+                                                )
+                                            }
 
-                                            Spacer(modifier = Modifier.height(12.dp))
+                                            var showMenu by remember { mutableStateOf(false) }
 
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                    Text(
-                                                        text =
-                                                            stringResource(
-                                                                R.string.profiles_label_model,
-                                                                profile.model ?: "None",
-                                                            ),
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                    )
-                                                    Text(
-                                                        text =
-                                                            stringResource(
-                                                                R.string.profiles_label_provider,
-                                                                profile.provider ?: "None",
-                                                            ),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    Text(
-                                                        text =
-                                                            stringResource(
-                                                                R.string.profiles_label_skills,
-                                                                profile.skill_count ?: 0,
-                                                            ),
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    profile.path?.let {
-                                                        Text(
-                                                            text = stringResource(R.string.profiles_label_path, it),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color =
-                                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(
-                                                                    alpha = 0.8f,
+                                            Box {
+                                                HermesTooltip(
+                                                    label =
+                                                        stringResource(
+                                                            R.string.profiles_more_options,
+                                                        ),
+                                                ) {
+                                                    IconButton(onClick = { showMenu = true }) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.MoreVert,
+                                                            contentDescription =
+                                                                stringResource(
+                                                                    R.string.profiles_more_options,
                                                                 ),
                                                         )
                                                     }
                                                 }
-                                            }
 
-                                            Spacer(modifier = Modifier.height(16.dp))
-
-                                            if (!isActive) {
-                                                Button(
-                                                    onClick = { viewModel.selectActiveProfile(profile.name) },
-                                                    modifier =
-                                                        Modifier
-                                                            .fillMaxWidth()
-                                                            .padding(bottom = 8.dp),
+                                                DropdownMenu(
+                                                    expanded = showMenu,
+                                                    onDismissRequest = { showMenu = false },
                                                 ) {
-                                                    Text(stringResource(R.string.profiles_action_activate))
-                                                }
-                                            }
-
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.End,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        soulEditProfileName = profile.name
-                                                        viewModel.loadSoul(profile.name)
-                                                    },
-                                                    modifier = Modifier.padding(end = 8.dp),
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Edit,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.width(16.dp),
+                                                    // #1643: lock this device to the active profile.
+                                                    if (isActive) {
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    stringResource(
+                                                                        R.string.profile_lock_menu_item,
+                                                                    ),
+                                                                )
+                                                            },
+                                                            leadingIcon = {
+                                                                Icon(
+                                                                    Icons.Default.Lock,
+                                                                    contentDescription = null,
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                showMenu = false
+                                                                lockProfileName = profile.name
+                                                            },
+                                                            modifier =
+                                                                Modifier.testTag(
+                                                                    "profiles_action_lock",
+                                                                ),
+                                                        )
+                                                    }
+                                                    // #1747: device-local agent name for this profile.
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.agent_name_menu_item,
+                                                                ),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            agentNameProfile = profile.name
+                                                        },
+                                                        modifier =
+                                                            Modifier.testTag(
+                                                                "profiles_action_agent_name",
+                                                            ),
                                                     )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(stringResource(R.string.profiles_action_edit_soul))
+                                                    if (profile.is_default != true) {
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    stringResource(
+                                                                        R.string.profiles_action_rename,
+                                                                    ),
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                showMenu = false
+                                                                renameProfileName = profile.name
+                                                                newRenameName = profile.name
+                                                            },
+                                                        )
+                                                    }
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.profiles_action_auto_describe,
+                                                                ),
+                                                            )
+                                                        },
+                                                        enabled = !state.isAutoDescribing,
+                                                        onClick = {
+                                                            showMenu = false
+                                                            viewModel.autoDescribeProfile(profile.name)
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.profiles_action_edit_description,
+                                                                ),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            descEditProfileName = profile.name
+                                                            tempDescription = profile.description ?: ""
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.profiles_action_clone,
+                                                                ),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            cloneProfileName = profile.name
+                                                            newCloneName = ""
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    R.string.profiles_action_setup_command,
+                                                                ),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            setupCmdProfileName = profile.name
+                                                        },
+                                                    )
+                                                    val isProfileHidden =
+                                                        profile.name in state.hiddenProfiles ||
+                                                            profile.botMeta()?.hidden == true
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                stringResource(
+                                                                    if (isProfileHidden) {
+                                                                        R.string.profiles_action_unhide
+                                                                    } else {
+                                                                        R.string.profiles_action_hide
+                                                                    },
+                                                                ),
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showMenu = false
+                                                            if (isProfileHidden) {
+                                                                viewModel.unhideProfile(profile.name)
+                                                            } else {
+                                                                viewModel.hideProfile(profile.name)
+                                                            }
+                                                        },
+                                                    )
+                                                    if (profile.is_default != true) {
+                                                        HorizontalDivider()
+                                                        DropdownMenuItem(
+                                                            text = {
+                                                                Text(
+                                                                    stringResource(R.string.action_delete),
+                                                                    color = MaterialTheme.colorScheme.error,
+                                                                )
+                                                            },
+                                                            onClick = {
+                                                                showMenu = false
+                                                                deleteProfileName = profile.name
+                                                            },
+                                                        )
+                                                    }
                                                 }
+                                            }
+                                        }
 
-                                                Button(
-                                                    onClick = {
-                                                        modelEditProfileName = profile.name
-                                                        viewModel.loadModelOptions()
-                                                    },
-                                                    modifier = Modifier.padding(end = 8.dp),
-                                                ) {
-                                                    Text(stringResource(R.string.profiles_action_set_model))
+                                        Spacer(modifier = Modifier.height(12.dp))
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text(
+                                                    text =
+                                                        stringResource(
+                                                            R.string.profiles_label_model,
+                                                            profile.model ?: "None",
+                                                        ),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                )
+                                                Text(
+                                                    text =
+                                                        stringResource(
+                                                            R.string.profiles_label_provider,
+                                                            profile.provider ?: "None",
+                                                        ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                Text(
+                                                    text =
+                                                        stringResource(
+                                                            R.string.profiles_label_skills,
+                                                            profile.skill_count ?: 0,
+                                                        ),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                profile.path?.let {
+                                                    Text(
+                                                        text =
+                                                            stringResource(
+                                                                R.string.profiles_label_path,
+                                                                it,
+                                                            ),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color =
+                                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                                                alpha = 0.8f,
+                                                            ),
+                                                    )
                                                 }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(16.dp))
+
+                                        if (!isActive) {
+                                            Button(
+                                                onClick = { viewModel.selectActiveProfile(profile.name) },
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(bottom = 8.dp),
+                                            ) {
+                                                Text(stringResource(R.string.profiles_action_activate))
+                                            }
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    soulEditProfileName = profile.name
+                                                    viewModel.loadSoul(profile.name)
+                                                },
+                                                modifier = Modifier.padding(end = 8.dp),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Edit,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.width(16.dp),
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(stringResource(R.string.profiles_action_edit_soul))
+                                            }
+
+                                            Button(
+                                                onClick = {
+                                                    modelEditProfileName = profile.name
+                                                    viewModel.loadModelOptions()
+                                                },
+                                                modifier = Modifier.padding(end = 8.dp),
+                                            ) {
+                                                Text(stringResource(R.string.profiles_action_set_model))
                                             }
                                         }
                                     }
@@ -691,6 +781,94 @@ fun ProfilesScreen(
                     }
                 }
             }
+        }
+    }
+
+    installCatalogEntry?.let { entry ->
+        AgentCatalogInstallDialog(
+            entry = entry,
+            modelKey = state.catalogModelKey,
+            isInstalling = state.isInstallingCatalogAgent,
+            onDismiss = { installCatalogEntry = null },
+            onConfirm = { profileName, displayName, copyModelKey ->
+                viewModel.catalog.installAgent(
+                    entry = entry,
+                    profileName = profileName,
+                    displayName = displayName,
+                    copyModelKey = copyModelKey,
+                    onSuccess = { installedName ->
+                        installCatalogEntry = null
+                        val copy =
+                            InstalledCatalogAgent(
+                                id = entry.name,
+                                name = installedName,
+                                displayName = displayName,
+                                version = entry.version,
+                            )
+                        detailCatalogTarget = entry to copy
+                        viewModel.catalog.loadSetup(id = entry.name, installedName = installedName)
+                    },
+                )
+            },
+        )
+    }
+
+    detailCatalogTarget?.let { (entry, installedCopy) ->
+        val agentId = entry?.name ?: installedCopy?.id
+        if (agentId != null) {
+            AgentCatalogDetailDialog(
+                entry = entry,
+                installedAgent = installedCopy,
+                setup = state.catalogSetup,
+                isLoadingSetup = state.isLoadingCatalogSetup,
+                setupError = state.catalogSetupError,
+                busyPluginName = state.busyCatalogPluginName,
+                isUpdating = state.isUpdatingCatalogAgent,
+                onDismiss = {
+                    detailCatalogTarget = null
+                    viewModel.catalog.clearSetup()
+                },
+                onRetrySetup = {
+                    viewModel.catalog.loadSetup(id = agentId, installedName = installedCopy?.name)
+                },
+                onInstall =
+                    entry?.let { catalogEntry ->
+                        {
+                            detailCatalogTarget = null
+                            viewModel.catalog.clearSetup()
+                            installCatalogEntry = catalogEntry
+                        }
+                    },
+                onApprovePlugin = { plugin, expectedToken ->
+                    val name = installedCopy?.name ?: return@AgentCatalogDetailDialog
+                    viewModel.catalog.approvePlugin(
+                        id = agentId,
+                        profileName = name,
+                        plugin = plugin,
+                        expectedToken = expectedToken,
+                    )
+                },
+                onCheckPlugin = { plugin, phase, expectedToken ->
+                    val name = installedCopy?.name ?: return@AgentCatalogDetailDialog
+                    viewModel.catalog.checkPlugin(
+                        id = agentId,
+                        profileName = name,
+                        plugin = plugin,
+                        phase = phase,
+                        expectedToken = expectedToken,
+                    )
+                },
+                onApplyUpdate = { expectedToken, keepRunning, acceptSource ->
+                    val name = installedCopy?.name ?: return@AgentCatalogDetailDialog
+                    viewModel.catalog.applyUpdate(
+                        id = agentId,
+                        profileName = name,
+                        expectedToken = expectedToken,
+                        keepRunning = keepRunning,
+                        acceptSource = acceptSource,
+                    )
+                },
+            )
         }
     }
 

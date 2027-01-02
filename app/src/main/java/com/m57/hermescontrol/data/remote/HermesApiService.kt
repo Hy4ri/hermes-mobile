@@ -17,6 +17,8 @@ import com.m57.hermescontrol.data.model.BulkDeleteRequest
 import com.m57.hermescontrol.data.model.BulkDeleteResponse
 import com.m57.hermescontrol.data.model.CancelHermesUpdateRequest
 import com.m57.hermescontrol.data.model.CancelUpdateResponse
+import com.m57.hermescontrol.data.model.CatalogProfilesResponse
+import com.m57.hermescontrol.data.model.CatalogSetupResponse
 import com.m57.hermescontrol.data.model.ChatImageUploadResponse
 import com.m57.hermescontrol.data.model.ChatMediaUploadResponse
 import com.m57.hermescontrol.data.model.CheckpointsResponse
@@ -119,6 +121,12 @@ import com.m57.hermescontrol.data.model.PluginCatalogResponse
 import com.m57.hermescontrol.data.model.PluginProvidersPutRequest
 import com.m57.hermescontrol.data.model.PluginsHubResponse
 import com.m57.hermescontrol.data.model.PortalResponse
+import com.m57.hermescontrol.data.model.ProfileCatalogInstallRequest
+import com.m57.hermescontrol.data.model.ProfileCatalogInstallResponse
+import com.m57.hermescontrol.data.model.ProfileCatalogSetupRequest
+import com.m57.hermescontrol.data.model.ProfileCatalogSetupResponse
+import com.m57.hermescontrol.data.model.ProfileCatalogUpdateRequest
+import com.m57.hermescontrol.data.model.ProfileCatalogUpdateResponse
 import com.m57.hermescontrol.data.model.ProfileDescribeAutoRequest
 import com.m57.hermescontrol.data.model.ProfileDescribeAutoResponse
 import com.m57.hermescontrol.data.model.ProfileSetupCommandResponse
@@ -572,6 +580,32 @@ interface HermesApiService : KanbanApiService {
     suspend fun getProfileSetupCommand(
         @Path("name") name: String,
     ): Response<ProfileSetupCommandResponse>
+
+    @GET("api/profiles/catalog")
+    suspend fun getProfileCatalog(
+        @Query("include_entries") includeEntries: Boolean? = null,
+    ): Response<CatalogProfilesResponse>
+
+    @POST("api/profiles/catalog")
+    suspend fun installCatalogProfile(
+        @Body request: ProfileCatalogInstallRequest,
+    ): Response<ProfileCatalogInstallResponse>
+
+    @GET("api/profiles/catalog/setup")
+    suspend fun getProfileCatalogSetup(
+        @Query("id") id: String,
+        @Query("name") name: String? = null,
+    ): Response<CatalogSetupResponse>
+
+    @POST("api/profiles/catalog/setup")
+    suspend fun checkProfileCatalogSetup(
+        @Body request: ProfileCatalogSetupRequest,
+    ): Response<ProfileCatalogSetupResponse>
+
+    @POST("api/profiles/catalog/update")
+    suspend fun updateCatalogProfile(
+        @Body request: ProfileCatalogUpdateRequest,
+    ): Response<ProfileCatalogUpdateResponse>
 
     @GET("api/tools/toolsets")
     suspend fun getToolsets(): Response<List<Toolset>>

@@ -49,4 +49,37 @@ class WelcomeOrbTest {
         assertEquals(true, grains.isNotEmpty() && grains.all { it.x.isFinite() && it.y.isFinite() })
         assertEquals(true, frame.dust(1.0).dots.isEmpty())
     }
+
+    @Test
+    fun welcomeOrbAnimatesAcrossHoldAndMorphPhases() {
+        val start = welcomeOrbFrame(0L)
+        val spinning = welcomeOrbFrame(2_000L)
+        val morphing = welcomeOrbFrame(5_800L)
+        val nextShape = welcomeOrbFrame(7_000L)
+
+        assertEquals(true, start != spinning)
+        assertEquals(true, morphing.dots.isNotEmpty() && morphing.dots.all { it.x.isFinite() && it.y.isFinite() })
+        assertEquals(true, nextShape.dots.isNotEmpty() && nextShape.dots.all { it.x.isFinite() && it.y.isFinite() })
+    }
+
+    @Test
+    fun legacySessionCreatedMarkerDoesNotBlockScatter() {
+        val marker = ChatMessage(id = "sys", role = MessageRole.SYSTEM, content = "Session created")
+        val prompt =
+            ChatMessage(
+                id = "u1",
+                role = MessageRole.USER,
+                content = "hi",
+                messageProvenance = MessageProvenance.LOCAL_PENDING,
+            )
+        val state =
+            TranscriptUiState.resolve(
+                ChatUiState(messages = listOf(marker, prompt), welcomeOrbEnabled = true),
+                ChatTimelineState(),
+                StreamingState(),
+                null,
+                null,
+            )
+        assertEquals(true, state.canScatter())
+    }
 }

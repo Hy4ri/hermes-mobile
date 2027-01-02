@@ -5,6 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,13 +16,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Workspaces
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -86,23 +87,33 @@ fun ProjectPickerChip(
 ) {
     if (projects.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    val spacing = LocalSpacing.current
-    AssistChip(
+    Surface(
         onClick = { open = true },
-        leadingIcon = selected?.let { { ProjectDot(it.color) } },
-        label = {
+        modifier = modifier.testTag("chat_project_chip"),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            selected?.let { ProjectDot(it.color) }
             Text(
-                selected?.displayName() ?: stringResource(R.string.chat_project_default),
-                style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
-                // #2030: the footer caps this chip's width; stay on one ellipsized
-                // line instead of wrapping per character in the leftover sliver.
+                text = selected?.displayName() ?: stringResource(R.string.chat_project_default),
+                style = MaterialTheme.typography.labelSmall.copy(textDirection = TextDirection.Content),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
-        },
-        trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
-        modifier = modifier.padding(horizontal = spacing.md).testTag("chat_project_chip"),
-    )
+            Icon(
+                imageVector = Icons.Filled.ArrowDropDown,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
     if (open) {
         ProjectPickerSheet(
             title = stringResource(R.string.chat_project_picker_title),
@@ -447,7 +458,7 @@ fun ProjectBadge(
             Modifier
         }
     Row(
-        modifier = modifier.then(gesture).padding(horizontal = spacing.md, vertical = spacing.xs),
+        modifier = modifier.then(gesture).padding(vertical = spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ProjectDot(project?.color)

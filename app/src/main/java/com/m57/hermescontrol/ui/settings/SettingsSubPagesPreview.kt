@@ -417,8 +417,6 @@ private fun SettingsChatSubPagePreview() {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
                     ChatTopBarSection(
-                        showArtifactsButton = true,
-                        onShowArtifactsButtonChange = {},
                         showActivityBell = false,
                         onShowActivityBellChange = {},
                     )

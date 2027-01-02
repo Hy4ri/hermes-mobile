@@ -418,8 +418,6 @@ internal fun SettingsChatPage(
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsGroupHeader(title = stringResource(R.string.settings_behavior_group_top_bar))
                 ChatTopBarSection(
-                    showArtifactsButton = state.showChatArtifactsButton,
-                    onShowArtifactsButtonChange = viewModel::onShowChatArtifactsButtonChange,
                     showActivityBell = state.showChatActivityBellButton,
                     onShowActivityBellChange = viewModel::onShowChatActivityBellChange,
                 )

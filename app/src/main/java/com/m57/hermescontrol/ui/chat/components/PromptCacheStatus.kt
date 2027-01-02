@@ -75,3 +75,23 @@ internal fun rememberPromptCacheStatus(warmUntil: Double?): PromptCacheStatus {
         timeLeft = if (live == true && deadline != null) promptCacheTimeLeft(deadline, nowMs) else null,
     )
 }
+
+/**
+ * Tracks only whether a known prompt-cache window has gone cold, waking once at [warmUntil]
+ * instead of ticking every minute while the cache is still live.
+ */
+@Composable
+internal fun rememberPromptCacheIsCold(warmUntil: Double?): Boolean {
+    val deadline = warmUntil?.takeIf { it.isFinite() }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(deadline) {
+        nowMs = System.currentTimeMillis()
+        if (deadline == null) return@LaunchedEffect
+        val waitMs = (deadline * 1000.0).toLong() - nowMs
+        if (waitMs > 0L) {
+            delay(waitMs + 50L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    return promptCacheLive(deadline, nowMs) == false
+}

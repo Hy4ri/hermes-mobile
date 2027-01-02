@@ -2045,13 +2045,8 @@
     <string name="artifact_copy_source">Copy source</string>
     <string name="artifact_copied">Copied</string>
     <string name="artifact_dismiss_error">Dismiss error</string>
-    <!-- Per-chat Artifacts button and sheet (#2162) -->
+    <!-- Per-chat Artifacts sheet (#2162) -->
     <string name="chat_artifacts_title">Artifacts</string>
-    <string name="chat_artifacts_button_desc">Open chat artifacts</string>
-    <plurals name="chat_artifacts_button_badge_desc">
-        <item quantity="one">Open chat artifacts, %1$d item</item>
-        <item quantity="other">Open chat artifacts, %1$d items</item>
-    </plurals>
     <string name="chat_artifacts_menu_item">Artifacts</string>
     <string name="chat_artifacts_menu_item_count">Artifacts (%1$d)</string>
     <string name="chat_artifacts_search_placeholder">Filter by name, path, or link</string>
@@ -2451,10 +2446,8 @@
     <string name="settings_behavior_group_assistant">Digital assistant</string>
     <string name="settings_behavior_group_top_bar">Chat top bar</string>
     <string name="settings_behavior_group_start_screen">Start screen</string>
-    <string name="settings_chat_artifacts_button_title">Artifacts button</string>
-    <string name="settings_chat_artifacts_button_desc">Show the Artifacts button in the chat top bar. Artifacts stay reachable from the session menu.</string>
     <string name="settings_chat_activity_bell_title">Session activity bell</string>
-    <string name="settings_chat_activity_bell_desc">Show the activity bell for other sessions in the chat top bar. Turning it off removes that entry point.</string>
+    <string name="settings_chat_activity_bell_desc">Show the activity bell in the chat top bar when other sessions are active or have unread updates. Turning it off hides it completely.</string>
     <string name="settings_default_start_screen_title">Start screen</string>
     <string name="settings_default_start_screen_desc">What opens when the app starts. History is the session list.</string>
     <string name="settings_default_start_screen_chat">Chat</string>
@@ -2655,6 +2648,10 @@
     <string name="session_integrations_retry">Retry</string>
     <string name="session_integrations_close">Close</string>
     <string name="content_desc_session_options">Session options</string>
+    <plurals name="content_desc_session_options_artifacts_badge">
+        <item quantity="one">Session options, %1$d new artifact</item>
+        <item quantity="other">Session options, %1$d new artifacts</item>
+    </plurals>
     <string name="session_integrations_menu_item">Session Integrations</string>
 
     <!-- Media Player -->

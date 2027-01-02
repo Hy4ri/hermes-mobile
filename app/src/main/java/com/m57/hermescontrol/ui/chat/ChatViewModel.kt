@@ -824,12 +824,14 @@ class ChatViewModel(
                 state.resumeError == null && pendingInitialPrompt == null && afterDraftMintActions.isEmpty()
             }
 
-            // An empty list can also be a transcript that is still reloading, so require the marker.
+            // Only a freshly minted, unconfirmed session with no messages is unused;
+            // a resuming existing session has hasServerPresence == true or isLoading == true.
             is ActiveConversation.Bound -> {
                 current.runtimeId != null &&
                     state.isSessionReady &&
+                    !state.isLoading &&
                     !mainTurnBusy &&
-                    state.messages.isNotEmpty() &&
+                    !current.hasServerPresence &&
                     state.messages.all { it.role == MessageRole.SYSTEM && it.content == "Session created" }
             }
 
@@ -3504,7 +3506,6 @@ class ChatViewModel(
                 // session-scoped RPCs. See ActiveSessionHolder.
                 ActiveSessionHolder.set(runtimeId, storageId)
                 _streamingState.update { StreamingState() }
-                addSystemMessage("Session created", persist = true)
                 stagedShare?.let { share ->
                     stagedShare = null
                     applySharedContent(share)

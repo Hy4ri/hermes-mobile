@@ -2961,30 +2961,29 @@ class ChatViewModelTest {
             // Issue #842: the interim text is sealed as its own bubble at
             // tool.start (desktop parity), the stream tail clears, and the
             // sealed id is tracked for the complete-prefix strip.
-            // messages[0] = "Session created" system message
             assertEquals(
                 "Calculating sum",
-                viewModel.uiState.value.messages[1]
+                viewModel.uiState.value.messages[0]
                     .content,
             )
             assertEquals(
                 MessageRole.ASSISTANT,
-                viewModel.uiState.value.messages[1]
+                viewModel.uiState.value.messages[0]
                     .role,
             )
             assertFalse(
-                viewModel.uiState.value.messages[1]
+                viewModel.uiState.value.messages[0]
                     .isStreaming,
             )
             assertEquals(
                 MessageRole.TOOL,
-                viewModel.uiState.value.messages[2]
+                viewModel.uiState.value.messages[1]
                     .role,
             )
             assertNull(viewModel.streamingState.value.streamingMessage)
             assertEquals(
                 listOf(
-                    viewModel.uiState.value.messages[1]
+                    viewModel.uiState.value.messages[0]
                         .id,
                 ),
                 viewModel.streamingState.value.sealedOrphanIds,

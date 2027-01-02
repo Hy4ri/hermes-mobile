@@ -53,7 +53,8 @@ internal fun ChatOverflowMenuContent(
     isSearchActive: Boolean,
     isHistoricalTimeline: Boolean,
     canManageSession: Boolean,
-    artifactsCount: Int = 0,
+    unseenArtifactsCount: Int = 0,
+    hasArtifacts: Boolean = unseenArtifactsCount > 0,
     keepScreenAwake: Boolean,
     keepConnectedInBackground: Boolean,
     onOpenConnectionSwitcher: () -> Unit,
@@ -113,8 +114,8 @@ internal fun ChatOverflowMenuContent(
     DropdownMenuItem(
         text = {
             Text(
-                if (artifactsCount > 0) {
-                    stringResource(R.string.chat_artifacts_menu_item_count, artifactsCount)
+                if (unseenArtifactsCount > 0) {
+                    stringResource(R.string.chat_artifacts_menu_item_count, unseenArtifactsCount)
                 } else {
                     stringResource(R.string.chat_artifacts_menu_item)
                 },
@@ -126,7 +127,7 @@ internal fun ChatOverflowMenuContent(
                 contentDescription = null,
             )
         },
-        enabled = hasCurrentSession || artifactsCount > 0,
+        enabled = hasCurrentSession || hasArtifacts,
         onClick = onOpenArtifacts,
         modifier = Modifier.testTag("chat_menu_artifacts"),
     )
@@ -255,7 +256,8 @@ private fun ChatOverflowMenuPreview() {
                         isSearchActive = false,
                         isHistoricalTimeline = false,
                         canManageSession = true,
-                        artifactsCount = 4,
+                        unseenArtifactsCount = 4,
+                        hasArtifacts = true,
                         keepScreenAwake = true,
                         keepConnectedInBackground = false,
                         onOpenConnectionSwitcher = {},

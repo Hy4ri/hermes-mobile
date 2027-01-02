@@ -30,4 +30,12 @@ class PromptCacheStatusTest {
         assertEquals(1_000_059_000L, promptCacheNextChangeMs(1_000_299.0, 1_000_000_000L))
         assertEquals(1_000_299_000L, promptCacheNextChangeMs(1_000_299.0, 1_000_400_000L))
     }
+
+    @Test
+    fun `inline context bar cache indicator shows only when cold or surprises occurred`() {
+        assertEquals(false, shouldShowInlinePromptCache(isCold = false, surprises = 0L))
+        assertEquals(true, shouldShowInlinePromptCache(isCold = true, surprises = 0L))
+        assertEquals(true, shouldShowInlinePromptCache(isCold = false, surprises = 2L))
+        assertEquals(true, shouldShowInlinePromptCache(isCold = true, surprises = 1L))
+    }
 }

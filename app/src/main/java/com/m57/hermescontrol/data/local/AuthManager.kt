@@ -111,9 +111,6 @@ object AuthManager {
     private val _defaultStartScreenFlow = MutableStateFlow(DefaultStartScreen.CHAT)
     val defaultStartScreenFlow: StateFlow<DefaultStartScreen> = _defaultStartScreenFlow.asStateFlow()
 
-    private val _chatArtifactsButtonShownFlow = MutableStateFlow(true)
-    val chatArtifactsButtonShownFlow: StateFlow<Boolean> = _chatArtifactsButtonShownFlow.asStateFlow()
-
     private val _chatActivityBellShownFlow = MutableStateFlow(true)
     val chatActivityBellShownFlow: StateFlow<Boolean> = _chatActivityBellShownFlow.asStateFlow()
 
@@ -297,7 +294,6 @@ object AuthManager {
                         _chatFontScaleFlow.value = state.chatFontScale
                         _chatPinchZoomEnabledFlow.value = state.chatPinchZoomEnabled
                         _defaultStartScreenFlow.value = state.defaultStartScreen
-                        _chatArtifactsButtonShownFlow.value = state.showChatArtifactsButton
                         _chatActivityBellShownFlow.value = state.showChatActivityBellButton
                         _hiddenSidebarEntriesFlow.value = state.hiddenSidebarEntries
                         _settingsOnboardingCompletedFlow.value = state.settingsOnboardingCompleted
@@ -311,7 +307,6 @@ object AuthManager {
                                 _chatFontScaleFlow.value = latest.chatFontScale
                                 _chatPinchZoomEnabledFlow.value = latest.chatPinchZoomEnabled
                                 _defaultStartScreenFlow.value = latest.defaultStartScreen
-                                _chatArtifactsButtonShownFlow.value = latest.showChatArtifactsButton
                                 _chatActivityBellShownFlow.value = latest.showChatActivityBellButton
                                 _hiddenSidebarEntriesFlow.value = latest.hiddenSidebarEntries
                                 _settingsOnboardingCompletedFlow.value = latest.settingsOnboardingCompleted
@@ -986,12 +981,6 @@ object AuthManager {
 
     fun setDefaultStartScreen(screen: DefaultStartScreen) {
         serverStore.update { it.copy(defaultStartScreen = screen) }
-    }
-
-    fun isChatArtifactsButtonShown(): Boolean = serverStore.getLatestState().showChatArtifactsButton
-
-    fun setChatArtifactsButtonShown(shown: Boolean) {
-        serverStore.update { it.copy(showChatArtifactsButton = shown) }
     }
 
     fun isChatActivityBellShown(): Boolean = serverStore.getLatestState().showChatActivityBellButton
